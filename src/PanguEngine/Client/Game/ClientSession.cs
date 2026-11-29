@@ -5,7 +5,7 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
-using static PanguEngine.Network.Packets.Clientbound.WorldUpdatePacket;
+using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Client.Game;
 
@@ -50,28 +50,35 @@ internal sealed class ClientSession
             _connection.TrySend(new BlockInteractionPacket(operation, yaw, pitch));
     }
 
-    internal void ReceivePending(double now, ClientGame? game = null)
+    /// <summary>Processes queued Play packets for an initialized game.</summary>
+    /// <param name="game">The game whose initial world loading has completed.</param>
+    internal void ReceivePending(ClientGame game)
     {
-        var context = new ClientPacketContext(_world, this, game, now);
         while (_connection.TryReceive(out var packet))
         {
             if (packet is InitialWorldStatePacket or ChunkDataPacket or InitialWorldCompletePacket)
                 throw new ConnectionClosedException("Unexpected message after initial world loading.");
-            context.Handle(packet);
+            packet.Type.Handle(game, packet);
         }
     }
 
+    /// <summary>Applies a world update at the specified display time.</summary>
+    /// <param name="update">The authoritative world update.</param>
+    /// <param name="now">The game's display time when handling the update, in seconds.</param>
     internal void ApplyWorldUpdate(WorldUpdatePacket update, double now)
     {
         if (update.Players.All(player => player.NetworkId != _world.PlayerNetworkId))
             throw new ConnectionClosedException("The controlled player is missing from the server update.");
         _receivedAt = now;
         _world.Apply(update);
-        foreach (var result in update.Results)
-        {
-            if (result.IsSuccess)
-                OperationCompleted?.Invoke(result);
-        }
+    }
+
+    /// <summary>Processes the authoritative outcome of a requested block operation.</summary>
+    /// <param name="result">The operation outcome received from the server.</param>
+    internal void ApplyInteractionResult(InteractionResult result)
+    {
+        if (result.IsSuccess)
+            OperationCompleted?.Invoke(result);
     }
 
     internal void BeginClose() => _closing = true;

@@ -1,6 +1,5 @@
-using Microsoft.Extensions.Logging;
 using System.Net;
-using PanguEngine.Network;
+using Microsoft.Extensions.Logging;
 using PanguEngine.Audio;
 using PanguEngine.Client.Game;
 using PanguEngine.Client.Input;
@@ -15,6 +14,7 @@ using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Graphics.Vulkan;
 using PanguEngine.Input;
+using PanguEngine.Network;
 using PanguEngine.Registries;
 using PanguEngine.Server;
 using PanguEngine.Threading;
@@ -31,11 +31,6 @@ namespace PanguEngine.Client;
 /// </summary>
 public sealed class ClientEngine
 {
-    /// <summary>
-    /// The current client engine.
-    /// </summary>
-    public static ClientEngine Current { get; private set; } = null!;
-
     private readonly LaunchOptions _launchOptions;
     private EngineWorkQueue _workQueue = null!;
     private bool _shutdownRequested;
@@ -44,6 +39,11 @@ public sealed class ClientEngine
     {
         _launchOptions = launchOptions;
     }
+
+    /// <summary>
+    /// The current client engine.
+    /// </summary>
+    public static ClientEngine Current { get; private set; } = null!;
 
     /// <summary>
     /// The primary window.
@@ -118,6 +118,12 @@ public sealed class ClientEngine
         Current.Run();
     }
 
+    /// <summary>Requests the client engine to shut down after outstanding native dialogs close.</summary>
+    internal void RequestShutdown()
+    {
+        _shutdownRequested = true;
+    }
+
     private void Run()
     {
         var previousContext = SynchronizationContext.Current;
@@ -135,6 +141,7 @@ public sealed class ClientEngine
                 Engine.Logger.LogInformation("Server connection ended: {Reason}", error.Message);
                 return;
             }
+
             try
             {
                 OnRunning();
@@ -230,7 +237,10 @@ public sealed class ClientEngine
             ServerEngine.StartIntegrated();
             connection = ServerEngine.Current.ConnectInMemory(_launchOptions.Username ?? "Player");
         }
-        Game = new ClientGame(this, connection);
+
+        var game = new ClientGame(this);
+        game.Initialize(connection);
+        Game = game;
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);
         Input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, HandleToggleDebugInfo);
         Ui.CurrentSceneChanged += OnCurrentSceneChanged;
@@ -256,12 +266,6 @@ public sealed class ClientEngine
         Input.Start();
     }
 
-    /// <summary>Requests the client engine to shut down after outstanding native dialogs close.</summary>
-    internal void RequestShutdown()
-    {
-        _shutdownRequested = true;
-    }
-
     private bool ShouldContinue() =>
         (!_shutdownRequested && WindowManager.VisibleWindows.Count > 0) ||
         FileDialogs.HasPendingNativeRequests;
@@ -277,7 +281,10 @@ public sealed class ClientEngine
     {
         PrimaryWindow.PreRender += (_, alpha) => Game.PrepareFrame(alpha);
         PrimaryWindow.Render += (_, _) => Game.DrawFrame();
-        try { Loop.Run(); }
+        try
+        {
+            Loop.Run();
+        }
         catch (ConnectionClosedException error)
         {
             Engine.Logger.LogInformation("Server connection ended: {Reason}", error.Message);

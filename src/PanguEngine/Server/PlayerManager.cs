@@ -4,14 +4,17 @@ using PanguEngine.World.Entities;
 
 namespace PanguEngine.Server;
 
-/// <summary>Tracks the players in a server's play phase.</summary>
+/// <summary>Tracks the players in a server game's play phase.</summary>
 /// <remarks>Access play-phase players and enumerate the live collection from the server game thread.</remarks>
 public sealed class PlayerManager
 {
+    private readonly ServerGame _game;
     private readonly Dictionary<Guid, Player> _players = [];
     private readonly Dictionary<string, Player> _playersByUsername = new(StringComparer.OrdinalIgnoreCase);
 
-    internal PlayerManager() { }
+    /// <summary>Creates the player manager for a server game.</summary>
+    /// <param name="game">The game that owns the players.</param>
+    internal PlayerManager(ServerGame game) => _game = game;
 
     /// <summary>The live, read-only collection of players in the play phase.</summary>
     public IReadOnlyCollection<Player> OnlinePlayers => _players.Values;
@@ -31,7 +34,7 @@ public sealed class PlayerManager
 
     internal Player Add(string username, PlayerEntity entity, RemoteSession session)
     {
-        var player = new Player(username, entity, session);
+        var player = new Player(_game, username, entity, session);
         _players.Add(player.Id, player);
         _playersByUsername.Add(player.Username, player);
         return player;

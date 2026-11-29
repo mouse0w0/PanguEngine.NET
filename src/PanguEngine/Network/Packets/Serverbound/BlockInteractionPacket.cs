@@ -1,4 +1,5 @@
 using PanguEngine.Network.Serialization;
+using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Network.Packets.Serverbound;
 
@@ -15,7 +16,8 @@ internal sealed record BlockInteractionPacket(BlockOperation Operation, double Y
 
     internal static BlockInteractionPacket Read(ref Reader reader)
     {
-        var packet = new BlockInteractionPacket((BlockOperation)reader.ReadByte(), reader.ReadDouble(), reader.ReadDouble());
+        var packet =
+            new BlockInteractionPacket((BlockOperation)reader.ReadByte(), reader.ReadDouble(), reader.ReadDouble());
         if (packet.Operation is not (BlockOperation.Break or BlockOperation.Place))
             throw new InvalidDataException("Invalid block operation.");
         InputStatePacket.ValidateAngles(packet.Yaw, packet.Pitch);

@@ -12,6 +12,7 @@ using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Versioning;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Tests.Network;
 
@@ -25,14 +26,14 @@ public sealed class RemoteSessionTests
         BlockStateIds.Build();
         var game = new ServerGame();
         var connection = new InMemoryConnection();
-        var players = new PlayerManager();
+        var players = game.PlayerManager;
         var names = new PlayerNames();
         names.Reserve("Alice");
         try
         {
             var session = new RemoteSession(connection, "Alice", names);
             Player? player = null;
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, session, ref player));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
             var initial = Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(TimeSpan.Zero));
             Assert.Equal(initial.PlayerNetworkId, Assert.Single(initial.Players).NetworkId);
             var joinedPlayer = Assert.Single(players.OnlinePlayers);
@@ -40,7 +41,7 @@ public sealed class RemoteSessionTests
             Assert.Same(session, joinedPlayer.Session);
 
             connection.Close();
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, session, ref player));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
 
             Assert.Null(player);
             Assert.Empty(game.CreateInitial(initial.PlayerNetworkId).Players);
@@ -105,14 +106,14 @@ public sealed class RemoteSessionTests
         try
         {
             var connection = new RejectingInitialWorldConnection(rejectedType);
-            var players = new PlayerManager();
+            var players = game.PlayerManager;
             var names = new PlayerNames();
             names.Reserve("Alice");
             var session = new RemoteSession(connection, "Alice", names);
             var initialEntityCount = game.World.Entities.Count;
             Player? player = null;
 
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, session, ref player));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
 
             Assert.Equal(rejectedType, connection.LastSendAttempt);
             Assert.Equal(0, connection.ReceiveAttempts);
@@ -122,10 +123,13 @@ public sealed class RemoteSessionTests
             Assert.Throws<InvalidDataException>(() => names.Reserve("ALICE"));
 
             connection.IsClosed = true;
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, session, ref player));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
             names.Reserve("ALICE");
         }
-        finally { game.Destroy(); }
+        finally
+        {
+            game.Destroy();
+        }
     }
 
     [Fact]
@@ -139,7 +143,8 @@ public sealed class RemoteSessionTests
         try
         {
             var address = (IPEndPoint)listener.LocalEndpoint;
-            var connecting = Task.Run(() => TcpClientConnection.Connect(address, "invalid name", TestRegistryBootstrap.Manager, []));
+            var connecting = Task.Run(() =>
+                TcpClientConnection.Connect(address, "invalid name", TestRegistryBootstrap.Manager, []));
             var connection = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
             try
             {
@@ -150,9 +155,15 @@ public sealed class RemoteSessionTests
                 Assert.Contains("Username", error.Message, StringComparison.Ordinal);
                 Assert.False((await preparation.WaitAsync(timeout)).IsReady);
             }
-            finally { connection.Destroy(); }
+            finally
+            {
+                connection.Destroy();
+            }
         }
-        finally { listener.Stop(); }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     [Fact]
@@ -163,7 +174,7 @@ public sealed class RemoteSessionTests
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var game = new ServerGame();
-        var players = new PlayerManager();
+        var players = game.PlayerManager;
         var names = new PlayerNames();
         try
         {
@@ -171,7 +182,7 @@ public sealed class RemoteSessionTests
             Player? connectedPlayer = null;
             Assert.IsType<LoginSuccessPacket>(Login(first.Client, "Alice", first.Token));
             Assert.False(first.Session.Preparation.IsCompleted);
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, first.Session, ref connectedPlayer));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer));
             Assert.Empty(players.OnlinePlayers);
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
 
@@ -180,6 +191,7 @@ public sealed class RemoteSessionTests
                 Assert.IsType<DisconnectPacket>(Login(duplicate.Client, "ALICE", duplicate.Token));
                 duplicate.Session.Preparation.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             }
+
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
 
             first.Send(ConnectionPhase.Configuration, new ClientModsPacket([]));
@@ -193,7 +205,8 @@ public sealed class RemoteSessionTests
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
             Assert.Empty(players.OnlinePlayers);
             game.BeginTick();
-            Assert.Equal(input, Assert.Single(ServerEngine.CollectPlayPackets(game, players, first.Session, ref connectedPlayer)));
+            Assert.Equal(input,
+                Assert.Single(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer)));
             var player = Assert.Single(players.OnlinePlayers);
             Assert.Same(connectedPlayer, player);
             Assert.True(players.TryGetPlayer("alice", out var found));
@@ -202,14 +215,15 @@ public sealed class RemoteSessionTests
             var handle = player.Entity.Handle;
             Assert.True(game.World.Entities.TryGetEntity(handle, out var entity));
             Assert.Same(player.Entity, entity);
-            Assert.Equal(player.Entity.NetworkId, Assert.IsType<InitialWorldStatePacket>(first.Read(ConnectionPhase.Play)).PlayerNetworkId);
+            Assert.Equal(player.Entity.NetworkId,
+                Assert.IsType<InitialWorldStatePacket>(first.Read(ConnectionPhase.Play)).PlayerNetworkId);
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
             game.FinishTick();
 
             first.Send(ConnectionPhase.Play, input);
             first.Send(ConnectionPhase.Play, new InputStatePacket(2, 0, 42, 12));
             Assert.True(SpinWait.SpinUntil(() => first.Connection.IncomingCount == 2, TimeSpan.FromSeconds(5)));
-            Assert.Empty(ServerEngine.CollectPlayPackets(game, players, first.Session, ref connectedPlayer));
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer));
             Assert.Null(connectedPlayer);
             Assert.Empty(players.OnlinePlayers);
             Assert.False(game.World.Entities.TryGetEntity(handle, out _));
@@ -244,6 +258,7 @@ public sealed class RemoteSessionTests
                 Assert.Equal("Alice", username);
                 Assert.False(isReady);
             }
+
             names.Reserve("ALICE");
         }
         finally
@@ -289,8 +304,12 @@ public sealed class RemoteSessionTests
                     if (duplicate)
                         clientMods.Add(new ModVersionEntry("required", requiredVersion));
                 }
+
                 Assert.IsType<LoginSuccessPacket>(Login(client, "Alice", deadline.Token));
-                TcpFraming.WriteAsync(client.GetStream(), PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket(clientMods)), deadline.Token).GetAwaiter().GetResult();
+                TcpFraming.WriteAsync(client.GetStream(),
+                        PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket(clientMods)),
+                        deadline.Token)
+                    .GetAwaiter().GetResult();
                 var frame = TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult();
                 var response = PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span);
 
@@ -307,7 +326,10 @@ public sealed class RemoteSessionTests
                 connection.Destroy();
             }
         }
-        finally { listener.Stop(); }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     [Fact]
@@ -335,7 +357,9 @@ public sealed class RemoteSessionTests
                 endpoint.Disconnect("A later close reason.");
 
                 var frame = TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult();
-                var packet = Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
+                var packet =
+                    Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake,
+                        frame!.Value.Span));
                 Assert.Equal(reason, packet.Reason);
                 Assert.Null(TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult());
             }
@@ -346,7 +370,10 @@ public sealed class RemoteSessionTests
                 connection.Destroy();
             }
         }
-        finally { listener.Stop(); }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     [Fact]
@@ -363,7 +390,6 @@ public sealed class RemoteSessionTests
             var sessions = new List<ServerEngine.DedicatedSession>();
             long tick = 0;
             game.World.SetBlock(new(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
-            var players = new PlayerManager();
             var names = new PlayerNames();
             var accepted = new List<TcpConnection>();
             var manifest = new ContentManifestPacket(TestRegistryBootstrap.Manager.ExportIdMappings());
@@ -378,29 +404,36 @@ public sealed class RemoteSessionTests
                     sessions.Add(new ServerEngine.DedicatedSession(connection, new RemoteSession(serverConnection,
                         serverConnection.PrepareAsync(manifest, mods, names), names)));
                 }
-                ServerEngine.RunDedicatedPlayRound(game, players, sessions, paused: false, shutdown: false, ref tick);
-                ServerEngine.RemoveClosedDedicatedSessions(game, players, listener, sessions);
+
+                ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+                ServerEngine.RemoveClosedDedicatedSessions(game, listener, sessions);
                 Thread.Sleep(10);
             }
+
             listener.StopAccepting();
             foreach (var entry in sessions)
             {
                 entry.Connection.Close("The test host stopped.");
                 entry.Session.Preparation.GetAwaiter().GetResult();
             }
-            ServerEngine.RemoveClosedDedicatedSessions(game, players, listener, sessions);
+
+            ServerEngine.RemoveClosedDedicatedSessions(game, listener, sessions);
             game.Destroy();
         });
         PlayPeer? first = null;
         PlayPeer? second = null;
-        var firstWorld = new ClientWorld();
-        var secondWorld = new ClientWorld();
+        ClientWorld? firstWorld = null;
+        ClientWorld? secondWorld = null;
         try
         {
             first = ConnectPlayPeer(endpoint, "Alice", stop.Token);
-            var initial = ClientGameTests.LoadInitialWorld(first, firstWorld);
+            var firstGame = ClientGameTests.CreateGame();
+            var initial = ClientGameTests.LoadInitialWorld(firstGame, first);
+            firstWorld = firstGame.World;
             second = ConnectPlayPeer(endpoint, "Bob", stop.Token);
-            var other = ClientGameTests.LoadInitialWorld(second, secondWorld);
+            var secondGame = ClientGameTests.CreateGame();
+            var other = ClientGameTests.LoadInitialWorld(secondGame, second);
+            secondWorld = secondGame.World;
             Assert.NotEqual(initial.PlayerNetworkId, other.PlayerNetworkId);
             Assert.Equal(2, secondWorld.Players.Count);
             Assert.Equal(firstWorld.Chunks.Count, secondWorld.Chunks.Count);
@@ -412,33 +445,49 @@ public sealed class RemoteSessionTests
                 stop.Token.ThrowIfCancellationRequested();
                 reply = first.WaitForPacket(TimeSpan.FromSeconds(5));
             } while (reply is WorldUpdatePacket);
+
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(reply));
 
             Assert.True(first.TrySend(new BlockInteractionPacket(BlockOperation.Break, -90, 0)));
-            WorldUpdatePacket update;
-            do { update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))); }
-            while (update.Results.Count == 0);
-            Assert.True(Assert.Single(update.Results).IsSuccess);
+            ClientboundPacket response;
+            do
+            {
+                response = first.WaitForPacket(TimeSpan.FromSeconds(5));
+            } while (response is WorldUpdatePacket);
+
+            Assert.True(Assert.IsType<BlockInteractionResultPacket>(response).Result.IsSuccess);
+            var update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
             WorldUpdatePacket otherUpdate;
-            do { otherUpdate = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5))); }
-            while (otherUpdate.Tick < update.Tick);
+            do
+            {
+                otherUpdate = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
+            } while (otherUpdate.Tick < update.Tick);
+
             Assert.Equal(update.Tick, otherUpdate.Tick);
             Assert.Equal(Assert.Single(update.Changes), Assert.Single(otherUpdate.Changes));
-            Assert.Empty(otherUpdate.Results);
-            Assert.Empty(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))).Results);
+            Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
 
             first.TrySend(new InputStatePacket(1, 0, -90, 0));
-            do { update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))); }
-            while (update.Players.Single(p => p.NetworkId == initial.PlayerNetworkId).Pose.Position == initial.Player.Position);
-            Assert.Equal(other.Player.Position, update.Players.Single(p => p.NetworkId == other.PlayerNetworkId).Pose.Position);
+            do
+            {
+                update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
+            } while (update.Players.Single(p => p.NetworkId == initial.PlayerNetworkId).Pose.Position ==
+                     initial.Player.Position);
+
+            Assert.Equal(other.Player.Position,
+                update.Players.Single(p => p.NetworkId == other.PlayerNetworkId).Pose.Position);
             first.Close();
             first = null;
-            do { update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5))); }
-            while (update.Players.Count != 1);
+            do
+            {
+                update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
+            } while (update.Players.Count != 1);
+
             Assert.Equal(other.PlayerNetworkId, update.Players[0].NetworkId);
             using var invalid = new TcpClient();
             invalid.Connect(endpoint);
-            TcpFraming.WriteAsync(invalid.GetStream(), PacketCodec.Encode(ConnectionPhase.Play, new InputStatePacket(1, 0, 0, 0)), stop.Token)
+            TcpFraming.WriteAsync(invalid.GetStream(),
+                    PacketCodec.Encode(ConnectionPhase.Play, new InputStatePacket(1, 0, 0, 0)), stop.Token)
                 .GetAwaiter().GetResult();
             var frame = TcpFraming.ReadAsync(invalid.GetStream(), stop.Token).GetAwaiter().GetResult();
             Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
@@ -446,11 +495,13 @@ public sealed class RemoteSessionTests
             mismatched.Connect(endpoint);
             Assert.IsType<LoginSuccessPacket>(Login(mismatched, "Charlie", stop.Token));
             var version = "1.0.0+" + new string('a', NetworkLimits.MaxFrameBytes - 13);
-            var clientMods = PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", version)]));
+            var clientMods =
+                PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", version)]));
             Assert.Equal(NetworkLimits.MaxFrameBytes, clientMods.Length);
             TcpFraming.WriteAsync(mismatched.GetStream(), clientMods, stop.Token).GetAwaiter().GetResult();
             frame = TcpFraming.ReadAsync(mismatched.GetStream(), stop.Token).GetAwaiter().GetResult();
-            Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span));
+            Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
+                frame!.Value.Span));
 
             var inputAfterRejection = new InputStatePacket(0, 0, 42, 12);
             Assert.True(second.TrySend(inputAfterRejection));
@@ -462,6 +513,7 @@ public sealed class RemoteSessionTests
                 remaining = Assert.Single(update.Players);
                 Assert.Equal(other.PlayerNetworkId, remaining.NetworkId);
             } while (remaining.Pose.Yaw != inputAfterRejection.Yaw);
+
             Assert.Equal(inputAfterRejection.Pitch, remaining.Pose.Pitch);
 
             using var reconnected = ConnectPlayPeer(endpoint, "Alice", stop.Token);
@@ -474,8 +526,8 @@ public sealed class RemoteSessionTests
             second?.Close();
             stop.Cancel();
             host.GetAwaiter().GetResult();
-            firstWorld.Destroy();
-            secondWorld.Destroy();
+            firstWorld?.Destroy();
+            secondWorld?.Destroy();
         }
     }
 
@@ -488,14 +540,18 @@ public sealed class RemoteSessionTests
             Assert.IsType<LoginSuccessPacket>(Login(client, username, cancellationToken));
             var stream = client.GetStream();
             TcpFraming.WriteAsync(stream,
-                PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", "1.0.0")])), cancellationToken)
+                    PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", "1.0.0")])),
+                    cancellationToken)
                 .GetAwaiter().GetResult();
             var frame = TcpFraming.ReadAsync(stream, cancellationToken).GetAwaiter().GetResult();
-            Assert.IsType<ContentManifestPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span));
+            Assert.IsType<ContentManifestPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
+                frame!.Value.Span));
             TcpFraming.WriteAsync(stream,
-                PacketCodec.Encode(ConnectionPhase.Configuration, new ContentReadyPacket()), cancellationToken).GetAwaiter().GetResult();
+                    PacketCodec.Encode(ConnectionPhase.Configuration, new ContentReadyPacket()), cancellationToken)
+                .GetAwaiter().GetResult();
             frame = TcpFraming.ReadAsync(stream, cancellationToken).GetAwaiter().GetResult();
-            Assert.IsType<PlayStartPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span));
+            Assert.IsType<PlayStartPacket>(
+                PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span));
             return new PlayPeer(new TcpConnection(client));
         }
         catch
@@ -507,11 +563,14 @@ public sealed class RemoteSessionTests
 
     private static ClientboundPacket Login(TcpClient client, string username, CancellationToken cancellationToken)
     {
-        TcpFraming.WriteAsync(client.GetStream(), PacketCodec.Encode(ConnectionPhase.Handshake, new ClientHelloPacket(PacketCodec.ProtocolVersion)), cancellationToken)
+        TcpFraming.WriteAsync(client.GetStream(),
+                PacketCodec.Encode(ConnectionPhase.Handshake, new ClientHelloPacket(PacketCodec.ProtocolVersion)),
+                cancellationToken)
             .GetAwaiter().GetResult();
         var frame = TcpFraming.ReadAsync(client.GetStream(), cancellationToken).GetAwaiter().GetResult();
         Assert.IsType<LoginStartPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
-        TcpFraming.WriteAsync(client.GetStream(), PacketCodec.Encode(ConnectionPhase.Login, new LoginRequestPacket(username)), cancellationToken)
+        TcpFraming.WriteAsync(client.GetStream(),
+                PacketCodec.Encode(ConnectionPhase.Login, new LoginRequestPacket(username)), cancellationToken)
             .GetAwaiter().GetResult();
         frame = TcpFraming.ReadAsync(client.GetStream(), cancellationToken).GetAwaiter().GetResult();
         return PacketCodec.ReadClientbound(ConnectionPhase.Login, frame!.Value.Span);
@@ -521,7 +580,8 @@ public sealed class RemoteSessionTests
     {
         public bool IsClosed => connection.IsClosed;
 
-        public bool TrySend(ServerboundPacket packet) => connection.TrySend(PacketCodec.Encode(ConnectionPhase.Play, packet));
+        public bool TrySend(ServerboundPacket packet) =>
+            connection.TrySend(PacketCodec.Encode(ConnectionPhase.Play, packet));
 
         public bool TryReceive([NotNullWhen(true)] out ClientboundPacket? packet)
         {
@@ -530,6 +590,7 @@ public sealed class RemoteSessionTests
                 packet = null;
                 return false;
             }
+
             packet = PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span);
             connection.Consume();
             return true;
@@ -573,7 +634,10 @@ public sealed class RemoteSessionTests
         }
 
         public void Disconnect(string reason) => IsClosed = true;
-        public void ThrowIfFaulted() { }
+
+        public void ThrowIfFaulted()
+        {
+        }
     }
 
     private sealed class SessionPeer : IDisposable
@@ -606,7 +670,8 @@ public sealed class RemoteSessionTests
         }
 
         internal void Send(ConnectionPhase phase, ServerboundPacket packet) =>
-            TcpFraming.WriteAsync(Client.GetStream(), PacketCodec.Encode(phase, packet), Token).GetAwaiter().GetResult();
+            TcpFraming.WriteAsync(Client.GetStream(), PacketCodec.Encode(phase, packet), Token).GetAwaiter()
+                .GetResult();
 
         internal ClientboundPacket Read(ConnectionPhase phase)
         {

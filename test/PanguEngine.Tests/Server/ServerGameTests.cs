@@ -6,6 +6,7 @@ using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Tests.Server;
 
@@ -14,20 +15,21 @@ public sealed class ServerGameTests
     [Fact]
     public void LatestInputAdvancesMovementOnlyOnce()
     {
-        var (game, player, initial) = CreateGame();
+        var (game, player, initial, connection) = CreateGame();
         var input = new InputStatePacket(1, 0, -90, 0);
 
         var update = Update(game, player, [input, input with { Forward = -1 }]);
 
         Assert.Equal(initial.Tick + 1, update.Tick);
         Assert.Equal(0.4, update.Players[0].Pose.Position.Z - initial.Player.Position.Z, 8);
+        Assert.False(connection.TryReceive(out _));
         game.Destroy();
     }
 
     [Fact]
     public void RepeatedClicksUseCapturedDirectionAndSeePriorEdits()
     {
-        var (game, player, _) = CreateGame();
+        var (game, player, _, connection) = CreateGame();
         var world = game.World;
         var first = new BlockPos(8, 22, 22);
         var second = new BlockPos(8, 22, 21);
@@ -38,10 +40,13 @@ public sealed class ServerGameTests
         var update = Update(game, player, [
             click,
             click,
-            new InputStatePacket(0, 0, 0, 0)]);
+            new InputStatePacket(0, 0, 0, 0)
+        ]);
 
-        Assert.Equal([first, second], update.Results.Select(result => result.Position));
-        Assert.All(update.Results, result => Assert.True(result.IsSuccess));
+        var results = new[] { ReadResult(connection), ReadResult(connection) };
+        Assert.Equal([first, second], results.Select(result => result.Position));
+        Assert.All(results, result => Assert.True(result.IsSuccess));
+        Assert.False(connection.TryReceive(out _));
         Assert.Equal([first, second], update.Changes.Select(change => change.Position));
         Assert.True(world.GetBlock(first).IsAir);
         Assert.True(world.GetBlock(second).IsAir);
@@ -51,16 +56,18 @@ public sealed class ServerGameTests
     [Fact]
     public void MixedInteractionsPreserveOrderAndIntermediateChanges()
     {
-        var (game, player, _) = CreateGame();
+        var (game, player, _, connection) = CreateGame();
         var world = game.World;
         world.SetBlock(new BlockPos(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
             new BlockInteractionPacket(BlockOperation.Place, -90, 0),
-            new BlockInteractionPacket(BlockOperation.Break, -90, 0)]);
+            new BlockInteractionPacket(BlockOperation.Break, -90, 0)
+        ]);
 
-        Assert.Equal([BlockOperation.Place, BlockOperation.Break], update.Results.Select(result => result.Operation));
-        Assert.All(update.Results, result => Assert.True(result.IsSuccess));
+        var results = new[] { ReadResult(connection), ReadResult(connection) };
+        Assert.Equal([BlockOperation.Place, BlockOperation.Break], results.Select(result => result.Operation));
+        Assert.All(results, result => Assert.True(result.IsSuccess));
         Assert.Equal(2, update.Changes.Count);
         Assert.Equal(update.Changes[0].Position, update.Changes[1].Position);
         Assert.Same(BuiltinBlocks.Stone.DefaultState, update.Changes[0].State);
@@ -71,16 +78,17 @@ public sealed class ServerGameTests
     [Fact]
     public void InteractionUsesPositionBeforeThisRoundsMovement()
     {
-        var (game, player, _) = CreateGame();
+        var (game, player, _, connection) = CreateGame();
         var world = game.World;
         var target = new BlockPos(8, 22, 18);
         world.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
             new InputStatePacket(-1, 0, -90, 0),
-            new BlockInteractionPacket(BlockOperation.Break, -90, 0)]);
+            new BlockInteractionPacket(BlockOperation.Break, -90, 0)
+        ]);
 
-        Assert.True(Assert.Single(update.Results).IsSuccess);
+        Assert.True(ReadResult(connection).IsSuccess);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         Assert.Equal(24.4, update.Players[0].Pose.Position.Z, 8);
         game.Destroy();
@@ -102,20 +110,27 @@ public sealed class ServerGameTests
         game.Destroy();
     }
 
-    private static (ServerGame Game, Player Player, InitialWorldStatePacket Initial) CreateGame()
+    private static (ServerGame Game, Player Player, InitialWorldStatePacket Initial, InMemoryConnection Connection)
+        CreateGame()
     {
         var game = new ServerGame();
         var names = new PlayerNames();
         names.Reserve("Player");
-        var session = new RemoteSession(new InMemoryConnection(), "Player", names);
-        var player = new Player("Player", game.SpawnPlayerEntity(), session);
-        return (game, player, game.CreateInitial(player.Entity.NetworkId));
+        var connection = new InMemoryConnection();
+        var session = new RemoteSession(connection, "Player", names);
+        Assert.True(session.FinishInitialWorld());
+        Assert.IsType<InitialWorldCompletePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var player = new Player(game, "Player", game.SpawnPlayerEntity(), session);
+        return (game, player, game.CreateInitial(player.Entity.NetworkId), connection);
     }
 
     private static WorldUpdatePacket Update(ServerGame game, Player player, IReadOnlyList<ServerboundPacket> packets)
     {
         game.BeginTick();
-        var results = game.Apply(player, packets);
-        return game.FinishTick() with { Results = results };
+        game.Apply(player, packets);
+        return game.FinishTick();
     }
+
+    private static InteractionResult ReadResult(InMemoryConnection connection) =>
+        Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result;
 }

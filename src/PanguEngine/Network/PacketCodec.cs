@@ -9,7 +9,7 @@ namespace PanguEngine.Network;
 
 internal static class PacketCodec
 {
-    internal const int ProtocolVersion = 9;
+    internal const int ProtocolVersion = 10;
 
     internal static ReadOnlyMemory<byte> Encode(ConnectionPhase phase, ServerboundPacket packet)
     {
@@ -39,22 +39,14 @@ internal static class PacketCodec
 
         return Encode(packet, (phase, packet) switch
         {
-            (ConnectionPhase.Handshake or ConnectionPhase.Login or ConnectionPhase.Configuration, DisconnectPacket) => 1,
+            (ConnectionPhase.Handshake or ConnectionPhase.Login or ConnectionPhase.Configuration, DisconnectPacket) =>
+                1,
             (ConnectionPhase.Handshake, LoginStartPacket) => 2,
             (ConnectionPhase.Login, LoginSuccessPacket) => 2,
             (ConnectionPhase.Configuration, ContentManifestPacket) => 2,
             (ConnectionPhase.Configuration, PlayStartPacket) => 3,
             _ => throw new InvalidOperationException("Clientbound packet is not registered in the current phase.")
         }, Packet.Write);
-    }
-
-    private static ReadOnlyMemory<byte> Encode<TPacket>(TPacket packet, uint id, PacketWriter<TPacket> write) where TPacket : Packet
-    {
-        var buffer = new PacketBuffer();
-        var writer = new Writer(buffer);
-        writer.WriteVarUInt32(id);
-        write(packet, ref writer);
-        return buffer.WrittenMemory;
     }
 
     internal static ServerboundPacket ReadServerbound(ConnectionPhase phase, ReadOnlySpan<byte> frame)
@@ -64,13 +56,13 @@ internal static class PacketCodec
         var packet = phase == ConnectionPhase.Play
             ? ReadPlayServerbound(id, ref reader)
             : (phase, id) switch
-        {
-            (ConnectionPhase.Handshake, 2) => ClientHelloPacket.Read(ref reader),
-            (ConnectionPhase.Login, 2) => LoginRequestPacket.Read(ref reader),
-            (ConnectionPhase.Configuration, 2) => ClientModsPacket.Read(ref reader),
-            (ConnectionPhase.Configuration, 3) => ContentReadyPacket.Read(ref reader),
-            _ => throw new InvalidDataException("Unknown serverbound message identifier in the current phase.")
-        };
+            {
+                (ConnectionPhase.Handshake, 2) => ClientHelloPacket.Read(ref reader),
+                (ConnectionPhase.Login, 2) => LoginRequestPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 2) => ClientModsPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 3) => ContentReadyPacket.Read(ref reader),
+                _ => throw new InvalidDataException("Unknown serverbound message identifier in the current phase.")
+            };
         reader.EnsureEnd();
         return packet;
     }
@@ -82,33 +74,16 @@ internal static class PacketCodec
         var packet = phase == ConnectionPhase.Play
             ? ReadPlayClientbound(id, ref reader)
             : (phase, id) switch
-        {
-            (ConnectionPhase.Handshake or ConnectionPhase.Login or ConnectionPhase.Configuration, 1) => DisconnectPacket.Read(ref reader),
-            (ConnectionPhase.Handshake, 2) => LoginStartPacket.Read(ref reader),
-            (ConnectionPhase.Login, 2) => LoginSuccessPacket.Read(ref reader),
-            (ConnectionPhase.Configuration, 2) => ContentManifestPacket.Read(ref reader),
-            (ConnectionPhase.Configuration, 3) => PlayStartPacket.Read(ref reader),
-            _ => throw new InvalidDataException("Unknown clientbound message identifier in the current phase.")
-        };
+            {
+                (ConnectionPhase.Handshake or ConnectionPhase.Login or ConnectionPhase.Configuration, 1) =>
+                    DisconnectPacket.Read(ref reader),
+                (ConnectionPhase.Handshake, 2) => LoginStartPacket.Read(ref reader),
+                (ConnectionPhase.Login, 2) => LoginSuccessPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 2) => ContentManifestPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 3) => PlayStartPacket.Read(ref reader),
+                _ => throw new InvalidDataException("Unknown clientbound message identifier in the current phase.")
+            };
         reader.EnsureEnd();
-        return packet;
-    }
-
-    private static ServerboundPacket ReadPlayServerbound(uint id, ref Reader reader)
-    {
-        var type = GetPacketType(BuiltinIdTables.ServerboundPacket, id);
-        var packet = type.Read(ref reader);
-        if (!ReferenceEquals(packet.Type, type))
-            throw new InvalidOperationException($"Play packet reader for '{type.PacketClass}' returned a different type object.");
-        return packet;
-    }
-
-    private static ClientboundPacket ReadPlayClientbound(uint id, ref Reader reader)
-    {
-        var type = GetPacketType(BuiltinIdTables.ClientboundPacket, id);
-        var packet = type.Read(ref reader);
-        if (!ReferenceEquals(packet.Type, type))
-            throw new InvalidOperationException($"Play packet reader for '{type.PacketClass}' returned a different type object.");
         return packet;
     }
 
@@ -130,6 +105,36 @@ internal static class PacketCodec
         return HasPlayId(BuiltinIdTables.ClientboundPacket, BuiltinRegistries.ClientboundPacket, type);
     }
 
+    private static ReadOnlyMemory<byte> Encode<TPacket>(TPacket packet, uint id, PacketWriter<TPacket> write)
+        where TPacket : Packet
+    {
+        var buffer = new PacketBuffer();
+        var writer = new Writer(buffer);
+        writer.WriteVarUInt32(id);
+        write(packet, ref writer);
+        return buffer.WrittenMemory;
+    }
+
+    private static ServerboundPacket ReadPlayServerbound(uint id, ref Reader reader)
+    {
+        var type = GetPacketType(BuiltinIdTables.ServerboundPacket, id);
+        var packet = type.Read(ref reader);
+        if (!ReferenceEquals(packet.Type, type))
+            throw new InvalidOperationException(
+                $"Play packet reader for '{type.PacketClass}' returned a different type object.");
+        return packet;
+    }
+
+    private static ClientboundPacket ReadPlayClientbound(uint id, ref Reader reader)
+    {
+        var type = GetPacketType(BuiltinIdTables.ClientboundPacket, id);
+        var packet = type.Read(ref reader);
+        if (!ReferenceEquals(packet.Type, type))
+            throw new InvalidOperationException(
+                $"Play packet reader for '{type.PacketClass}' returned a different type object.");
+        return packet;
+    }
+
     private static bool HasPlayId<T>(RegistryIdTable<T> ids, IRegistry<T> registry, T type) where T : class
     {
         if (ids.TryGetId(type, out _))
@@ -140,8 +145,9 @@ internal static class PacketCodec
     }
 
     private static T GetPacketType<T>(RegistryIdTable<T> table, uint id) where T : class =>
-        id <= int.MaxValue && table.TryGet((int)id, out var type) ? type :
-            throw new InvalidDataException($"Unknown Play packet identifier {id} in '{table.Key}'.");
+        id <= int.MaxValue && table.TryGet((int)id, out var type)
+            ? type
+            : throw new InvalidDataException($"Unknown Play packet identifier {id} in '{table.Key}'.");
 
     private sealed class PacketBuffer : IBufferWriter<byte>
     {

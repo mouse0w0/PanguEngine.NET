@@ -1,8 +1,8 @@
-using PanguEngine.World.Blocks;
-using PanguEngine.World.Chunking;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.World.Blocks;
+using PanguEngine.World.Chunking;
 
 namespace PanguEngine.Tests.Network;
 
@@ -27,7 +27,7 @@ public sealed class InMemoryConnectionTests
     {
         var connection = new InMemoryConnection();
         var error = new InvalidOperationException("server failed");
-        connection.Publish(new WorldUpdatePacket(1, [], [], []));
+        connection.Publish(new WorldUpdatePacket(1, [], []));
         connection.Complete(error);
         connection.Close();
 

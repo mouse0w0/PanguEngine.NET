@@ -1,6 +1,5 @@
 using PanguEngine.Registries;
 using PanguEngine.Server;
-using PanguEngine.Server.Game;
 
 namespace PanguEngine.Network.Packets;
 
@@ -8,7 +7,7 @@ namespace PanguEngine.Network.Packets;
 public sealed class ServerboundPacketType
 {
     private ServerboundPacketType(Type packetClass, PacketReader<ServerboundPacket> read,
-        PacketWriter<ServerboundPacket> write, Action<ServerPacketContext, ServerboundPacket> handle)
+        PacketWriter<ServerboundPacket> write, Action<Player, ServerboundPacket> handle)
     {
         PacketClass = packetClass;
         Read = read;
@@ -19,7 +18,7 @@ public sealed class ServerboundPacketType
     internal Type PacketClass { get; }
     internal PacketReader<ServerboundPacket> Read { get; }
     internal PacketWriter<ServerboundPacket> Write { get; }
-    internal Action<ServerPacketContext, ServerboundPacket> Handle { get; }
+    internal Action<Player, ServerboundPacket> Handle { get; }
 
     /// <summary>Creates a definition for a packet received on the server game thread.</summary>
     /// <typeparam name="T">The concrete packet type.</typeparam>
@@ -28,11 +27,7 @@ public sealed class ServerboundPacketType
     /// <param name="handle">Handles the packet with the player who sent it.</param>
     /// <returns>The definition to register in the serverbound packet registry.</returns>
     public static ServerboundPacketType Create<T>(PacketReader<T> read, PacketWriter<T> write,
-        Action<Player, T> handle) where T : ServerboundPacket =>
-        CreateWithContext(read, write, (context, packet) => handle(context.Player, packet));
-
-    internal static ServerboundPacketType CreateWithContext<T>(PacketReader<T> read, PacketWriter<T> write,
-        Action<ServerPacketContext, T> handle) where T : ServerboundPacket
+        Action<Player, T> handle) where T : ServerboundPacket
     {
         if (typeof(T).IsAbstract)
             throw new InvalidOperationException($"Play packet type '{typeof(T)}' must be concrete.");
@@ -43,7 +38,7 @@ public sealed class ServerboundPacketType
                     throw new InvalidOperationException($"Play packet reader did not produce '{typeof(T)}'.");
                 return packet;
             }, (packet, ref writer) => write((T)packet, ref writer),
-            (context, packet) => handle(context, (T)packet));
+            (player, packet) => handle(player, (T)packet));
     }
 
     internal static void ValidateRegistration(IRegistry<ServerboundPacketType> registry, ResourceKey key,
@@ -52,7 +47,8 @@ public sealed class ServerboundPacketType
         foreach (var entry in registry.Entries)
         {
             if (entry.Value.PacketClass == type.PacketClass)
-                throw new InvalidOperationException($"Play packet class '{type.PacketClass}' is already registered in '{registry.Key}'.");
+                throw new InvalidOperationException(
+                    $"Play packet class '{type.PacketClass}' is already registered in '{registry.Key}'.");
         }
     }
 }

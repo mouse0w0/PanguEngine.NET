@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using PanguEngine.Client.Game;
-using PanguEngine.Client.World;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -10,9 +9,11 @@ using PanguEngine.Server;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.Network;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Tests.Server;
 
+[Collection("Network globals")]
 public sealed class ServerEngineTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
@@ -40,7 +41,8 @@ public sealed class ServerEngineTests
         try
         {
             Assert.Same(TestRegistryBootstrap.CustomIdValue, TestRegistryBootstrap.CustomIdTable.Get(0));
-            Assert.Same(BuiltinBlocks.Stone, BuiltinIdTables.Block.Get(BuiltinIdTables.Block.GetId(BuiltinBlocks.Stone)));
+            Assert.Same(BuiltinBlocks.Stone,
+                BuiltinIdTables.Block.Get(BuiltinIdTables.Block.GetId(BuiltinBlocks.Stone)));
             initial = await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
         }
         finally
@@ -102,14 +104,20 @@ public sealed class ServerEngineTests
         try
         {
             var initial = await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
-            var final = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout));
-            var closed = Assert.IsType<DisconnectPacket>(await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout));
+            var result =
+                Assert.IsType<BlockInteractionResultPacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                    .WaitAsync(Timeout));
+            var final = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                .WaitAsync(Timeout));
+            var closed =
+                Assert.IsType<DisconnectPacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                    .WaitAsync(Timeout));
 
             var player = Assert.Single(final.Players).Pose;
             Assert.Equal((input.Yaw, input.Pitch), (player.Yaw, player.Pitch));
             Assert.Equal(initial.Player.Position, player.Position);
             Assert.Equal(initial.Tick, final.Tick);
-            Assert.Equal(BlockOperation.Break, Assert.Single(final.Results).Operation);
+            Assert.Equal(BlockOperation.Break, result.Result.Operation);
             Assert.NotEmpty(closed.Reason);
         }
         finally
@@ -131,7 +139,9 @@ public sealed class ServerEngineTests
         try
         {
             var initial = await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
-            var moving = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout));
+            var moving =
+                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                    .WaitAsync(Timeout));
             var movingPose = Assert.Single(moving.Players).Pose;
             Assert.NotEqual(initial.Player.Position, movingPose.Position);
             Assert.Equal((-90d, 0d), (movingPose.Yaw, movingPose.Pitch));
@@ -149,21 +159,24 @@ public sealed class ServerEngineTests
                 Assert.Equal(lastRunningUpdate.Tick + 1, queued.Tick);
                 var pose = Assert.Single(queued.Players).Pose;
                 Assert.Equal((-90d, 0d), (pose.Yaw, pose.Pitch));
-                Assert.Empty(queued.Results);
                 lastRunningUpdate = queued;
             }
+
             var lastPose = Assert.Single(lastRunningUpdate.Players).Pose;
 
             server.IsPaused = false;
-            var update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout));
+            var update =
+                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                    .WaitAsync(Timeout));
             Assert.Equal(lastRunningUpdate.Tick + 1, update.Tick);
             Assert.Equal(lastPose, Assert.Single(update.Players).Pose);
-            Assert.Empty(update.Results);
 
             Assert.True(connection.TrySend(new InputStatePacket(1, 0, -90, 0)));
             var started = Stopwatch.GetTimestamp();
-            while (Assert.Single(update.Players).Pose.Position == lastPose.Position && Stopwatch.GetElapsedTime(started) < Timeout)
-                update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout));
+            while (Assert.Single(update.Players).Pose.Position == lastPose.Position &&
+                   Stopwatch.GetElapsedTime(started) < Timeout)
+                update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                    .WaitAsync(Timeout));
             Assert.NotEqual(lastPose.Position, Assert.Single(update.Players).Pose.Position);
         }
         finally
@@ -182,13 +195,14 @@ public sealed class ServerEngineTests
         {
             await Task.Run(() =>
             {
-                var world = new ClientWorld();
+                var game = ClientGameTests.CreateGame();
+                var initial = ClientGameTests.LoadInitialWorld(game, connection);
+                var world = game.World;
                 ClientSession? session = null;
                 try
                 {
-                    var initial = ClientGameTests.LoadInitialWorld(connection, world);
                     Assert.Equal(0L, initial.Tick);
-                    session = new ClientSession(connection, world, initial, 0);
+                    session = ClientGameTests.CreateSession(game, connection, initial, 0);
                     Assert.Throws<InvalidOperationException>(() => server.ConnectInMemory("AnotherPlayer"));
                     server.IsPaused = false;
                     session.SubmitInput(0, 0, 42, 12);
@@ -197,8 +211,9 @@ public sealed class ServerEngineTests
                     while (world.Player.Rotation.Yaw != 42 && Stopwatch.GetElapsedTime(started) < Timeout)
                     {
                         Thread.Sleep(1);
-                        session.ReceivePending(1);
+                        game.ReceivePending();
                     }
+
                     Assert.Equal((42d, 12d), (world.Player.Rotation.Yaw, world.Player.Rotation.Pitch));
                 }
                 finally
@@ -206,6 +221,35 @@ public sealed class ServerEngineTests
                     session?.BeginClose();
                     world.Destroy();
                 }
+            }).WaitAsync(Timeout);
+        }
+        finally
+        {
+            await Task.Run(server.Destroy).WaitAsync(Timeout);
+            connection.Close();
+        }
+    }
+
+    [Fact]
+    public async Task InMemoryInteractionsReplyInOrderBeforeWorldUpdate()
+    {
+        var server = new ServerEngine(false);
+        var connection = server.ConnectInMemory();
+        Assert.True(connection.TrySend(new BlockInteractionPacket(BlockOperation.Place, 0, 0)));
+        Assert.True(connection.TrySend(new BlockInteractionPacket(BlockOperation.Break, 0, 0)));
+        server.Start();
+        try
+        {
+            await Task.Run(() =>
+            {
+                ReceiveInitial(connection);
+                var first = Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(Timeout));
+                var second = Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(Timeout));
+                Assert.Equal(BlockOperation.Place, first.Result.Operation);
+                Assert.Equal(BlockOperation.Break, second.Result.Operation);
+                var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(Timeout));
+                var next = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(Timeout));
+                Assert.Equal(update.Tick + 1, next.Tick);
             }).WaitAsync(Timeout);
         }
         finally

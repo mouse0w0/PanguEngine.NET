@@ -1,11 +1,11 @@
 using PanguEngine.Client.World;
+using PanguEngine.Network.Packets;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
-using PanguEngine.Network.Packets;
-using PanguEngine.Network.Packets.Clientbound;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Client.World;
@@ -76,7 +76,8 @@ public sealed class ClientWorldTests
         Assert.Equal(0, notifications);
         Assert.Equal(7L, world.Tick);
         world.Chunks.SetBlock(position, BuiltinBlocks.Air.DefaultState);
-        var index = localPosition.X | (localPosition.Z << Chunk.BitsX) | (localPosition.Y << (Chunk.BitsX + Chunk.BitsZ));
+        var index = localPosition.X | (localPosition.Z << Chunk.BitsX) |
+                    (localPosition.Y << (Chunk.BitsX + Chunk.BitsZ));
         Assert.Same(BuiltinBlocks.Stone.DefaultState, packet.GetBlock(index));
     }
 
@@ -100,7 +101,7 @@ public sealed class ClientWorldTests
         Assert.Same(source.Type, world.Player.Type);
         Assert.NotSame(source, world.Player);
         var pose = new PlayerPose(new Vector3D<double>(9, 22, 24), 45, 10);
-        world.Apply(new WorldUpdatePacket(8, [new(id, pose)], [], []));
+        world.Apply(new WorldUpdatePacket(8, [new(id, pose)], []));
 
         Assert.Equal(pose.Position, world.Player.Position.Current);
         Assert.Equal(new RotationComponent(pose.Yaw, pose.Pitch), world.Player.Rotation);
@@ -120,19 +121,19 @@ public sealed class ClientWorldTests
         world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default)], 0));
         var controlled = world.Player;
         var pose = new PlayerPose(new Vector3D<double>(3, 4, 5), 40, 10);
-        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, pose)], [], []));
+        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, pose)], []));
         var other = world.Players[remote];
         Assert.Equal(remote, other.NetworkId);
         Assert.Equal(pose.Position, other.Position.Previous);
         Assert.Equal(pose.Position, other.Position.Current);
         var next = pose with { Position = new Vector3D<double>(6, 4, 5) };
-        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, next)], [], []));
+        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, next)], []));
         Assert.Same(controlled, world.Player);
         Assert.Same(controlled, world.Players[self]);
         Assert.Same(other, world.Players[remote]);
         Assert.Equal(pose.Position, other.Position.Previous);
         Assert.Equal(next.Position, other.Position.Current);
-        world.Apply(new WorldUpdatePacket(2, [new(self, default)], [], []));
+        world.Apply(new WorldUpdatePacket(2, [new(self, default)], []));
         Assert.False(other.IsAlive);
         Assert.Single(world.Players);
         world.Destroy();

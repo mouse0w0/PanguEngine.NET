@@ -23,10 +23,14 @@ public sealed class ServerGame
     {
         World = new ServerWorld();
         FlatWorldGenerator.Generate(World);
+        PlayerManager = new PlayerManager(this);
     }
 
     /// <summary>The authoritative world, accessed only from the server thread.</summary>
     public ServerWorld World { get; }
+
+    /// <summary>The play-phase players belonging to this game, accessed from the server game thread.</summary>
+    public PlayerManager PlayerManager { get; }
 
     internal long Tick { get; private set; }
 
@@ -60,17 +64,27 @@ public sealed class ServerGame
 
     internal void BeginTick() => _changes = [];
 
-    internal IReadOnlyList<InteractionResult> Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)
+    internal void Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)
     {
-        var results = new List<InteractionResult>();
-        var context = new ServerPacketContext(this, player, results);
         foreach (var packet in packets)
         {
             if (shutdown && !IsFinalInput(packet))
                 continue;
-            packet.Type.Handle(context, packet);
+            packet.Type.Handle(player, packet);
         }
-        return results;
+    }
+
+    internal WorldUpdatePacket FinishTick(bool advance = true)
+    {
+        if (advance)
+            Advance();
+        return new WorldUpdatePacket(Tick, CapturePlayers(), _changes);
+    }
+
+    internal void ClearInput()
+    {
+        foreach (var player in _players.Values)
+            player.SetMoveIntent(default);
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
@@ -80,36 +94,6 @@ public sealed class ServerGame
     {
         player.SetMoveIntent(new MoveIntentComponent(input.Forward, input.Right));
         player.SetRotation(new RotationComponent(input.Yaw, input.Pitch));
-    }
-
-    internal WorldUpdatePacket FinishTick(bool advance = true)
-    {
-        if (advance)
-            Advance();
-        return new WorldUpdatePacket(Tick, CapturePlayers(), _changes, []);
-    }
-
-    internal void ClearInput()
-    {
-        foreach (var player in _players.Values)
-            player.SetMoveIntent(default);
-    }
-
-    private PlayerState[] CapturePlayers() =>
-        _players.Select(entry => new PlayerState(entry.Key, GetPose(entry.Value))).ToArray();
-
-    internal void Destroy() => World.Destroy();
-
-    private void Advance()
-    {
-        _movement.Update(World.Entities);
-        Tick++;
-    }
-
-    private static PlayerPose GetPose(PlayerEntity player)
-    {
-        var rotation = player.Rotation;
-        return new PlayerPose(player.Position.Current, rotation.Yaw, rotation.Pitch);
     }
 
     internal InteractionResult ApplyInteraction(PlayerEntity player, BlockInteractionPacket packet)
@@ -130,5 +114,22 @@ public sealed class ServerGame
         World.SetBlock(position, state);
         _changes.Add(new BlockChange(position, state));
         return new InteractionResult(packet.Operation, InteractionStatus.Success, position);
+    }
+
+    internal void Destroy() => World.Destroy();
+
+    private void Advance()
+    {
+        _movement.Update(World.Entities);
+        Tick++;
+    }
+
+    private PlayerState[] CapturePlayers() =>
+        _players.Select(entry => new PlayerState(entry.Key, GetPose(entry.Value))).ToArray();
+
+    private static PlayerPose GetPose(PlayerEntity player)
+    {
+        var rotation = player.Rotation;
+        return new PlayerPose(player.Position.Current, rotation.Yaw, rotation.Pitch);
     }
 }

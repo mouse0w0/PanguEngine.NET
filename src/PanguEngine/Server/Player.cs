@@ -8,13 +8,14 @@ using PanguEngine.World.Entities;
 namespace PanguEngine.Server;
 
 /// <summary>Represents a server player that has entered the play phase.</summary>
-/// <remarks>Access the associated entity from the server game thread.</remarks>
+/// <remarks>Access the associated game and entity from the server game thread.</remarks>
 public sealed class Player
 {
     private static readonly Guid OfflineNamespace = new("4f1384dc-d72c-53df-b82b-4347779fc205");
 
-    internal Player(string username, PlayerEntity entity, RemoteSession session)
+    internal Player(ServerGame game, string username, PlayerEntity entity, RemoteSession session)
     {
+        Game = game;
         Id = CreateOfflineId(username);
         Username = username;
         Entity = entity;
@@ -26,6 +27,9 @@ public sealed class Player
 
     /// <summary>The accepted username with its original casing.</summary>
     public string Username { get; }
+
+    /// <summary>The server game this player belongs to.</summary>
+    public ServerGame Game { get; }
 
     /// <summary>The player's character in the authoritative world.</summary>
     public PlayerEntity Entity { get; }

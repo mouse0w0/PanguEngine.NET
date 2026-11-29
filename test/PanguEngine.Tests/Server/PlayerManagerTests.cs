@@ -12,7 +12,7 @@ public sealed class PlayerManagerTests
         var game = new ServerGame();
         try
         {
-            var manager = new PlayerManager();
+            var manager = game.PlayerManager;
             var names = new PlayerNames();
             var online = manager.OnlinePlayers;
             Assert.Empty(online);
@@ -51,7 +51,10 @@ public sealed class PlayerManagerTests
             manager.Remove(bob);
             Assert.Empty(online);
         }
-        finally { game.Destroy(); }
+        finally
+        {
+            game.Destroy();
+        }
     }
 
     [Fact]
@@ -61,14 +64,16 @@ public sealed class PlayerManagerTests
         var secondGame = new ServerGame();
         try
         {
-            var first = new PlayerManager();
-            var second = new PlayerManager();
+            var first = firstGame.PlayerManager;
+            var second = secondGame.PlayerManager;
             var firstNames = new PlayerNames();
             var secondNames = new PlayerNames();
             var alice = first.Add("Alice", firstGame.SpawnPlayerEntity(), CreateSession(firstNames, "Alice"));
             var otherAlice = second.Add("alice", secondGame.SpawnPlayerEntity(), CreateSession(secondNames, "alice"));
             var bob = first.Add("Bob", firstGame.SpawnPlayerEntity(), CreateSession(firstNames, "Bob"));
 
+            Assert.Same(firstGame, alice.Game);
+            Assert.Same(secondGame, otherAlice.Game);
             Assert.Equal(Guid.Parse("f4ac5135-0979-5da5-8c52-f333569305ba"), alice.Id);
             Assert.Equal(alice.Id, otherAlice.Id);
             Assert.NotSame(alice.Entity, otherAlice.Entity);

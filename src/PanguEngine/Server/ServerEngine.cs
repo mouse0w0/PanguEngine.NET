@@ -28,11 +28,13 @@ public sealed class ServerEngine
         IsDedicated = isDedicated;
         _listenEndpoint = listenEndpoint;
         _connection = new InMemoryConnection(_gate);
-        _thread = isDedicated ? Thread.CurrentThread : new Thread(Run)
-        {
-            IsBackground = true,
-            Name = "Pangu integrated server"
-        };
+        _thread = isDedicated
+            ? Thread.CurrentThread
+            : new Thread(Run)
+            {
+                IsBackground = true,
+                Name = "Pangu integrated server"
+            };
     }
 
     /// <summary>The server running in this process.</summary>
@@ -43,9 +45,6 @@ public sealed class ServerEngine
 
     /// <summary>The game owned by the server thread.</summary>
     public ServerGame Game { get; private set; } = null!;
-
-    /// <summary>The play-phase players, accessed from the server game thread.</summary>
-    public PlayerManager PlayerManager { get; } = new();
 
     /// <summary>The number of completed world simulation steps.</summary>
     public long Tick => Interlocked.Read(ref _tick);
@@ -69,6 +68,27 @@ public sealed class ServerEngine
                 Monitor.PulseAll(_gate);
             }
         }
+    }
+
+    /// <summary>Requests normal shutdown without waiting for the server thread.</summary>
+    public void RequestShutdown()
+    {
+        lock (_gate)
+        {
+            if (_shutdownRequested)
+                return;
+            _shutdownRequested = true;
+            if (!IsDedicated)
+                _connection.StopAcceptingRequests(clearPending: _isPaused);
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    /// <summary>Stops the server and waits for its world to be destroyed.</summary>
+    public void Destroy()
+    {
+        RequestShutdown();
+        WaitForExit();
     }
 
     internal static void StartIntegrated()
@@ -96,6 +116,7 @@ public sealed class ServerEngine
         {
             Console.CancelKeyPress -= cancel;
         }
+
         Engine.Shutdown();
     }
 
@@ -127,25 +148,68 @@ public sealed class ServerEngine
         }
     }
 
-    /// <summary>Requests normal shutdown without waiting for the server thread.</summary>
-    public void RequestShutdown()
+    /// <summary>Runs one dedicated Play round, preserving the existing connection order for applying player input.</summary>
+    internal static void RunDedicatedPlayRound(ServerGame game,
+        IReadOnlyList<DedicatedSession> sessions, bool paused, bool shutdown, ref long tick)
     {
-        lock (_gate)
+        if (paused)
+            game.ClearInput();
+        game.BeginTick();
+        var batches = new (Player? Player, IReadOnlyList<ServerboundPacket> Packets)[sessions.Count];
+        for (var i = 0; i < sessions.Count; i++)
         {
-            if (_shutdownRequested)
-                return;
-            _shutdownRequested = true;
-            if (!IsDedicated)
-                _connection.StopAcceptingRequests(clearPending: _isPaused);
-            Monitor.PulseAll(_gate);
+            var entry = sessions[i];
+            if (shutdown && entry.Player is null)
+                entry.Session.Disconnect("The server is shutting down.");
+            var packets = CollectPlayPackets(game, entry.Session, ref entry.Player);
+            batches[i] = (entry.Player, packets);
+        }
+
+        if (!paused)
+        {
+            for (var i = 0; i < batches.Length; i++)
+            {
+                ref var batch = ref batches[i];
+                if (batch.Player is { } player)
+                    game.Apply(player, batch.Packets, shutdown);
+            }
+        }
+
+        var update = game.FinishTick(advance: !paused && !shutdown);
+        Interlocked.Exchange(ref tick, game.Tick);
+        for (var i = 0; i < batches.Length; i++)
+        {
+            var batch = batches[i];
+            if ((!paused || shutdown) && batch.Player is { } player)
+                PublishPlayUpdate(player, update);
+            if (shutdown)
+                sessions[i].Session.Disconnect("The server is shutting down.");
         }
     }
 
-    /// <summary>Stops the server and waits for its world to be destroyed.</summary>
-    public void Destroy()
+    internal static void RemoveClosedDedicatedSessions(ServerGame game,
+        TcpConnectionListener listener, List<DedicatedSession> sessions)
     {
-        RequestShutdown();
-        WaitForExit();
+        foreach (var entry in sessions.Where(entry => entry.Connection.IsClosed &&
+                                                      entry.Session.Preparation.IsCompleted).ToArray())
+        {
+            entry.Session.Preparation.GetAwaiter().GetResult();
+            LeavePlay(game, ref entry.Player);
+            entry.Session.ReleaseNameIfClosed();
+            listener.Remove(entry.Connection);
+            sessions.Remove(entry);
+        }
+    }
+
+    /// <summary>Hands a ready session to Play, or ends its participation when receiving fails or the session closes.</summary>
+    internal static IReadOnlyList<ServerboundPacket> CollectPlayPackets(ServerGame game,
+        RemoteSession session, ref Player? player)
+    {
+        if (TryEnterPlay(game, session, ref player) && session.TryReceiveBatch(out var packets))
+            return packets;
+        LeavePlay(game, ref player);
+        session.ReleaseNameIfClosed();
+        return [];
     }
 
     private void WaitForExit()
@@ -161,6 +225,7 @@ public sealed class ServerEngine
             RunDedicated();
             return;
         }
+
         try
         {
             Game = new ServerGame();
@@ -193,6 +258,7 @@ public sealed class ServerEngine
                                 deadline = clock.Elapsed.TotalSeconds + ServerGame.StepSeconds;
                                 _reschedule = false;
                             }
+
                             var remaining = deadline - clock.Elapsed.TotalSeconds;
                             if (remaining > 0)
                             {
@@ -200,60 +266,69 @@ public sealed class ServerEngine
                                 continue;
                             }
                         }
+
                         if (session is not null)
-                            packets = CollectPlayPackets(Game, PlayerManager, session, ref player);
+                            packets = CollectPlayPackets(Game, session, ref player);
                     }
                 }
+
                 if (pendingSession is not null)
                 {
-                    if (TryEnterPlay(Game, PlayerManager, pendingSession, ref player))
+                    if (TryEnterPlay(Game, pendingSession, ref player))
                         session = pendingSession;
                     else
                     {
-                        LeavePlay(Game, PlayerManager, ref player);
+                        LeavePlay(Game, ref player);
                         pendingSession.ReleaseNameIfClosed();
                     }
+
                     continue;
                 }
+
                 if (clientClosed)
                 {
-                    LeavePlay(Game, PlayerManager, ref player);
+                    LeavePlay(Game, ref player);
                     session!.ReleaseNameIfClosed();
                     session = null;
                     continue;
                 }
+
                 if (shutdownRequested)
                 {
                     if (player is { } finalPlayer && packets.Any(ServerGame.IsFinalInput))
                     {
                         Game.BeginTick();
-                        var results = Game.Apply(finalPlayer, packets, shutdown: true);
-                        PublishPlayUpdate(finalPlayer, Game.FinishTick(advance: false), results);
+                        Game.Apply(finalPlayer, packets, shutdown: true);
+                        PublishPlayUpdate(finalPlayer, Game.FinishTick(advance: false));
                     }
+
                     if (session is not null)
                     {
                         session.Disconnect("The server is shutting down.");
-                        LeavePlay(Game, PlayerManager, ref player);
+                        LeavePlay(Game, ref player);
                         session.ReleaseNameIfClosed();
                     }
                     else
                         _connection.Complete();
+
                     Game.Destroy();
                     break;
                 }
+
                 deadline += ServerGame.StepSeconds;
                 if (paused)
                 {
                     Game.ClearInput();
                     continue;
                 }
+
                 Game.BeginTick();
-                IReadOnlyList<WorldUpdatePacket.InteractionResult> roundResults =
-                    player is not null ? Game.Apply(player, packets) : [];
+                if (player is not null)
+                    Game.Apply(player, packets);
                 var update = Game.FinishTick();
                 Interlocked.Exchange(ref _tick, Game.Tick);
                 if (player is not null)
-                    PublishPlayUpdate(player, update, roundResults);
+                    PublishPlayUpdate(player, update);
             }
         }
         catch (Exception error) when (!IsDedicated)
@@ -287,6 +362,7 @@ public sealed class ServerEngine
                     deadline = clock.Elapsed.TotalSeconds + ServerGame.StepSeconds;
                     _reschedule = false;
                 }
+
                 var remaining = deadline - clock.Elapsed.TotalSeconds;
                 if (!shutdown && remaining > 0)
                 {
@@ -294,6 +370,7 @@ public sealed class ServerEngine
                     continue;
                 }
             }
+
             if (shutdown)
                 listener.StopAccepting();
             accepted.Clear();
@@ -304,12 +381,14 @@ public sealed class ServerEngine
                 var preparation = endpoint.PrepareAsync(manifest, mods, _playerNames);
                 sessions.Add(new DedicatedSession(connection, new RemoteSession(endpoint, preparation, _playerNames)));
             }
-            RunDedicatedPlayRound(Game, PlayerManager, sessions, paused, shutdown, ref _tick);
+
+            RunDedicatedPlayRound(Game, sessions, paused, shutdown, ref _tick);
             if (shutdown)
                 break;
-            RemoveClosedDedicatedSessions(Game, PlayerManager, listener, sessions);
+            RemoveClosedDedicatedSessions(Game, listener, sessions);
             deadline += ServerGame.StepSeconds;
         }
+
         var drainStarted = Stopwatch.GetTimestamp();
         while (sessions.Any(entry => !entry.Connection.IsClosed) &&
                Stopwatch.GetElapsedTime(drainStarted) < NetworkLimits.FrameTimeout)
@@ -318,83 +397,22 @@ public sealed class ServerEngine
                 entry.Connection.ThrowIfFaulted();
             Thread.Sleep(1);
         }
+
         foreach (var entry in sessions)
         {
             entry.Connection.Close("The server is shutting down.");
             entry.Session.Preparation.GetAwaiter().GetResult();
-            LeavePlay(Game, PlayerManager, ref entry.Player);
+            LeavePlay(Game, ref entry.Player);
             entry.Session.ReleaseNameIfClosed();
             listener.Remove(entry.Connection);
         }
+
         Game.Destroy();
-    }
-
-    /// <summary>Runs one dedicated Play round, preserving the existing connection order for applying player input.</summary>
-    internal static void RunDedicatedPlayRound(ServerGame game, PlayerManager players,
-        IReadOnlyList<DedicatedSession> sessions, bool paused, bool shutdown, ref long tick)
-    {
-        if (paused)
-            game.ClearInput();
-        game.BeginTick();
-        var batches = new (Player? Player, IReadOnlyList<ServerboundPacket> Packets,
-            IReadOnlyList<WorldUpdatePacket.InteractionResult> Results)[sessions.Count];
-        for (var i = 0; i < sessions.Count; i++)
-        {
-            var entry = sessions[i];
-            if (shutdown && entry.Player is null)
-                entry.Session.Disconnect("The server is shutting down.");
-            var packets = CollectPlayPackets(game, players, entry.Session, ref entry.Player);
-            batches[i] = (entry.Player, packets, []);
-        }
-        if (!paused)
-        {
-            for (var i = 0; i < batches.Length; i++)
-            {
-                ref var batch = ref batches[i];
-                if (batch.Player is { } player)
-                    batch.Results = game.Apply(player, batch.Packets, shutdown);
-            }
-        }
-        var update = game.FinishTick(advance: !paused && !shutdown);
-        Interlocked.Exchange(ref tick, game.Tick);
-        for (var i = 0; i < batches.Length; i++)
-        {
-            var batch = batches[i];
-            if ((!paused || shutdown) && batch.Player is { } player)
-                PublishPlayUpdate(player, update, batch.Results);
-            if (shutdown)
-                sessions[i].Session.Disconnect("The server is shutting down.");
-        }
-    }
-
-    internal static void RemoveClosedDedicatedSessions(ServerGame game, PlayerManager players,
-        TcpConnectionListener listener, List<DedicatedSession> sessions)
-    {
-        foreach (var entry in sessions.Where(entry => entry.Connection.IsClosed &&
-                     entry.Session.Preparation.IsCompleted).ToArray())
-        {
-            entry.Session.Preparation.GetAwaiter().GetResult();
-            LeavePlay(game, players, ref entry.Player);
-            entry.Session.ReleaseNameIfClosed();
-            listener.Remove(entry.Connection);
-            sessions.Remove(entry);
-        }
-    }
-
-    /// <summary>Hands a ready session to Play, or ends its participation when receiving fails or the session closes.</summary>
-    internal static IReadOnlyList<ServerboundPacket> CollectPlayPackets(ServerGame game, PlayerManager players,
-        RemoteSession session, ref Player? player)
-    {
-        if (TryEnterPlay(game, players, session, ref player) && session.TryReceiveBatch(out var packets))
-            return packets;
-        LeavePlay(game, players, ref player);
-        session.ReleaseNameIfClosed();
-        return [];
     }
 
     /// <summary>Checks Play readiness and admits a ready player without consuming queued input.</summary>
     /// <remarks>On an initial send rejection, the caller must remove the registered player before processing input.</remarks>
-    private static bool TryEnterPlay(ServerGame game, PlayerManager players, RemoteSession session, ref Player? player)
+    private static bool TryEnterPlay(ServerGame game, RemoteSession session, ref Player? player)
     {
         if (session.GetReadyUsername() is not { } username)
             return false;
@@ -402,7 +420,7 @@ public sealed class ServerEngine
             return true;
 
         var entity = game.SpawnPlayerEntity();
-        var joined = players.Add(username, entity, session);
+        var joined = game.PlayerManager.Add(username, entity, session);
         player = joined;
         if (!joined.Session.TrySend(game.CreateInitial(entity.NetworkId)))
             return false;
@@ -411,23 +429,23 @@ public sealed class ServerEngine
             if (!joined.Session.TrySend(chunk))
                 return false;
         }
+
         return joined.Session.FinishInitialWorld();
     }
 
-    private static void LeavePlay(ServerGame game, PlayerManager players, ref Player? player)
+    private static void LeavePlay(ServerGame game, ref Player? player)
     {
         if (player is null)
             return;
         game.RemovePlayerEntity(player.Entity);
-        players.Remove(player);
+        game.PlayerManager.Remove(player);
         player = null;
     }
 
-    private static void PublishPlayUpdate(Player player, WorldUpdatePacket update,
-        IReadOnlyList<WorldUpdatePacket.InteractionResult> results)
+    private static void PublishPlayUpdate(Player player, WorldUpdatePacket update)
     {
         if (!player.Session.IsClosing)
-            player.Session.TrySend(update with { Results = results });
+            player.Session.TrySend(update);
     }
 
     /// <summary>Tracks the accepted connection separately from its current Play player.</summary>

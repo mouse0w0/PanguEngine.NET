@@ -7,7 +7,7 @@ namespace PanguEngine.Network.Packets;
 public sealed class ClientboundPacketType
 {
     private ClientboundPacketType(Type packetClass, PacketReader<ClientboundPacket> read,
-        PacketWriter<ClientboundPacket> write, Action<ClientPacketContext, ClientboundPacket> handle)
+        PacketWriter<ClientboundPacket> write, Action<ClientGame, ClientboundPacket> handle)
     {
         PacketClass = packetClass;
         Read = read;
@@ -18,20 +18,17 @@ public sealed class ClientboundPacketType
     internal Type PacketClass { get; }
     internal PacketReader<ClientboundPacket> Read { get; }
     internal PacketWriter<ClientboundPacket> Write { get; }
-    internal Action<ClientPacketContext, ClientboundPacket> Handle { get; }
+    internal Action<ClientGame, ClientboundPacket> Handle { get; }
 
-    /// <summary>Creates a definition for a packet received on the client game thread after world loading.</summary>
+    /// <summary>Creates a definition for a packet handled on the client game thread.</summary>
     /// <typeparam name="T">The concrete packet type.</typeparam>
     /// <param name="read">Reads a packet of exactly the specified type from its payload.</param>
     /// <param name="write">Writes the packet payload.</param>
-    /// <param name="handle">Handles the packet with the active client game.</param>
+    /// <param name="handle">Handles the packet with the client game.</param>
     /// <returns>The definition to register in the clientbound packet registry.</returns>
+    /// <remarks>Custom packet handlers run after initial world loading.</remarks>
     public static ClientboundPacketType Create<T>(PacketReader<T> read, PacketWriter<T> write,
-        Action<ClientGame, T> handle) where T : ClientboundPacket =>
-        CreateWithContext(read, write, (context, packet) => handle(context.Game!, packet));
-
-    internal static ClientboundPacketType CreateWithContext<T>(PacketReader<T> read, PacketWriter<T> write,
-        Action<ClientPacketContext, T> handle) where T : ClientboundPacket
+        Action<ClientGame, T> handle) where T : ClientboundPacket
     {
         if (typeof(T).IsAbstract)
             throw new InvalidOperationException($"Play packet type '{typeof(T)}' must be concrete.");
@@ -42,7 +39,7 @@ public sealed class ClientboundPacketType
                     throw new InvalidOperationException($"Play packet reader did not produce '{typeof(T)}'.");
                 return packet;
             }, (packet, ref writer) => write((T)packet, ref writer),
-            (context, packet) => handle(context, (T)packet));
+            (game, packet) => handle(game, (T)packet));
     }
 
     internal static void ValidateRegistration(IRegistry<ClientboundPacketType> registry, ResourceKey key,
@@ -51,7 +48,8 @@ public sealed class ClientboundPacketType
         foreach (var entry in registry.Entries)
         {
             if (entry.Value.PacketClass == type.PacketClass)
-                throw new InvalidOperationException($"Play packet class '{type.PacketClass}' is already registered in '{registry.Key}'.");
+                throw new InvalidOperationException(
+                    $"Play packet class '{type.PacketClass}' is already registered in '{registry.Key}'.");
         }
     }
 }
