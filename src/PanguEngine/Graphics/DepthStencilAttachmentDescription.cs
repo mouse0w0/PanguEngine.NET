@@ -55,4 +55,9 @@ public readonly record struct DepthStencilAttachmentDescription
     /// The stencil attachment store operation.
     /// </summary>
     public StoreOperation StencilStoreOperation { get; init; } = StoreOperation.Store;
+
+    /// <summary>
+    /// Whether the attachment is read-only. Pipelines must not write its depth or stencil aspects.
+    /// </summary>
+    public bool ReadOnly { get; init; }
 }

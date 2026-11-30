@@ -144,9 +144,15 @@ internal sealed unsafe class VulkanCommandList : CommandList
             if (depthStencilView is not null)
             {
                 var depthStencil = depthStencilDescription!.Value;
-                TransitionTextureLayout(depthStencilView, ImageLayout.DepthStencilAttachmentOptimal,
-                    PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit,
-                    AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit);
+                if (depthStencil.ReadOnly &&
+                    ((hasDepthAttachment && depthStencil.DepthLoadOperation == LoadOperation.Clear) ||
+                     (hasStencilAttachment && depthStencil.StencilLoadOperation == LoadOperation.Clear)))
+                    throw new InvalidOperationException("Read-only depth/stencil attachments cannot be cleared.");
+                var depthLayout = depthStencil.ReadOnly
+                    ? ImageLayout.DepthStencilReadOnlyOptimal
+                    : ImageLayout.DepthStencilAttachmentOptimal;
+                TransitionTextureLayout(depthStencilView, depthLayout,
+                    VulkanBarrier.GetStageForLayout(depthLayout), VulkanBarrier.GetAccessForLayout(depthLayout));
 
                 ClearValue depthStencilClear = new()
                 {
@@ -163,7 +169,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
                     {
                         SType = StructureType.RenderingAttachmentInfo,
                         ImageView = depthStencilView.ImageView,
-                        ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
+                        ImageLayout = depthLayout,
                         LoadOp = VulkanMapping.ToVulkanLoadOperation(depthStencil.DepthLoadOperation),
                         StoreOp = VulkanMapping.ToVulkanStoreOperation(depthStencil.DepthStoreOperation),
                         ClearValue = depthStencilClear
@@ -176,7 +182,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
                     {
                         SType = StructureType.RenderingAttachmentInfo,
                         ImageView = depthStencilView.ImageView,
-                        ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
+                        ImageLayout = depthLayout,
                         LoadOp = VulkanMapping.ToVulkanLoadOperation(depthStencil.StencilLoadOperation),
                         StoreOp = VulkanMapping.ToVulkanStoreOperation(depthStencil.StencilStoreOperation),
                         ClearValue = depthStencilClear

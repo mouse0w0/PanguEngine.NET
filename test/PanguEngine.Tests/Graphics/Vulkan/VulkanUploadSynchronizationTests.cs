@@ -103,6 +103,11 @@ public sealed class VulkanUploadSynchronizationTests
     [InlineData(ImageLayout.DepthStencilAttachmentOptimal,
         PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit,
         AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit)]
+    [InlineData(ImageLayout.DepthStencilReadOnlyOptimal,
+        PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit |
+        PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.FragmentShaderBit,
+        AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit |
+        AccessFlags2.ShaderSampledReadBit)]
     public void LayoutMappingsExposeDefinedSourceScopes(
         ImageLayout layout,
         PipelineStageFlags2 expectedStage,
@@ -114,6 +119,7 @@ public sealed class VulkanUploadSynchronizationTests
 
     [Theory]
     [InlineData(ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal, true)]
+    [InlineData(ImageLayout.DepthStencilReadOnlyOptimal, ImageLayout.DepthStencilReadOnlyOptimal, true)]
     [InlineData(ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ShaderReadOnlyOptimal, false)]
     [InlineData(ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal, true)]
     public void ImageBarriersCoverLayoutChangesAndSameLayoutWrites(

@@ -233,6 +233,7 @@ internal static unsafe class VulkanBarrier
             ImageLayout.DepthStencilAttachmentOptimal =>
                 PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit,
             ImageLayout.DepthStencilReadOnlyOptimal =>
+                PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit |
                 PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.FragmentShaderBit,
             _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "Unsupported image layout.")
         };
@@ -241,6 +242,7 @@ internal static unsafe class VulkanBarrier
     /// <summary>
     /// Maps an image layout to the source access flags expected for data in that layout.
     /// </summary>
+    /// <remarks>Read-only depth/stencil attachments may still write through attachment store operations.</remarks>
     public static AccessFlags2 GetAccessForLayout(ImageLayout layout)
     {
         return layout switch
@@ -254,6 +256,7 @@ internal static unsafe class VulkanBarrier
             ImageLayout.DepthStencilAttachmentOptimal =>
                 AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit,
             ImageLayout.DepthStencilReadOnlyOptimal =>
+                AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit |
                 AccessFlags2.ShaderSampledReadBit,
             _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "Unsupported image layout.")
         };
