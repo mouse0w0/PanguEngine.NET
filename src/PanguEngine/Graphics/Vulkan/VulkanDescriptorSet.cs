@@ -284,7 +284,7 @@ internal sealed unsafe class VulkanDescriptorSet : DescriptorSet
     {
         var buffer = binding.Buffer as VulkanBuffer
                      ?? throw new InvalidOperationException(
-                          "Descriptor set buffer was not created by the Vulkan backend.");
+                         "Descriptor set buffer was not created by the Vulkan backend.");
         buffer.ThrowIfDestroyed();
         if (!buffer.Usage.HasFlag(requiredUsage))
             throw new InvalidOperationException(
@@ -333,7 +333,7 @@ internal sealed unsafe class VulkanDescriptorSet : DescriptorSet
         {
             ImageView = textureView.ImageView,
             Sampler = sampler.Handle,
-            ImageLayout = ImageLayout.ShaderReadOnlyOptimal
+            ImageLayout = VulkanBarrier.GetSampledLayout(texture.Format)
         };
     }
 
@@ -354,7 +354,7 @@ internal sealed unsafe class VulkanDescriptorSet : DescriptorSet
         imageInfos[index] = new DescriptorImageInfo
         {
             ImageView = textureView.ImageView,
-            ImageLayout = ImageLayout.ShaderReadOnlyOptimal
+            ImageLayout = VulkanBarrier.GetSampledLayout(texture.Format)
         };
     }
 

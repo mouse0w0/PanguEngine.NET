@@ -116,6 +116,12 @@ public abstract class CommandList
     public abstract void EndRendering();
 
     /// <summary>
+    /// Prepares a texture view for shader sampling outside an active rendering operation.
+    /// </summary>
+    /// <param name="textureView">The sampled texture view.</param>
+    public abstract void PrepareForSampling(TextureView textureView);
+
+    /// <summary>
     /// Prepares a color output for presentation.
     /// </summary>
     /// <param name="colorOutput">The color output view to present.</param>

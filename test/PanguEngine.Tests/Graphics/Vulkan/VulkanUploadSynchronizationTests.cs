@@ -113,6 +113,18 @@ public sealed class VulkanUploadSynchronizationTests
     }
 
     [Theory]
+    [InlineData(ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal, true)]
+    [InlineData(ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ShaderReadOnlyOptimal, false)]
+    [InlineData(ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal, true)]
+    public void ImageBarriersCoverLayoutChangesAndSameLayoutWrites(
+        ImageLayout oldLayout,
+        ImageLayout newLayout,
+        bool required)
+    {
+        Assert.Equal(required, VulkanBarrier.RequiresImageBarrier(oldLayout, newLayout));
+    }
+
+    [Theory]
     [InlineData(TextureUsage.TransferDestination | TextureUsage.ColorAttachment,
         ImageLayout.ColorAttachmentOptimal,
         PipelineStageFlags2.ColorAttachmentOutputBit,

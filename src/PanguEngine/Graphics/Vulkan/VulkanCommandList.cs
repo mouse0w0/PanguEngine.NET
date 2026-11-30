@@ -113,16 +113,12 @@ internal sealed unsafe class VulkanCommandList : CommandList
                 ValidateDepthStencilFormat(_graphicsPipeline, renderingDepthStencilFormat);
             }
 
-            foreach (var colorView in colorViews)
-                TrackTextureView(colorView);
-            if (depthStencilView is not null)
-                TrackTextureView(depthStencilView);
-
             var colorAttachments = stackalloc RenderingAttachmentInfo[colorViews.Length];
             for (var i = 0; i < colorViews.Length; i++)
             {
                 TransitionTextureLayout(colorViews[i], ImageLayout.ColorAttachmentOptimal,
-                    PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit);
+                    PipelineStageFlags2.ColorAttachmentOutputBit,
+                    AccessFlags2.ColorAttachmentReadBit | AccessFlags2.ColorAttachmentWriteBit);
 
                 var clearColor = colorDescriptions[i].ClearColor;
                 colorAttachments[i] = new RenderingAttachmentInfo
@@ -483,6 +479,23 @@ internal sealed unsafe class VulkanCommandList : CommandList
     }
 
     /// <inheritdoc/>
+    public override void PrepareForSampling(TextureView textureView)
+    {
+        EnsureRecording();
+        if (_rendering)
+            throw new InvalidOperationException("Sampling preparation must occur outside rendering.");
+        var view = textureView as IVulkanTextureView
+                   ?? throw new InvalidOperationException("Texture view was not created by the Vulkan backend.");
+        ObjectDisposedException.ThrowIf(view.IsDestroyed, textureView);
+        ObjectDisposedException.ThrowIf(view.Texture.IsDestroyed, textureView.Texture);
+        if ((view.Texture.Usage & TextureUsage.Sampled) == 0)
+            throw new InvalidOperationException("Texture was not created with Sampled usage.");
+        var layout = VulkanBarrier.GetSampledLayout(view.Format);
+        TransitionTextureLayout(view, layout,
+            VulkanBarrier.GetStageForLayout(layout), VulkanBarrier.GetAccessForLayout(layout));
+    }
+
+    /// <inheritdoc/>
     public override void PrepareForPresent(TextureView colorOutput)
     {
         EnsureRecording();
@@ -670,7 +683,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
     }
 
     /// <summary>
-    /// Transitions a Vulkan texture view to the requested image layout.
+    /// Synchronizes a Vulkan texture view for the requested use.
     /// </summary>
     /// <param name="view">The texture view to transition.</param>
     /// <param name="newLayout">The requested image layout.</param>
@@ -683,30 +696,23 @@ internal sealed unsafe class VulkanCommandList : CommandList
         AccessFlags2 dstAccessMask)
     {
         var texture = view.Texture;
-        var oldLayout = texture.GetLayout(view.BaseMipLevel, view.BaseArrayLayer);
-        if (oldLayout == newLayout)
-            return;
-
-        VulkanBarrier.RecordImageLayoutTransition(
-            _commandBuffer,
-            texture.Image,
-            view.BaseMipLevel,
-            view.MipLevels,
-            view.BaseArrayLayer,
-            view.ArrayLayers,
-            VulkanMapping.ToVulkanImageAspect(view.Format),
-            oldLayout,
-            newLayout,
-            VulkanBarrier.GetStageForLayout(oldLayout),
-            VulkanBarrier.GetAccessForLayout(oldLayout),
-            dstStageMask,
-            dstAccessMask);
+        TrackTextureView(view);
         for (var mipLevel = view.BaseMipLevel; mipLevel < view.BaseMipLevel + view.MipLevels; mipLevel++)
         {
             for (var arrayLayer = view.BaseArrayLayer;
                  arrayLayer < view.BaseArrayLayer + view.ArrayLayers;
                  arrayLayer++)
+            {
+                var oldLayout = texture.GetLayout(mipLevel, arrayLayer);
+                if (!VulkanBarrier.RequiresImageBarrier(oldLayout, newLayout))
+                    continue;
+                VulkanBarrier.RecordImageLayoutTransition(
+                    _commandBuffer, texture.Image, mipLevel, 1, arrayLayer, 1,
+                    VulkanMapping.ToVulkanImageAspect(view.Format), oldLayout, newLayout,
+                    VulkanBarrier.GetStageForLayout(oldLayout), VulkanBarrier.GetAccessForLayout(oldLayout),
+                    dstStageMask, dstAccessMask);
                 texture.SetLayout(mipLevel, arrayLayer, newLayout);
+            }
         }
     }
 

@@ -17,6 +17,22 @@ internal readonly record struct VulkanImageState(
 /// </summary>
 internal static unsafe class VulkanBarrier
 {
+    internal static bool RequiresImageBarrier(ImageLayout oldLayout, ImageLayout newLayout)
+    {
+        const AccessFlags2 writes = AccessFlags2.ColorAttachmentWriteBit |
+                                    AccessFlags2.DepthStencilAttachmentWriteBit |
+                                    AccessFlags2.TransferWriteBit;
+        return oldLayout != newLayout || (GetAccessForLayout(oldLayout) & writes) != 0;
+    }
+
+    internal static ImageLayout GetSampledLayout(TextureFormat format) => format switch
+    {
+        TextureFormat.Depth32Float => ImageLayout.DepthStencilReadOnlyOptimal,
+        TextureFormat.Depth24UnormStencil8 => throw new NotSupportedException(
+            "Sampling combined depth/stencil views is not supported."),
+        _ => ImageLayout.ShaderReadOnlyOptimal
+    };
+
     internal static VulkanAccessScope GetBufferUploadDestination(BufferUsageFlags usage)
     {
         var stage = PipelineStageFlags2.TransferBit;
@@ -216,6 +232,8 @@ internal static unsafe class VulkanBarrier
             ImageLayout.PresentSrcKhr => PipelineStageFlags2.BottomOfPipeBit,
             ImageLayout.DepthStencilAttachmentOptimal =>
                 PipelineStageFlags2.EarlyFragmentTestsBit | PipelineStageFlags2.LateFragmentTestsBit,
+            ImageLayout.DepthStencilReadOnlyOptimal =>
+                PipelineStageFlags2.VertexShaderBit | PipelineStageFlags2.FragmentShaderBit,
             _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "Unsupported image layout.")
         };
     }
@@ -235,6 +253,8 @@ internal static unsafe class VulkanBarrier
             ImageLayout.TransferSrcOptimal => AccessFlags2.TransferReadBit,
             ImageLayout.DepthStencilAttachmentOptimal =>
                 AccessFlags2.DepthStencilAttachmentReadBit | AccessFlags2.DepthStencilAttachmentWriteBit,
+            ImageLayout.DepthStencilReadOnlyOptimal =>
+                AccessFlags2.ShaderSampledReadBit,
             _ => throw new ArgumentOutOfRangeException(nameof(layout), layout, "Unsupported image layout.")
         };
     }
