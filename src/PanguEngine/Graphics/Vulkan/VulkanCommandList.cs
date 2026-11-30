@@ -87,6 +87,9 @@ internal sealed unsafe class VulkanCommandList : CommandList
 
         var colorDescriptions = description.ColorAttachments;
         var colorAttachmentCount = colorDescriptions.Length;
+        if (colorAttachmentCount == 0 && !description.DepthStencilAttachment.HasValue)
+            throw new InvalidOperationException(
+                "Rendering must include at least one color or depth/stencil attachment.");
         EnsureColorAttachmentCapacity(colorAttachmentCount);
 
         try
@@ -611,9 +614,6 @@ internal sealed unsafe class VulkanCommandList : CommandList
         uint height,
         Span<IVulkanTextureView> result)
     {
-        if (attachments.Length == 0)
-            throw new InvalidOperationException("Rendering must include at least one color attachment.");
-
         for (var i = 0; i < attachments.Length; i++)
             result[i] = GetColorAttachment(attachments[i].Attachment, width, height);
     }

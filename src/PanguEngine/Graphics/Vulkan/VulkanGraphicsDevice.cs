@@ -417,8 +417,9 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
                 nameof(description));
 
         var colorFormats = description.ColorAttachmentFormats;
-        if (colorFormats.Length == 0)
-            throw new InvalidOperationException("At least one color attachment format must be specified.");
+        if (colorFormats.Length == 0 && description.DepthStencilAttachmentFormat == TextureFormat.Undefined)
+            throw new InvalidOperationException(
+                "At least one color or depth/stencil attachment format must be specified.");
         foreach (var colorFormat in colorFormats)
         {
             if (colorFormat == TextureFormat.Undefined)
