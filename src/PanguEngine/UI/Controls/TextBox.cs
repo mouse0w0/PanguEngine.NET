@@ -1,7 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
-using PanguEngine.ComponentModel;
-using PanguEngine.Desktop;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Input;
 using PanguEngine.UI.Drawing;
@@ -10,453 +6,38 @@ using PanguEngine.UI.Styling;
 
 namespace PanguEngine.UI.Controls;
 
-/// <summary>
-/// Provides an editable single-line plain text control.
-/// </summary>
-public sealed class TextBox : Control
+/// <summary>Provides an editable single-line plain text control.</summary>
+public sealed class TextBox : TextInputBase
 {
-    /// <summary>
-    /// Identifies the <see cref="Text"/> property.
-    /// </summary>
-    public static readonly Property<string> TextProperty =
-        Property.Register<TextBox, string>(
-            nameof(Text),
-            string.Empty,
-            onChanged: static (node, oldValue, newValue) =>
-            {
-                node.InvalidateMeasure();
-                node.OnTextChanged(oldValue, newValue);
-            },
-            validate: static value => value is not null,
-            validationMessage: "Text cannot be null.");
-
-    /// <summary>
-    /// Identifies the <see cref="Placeholder"/> property.
-    /// </summary>
-    public static readonly Property<string> PlaceholderProperty =
-        Property.Register<TextBox, string>(
-            nameof(Placeholder),
-            string.Empty,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
-            validate: static value => value is not null,
-            validationMessage: "Placeholder cannot be null.");
-
-    /// <summary>
-    /// Identifies the <see cref="PlaceholderColor"/> property.
-    /// </summary>
-    public static readonly Property<Color> PlaceholderColorProperty =
-        Property.Register<TextBox, Color>(
-            nameof(PlaceholderColor),
-            new Color(139, 148, 160));
-
-    /// <summary>
-    /// Identifies the <see cref="SelectionBackgroundColor"/> property.
-    /// </summary>
-    public static readonly Property<Color> SelectionBackgroundColorProperty =
-        Property.Register<TextBox, Color>(
-            nameof(SelectionBackgroundColor),
-            new Color(47, 100, 160));
-
-    /// <summary>
-    /// Identifies the <see cref="CaretColor"/> property.
-    /// </summary>
-    public static readonly Property<Color> CaretColorProperty =
-        Property.Register<TextBox, Color>(
-            nameof(CaretColor),
-            new Color(242, 244, 247));
-
-    /// <summary>
-    /// Identifies the <see cref="IsReadOnly"/> property.
-    /// </summary>
-    public static readonly Property<bool> IsReadOnlyProperty =
-        Property.Register<TextBox, bool>(
-            nameof(IsReadOnly),
-            false,
-            onChanged: static (node, _, _) => node.ResetCaretPhase());
-
-    static TextBox()
-    {
-        CssRegistry.RegisterElement<TextBox>("TextBox");
-        CssRegistry.RegisterProperty<TextBox, Color>(
-            "placeholder-color", PlaceholderColorProperty, CssValueConverters.ParseColor);
-        CssRegistry.RegisterProperty<TextBox, Color>(
-            "selection-background-color", SelectionBackgroundColorProperty, CssValueConverters.ParseColor);
-        CssRegistry.RegisterProperty<TextBox, Color>("caret-color", CaretColorProperty,
-            CssValueConverters.ParseColor);
-    }
-
-    private static readonly KeyBindings<TextBox> KeyBindings =
-        new KeyBindings<TextBox>()
-            .AddBinding(
-                Key.Left,
-                static (textBox, _) => textBox.MoveByTextElement(-1, extend: false))
-            .AddBinding(
-                Key.Left,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveByTextElement(-1, extend: true))
-            .AddBinding(
-                Key.Right,
-                static (textBox, _) => textBox.MoveByTextElement(1, extend: false))
-            .AddBinding(
-                Key.Right,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveByTextElement(1, extend: true))
-            .AddBinding(
-                Key.Home,
-                static (textBox, _) => textBox.MoveTo(0, extend: false))
-            .AddBinding(
-                Key.Home,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveTo(0, extend: true))
-            .AddBinding(
-                Key.End,
-                static (textBox, _) => textBox.MoveTo(textBox.Text.Length, extend: false))
-            .AddBinding(
-                Key.End,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveTo(textBox.Text.Length, extend: true))
-            .AddBinding(
-                Key.Backspace,
-                static (textBox, _) => textBox.Delete(
-                    -1,
-                    byWord: false,
-                    TextEditingState.DeleteKind.Backspace))
-            .AddBinding(
-                Key.Delete,
-                static (textBox, _) => textBox.Delete(
-                    1,
-                    byWord: false,
-                    TextEditingState.DeleteKind.Delete))
-            .AddBinding(
-                Key.Delete,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.Cut())
-            .AddBinding(
-                Key.Insert,
-                KeyModifiers.Shift,
-                static (textBox, _) => textBox.Paste())
-            .AddBinding(
-                Key.Left,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.MoveByWord(-1, extend: false))
-            .AddBinding(
-                Key.Left,
-                KeyModifiers.Control | KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveByWord(-1, extend: true))
-            .AddBinding(
-                Key.Right,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.MoveByWord(1, extend: false))
-            .AddBinding(
-                Key.Right,
-                KeyModifiers.Control | KeyModifiers.Shift,
-                static (textBox, _) => textBox.MoveByWord(1, extend: true))
-            .AddBinding(
-                Key.Backspace,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Delete(
-                    -1,
-                    byWord: true,
-                    TextEditingState.DeleteKind.Backspace))
-            .AddBinding(
-                Key.Delete,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Delete(
-                    1,
-                    byWord: true,
-                    TextEditingState.DeleteKind.Delete))
-            .AddBinding(
-                Key.A,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.SelectAll())
-            .AddBinding(
-                Key.C,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Copy())
-            .AddBinding(
-                Key.Insert,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Copy())
-            .AddBinding(
-                Key.X,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Cut())
-            .AddBinding(
-                Key.V,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Paste())
-            .AddBinding(
-                Key.Z,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Undo())
-            .AddBinding(
-                Key.Z,
-                KeyModifiers.Control | KeyModifiers.Shift,
-                static (textBox, _) => textBox.Redo())
-            .AddBinding(
-                Key.Y,
-                KeyModifiers.Control,
-                static (textBox, _) => textBox.Redo());
-
-    private readonly TextEditingState _editingState = new();
-    private CaretStop[] _caretStops = [new(0, 0)];
-    private TextEditingState.Change? _pendingChange;
     private TextLayout? _layout;
-    private double _caretWidth = 1;
+    private TextCaretMap? _caretMap;
     private double _horizontalOffset;
     private double _textY;
-    private long _caretPhaseStart = Stopwatch.GetTimestamp();
     private bool _isDraggingSelection;
     private bool _drawLayout;
     private bool _layoutIsPlaceholder;
 
-    /// <summary>
-    /// Initializes a focusable text box.
-    /// </summary>
+    static TextBox() => CssRegistry.RegisterElement<TextBox>("TextBox");
+
+    /// <summary>Initializes a single-line text input control.</summary>
     public TextBox()
     {
-        Focusable = true;
-    }
-
-    /// <summary>
-    /// Gets or sets the plain UTF-16 text value.
-    /// </summary>
-    /// <exception cref="ArgumentException">Thrown when the value is null.</exception>
-    public string Text
-    {
-        get => GetValue(TextProperty);
-        set => SetValue(TextProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the text displayed while <see cref="Text"/> is empty.
-    /// </summary>
-    /// <exception cref="ArgumentException">Thrown when the value is null.</exception>
-    public string Placeholder
-    {
-        get => GetValue(PlaceholderProperty);
-        set => SetValue(PlaceholderProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the non-premultiplied placeholder text color.
-    /// </summary>
-    public Color PlaceholderColor
-    {
-        get => GetValue(PlaceholderColorProperty);
-        set => SetValue(PlaceholderColorProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the non-premultiplied selection background color.
-    /// </summary>
-    public Color SelectionBackgroundColor
-    {
-        get => GetValue(SelectionBackgroundColorProperty);
-        set => SetValue(SelectionBackgroundColorProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the non-premultiplied caret color.
-    /// </summary>
-    public Color CaretColor
-    {
-        get => GetValue(CaretColorProperty);
-        set => SetValue(CaretColorProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets whether user input can modify the text.
-    /// </summary>
-    public bool IsReadOnly
-    {
-        get => GetValue(IsReadOnlyProperty);
-        set => SetValue(IsReadOnlyProperty, value);
-    }
-
-    /// <summary>
-    /// Gets the UTF-16 offset of the selection extent.
-    /// </summary>
-    public int CaretIndex => _editingState.Caret;
-
-    /// <summary>
-    /// Gets the lowest UTF-16 offset in the current selection.
-    /// </summary>
-    public int SelectionStart => _editingState.SelectionStart;
-
-    /// <summary>
-    /// Gets the UTF-16 length of the current selection.
-    /// </summary>
-    public int SelectionLength => _editingState.SelectionLength;
-
-    /// <summary>
-    /// Gets the currently selected text.
-    /// </summary>
-    public string SelectedText => Text.Substring(SelectionStart, SelectionLength);
-
-    /// <summary>
-    /// Gets whether an edit can be undone.
-    /// </summary>
-    public bool CanUndo => _editingState.CanUndo;
-
-    /// <summary>
-    /// Gets whether an undone edit can be redone.
-    /// </summary>
-    public bool CanRedo => _editingState.CanRedo;
-
-    /// <summary>
-    /// Selects a UTF-16 range on text element boundaries.
-    /// </summary>
-    /// <param name="start">The selection start.</param>
-    /// <param name="length">The selection length.</param>
-    public void Select(int start, int length)
-    {
-        VerifyEditingAccess();
-        _editingState.Select(Text, start, length);
-        SelectionChanged();
-    }
-
-    /// <summary>
-    /// Selects the entire text value.
-    /// </summary>
-    public void SelectAll()
-    {
-        VerifyEditingAccess();
-        _editingState.SelectAll(Text);
-        SelectionChanged();
-    }
-
-    /// <summary>
-    /// Collapses the selection at the current caret position.
-    /// </summary>
-    public void ClearSelection()
-    {
-        VerifyEditingAccess();
-        _editingState.ClearSelection();
-        SelectionChanged();
-    }
-
-    /// <summary>
-    /// Copies the selected text to the shared system clipboard.
-    /// </summary>
-    public void Copy() => Copy(UIToolkit.Clipboard);
-
-    internal void Copy(Clipboard? clipboard)
-    {
-        VerifyEditingAccess();
-        if (clipboard is null || SelectionLength == 0)
-            return;
-        clipboard.SetText(SelectedText);
-    }
-
-    /// <summary>
-    /// Copies and removes the selected text when editing is enabled.
-    /// </summary>
-    public void Cut() => Cut(UIToolkit.Clipboard);
-
-    internal void Cut(Clipboard? clipboard)
-    {
-        VerifyEditingAccess();
-        if (IsReadOnly || clipboard is null || SelectionLength == 0)
-            return;
-
-        clipboard.SetText(SelectedText);
-        CommitChange(_editingState.CreateDelete(
-            Text,
-            -1,
-            byWord: false,
-            TextEditingState.DeleteKind.Cut));
-    }
-
-    /// <summary>
-    /// Replaces the selection with text from the shared system clipboard.
-    /// </summary>
-    public void Paste() => Paste(UIToolkit.Clipboard);
-
-    internal void Paste(Clipboard? clipboard)
-    {
-        VerifyEditingAccess();
-        if (IsReadOnly || clipboard is null)
-            return;
-
-        if (!clipboard.TryGetText(out var clipboardText))
-            return;
-        var text = FilterInput(clipboardText);
-        if (text.Length == 0)
-            return;
-        CommitChange(_editingState.CreateInsert(Text, text, TextEditingState.InsertKind.Paste));
-    }
-
-    /// <summary>
-    /// Undoes the most recent edit group.
-    /// </summary>
-    public void Undo()
-    {
-        VerifyEditingAccess();
-        if (!IsReadOnly && _editingState.TryCreateUndo(Text, out var change))
-            CommitChange(change);
-    }
-
-    /// <summary>
-    /// Redoes the most recently undone edit group.
-    /// </summary>
-    public void Redo()
-    {
-        VerifyEditingAccess();
-        if (!IsReadOnly && _editingState.TryCreateRedo(Text, out var change))
-            CommitChange(change);
-    }
-
-    private void OnTextChanged(string oldValue, string newValue)
-    {
-        if (_pendingChange is { } pending &&
-            string.Equals(pending.ExpectedText, oldValue, StringComparison.Ordinal) &&
-            string.Equals(pending.Text, newValue, StringComparison.Ordinal))
-        {
-            _editingState.Apply(pending);
-        }
-        else
-            _editingState.SynchronizeExternalText(newValue);
-
-        ResetCaretPhase();
     }
 
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        var text = Text;
-        var placeholder = Placeholder;
-        string layoutText;
-        _layoutIsPlaceholder = text.Length == 0 && placeholder.Length != 0;
-        _drawLayout = text.Length != 0 || placeholder.Length != 0;
-        if (text.Length != 0)
-            layoutText = CreateDisplayProjection(text);
-        else if (placeholder.Length != 0)
-            layoutText = CreateDisplayProjection(placeholder);
-        else
-            layoutText = " ";
-
-        _layout = UIToolkit.TextLayoutEngine.Layout(new TextLayoutRequest(
-            layoutText,
-            CreateFontRequest(),
-            FontSize,
-            availableSize.Width,
-            LineHeight,
-            TextWrapping.NoWrap,
-            TextAlignment.Left));
-        _caretWidth = GetCaretWidth();
-        _caretStops = text.Length == 0
-            ? [new CaretStop(0, 0)]
-            : CreateCaretStops(text, _layout);
-
-        return new Size(Math.Min(_caretWidth, availableSize.Width), _layout.Height);
+        _layoutIsPlaceholder = Text.Length == 0 && Placeholder.Length != 0;
+        _drawLayout = Text.Length != 0 || Placeholder.Length != 0;
+        _layout = CreateTextLayout(_layoutIsPlaceholder ? Placeholder : Text, availableSize.Width, TextWrapping.NoWrap);
+        _caretMap = Text.Length == 0 ? null : new TextCaretMap(Text, _layout);
+        return new Size(Math.Min(CaretWidth, availableSize.Width), _layout.Height);
     }
 
     /// <inheritdoc />
     protected override void ArrangeContent(Rect contentBounds)
     {
-        var layout = _layout!;
-        _textY = contentBounds.Y + (contentBounds.Height - layout.Height) / 2;
+        _textY = contentBounds.Y + (contentBounds.Height - _layout!.Height) / 2;
         EnsureCaretVisible(contentBounds);
     }
 
@@ -465,72 +46,65 @@ public sealed class TextBox : Control
     {
         base.DrawCore(context);
         var layout = _layout!;
-        var contentBounds = ContentBounds;
-        using (context.PushClip(contentBounds))
+        var bounds = ContentBounds;
+        using (context.PushClip(bounds))
         {
             if (IsFocused && SelectionLength != 0)
             {
                 var start = GetCaretX(SelectionStart);
                 var end = GetCaretX(SelectionStart + SelectionLength);
-                context.FillRectangle(
-                    new Rect(
-                        contentBounds.X + start - _horizontalOffset,
-                        _textY,
-                        end - start,
-                        layout.Height),
-                    SelectionBackgroundColor);
+                context.FillRectangle(new Rect(bounds.X + start - _horizontalOffset, _textY,
+                    end - start, layout.Height), SelectionBackgroundColor);
             }
-
             if (_drawLayout)
-            {
-                context.DrawText(
-                    new Point(
-                        contentBounds.X - (_layoutIsPlaceholder ? 0 : _horizontalOffset),
-                        _textY),
-                    layout,
-                    FontSize,
-                    _layoutIsPlaceholder ? PlaceholderColor : Color);
-            }
-
+                context.DrawText(new Point(bounds.X - (_layoutIsPlaceholder ? 0 : _horizontalOffset), _textY),
+                    layout, FontSize, _layoutIsPlaceholder ? PlaceholderColor : Color);
             if (IsEnabled && IsFocused && !IsReadOnly && SelectionLength == 0 && IsCaretVisible())
-            {
-                context.FillRectangle(
-                    new Rect(
-                        contentBounds.X + GetCaretX(CaretIndex) - _horizontalOffset,
-                        _textY,
-                        _caretWidth,
-                        layout.Height),
-                    CaretColor);
-            }
+                context.FillRectangle(new Rect(bounds.X + GetCaretX(CaretIndex) - _horizontalOffset,
+                    _textY, CaretWidth, layout.Height), CaretColor);
         }
     }
 
     /// <inheritdoc />
-    protected override void OnTextInput(TextInputEventArgs eventArgs)
+    protected override string FilterInput(string text)
     {
-        base.OnTextInput(eventArgs);
-        if (!IsFocused)
-            return;
-
-        eventArgs.Handled = true;
-        if (IsReadOnly)
-            return;
-        var text = FilterInput(eventArgs.Text);
-        if (text.Length != 0)
+        for (var index = 0; index < text.Length; index++)
         {
-            CommitChange(_editingState.CreateInsert(
-                Text,
-                text,
-                TextEditingState.InsertKind.Typing));
+            if (text[index] is '\r' or '\n' or '\u2028' or '\u2029')
+                return text[..index];
         }
+        return text;
     }
 
     /// <inheritdoc />
-    protected override void OnKeyDown(KeyEventArgs eventArgs)
+    protected override string GetDisplayText(string text) => string.Create(text.Length, text,
+        static (destination, source) =>
+        {
+            for (var index = 0; index < source.Length; index++)
+                destination[index] = source[index] is '\t' or '\r' or '\n' or '\u2028' or '\u2029' ? ' ' : source[index];
+        });
+
+    /// <inheritdoc />
+    protected override void OnSelectionChanged()
     {
-        base.OnKeyDown(eventArgs);
-        if (IsFocused && KeyBindings.TryHandle(this, eventArgs, KeyAction.Press))
-            eventArgs.Handled = true;
+        base.OnSelectionChanged();
+        if (IsArrangeValid)
+            EnsureCaretVisible(ContentBounds);
+    }
+
+    /// <inheritdoc />
+    protected override void OnGotFocus(FocusChangedEventArgs eventArgs)
+    {
+        if (IsArrangeValid)
+            EnsureCaretVisible(ContentBounds);
+        base.OnGotFocus(eventArgs);
+    }
+
+    /// <inheritdoc />
+    protected override void OnLostFocus(FocusChangedEventArgs eventArgs)
+    {
+        _isDraggingSelection = false;
+        base.OnLostFocus(eventArgs);
     }
 
     /// <inheritdoc />
@@ -539,14 +113,12 @@ public sealed class TextBox : Control
         base.OnPointerPressed(eventArgs);
         if (eventArgs.Button != MouseButton.Left || !IsFocused)
             return;
-
         var caret = HitTestCaret(eventArgs.GetPosition(this).X);
         if ((eventArgs.Modifiers & KeyModifiers.Shift) != 0)
-            _editingState.MoveTo(Text, caret, extend: true);
+            MoveCaretTo(caret, true);
         else
-            _editingState.Select(Text, caret, 0);
+            Select(caret, 0);
         _isDraggingSelection = true;
-        SelectionChanged();
         eventArgs.Handled = true;
     }
 
@@ -559,15 +131,8 @@ public sealed class TextBox : Control
             _isDraggingSelection = false;
             return;
         }
-
-        if (!IsArrangeValid)
-        {
-            eventArgs.Handled = true;
-            return;
-        }
-
-        _editingState.MoveTo(Text, HitTestCaret(eventArgs.GetPosition(this).X), extend: true);
-        SelectionChanged();
+        if (IsArrangeValid)
+            MoveCaretTo(HitTestCaret(eventArgs.GetPosition(this).X), true);
         eventArgs.Handled = true;
     }
 
@@ -577,9 +142,15 @@ public sealed class TextBox : Control
         base.OnPointerReleased(eventArgs);
         if (eventArgs.Button != MouseButton.Left || !_isDraggingSelection)
             return;
-
         _isDraggingSelection = false;
         eventArgs.Handled = true;
+    }
+
+    /// <inheritdoc />
+    protected override void OnPointerCanceled(PointerButtonEventArgs eventArgs)
+    {
+        _isDraggingSelection = false;
+        base.OnPointerCanceled(eventArgs);
     }
 
     /// <inheritdoc />
@@ -590,231 +161,30 @@ public sealed class TextBox : Control
             eventArgs.Handled = true;
     }
 
-    /// <inheritdoc />
-    protected override void OnGotFocus(FocusChangedEventArgs eventArgs)
+    private void EnsureCaretVisible(Rect bounds)
     {
-        ResetCaretPhase();
-        EnsureCaretVisibleIfArranged();
-        base.OnGotFocus(eventArgs);
-    }
-
-    /// <inheritdoc />
-    protected override void OnLostFocus(FocusChangedEventArgs eventArgs)
-    {
-        _isDraggingSelection = false;
-        _editingState.EndEditGroup();
-        base.OnLostFocus(eventArgs);
-    }
-
-    private void MoveByTextElement(int direction, bool extend)
-    {
-        _editingState.MoveByTextElement(Text, direction, extend);
-        SelectionChanged();
-    }
-
-    private void MoveByWord(int direction, bool extend)
-    {
-        _editingState.MoveByWord(Text, direction, extend);
-        SelectionChanged();
-    }
-
-    private void MoveTo(int index, bool extend)
-    {
-        _editingState.MoveTo(Text, index, extend);
-        SelectionChanged();
-    }
-
-    private void Delete(int direction, bool byWord, TextEditingState.DeleteKind kind)
-    {
-        if (IsReadOnly)
-            return;
-        CommitChange(_editingState.CreateDelete(Text, direction, byWord, kind));
-    }
-
-    private void CommitChange(TextEditingState.Change change)
-    {
-        if (!change.ChangesText)
-        {
-            _editingState.Apply(change);
-            SelectionChanged();
-            return;
-        }
-
-        _pendingChange = change;
-        try
-        {
-            Text = change.Text;
-        }
-        finally
-        {
-            _pendingChange = null;
-        }
-    }
-
-    private void SelectionChanged()
-    {
-        ResetCaretPhase();
-        EnsureCaretVisibleIfArranged();
-    }
-
-    private void VerifyEditingAccess() => Scene?.VerifyTreeAccess();
-
-    private void EnsureCaretVisibleIfArranged()
-    {
-        if (IsArrangeValid)
-            EnsureCaretVisible(ContentBounds);
-    }
-
-    private void EnsureCaretVisible(Rect contentBounds)
-    {
-        var layoutWidth = _layout?.Width ?? 0;
-        var maximumOffset = Math.Max(0, layoutWidth + _caretWidth - contentBounds.Width);
-        _horizontalOffset = Math.Clamp(_horizontalOffset, 0, maximumOffset);
+        var width = Text.Length == 0 ? 0 : _layout!.Width;
+        var maximum = Math.Max(0, width + CaretWidth - bounds.Width);
         var caretX = GetCaretX(CaretIndex);
+        _horizontalOffset = Math.Clamp(_horizontalOffset, 0, maximum);
         if (caretX < _horizontalOffset)
             _horizontalOffset = caretX;
-        else if (caretX + _caretWidth > _horizontalOffset + contentBounds.Width)
-            _horizontalOffset = caretX + _caretWidth - contentBounds.Width;
-        _horizontalOffset = Math.Clamp(_horizontalOffset, 0, maximumOffset);
+        else if (caretX + CaretWidth > _horizontalOffset + bounds.Width)
+            _horizontalOffset = caretX + CaretWidth - bounds.Width;
+        _horizontalOffset = Math.Clamp(_horizontalOffset, 0, maximum);
     }
 
     private int HitTestCaret(double localX)
     {
-        if (_caretStops.Length == 1)
+        if (_caretMap is null)
             return 0;
-        var contentBounds = ContentBounds;
-        if (localX <= contentBounds.X)
-            return _caretStops[0].Index;
-        if (localX >= contentBounds.X + contentBounds.Width)
-            return _caretStops[^1].Index;
-
-        var x = localX - contentBounds.X + _horizontalOffset;
-        for (var index = 1; index < _caretStops.Length; index++)
-        {
-            var midpoint = (_caretStops[index - 1].X + _caretStops[index].X) / 2;
-            if (x < midpoint)
-                return _caretStops[index - 1].Index;
-        }
-
-        return _caretStops[^1].Index;
+        var bounds = ContentBounds;
+        if (localX <= bounds.X)
+            return 0;
+        if (localX >= bounds.X + bounds.Width)
+            return Text.Length;
+        return _caretMap.HitTest(0, localX - bounds.X + _horizontalOffset).Index;
     }
 
-    private double GetCaretX(int index)
-    {
-        var stopIndex = Array.BinarySearch(
-            _caretStops,
-            new CaretStop(index, 0),
-            CaretStopIndexComparer.Instance);
-        return _caretStops[stopIndex].X;
-    }
-
-    private double GetCaretWidth()
-    {
-        var scene = Scene;
-        return scene?.UseLayoutRounding ?? true
-            ? LayoutHelper.RoundLayoutValue(1, scene?.Scale ?? 1)
-            : 1;
-    }
-
-    private void ResetCaretPhase() => _caretPhaseStart = Stopwatch.GetTimestamp();
-
-    private bool IsCaretVisible()
-    {
-        var halfPeriod = Stopwatch.Frequency / 2;
-        return (Stopwatch.GetTimestamp() - _caretPhaseStart) / halfPeriod % 2 == 0;
-    }
-
-    private static string FilterInput(string text)
-    {
-        for (var index = 0; index < text.Length; index++)
-        {
-            if (text[index] is not ('\r' or '\n' or '\u2028' or '\u2029'))
-                continue;
-            text = text[..index];
-            break;
-        }
-
-        return text.Replace('\t', ' ');
-    }
-
-    private static string CreateDisplayProjection(string text) =>
-        string.Create(text.Length, text, static (destination, source) =>
-        {
-            for (var index = 0; index < source.Length; index++)
-            {
-                destination[index] = source[index] is '\r' or '\n' or '\u2028' or '\u2029' or '\t'
-                    ? ' '
-                    : source[index];
-            }
-        });
-
-    private static CaretStop[] CreateCaretStops(string text, TextLayout layout)
-    {
-        var sourcePositions = new SortedDictionary<int, double>();
-        foreach (var line in layout.Lines)
-        {
-            foreach (var run in line.GlyphRuns)
-            {
-                foreach (var glyph in run.Glyphs)
-                {
-                    if (!sourcePositions.TryGetValue(glyph.Cluster, out var x) || glyph.X < x)
-                        sourcePositions[glyph.Cluster] = glyph.X;
-                }
-            }
-        }
-
-        sourcePositions[0] = 0;
-        sourcePositions[text.Length] = layout.Width;
-
-        var clusterIndices = sourcePositions.Keys.ToArray();
-        var clusterPositions = sourcePositions.Values.ToArray();
-        var elementIndices = StringInfo.ParseCombiningCharacters(text);
-        var sourceStops = new int[elementIndices.Length + 1];
-        elementIndices.CopyTo(sourceStops, 0);
-        sourceStops[^1] = text.Length;
-        var result = new CaretStop[sourceStops.Length];
-        var previousX = 0d;
-        for (var stopIndex = 0; stopIndex < sourceStops.Length; stopIndex++)
-        {
-            var sourceIndex = sourceStops[stopIndex];
-            var exactCluster = Array.BinarySearch(clusterIndices, sourceIndex);
-            double x;
-            if (exactCluster >= 0)
-                x = clusterPositions[exactCluster];
-            else
-            {
-                var upperCluster = ~exactCluster;
-                var lowerCluster = upperCluster - 1;
-                var internalStopCount = 0;
-                var rank = 0;
-                foreach (var candidate in sourceStops)
-                {
-                    if (candidate <= clusterIndices[lowerCluster] || candidate >= clusterIndices[upperCluster])
-                        continue;
-                    internalStopCount++;
-                    if (candidate <= sourceIndex)
-                        rank++;
-                }
-
-                var fraction = rank / (double)(internalStopCount + 1);
-                x = clusterPositions[lowerCluster] +
-                    (clusterPositions[upperCluster] - clusterPositions[lowerCluster]) * fraction;
-            }
-
-            x = Math.Max(previousX, x);
-            result[stopIndex] = new CaretStop(sourceIndex, x);
-            previousX = x;
-        }
-
-        return result;
-    }
-
-    private readonly record struct CaretStop(int Index, double X);
-
-    private sealed class CaretStopIndexComparer : IComparer<CaretStop>
-    {
-        internal static readonly CaretStopIndexComparer Instance = new();
-
-        public int Compare(CaretStop x, CaretStop y) => x.Index.CompareTo(y.Index);
-    }
+    private double GetCaretX(int index) => _caretMap?.GetX(0, index) ?? 0;
 }

@@ -355,10 +355,9 @@ RadioButton:disabled:checked > .radio-button-indicator > .radio-button-dot,
     fill: #6e7884;
 }
 
-TextBox {
+TextBox, TextArea {
     cursor: text;
     min-width: 160px;
-    padding: 6px 8px;
     background-color: #1f2329;
     border-color: #5c6774;
     border-thickness: 1px;
@@ -368,15 +367,23 @@ TextBox {
     caret-color: #f2f4f7;
 }
 
-TextBox:hover {
+TextBox, .text-area-content {
+    padding: 6px 8px;
+}
+
+TextArea {
+    padding: 0px;
+}
+
+TextBox:hover, TextArea:hover {
     border-color: #8b94a0;
 }
 
-TextBox:focus {
+TextBox:focus, TextArea:focus {
     border-color: #54a9ff;
 }
 
-TextBox:disabled {
+TextBox:disabled, TextArea:disabled {
     background-color: #1b1e23;
     border-color: #343a41;
     color: #8b94a0;

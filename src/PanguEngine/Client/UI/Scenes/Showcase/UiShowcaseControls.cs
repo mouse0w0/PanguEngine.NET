@@ -24,6 +24,7 @@ internal static class UiShowcaseControls
         UiShowcaseCheckBoxes.CreateExample(report),
         UiShowcaseRadioButtons.CreateExample(report),
         CreateTextBoxExample(),
+        UiShowcaseTextArea.CreateExample(),
         UiShowcaseNumericUpDown.CreateExample(),
         UiShowcaseTabs.CreateExample(),
         UiShowcaseSliders.CreateExample(report),

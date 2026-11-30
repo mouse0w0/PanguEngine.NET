@@ -52,7 +52,7 @@ public sealed class TextBoxTests
         textBox.GetStyleRoot().UpdateStyles();
 
         Assert.True(typeof(TextBox).IsSealed);
-        Assert.Equal(typeof(Control), typeof(TextBox).BaseType);
+        Assert.Equal(typeof(TextInputBase), typeof(TextBox).BaseType);
         AssertProperty(TextBox.TextProperty, string.Empty);
         AssertProperty(TextBox.PlaceholderProperty, string.Empty);
         Assert.Equal(typeof(UIElement), TextBox.FontFamilyProperty.OwnerType);
@@ -387,9 +387,9 @@ public sealed class TextBoxTests
         textBox.Copy(clipboard);
         Assert.Equal("\r\nb", clipboard.Text);
         textBox.Cut(clipboard);
-        Assert.Equal("a\tc", textBox.Text);
+        Assert.Equal("a c", textBox.Text);
         textBox.Undo();
-        Assert.Equal("a\r\nb\tc", textBox.Text);
+        Assert.Equal("a\r\nb c", textBox.Text);
         clipboard.Text = "X\tY\nignored";
         textBox.SelectAll();
         textBox.Paste(clipboard);
@@ -745,8 +745,8 @@ public sealed class TextBoxTests
         Property<T> property,
         T defaultValue)
     {
-        Assert.Equal(typeof(TextBox), property.OwnerType);
-        Assert.Equal(typeof(TextBox), property.TargetType);
+        Assert.Equal(typeof(TextInputBase), property.OwnerType);
+        Assert.Equal(typeof(TextInputBase), property.TargetType);
         Assert.Equal(typeof(T), property.ValueType);
         Assert.Equal(defaultValue, property.DefaultValue);
         Assert.False(property.IsReadOnly);
