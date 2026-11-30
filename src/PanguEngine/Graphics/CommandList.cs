@@ -13,6 +13,7 @@ public abstract class CommandList
     /// <summary>
     /// Begins rendering for the described attachments.
     /// </summary>
+    /// <remarks>A graphics pipeline must be bound within each rendering operation before drawing.</remarks>
     /// <param name="description">The rendering description.</param>
     public abstract void BeginRendering(in RenderingDescription description);
 
@@ -35,7 +36,7 @@ public abstract class CommandList
     public abstract void SetScissor(int x, int y, uint width, uint height);
 
     /// <summary>
-    /// Sets the active graphics pipeline.
+    /// Sets and validates the graphics pipeline within the active rendering operation.
     /// </summary>
     /// <param name="pipeline">The graphics pipeline.</param>
     public abstract void SetGraphicsPipeline(GraphicsPipeline pipeline);

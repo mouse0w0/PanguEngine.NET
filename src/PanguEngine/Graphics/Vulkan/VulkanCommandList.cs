@@ -12,8 +12,8 @@ internal sealed unsafe class VulkanCommandList : CommandList
     private readonly HashSet<VulkanResourceLifetime> _trackedResources =
         new(ReferenceEqualityComparer.Instance);
 
-    private bool _rendering;
     private bool _valid;
+    private bool _rendering;
     private VulkanGraphicsPipeline? _graphicsPipeline;
     private IVulkanTextureView[] _colorAttachmentViews = [];
     private TextureFormat[] _renderingColorFormats = [];
@@ -107,12 +107,6 @@ internal sealed unsafe class VulkanCommandList : CommandList
             var hasStencilAttachment = depthStencilView is not null &&
                                        VulkanMapping.HasStencilAspect(depthStencilView.Format);
             var renderingDepthStencilFormat = depthStencilView?.Format ?? TextureFormat.Undefined;
-            if (_graphicsPipeline is not null)
-            {
-                ValidateColorFormats(_graphicsPipeline, renderingColorFormats);
-                ValidateDepthStencilFormat(_graphicsPipeline, renderingDepthStencilFormat);
-            }
-
             var colorAttachments = stackalloc RenderingAttachmentInfo[colorViews.Length];
             for (var i = 0; i < colorViews.Length; i++)
             {
@@ -207,6 +201,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
 
             VulkanContext.Vk.CmdBeginRendering(_commandBuffer, &renderingInfo);
             _rendering = true;
+            _graphicsPipeline = null;
             _renderingColorFormatCount = colorAttachmentCount;
             _renderingDepthStencilFormat = renderingDepthStencilFormat;
         }
@@ -252,6 +247,9 @@ internal sealed unsafe class VulkanCommandList : CommandList
     public override void SetGraphicsPipeline(GraphicsPipeline pipeline)
     {
         EnsureRecording();
+        if (!_rendering)
+            throw new InvalidOperationException(
+                "Graphics pipelines must be bound inside an active rendering operation.");
         ArgumentNullException.ThrowIfNull(pipeline);
 
         var vulkanPipeline = pipeline as VulkanGraphicsPipeline
@@ -259,12 +257,9 @@ internal sealed unsafe class VulkanCommandList : CommandList
                                  "Graphics pipeline was not created by the Vulkan backend.");
 
         vulkanPipeline.ThrowIfDestroyed();
-        if (_rendering)
-        {
-            ValidateColorFormats(vulkanPipeline,
-                _renderingColorFormats.AsSpan(0, _renderingColorFormatCount));
-            ValidateDepthStencilFormat(vulkanPipeline, _renderingDepthStencilFormat);
-        }
+        ValidateColorFormats(vulkanPipeline,
+            _renderingColorFormats.AsSpan(0, _renderingColorFormatCount));
+        ValidateDepthStencilFormat(vulkanPipeline, _renderingDepthStencilFormat);
 
         TrackResource(vulkanPipeline.Lifetime);
         VulkanContext.Vk.CmdBindPipeline(_commandBuffer, PipelineBindPoint.Graphics, vulkanPipeline.Pipeline);
@@ -362,9 +357,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
     /// <inheritdoc/>
     public override void Draw(uint vertexCount, uint instanceCount = 1, uint firstVertex = 0, uint firstInstance = 0)
     {
-        EnsureRecording();
-        if (!_rendering)
-            throw new InvalidOperationException("Draw commands must be recorded inside an active rendering operation.");
+        EnsureDrawing();
 
         VulkanContext.Vk.CmdDraw(_commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
     }
@@ -377,9 +370,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
         int vertexOffset = 0,
         uint firstInstance = 0)
     {
-        EnsureRecording();
-        if (!_rendering)
-            throw new InvalidOperationException("Draw commands must be recorded inside an active rendering operation.");
+        EnsureDrawing();
 
         VulkanContext.Vk.CmdDrawIndexed(
             _commandBuffer,
@@ -397,9 +388,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
         ulong offset = 0,
         uint stride = IndexedIndirectDrawArguments.SizeInBytes)
     {
-        EnsureRecording();
-        if (!_rendering)
-            throw new InvalidOperationException("Draw commands must be recorded inside an active rendering operation.");
+        EnsureDrawing();
         ArgumentNullException.ThrowIfNull(indirectBuffer);
 
         var vulkanBuffer = indirectBuffer as VulkanBuffer
@@ -714,6 +703,16 @@ internal sealed unsafe class VulkanCommandList : CommandList
                 texture.SetLayout(mipLevel, arrayLayer, newLayout);
             }
         }
+    }
+
+    private void EnsureDrawing()
+    {
+        EnsureRecording();
+        if (!_rendering)
+            throw new InvalidOperationException("Draw commands must be recorded inside an active rendering operation.");
+        if (_graphicsPipeline is null)
+            throw new InvalidOperationException(
+                "A graphics pipeline must be bound in the current rendering operation before drawing.");
     }
 
     private void EnsureUsable()
