@@ -23,10 +23,12 @@ internal sealed class ClientRenderer
     private readonly UiRenderer _uiRenderer;
     private readonly DrawCommandList _uiCommands = new();
     private readonly ClientFrameTimeTracker _frameTimeTracker = new();
-    private readonly Texture?[] _depthStencilTextures;
-    private readonly TextureView?[] _depthStencilAttachments;
-    private uint _depthStencilWidth;
-    private uint _depthStencilHeight;
+    private readonly RenderGraph _renderGraph;
+    private readonly RenderGraphTexture _windowOutput;
+    private WorldRenderState _worldRenderState;
+    private bool _drawWorld;
+    private uint _preparedWidth;
+    private uint _preparedHeight;
     private bool _destroyed;
 
     internal ClientRenderer(
@@ -53,9 +55,41 @@ internal sealed class ClientRenderer
             presenter.ColorFormat,
             DepthStencilFormat,
             presenter.MaxFramesInFlight);
-        var frameSlotCount = checked((int)presenter.MaxFramesInFlight);
-        _depthStencilTextures = new Texture?[frameSlotCount];
-        _depthStencilAttachments = new TextureView?[frameSlotCount];
+        _renderGraph = new RenderGraph(device, presenter.MaxFramesInFlight);
+        _windowOutput = _renderGraph.ImportTexture(presenter.ColorFormat);
+        var depthStencil = _renderGraph.CreateTexture(new RenderGraphTextureDescription
+        {
+            Format = DepthStencilFormat,
+            Usage = TextureUsage.DepthStencilAttachment
+        });
+        _renderGraph.AddPass(new RenderGraphPassDescription
+        {
+            Name = "World",
+            ColorAttachments =
+            [
+                new RenderGraphColorAttachment(_windowOutput)
+                {
+                    ClearColor = new ClearColor(0.008f, 0.01f, 0.016f, 1)
+                }
+            ],
+            DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
+        }, DrawWorld);
+        _renderGraph.AddPass(new RenderGraphPassDescription
+        {
+            Name = "UI",
+            ColorAttachments =
+            [
+                new RenderGraphColorAttachment(_windowOutput) { LoadOperation = LoadOperation.Load }
+            ],
+            DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
+            {
+                DepthLoadOperation = LoadOperation.Load,
+                StencilLoadOperation = LoadOperation.Load,
+                ReadOnly = true
+            }
+        }, DrawUI);
+        _renderGraph.SetFinalUsage(_windowOutput, RenderGraphOutputUsage.Present);
+        _renderGraph.Compile();
     }
 
     /// <summary>
@@ -65,9 +99,10 @@ internal sealed class ClientRenderer
 
     internal void PrepareFrame(Camera camera, double clientAlpha, double worldAlpha)
     {
-        _uiManager.UpdateFrame(new Size(_presenter.Width, _presenter.Height), clientAlpha);
+        _preparedWidth = _presenter.Width;
+        _preparedHeight = _presenter.Height;
+        _uiManager.UpdateFrame(new Size(_preparedWidth, _preparedHeight), clientAlpha);
         _worldRenderer.PrepareFrame(camera, worldAlpha);
-        EnsureDepthStencilAttachmentSize();
     }
 
     internal void DrawFrame(Camera camera, BlockHit? selection)
@@ -83,8 +118,8 @@ internal sealed class ClientRenderer
             _uiRenderer.PrepareFrame(frame);
             var commandList = frame.CommandList;
             if (frame.Width == 0 || frame.Height == 0
-                                 || frame.Width != _depthStencilWidth
-                                 || frame.Height != _depthStencilHeight)
+                                 || frame.Width != _preparedWidth
+                                 || frame.Height != _preparedHeight)
             {
                 commandList.BeginRecording();
                 commandList.PrepareForPresent(frame.ColorOutput);
@@ -92,34 +127,16 @@ internal sealed class ClientRenderer
                 return;
             }
 
-            var depthStencilAttachment = EnsureDepthStencilAttachment(frame.FrameSlot);
             uploadFailure = _worldRenderer.PrepareDraw(
                 frame,
                 camera,
                 selection,
-                out var worldRenderState);
+                out _worldRenderState);
+            _drawWorld = uploadFailure is null;
+            _renderGraph.BindTexture(_windowOutput, frame.ColorOutput);
 
             commandList.BeginRecording();
-            commandList.BeginRendering(new RenderingDescription
-            {
-                Width = frame.Width,
-                Height = frame.Height,
-                ColorAttachments =
-                [
-                    new ColorAttachmentDescription(
-                        frame.ColorOutput,
-                        new ClearColor(0.008f, 0.01f, 0.016f, 1))
-                ],
-                DepthStencilAttachment = new DepthStencilAttachmentDescription(depthStencilAttachment)
-            });
-            commandList.SetViewport(0, 0, frame.Width, frame.Height);
-            commandList.SetScissor(0, 0, frame.Width, frame.Height);
-            if (uploadFailure is null)
-                _worldRenderer.Draw(commandList, frame.FrameSlot, worldRenderState);
-            if (_uiCommands.Count > 0)
-                _uiRenderer.Draw(frame, _uiCommands);
-            commandList.EndRendering();
-            commandList.PrepareForPresent(frame.ColorOutput);
+            _renderGraph.Execute(frame);
             commandList.EndRecording();
         }
         finally
@@ -140,64 +157,21 @@ internal sealed class ClientRenderer
 
         _device.WaitIdle();
         _uiRenderer.Destroy();
-        foreach (var depthStencilAttachment in _depthStencilAttachments)
-            depthStencilAttachment?.Destroy();
-        foreach (var depthStencilTexture in _depthStencilTextures)
-            depthStencilTexture?.Destroy();
+        _renderGraph.Destroy();
         _worldRenderer.Destroy();
     }
 
-    private void EnsureDepthStencilAttachmentSize()
+    private void DrawWorld(RenderGraphContext context)
     {
-        if (_depthStencilWidth == _presenter.Width && _depthStencilHeight == _presenter.Height)
-            return;
-
-        _device.WaitIdle();
-        for (var i = 0; i < _depthStencilAttachments.Length; i++)
-        {
-            _depthStencilAttachments[i]?.Destroy();
-            _depthStencilAttachments[i] = null;
-            _depthStencilTextures[i]?.Destroy();
-            _depthStencilTextures[i] = null;
-        }
-
-        _depthStencilWidth = _presenter.Width;
-        _depthStencilHeight = _presenter.Height;
+        context.CommandList.SetViewport(0, 0, context.Width, context.Height);
+        context.CommandList.SetScissor(0, 0, context.Width, context.Height);
+        if (_drawWorld)
+            _worldRenderer.Draw(context.CommandList, context.Frame.FrameSlot, _worldRenderState);
     }
 
-    private TextureView EnsureDepthStencilAttachment(uint frameSlot)
+    private void DrawUI(RenderGraphContext context)
     {
-        var frameIndex = checked((int)frameSlot);
-        if (_depthStencilAttachments[frameIndex] is { } existingAttachment)
-            return existingAttachment;
-
-        var texture = _device.CreateTexture(new TextureDescription
-        {
-            Dimension = TextureDimension.Type2D,
-            Format = DepthStencilFormat,
-            Width = _depthStencilWidth,
-            Height = _depthStencilHeight,
-            Depth = 1,
-            MipLevels = 1,
-            ArrayLayers = 1,
-            Usage = TextureUsage.DepthStencilAttachment
-        });
-        try
-        {
-            var attachment = _device.CreateTextureView(texture, new TextureViewDescription(
-                TextureViewDimension.Type2D,
-                0,
-                1,
-                0,
-                1));
-            _depthStencilTextures[frameIndex] = texture;
-            _depthStencilAttachments[frameIndex] = attachment;
-            return attachment;
-        }
-        catch
-        {
-            texture.Destroy();
-            throw;
-        }
+        if (_uiCommands.Count > 0)
+            _uiRenderer.Draw(context.Frame, _uiCommands);
     }
 }

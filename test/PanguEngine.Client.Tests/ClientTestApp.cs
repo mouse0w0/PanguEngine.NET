@@ -21,6 +21,7 @@ public sealed class ClientTestApp
     public static ClientTestApp Current { get; private set; } = null!;
 
     private readonly IClientTestScene _scene;
+    private readonly VulkanValidationChecks _validationChecks;
 
     /// <summary>
     /// Gets the primary window.
@@ -46,17 +47,21 @@ public sealed class ClientTestApp
     private ClientLoop _loop = null!;
     private AudioSystem? _audio;
 
-    private ClientTestApp(IClientTestScene scene)
+    private ClientTestApp(IClientTestScene scene, VulkanValidationChecks validationChecks)
     {
         _scene = scene;
+        _validationChecks = validationChecks;
     }
 
     /// <summary>
     /// Initializes, runs, and shuts down the test application with the given scene.
     /// </summary>
-    public static void Run(IClientTestScene scene)
+    /// <param name="scene">The scene to run.</param>
+    /// <param name="validationChecks">The Vulkan validation checks enabled for the scene.</param>
+    public static void Run(IClientTestScene scene,
+        VulkanValidationChecks validationChecks = VulkanValidationChecks.Core)
     {
-        Current = new ClientTestApp(scene);
+        Current = new ClientTestApp(scene, validationChecks);
         Current.RunInternal();
     }
 
@@ -87,7 +92,7 @@ public sealed class ClientTestApp
                 Size = new Vector2D<int>(800, 600),
                 Title = _scene.Name
             },
-            validationChecks: VulkanValidationChecks.Core);
+            validationChecks: _validationChecks);
 
         Window = _graphicsBackend.PrimaryWindow;
         Window.CenterOnScreen();
