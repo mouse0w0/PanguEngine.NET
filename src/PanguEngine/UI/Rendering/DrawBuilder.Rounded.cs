@@ -72,6 +72,7 @@ internal sealed partial class DrawBuilder
                 return parent;
             }
         }
+
         var result = checked((uint)_clipData.Count);
         _clipData.Add(data);
         _clipIndices.Add(key, result);
@@ -228,17 +229,23 @@ internal sealed partial class DrawBuilder
         shape.Contains(new Point(bounds.X + bounds.Width, bounds.Y + bounds.Height)) &&
         shape.Contains(new Point(bounds.X, bounds.Y + bounds.Height));
 
-    private static bool TryGetImageBounds(Rect bounds, uint framebufferWidth, uint framebufferHeight,
-        DrawingState state, Scissor scissor, out PhysicalBounds physicalBounds)
+    private static bool TryGetImageBounds(Rect bounds, DrawingState state, Scissor scissor,
+        out Rect transformedBounds)
     {
-        if (state.ImagePartitionBounds is not { } partition)
-            return TryGetPhysicalBounds(bounds, framebufferWidth, framebufferHeight, state, out physicalBounds) &&
-                Intersects(physicalBounds, scissor);
+        transformedBounds = Transform(bounds, state);
+        if (transformedBounds.Width == 0 || transformedBounds.Height == 0)
+            return false;
 
-        var transformed = Transform(bounds, state);
-        physicalBounds = new PhysicalBounds(transformed.X, transformed.Y,
-            transformed.X + transformed.Width, transformed.Y + transformed.Height);
-        var output = SnapImageBounds(physicalBounds, partition);
+        var physicalBounds = new PhysicalBounds(transformedBounds.X, transformedBounds.Y,
+            transformedBounds.X + transformedBounds.Width, transformedBounds.Y + transformedBounds.Height);
+        var output = physicalBounds;
+        if (state.ImagePartitionBounds is { } partition)
+            output = SnapImageBounds(physicalBounds, partition);
+        else if (state.Clip is { } clip &&
+                 (physicalBounds.Right <= clip.X || physicalBounds.Bottom <= clip.Y ||
+                  physicalBounds.Left >= clip.X + clip.Width || physicalBounds.Top >= clip.Y + clip.Height))
+            return false;
+
         return output.Right > output.Left && output.Bottom > output.Top && Intersects(output, scissor);
     }
 
@@ -273,7 +280,8 @@ internal sealed partial class DrawBuilder
         SnapPartition(bounds.Bottom, partition.Y, partition.Y + partition.Height));
 
     private static double SnapPartition(double value, double first, double last) =>
-        value <= first ? Math.Floor(value) : value >= last ? Math.Ceiling(value) : Math.Round(value, MidpointRounding.AwayFromZero);
+        value <= first ? Math.Floor(value) :
+        value >= last ? Math.Ceiling(value) : Math.Round(value, MidpointRounding.AwayFromZero);
 
     private static float Map(double value, double first, double last, float start, float end) =>
         (float)(start + (value - first) / (last - first) * (end - start));
@@ -317,6 +325,7 @@ internal sealed partial class DrawBuilder
                     IntersectBounds(inner.Bounds, bounds) is { Width: > 0, Height: > 0 })
                     return false;
             }
+
             return true;
         }
 

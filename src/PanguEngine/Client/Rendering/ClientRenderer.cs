@@ -4,7 +4,6 @@ using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.World;
 using PanguEngine.Graphics;
-using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Rendering;
@@ -34,7 +33,6 @@ internal sealed class ClientRenderer
     internal ClientRenderer(
         GraphicsDevice device,
         Presenter presenter,
-        FontManager fontManager,
         UIManager uiManager,
         ClientWorld world,
         BlockModelManager models)
@@ -47,14 +45,17 @@ internal sealed class ClientRenderer
             presenter.ColorFormat,
             DepthStencilFormat,
             presenter.MaxFramesInFlight,
+            RenderServices.TextureTable,
             world,
             models);
         _uiRenderer = new UiRenderer(
             device,
-            fontManager,
             presenter.ColorFormat,
             DepthStencilFormat,
-            presenter.MaxFramesInFlight);
+            presenter.MaxFramesInFlight,
+            RenderServices.TextureTable,
+            RenderServices.Images,
+            RenderServices.Glyphs);
         _renderGraph = new RenderGraph(device, presenter.MaxFramesInFlight);
         _windowOutput = _renderGraph.ImportTexture(presenter.ColorFormat);
         var depthStencil = _renderGraph.CreateTexture(new RenderGraphTextureDescription
@@ -115,7 +116,7 @@ internal sealed class ClientRenderer
         InvalidOperationException? uploadFailure = null;
         try
         {
-            _uiRenderer.PrepareFrame(frame);
+            RenderServices.PrepareFrame(frame.FrameSlot);
             var commandList = frame.CommandList;
             if (frame.Width == 0 || frame.Height == 0
                                  || frame.Width != _preparedWidth
@@ -133,6 +134,19 @@ internal sealed class ClientRenderer
                 selection,
                 out _worldRenderState);
             _drawWorld = uploadFailure is null;
+            try
+            {
+                _uiRenderer.PrepareDraw(frame, _uiCommands);
+                RenderServices.SynchronizeAfterBuild(frame.FrameSlot);
+            }
+            catch
+            {
+                commandList.BeginRecording();
+                commandList.PrepareForPresent(frame.ColorOutput);
+                commandList.EndRecording();
+                throw;
+            }
+
             _renderGraph.BindTexture(_windowOutput, frame.ColorOutput);
 
             commandList.BeginRecording();
@@ -172,6 +186,6 @@ internal sealed class ClientRenderer
     private void DrawUI(RenderGraphContext context)
     {
         if (_uiCommands.Count > 0)
-            _uiRenderer.Draw(context.Frame, _uiCommands);
+            _uiRenderer.Draw(context.Frame);
     }
 }

@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using VkImage = Silk.NET.Vulkan.Image;
 using Semaphore = Silk.NET.Vulkan.Semaphore;
 
 namespace PanguEngine.Graphics.Vulkan;
@@ -9,7 +10,7 @@ public sealed unsafe partial class VulkanWindow
     private bool _framebufferResized;
 
     private SwapchainKHR _swapchain;
-    private Image[]? _images;
+    private VkImage[]? _images;
     private VulkanSwapchainTexture?[]? _colorOutputTextures;
     private VulkanSwapchainTextureView?[]? _colorOutputs;
     private Semaphore[]? _renderFinishedSemaphores;
@@ -176,8 +177,8 @@ public sealed unsafe partial class VulkanWindow
             throw new InvalidOperationException("Failed to create swap chain.");
 
         VulkanContext.KhrSwapchain.GetSwapchainImages(VulkanContext.Device, _swapchain, ref imageCount, null);
-        _images = new Image[imageCount];
-        fixed (Image* swapchainImagesPtr = _images)
+        _images = new VkImage[imageCount];
+        fixed (VkImage* swapchainImagesPtr = _images)
         {
             VulkanContext.KhrSwapchain.GetSwapchainImages(VulkanContext.Device, _swapchain, ref imageCount,
                 swapchainImagesPtr);

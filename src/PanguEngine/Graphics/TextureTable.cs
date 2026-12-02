@@ -1,31 +1,46 @@
-using PanguEngine.Graphics;
-using PanguEngine.Graphics.Text;
+namespace PanguEngine.Graphics;
 
-namespace PanguEngine.UI.Rendering;
+/// <summary>Identifies the texture table index of an active registration.</summary>
+/// <param name="Index">The texture index used by shaders.</param>
+public readonly record struct TextureSlot(uint Index);
 
-internal readonly record struct TextureSlot(uint Index, ulong Generation);
-
-internal sealed class TextureTable : IGlyphTextureSlotRegistry
+/// <summary>Maintains indexed texture bindings shared by graphics renderers.</summary>
+/// <remarks>
+/// All operations must remain on the creating render thread. Binding 0 contains
+/// sampled images; bindings 1 and 2 provide base-level linear and nearest sampling.
+/// Binding 3 provides nearest texture filtering with linear mip filtering.
+/// </remarks>
+public sealed class TextureTable
 {
-    internal const uint SlotCount = 256;
+    /// <summary>The number of available texture slots.</summary>
+    public const uint SlotCount = 256;
 
     private readonly Texture _fallbackTexture;
     private readonly TextureView _fallbackView;
     private readonly Sampler _linearSampler;
     private readonly Sampler _nearestSampler;
+    private readonly Sampler _mipSampler;
+    private readonly Thread _ownerThread = Thread.CurrentThread;
     private readonly FrameState[] _frames;
     private readonly SlotState[] _slots;
     private readonly SortedSet<uint> _freeSlots = [];
     private readonly List<DescriptorSetBinding> _pendingUpdates = [];
     private readonly List<int> _changedSlots = [];
-    private bool _descriptorSetsDestroyed;
-    private bool _ownedResourcesDestroyed;
+    private bool _destroyed;
 
-    internal TextureTable(
-        GraphicsDevice graphicsDevice,
-        DescriptorSetLayout descriptorSetLayout,
-        uint frameSlotCount)
+    /// <summary>Creates a texture table for one presentation frame cycle.</summary>
+    /// <param name="graphicsDevice">The graphics device.</param>
+    /// <param name="frameSlotCount">The number of presentation frame slots.</param>
+    public TextureTable(GraphicsDevice graphicsDevice, uint frameSlotCount)
     {
+        ArgumentOutOfRangeException.ThrowIfZero(frameSlotCount);
+        DescriptorSetLayout = graphicsDevice.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
+        [
+            new DescriptorSetLayoutBinding(0, DescriptorType.SampledImage, ShaderStageFlags.Fragment, SlotCount),
+            new DescriptorSetLayoutBinding(1, DescriptorType.Sampler, ShaderStageFlags.Fragment),
+            new DescriptorSetLayoutBinding(2, DescriptorType.Sampler, ShaderStageFlags.Fragment),
+            new DescriptorSetLayoutBinding(3, DescriptorType.Sampler, ShaderStageFlags.Fragment)
+        ]));
         _fallbackTexture = graphicsDevice.CreateTexture(new TextureDescription
         {
             Dimension = TextureDimension.Type2D,
@@ -43,13 +58,17 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
         _ = graphicsDevice.UploadTexture(_fallbackTexture, [255, 255, 255, 255]);
         _linearSampler = graphicsDevice.CreateSampler(CreateSamplerDescription(FilterMode.Linear));
         _nearestSampler = graphicsDevice.CreateSampler(CreateSamplerDescription(FilterMode.Nearest));
+        _mipSampler = graphicsDevice.CreateSampler(new SamplerDescription(
+            FilterMode.Nearest, FilterMode.Nearest, MipmapMode.Linear,
+            WrapMode.ClampToEdge, WrapMode.ClampToEdge, WrapMode.ClampToEdge,
+            1, 0, float.MaxValue, 0));
 
         _frames = new FrameState[checked((int)frameSlotCount)];
         for (var frameIndex = 0; frameIndex < _frames.Length; frameIndex++)
         {
             _frames[frameIndex] = new FrameState(graphicsDevice.CreateDescriptorSet(new DescriptorSetDescription(
-                descriptorSetLayout,
-                CreateInitialBindings(_fallbackView, _linearSampler, _nearestSampler))));
+                DescriptorSetLayout,
+                CreateInitialBindings(_fallbackView, _linearSampler, _nearestSampler, _mipSampler))));
         }
 
         _slots = new SlotState[checked((int)SlotCount)];
@@ -59,25 +78,23 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
             _freeSlots.Add(index);
     }
 
-    internal bool HasFreeSlot => _freeSlots.Count != 0;
-    internal int FrameSlotCount => _frames.Length;
+    /// <summary>Gets the layout used by this table's descriptor sets.</summary>
+    /// <remarks>The layout is borrowed and must not be destroyed by a renderer.</remarks>
+    public DescriptorSetLayout DescriptorSetLayout { get; }
 
-    bool IGlyphTextureSlotRegistry.HasFreeSlot => HasFreeSlot;
+    /// <summary>Gets whether another texture view can be registered.</summary>
+    public bool HasFreeSlot => _freeSlots.Count != 0;
 
-    bool IGlyphTextureSlotRegistry.TryRegister(TextureView view, out uint textureIndex)
+    /// <summary>Gets the number of frame slots tracked by this table.</summary>
+    public int FrameSlotCount => _frames.Length;
+
+    /// <summary>Registers a view without publishing it or taking ownership.</summary>
+    /// <param name="view">The view retained until its retirement completes.</param>
+    /// <param name="slot">The allocated slot when registration succeeds.</param>
+    /// <returns>Whether a free slot was available.</returns>
+    public bool TryRegister(TextureView view, out TextureSlot slot)
     {
-        if (!TryRegister(view, out var slot))
-        {
-            textureIndex = 0;
-            return false;
-        }
-
-        textureIndex = slot.Index;
-        return true;
-    }
-
-    internal bool TryRegister(TextureView view, out TextureSlot slot)
-    {
+        VerifyOwnerThread();
         if (_freeSlots.Count == 0)
         {
             slot = default;
@@ -89,36 +106,37 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
         var state = _slots[index];
         state.Status = SlotStatus.Active;
         state.RegisteredView = view;
-        state.Generation++;
-        slot = new TextureSlot(index, state.Generation);
+        slot = new TextureSlot(index);
         return true;
     }
 
-    internal void Publish(TextureSlot slot)
+    /// <summary>Publishes a registered view whose uploads are ready for drawing.</summary>
+    /// <param name="slot">The active slot returned by registration.</param>
+    public void Publish(TextureSlot slot)
     {
+        VerifyOwnerThread();
         var state = _slots[slot.Index];
-        if (state.Status != SlotStatus.Active || state.Generation != slot.Generation)
-            throw new InvalidOperationException("UI texture slot is not the active slot generation being published.");
-        Publish(state);
-    }
-
-    internal void Publish(uint textureIndex)
-    {
-        var state = _slots[textureIndex];
         if (state.Status != SlotStatus.Active)
-            throw new InvalidOperationException("UI texture slot is not active.");
+            throw new InvalidOperationException("Texture slot being published is not active.");
         Publish(state);
     }
 
-    internal void Retire(TextureSlot slot, Action release)
+    /// <summary>Retires an owned registration and releases it after safe frame reuse.</summary>
+    /// <param name="slot">The active slot returned by registration.</param>
+    /// <param name="release">The action that releases the view and its owned resources.</param>
+    /// <remarks>
+    /// Atlas region owners retire their region through its atlas instead. A pending
+    /// release also runs when the table is destroyed after all GPU work has ended.
+    /// </remarks>
+    public void Retire(TextureSlot slot, Action release)
     {
+        VerifyOwnerThread();
         var state = _slots[slot.Index];
-        if (state.Status != SlotStatus.Active || state.Generation != slot.Generation)
-            throw new InvalidOperationException("UI texture slot is not the active slot generation being retired.");
+        if (state.Status != SlotStatus.Active)
+            throw new InvalidOperationException("Texture slot being retired is not active.");
 
         state.Status = SlotStatus.Retiring;
         state.RegisteredView = _fallbackView;
-        state.Generation++;
         if (!ReferenceEquals(state.View, _fallbackView))
         {
             state.View = _fallbackView;
@@ -129,8 +147,12 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
         state.Release = release;
     }
 
-    internal void SynchronizeFrame(uint frameSlot)
+    /// <summary>Synchronizes a safely reused frame slot before recording its draws.</summary>
+    /// <param name="frameSlot">The frame slot whose previous GPU work has finished.</param>
+    /// <remarks>No recorded or pending command may still use this frame's descriptor set.</remarks>
+    public void SynchronizeFrame(uint frameSlot)
     {
+        VerifyOwnerThread();
         var frameIndex = checked((int)frameSlot);
         var frame = _frames[frameIndex];
         _pendingUpdates.Clear();
@@ -152,9 +174,8 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
                 frame.AppliedDescriptorGenerations[slotIndex] = _slots[slotIndex].DescriptorGeneration;
         }
 
-        for (var slotIndex = 0; slotIndex < _slots.Length; slotIndex++)
+        foreach (var slot in _slots)
         {
-            var slot = _slots[slotIndex];
             if (slot.Status == SlotStatus.Retiring)
                 slot.PendingFrames[frameIndex] = false;
         }
@@ -162,24 +183,27 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
         CompleteRetirements();
     }
 
-    internal DescriptorSet GetDescriptorSet(uint frameSlot) =>
-        _frames[checked((int)frameSlot)].DescriptorSet;
-
-    internal void DestroyDescriptorSets()
+    /// <summary>Gets a borrowed descriptor set for binding during this frame.</summary>
+    /// <param name="frameSlot">The presentation frame slot.</param>
+    /// <returns>The shared descriptor set.</returns>
+    /// <remarks>Do not update or destroy this set directly.</remarks>
+    public DescriptorSet GetDescriptorSet(uint frameSlot)
     {
-        if (_descriptorSetsDestroyed)
+        VerifyOwnerThread();
+        return _frames[checked((int)frameSlot)].DescriptorSet;
+    }
+
+    /// <summary>Destroys an independently owned table after its GPU work has ended.</summary>
+    /// <remarks>Shared service instances are destroyed by their host.</remarks>
+    public void Destroy()
+    {
+        VerifyOwnerThread();
+        if (_destroyed)
             return;
-        _descriptorSetsDestroyed = true;
+        _destroyed = true;
 
         for (var index = _frames.Length - 1; index >= 0; index--)
             _frames[index].DescriptorSet.Destroy();
-    }
-
-    internal void DestroyOwnedResources()
-    {
-        if (_ownedResourcesDestroyed)
-            return;
-        _ownedResourcesDestroyed = true;
 
         foreach (var slot in _slots)
         {
@@ -189,11 +213,19 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
             slot.Release = null;
         }
 
+        _mipSampler.Destroy();
         _nearestSampler.Destroy();
         _linearSampler.Destroy();
         _fallbackView.Destroy();
         _fallbackTexture.Destroy();
+        DescriptorSetLayout.Destroy();
         _freeSlots.Clear();
+    }
+
+    private void VerifyOwnerThread()
+    {
+        if (!ReferenceEquals(Thread.CurrentThread, _ownerThread))
+            throw new InvalidOperationException("Texture table access must remain on its owner thread.");
     }
 
     private void CompleteRetirements()
@@ -223,13 +255,15 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
     private static DescriptorSetBinding[] CreateInitialBindings(
         TextureView fallbackView,
         Sampler linearSampler,
-        Sampler nearestSampler)
+        Sampler nearestSampler,
+        Sampler mipSampler)
     {
-        var bindings = new DescriptorSetBinding[checked((int)SlotCount + 2)];
+        var bindings = new DescriptorSetBinding[checked((int)SlotCount + 3)];
         for (uint index = 0; index < SlotCount; index++)
             bindings[index] = DescriptorSetBinding.SampledImage(0, index, fallbackView);
         bindings[SlotCount] = DescriptorSetBinding.SamplerDescriptor(1, linearSampler);
         bindings[SlotCount + 1] = DescriptorSetBinding.SamplerDescriptor(2, nearestSampler);
+        bindings[SlotCount + 2] = DescriptorSetBinding.SamplerDescriptor(3, mipSampler);
         return bindings;
     }
 
@@ -257,7 +291,6 @@ internal sealed class TextureTable : IGlyphTextureSlotRegistry
     {
         internal TextureView View { get; set; } = view;
         internal TextureView RegisteredView { get; set; } = view;
-        internal ulong Generation { get; set; }
         internal ulong DescriptorGeneration { get; set; }
         internal SlotStatus Status { get; set; }
         internal bool[] PendingFrames { get; } = new bool[frameSlotCount];

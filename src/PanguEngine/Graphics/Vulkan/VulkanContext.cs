@@ -587,8 +587,8 @@ public static unsafe class VulkanContext
                vulkan12Features.ShaderSampledImageArrayNonUniformIndexing &&
                properties.Limits.MaxPerStageDescriptorSampledImages >= 256 &&
                properties.Limits.MaxDescriptorSetSampledImages >= 256 &&
-               properties.Limits.MaxPerStageDescriptorSamplers >= 2 &&
-               properties.Limits.MaxDescriptorSetSamplers >= 2;
+               properties.Limits.MaxPerStageDescriptorSamplers >= 3 &&
+               properties.Limits.MaxDescriptorSetSamplers >= 3;
     }
 
     private static bool CheckDeviceExtensionsSupport(PhysicalDevice device)

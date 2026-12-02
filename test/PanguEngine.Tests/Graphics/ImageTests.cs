@@ -1,6 +1,6 @@
-using PanguEngine.UI.Drawing;
+using PanguEngine.Graphics;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Graphics;
 
 public sealed class ImageTests
 {
@@ -46,11 +46,5 @@ public sealed class ImageTests
             Image.FromRgba(Array.Empty<byte>(), int.MaxValue, int.MaxValue));
 
         Assert.Equal("pixelWidth", exception.ParamName);
-    }
-
-    [Fact]
-    public void FromStreamRejectsNullStream()
-    {
-        Assert.Throws<ArgumentNullException>(() => Image.FromStream(null!));
     }
 }

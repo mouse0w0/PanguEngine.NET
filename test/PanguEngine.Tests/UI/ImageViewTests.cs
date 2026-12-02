@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -7,72 +8,21 @@ namespace PanguEngine.Tests.UI;
 
 public sealed class ImageViewTests
 {
-    [Fact]
-    public void ImagePropertiesUseExpectedMetadataAndDefaults()
-    {
-        var view = new ImageView();
-
-        Assert.Equal(typeof(ImageView), ImageView.SourceProperty.OwnerType);
-        Assert.Equal(typeof(ImageView), ImageView.SourceProperty.TargetType);
-        Assert.Null(view.Source);
-        Assert.Equal(ImageStretch.Uniform, view.Stretch);
-        Assert.Null(view.SourceRect);
-        Assert.Equal(ImageSamplingMode.Linear, view.SamplingMode);
-    }
-
-    [Fact]
-    public void NoneUsesTheSourceSize()
+    [Theory]
+    [InlineData(ImageStretch.None, 80, 200, 100)]
+    [InlineData(ImageStretch.Fill, 80, 80, 80)]
+    [InlineData(ImageStretch.Uniform, 80, 80, 40)]
+    [InlineData(ImageStretch.UniformToFill, 80, 160, 80)]
+    [InlineData(ImageStretch.Uniform, double.PositiveInfinity, 80, 40)]
+    public void StretchMeasuresAgainstFiniteAndUnboundedConstraints(
+        ImageStretch stretch, double availableHeight, double expectedWidth, double expectedHeight)
     {
         var view = CreateView(200, 100);
-        view.Stretch = ImageStretch.None;
+        view.Stretch = stretch;
 
-        view.Measure(new Size(80, 80));
+        view.Measure(new Size(80, availableHeight));
 
-        Assert.Equal(new Size(200, 100), view.DesiredSize);
-    }
-
-    [Fact]
-    public void FillUsesBothFiniteAvailableDimensions()
-    {
-        var view = CreateView(200, 100);
-        view.Stretch = ImageStretch.Fill;
-
-        view.Measure(new Size(80, 80));
-
-        Assert.Equal(new Size(80, 80), view.DesiredSize);
-    }
-
-    [Fact]
-    public void UniformPreservesAspectRatioDuringMeasurement()
-    {
-        var view = CreateView(200, 100);
-        view.Stretch = ImageStretch.Uniform;
-
-        view.Measure(new Size(80, 80));
-
-        Assert.Equal(new Size(80, 40), view.DesiredSize);
-    }
-
-    [Fact]
-    public void UniformToFillCanExceedOneFiniteConstraint()
-    {
-        var view = CreateView(200, 100);
-        view.Stretch = ImageStretch.UniformToFill;
-
-        view.Measure(new Size(80, 80));
-
-        Assert.Equal(new Size(160, 80), view.DesiredSize);
-    }
-
-    [Fact]
-    public void OneAxisInfiniteUniformUsesTheFiniteAxis()
-    {
-        var view = CreateView(200, 100);
-        view.Stretch = ImageStretch.Uniform;
-
-        view.Measure(new Size(80, double.PositiveInfinity));
-
-        Assert.Equal(new Size(80, 40), view.DesiredSize);
+        Assert.Equal(new Size(expectedWidth, expectedHeight), view.DesiredSize);
     }
 
     [Fact]
@@ -111,13 +61,14 @@ public sealed class ImageViewTests
         Assert.Equal(new Rect(0, 0, 100, 100), GetImageClip(commands));
         Assert.Equal(ImageSamplingMode.Linear, command.SamplingMode);
 
+        using var resources = new RenderResourcesContext();
         var builder = new DrawBuilder();
         builder.Build(
             commands,
             100,
             100,
             false,
-            _ => new ImageRenderBinding(0, 200, 100, new ImageAtlasRegion(0, 0, 200, 100)));
+            resources.Images);
         Assert.Equal(0f, builder.Vertices[0].X);
         Assert.Equal(25f, builder.Vertices[0].Y);
         Assert.Equal(100f, builder.Vertices[2].X);

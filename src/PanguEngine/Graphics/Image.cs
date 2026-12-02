@@ -1,9 +1,9 @@
 using PanguEngine.Resources.Images;
 
-namespace PanguEngine.UI.Drawing;
+namespace PanguEngine.Graphics;
 
 /// <summary>
-/// Represents an immutable UI image source managed by the UI renderer.
+/// Represents an immutable CPU image source shared by graphics renderers.
 /// </summary>
 public sealed class Image
 {
@@ -21,7 +21,7 @@ public sealed class Image
     /// Creates an image by synchronously decoding encoded image data from a stream.
     /// </summary>
     /// <param name="stream">The stream containing encoded image data.</param>
-    /// <returns>The decoded UI image.</returns>
+    /// <returns>The decoded image.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
     public static Image FromStream(Stream stream)
     {
@@ -36,7 +36,7 @@ public sealed class Image
     /// <param name="rgbaPixels">The RGBA8 pixels in row-major order.</param>
     /// <param name="pixelWidth">The image width in pixels.</param>
     /// <param name="pixelHeight">The image height in pixels.</param>
-    /// <returns>The UI image containing a copy of the supplied pixels.</returns>
+    /// <returns>The image containing a copy of the supplied pixels.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when a dimension is not positive or the expected pixel length cannot be represented.
     /// </exception>
@@ -79,15 +79,4 @@ public sealed class Image
     /// Gets the tightly packed row-major non-premultiplied RGBA8 sRGB pixels.
     /// </summary>
     internal ReadOnlyMemory<byte> Pixels { get; }
-
-    internal Rect FullSourceRect =>
-        new(0, 0, PixelWidth, PixelHeight);
-
-    internal bool ContainsSourceRect(Rect sourceRect) =>
-        sourceRect.X >= 0 &&
-        sourceRect.Y >= 0 &&
-        sourceRect.X <= PixelWidth &&
-        sourceRect.Y <= PixelHeight &&
-        sourceRect.Width <= PixelWidth - sourceRect.X &&
-        sourceRect.Height <= PixelHeight - sourceRect.Y;
 }

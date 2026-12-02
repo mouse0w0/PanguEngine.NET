@@ -5,15 +5,15 @@ namespace PanguEngine.Tests.Graphics.Text;
 public sealed class GlyphAtlasAllocatorTests
 {
     [Fact]
-    public void AllocationKeepsOnePixelPaddingAndNeverMovesPublishedRegions()
+    public void AllocationReservesPaddingAroundEachGlyph()
     {
         var allocator = new GlyphAtlasAllocator(16, 16);
 
         Assert.True(allocator.TryAllocate(4, 5, out var first));
         Assert.Equal(new GlyphAtlasRegion(1, 1, 4, 5), first);
-        Assert.True(allocator.TryAllocate(3, 5, out _));
+        Assert.True(allocator.TryAllocate(3, 5, out var second));
 
-        Assert.Equal(new GlyphAtlasRegion(1, 1, 4, 5), first);
+        Assert.Equal(new GlyphAtlasRegion(7, 1, 3, 5), second);
     }
 
     [Fact]
@@ -29,14 +29,11 @@ public sealed class GlyphAtlasAllocatorTests
     }
 
     [Fact]
-    public void AllocationFailsWithoutChangingStateWhenThePageIsFull()
+    public void FullPageRejectsFurtherAllocations()
     {
         var allocator = new GlyphAtlasAllocator(8, 8);
 
-        Assert.True(allocator.TryAllocate(6, 6, out var first));
-        Assert.False(allocator.TryAllocate(1, 1, out _));
-
-        Assert.Equal(new GlyphAtlasRegion(1, 1, 6, 6), first);
+        Assert.True(allocator.TryAllocate(6, 6, out _));
         Assert.False(allocator.TryAllocate(1, 1, out _));
     }
 

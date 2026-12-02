@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI.Drawing.Geometry;
 
@@ -91,6 +92,7 @@ public sealed class DrawingContext
                 _commands.Add(new FillRoundedRectangleCommand(geometry, solid.Color));
             return;
         }
+
         using (PushRoundedRegion(geometry, brush is NineSliceImageBrush))
             FillRectangle(geometry.Outer.Bounds, brush);
     }
@@ -102,6 +104,7 @@ public sealed class DrawingContext
             DrawRoundedDecoration(geometry.Outer, geometry.Inner!.Value, default, solid.Color);
             return;
         }
+
         using (PushRoundedRegion(geometry, brush is NineSliceImageBrush))
         {
             if (brush is NineSliceImageBrush nineSlice)

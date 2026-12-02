@@ -4,6 +4,7 @@ using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.World;
 using PanguEngine.Graphics;
 using PanguEngine.Maths;
+using PanguEngine.Registries;
 using PanguEngine.World.Chunking;
 using Silk.NET.Maths;
 using GraphicsBuffer = PanguEngine.Graphics.Buffer;
@@ -16,7 +17,6 @@ internal sealed class ChunkRenderer
 
     private readonly GraphicsDevice _device;
     private readonly ClientWorld _world;
-    private readonly BlockModelManager _models;
     private readonly ChunkMeshBuildQueue _meshBuildQueue;
     private readonly ChunkMeshUpdateState _meshUpdateState = new();
     private readonly ChunkMeshBuildTicket[] _dispatchTickets;
@@ -27,26 +27,29 @@ internal sealed class ChunkRenderer
     private readonly Shader _vertexShader;
     private readonly Shader _fragmentShader;
     private readonly GraphicsPipeline _pipeline;
+    private readonly TextureTable _textureTable;
     private readonly DescriptorSetLayout _atlasDescriptorLayout;
     private readonly DescriptorSetLayout _chunkStorageLayout;
     private readonly Sampler _atlasSampler;
     private readonly Texture _atlasTexture;
     private readonly TextureView _atlasView;
     private readonly DescriptorSet _atlasDescriptorSet;
+    private readonly TextureSlot _atlasSlot;
     private readonly List<UploadHandle> _pendingUploads = [];
 
     internal ChunkRenderer(
         GraphicsDevice device,
         TextureFormat colorFormat,
-        DescriptorSetLayout cameraLayout,
         TextureFormat depthStencilFormat,
+        uint maxFramesInFlight,
+        TextureTable textureTable,
+        DescriptorSetLayout cameraLayout,
         ClientWorld world,
-        BlockModelManager models,
-        uint maxFramesInFlight)
+        BlockModelManager models)
     {
         _device = device;
         _world = world;
-        _models = models;
+        _textureTable = textureTable;
 
         _atlasDescriptorLayout = _device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
             [new DescriptorSetLayoutBinding(0, DescriptorType.CombinedImageSampler, ShaderStageFlags.Fragment)]));
@@ -63,10 +66,13 @@ internal sealed class ChunkRenderer
             0,
             models.Atlas.MipLevels - 1,
             0));
-        var atlas = CreateAtlasResources();
+        var atlas = CreateAtlasResources(models.Atlas);
         _atlasTexture = atlas.Texture;
         _atlasView = atlas.View;
-        _atlasDescriptorSet = atlas.DescriptorSet;
+        _atlasSlot = atlas.Slot;
+        _atlasDescriptorSet = _device.CreateDescriptorSet(new DescriptorSetDescription(
+            _atlasDescriptorLayout,
+            [DescriptorSetBinding.CombinedImageSampler(0, _atlasView, _atlasSampler)]));
         _pendingUploads.AddRange(atlas.Uploads);
 
         var vertSource = Engine.ResourceManager.ReadAllText("pangu/shaders/world_textured.vert");
@@ -200,6 +206,7 @@ internal sealed class ChunkRenderer
 
     internal void PrepareDraw(uint frameSlot, WorldRenderState worldRenderState)
     {
+        _textureTable.Publish(_atlasSlot);
         var frame = _frameResources[checked((int)frameSlot)];
         frame.Candidates.Clear();
         frame.Commands.Clear();
@@ -281,8 +288,7 @@ internal sealed class ChunkRenderer
         _chunkStorageLayout.Destroy();
 
         _atlasDescriptorSet.Destroy();
-        _atlasView.Destroy();
-        _atlasTexture.Destroy();
+        _textureTable.Retire(_atlasSlot, DestroyAtlasResources);
         _atlasSampler.Destroy();
         _atlasDescriptorLayout.Destroy();
         _pipeline.Destroy();
@@ -290,9 +296,8 @@ internal sealed class ChunkRenderer
         _vertexShader.Destroy();
     }
 
-    private AtlasResources CreateAtlasResources()
+    private AtlasResources CreateAtlasResources(TextureAtlas<ResourceKey> atlas)
     {
-        var atlas = _models.Atlas;
         var texture = _device.CreateTexture(new TextureDescription
         {
             Dimension = TextureDimension.Type2D,
@@ -304,39 +309,33 @@ internal sealed class ChunkRenderer
             ArrayLayers = 1,
             Usage = TextureUsage.TransferDestination | TextureUsage.Sampled
         });
-        TextureView? view = null;
-        DescriptorSet? descriptorSet = null;
-        try
-        {
-            view = _device.CreateTextureView(texture, new TextureViewDescription(
-                TextureViewDimension.Type2D,
-                0,
-                checked((uint)atlas.MipLevels),
-                0,
-                1));
-            descriptorSet = _device.CreateDescriptorSet(new DescriptorSetDescription(
-                _atlasDescriptorLayout,
-                [DescriptorSetBinding.CombinedImageSampler(0, view, _atlasSampler)]));
-            var uploads = new UploadHandle[atlas.MipLevels];
-            for (var level = 0; level < atlas.MipLevels; level++)
-            {
-                var width = checked((uint)(atlas.Width >> level));
-                var height = checked((uint)(atlas.Height >> level));
-                uploads[level] = _device.UploadTexture(
-                    texture,
-                    atlas.GetMipPixels(level).Span,
-                    TextureUploadRegion.Mip2D(width, height, checked((uint)level)));
-            }
+        var view = _device.CreateTextureView(texture, new TextureViewDescription(
+            TextureViewDimension.Type2D,
+            0,
+            checked((uint)atlas.MipLevels),
+            0,
+            1));
+        if (!_textureTable.TryRegister(view, out var slot))
+            throw new InvalidOperationException("The texture table has no slot for the world atlas.");
 
-            return new AtlasResources(texture, view, descriptorSet, uploads);
-        }
-        catch
+        var uploads = new UploadHandle[atlas.MipLevels];
+        for (var level = 0; level < atlas.MipLevels; level++)
         {
-            descriptorSet?.Destroy();
-            view?.Destroy();
-            texture.Destroy();
-            throw;
+            var width = checked((uint)(atlas.Width >> level));
+            var height = checked((uint)(atlas.Height >> level));
+            uploads[level] = _device.UploadTexture(
+                texture,
+                atlas.GetMipPixels(level).Span,
+                TextureUploadRegion.Mip2D(width, height, checked((uint)level)));
         }
+
+        return new AtlasResources(texture, view, slot, uploads);
+    }
+
+    private void DestroyAtlasResources()
+    {
+        _atlasView.Destroy();
+        _atlasTexture.Destroy();
     }
 
     private ChunkFrameResource CreateFrameResource()
@@ -503,7 +502,7 @@ internal sealed class ChunkRenderer
     private sealed record AtlasResources(
         Texture Texture,
         TextureView View,
-        DescriptorSet DescriptorSet,
+        TextureSlot Slot,
         IReadOnlyList<UploadHandle> Uploads);
 }
 

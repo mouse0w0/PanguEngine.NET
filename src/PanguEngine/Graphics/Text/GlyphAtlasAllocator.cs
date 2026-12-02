@@ -1,6 +1,11 @@
 namespace PanguEngine.Graphics.Text;
 
-internal readonly record struct GlyphAtlasRegion(
+/// <summary>Describes a glyph region in atlas pixels, excluding its padding.</summary>
+/// <param name="X">The left pixel coordinate.</param>
+/// <param name="Y">The top pixel coordinate.</param>
+/// <param name="Width">The region width.</param>
+/// <param name="Height">The region height.</param>
+public readonly record struct GlyphAtlasRegion(
     uint X,
     uint Y,
     uint Width,

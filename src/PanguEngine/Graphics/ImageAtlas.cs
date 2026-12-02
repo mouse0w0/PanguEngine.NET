@@ -1,18 +1,14 @@
-using PanguEngine.Graphics;
-using PanguEngine.UI.Drawing;
-
-namespace PanguEngine.UI.Rendering;
+namespace PanguEngine.Graphics;
 
 internal sealed class ImageAtlas
 {
-    private const uint PageSize = 1024;
+    internal const uint PageSize = 1024;
 
     private readonly GraphicsDevice _graphicsDevice;
     private readonly TextureTable _textureTable;
     private readonly List<ImageAtlasPage> _pages = [];
     private readonly List<RetiringRegion> _retiringRegions = [];
     private ulong _nextPageId;
-    private bool _destroyed;
 
     internal ImageAtlas(GraphicsDevice graphicsDevice, TextureTable textureTable)
     {
@@ -22,7 +18,6 @@ internal sealed class ImageAtlas
 
     internal ImageAtlasEntry? TryCreate(Image image)
     {
-        ObjectDisposedException.ThrowIf(_destroyed, this);
         var width = checked((uint)image.PixelWidth);
         var height = checked((uint)image.PixelHeight);
         foreach (var page in _pages)
@@ -38,7 +33,7 @@ internal sealed class ImageAtlas
         if (newPage is null)
             return null;
         if (!newPage.TryAllocate(width, height, out var newRegion))
-            throw new InvalidOperationException("A new UI image atlas page could not fit an admitted image.");
+            throw new InvalidOperationException("A new image atlas page could not fit an admitted image.");
         return Upload(image, newPage, newRegion);
     }
 
@@ -79,12 +74,11 @@ internal sealed class ImageAtlas
 
     internal void Destroy()
     {
-        if (_destroyed)
-            return;
-        _destroyed = true;
-
         for (var index = _pages.Count - 1; index >= 0; index--)
-            _pages[index].Destroy();
+        {
+            var page = _pages[index];
+            _textureTable.Retire(page.TextureSlot, page.Destroy);
+        }
 
         _pages.Clear();
         _retiringRegions.Clear();
@@ -92,41 +86,40 @@ internal sealed class ImageAtlas
 
     private ImageAtlasPage? CreatePage()
     {
-        Texture? texture = null;
-        TextureView? view = null;
+        var texture = _graphicsDevice.CreateTexture(new TextureDescription
+        {
+            Dimension = TextureDimension.Type2D,
+            Format = TextureFormat.R8G8B8A8Srgb,
+            Width = PageSize,
+            Height = PageSize,
+            Depth = 1,
+            MipLevels = 1,
+            ArrayLayers = 1,
+            Usage = TextureUsage.Sampled | TextureUsage.TransferDestination
+        });
+        TextureView view;
         try
         {
-            texture = _graphicsDevice.CreateTexture(new TextureDescription
-            {
-                Dimension = TextureDimension.Type2D,
-                Format = TextureFormat.R8G8B8A8Srgb,
-                Width = PageSize,
-                Height = PageSize,
-                Depth = 1,
-                MipLevels = 1,
-                ArrayLayers = 1,
-                Usage = TextureUsage.Sampled | TextureUsage.TransferDestination
-            });
             view = _graphicsDevice.CreateTextureView(
                 texture,
                 new TextureViewDescription(TextureViewDimension.Type2D, 0, 1, 0, 1));
-            if (!_textureTable.TryRegister(view, out var textureSlot))
-            {
-                view.Destroy();
-                texture.Destroy();
-                return null;
-            }
-
-            var page = new ImageAtlasPage(++_nextPageId, texture, view, textureSlot);
-            _pages.Add(page);
-            return page;
         }
         catch
         {
-            view?.Destroy();
-            texture?.Destroy();
+            texture.Destroy();
             throw;
         }
+
+        if (!_textureTable.TryRegister(view, out var textureSlot))
+        {
+            view.Destroy();
+            texture.Destroy();
+            return null;
+        }
+
+        var page = new ImageAtlasPage(++_nextPageId, texture, view, textureSlot);
+        _pages.Add(page);
+        return page;
     }
 
     private ImageAtlasEntry Upload(
@@ -149,7 +142,7 @@ internal sealed class ImageAtlas
             uploadFailure = exception;
         }
 
-        return new ImageAtlasEntry(page, region, upload, uploadFailure);
+        return new ImageAtlasEntry(this, _textureTable, page, region, upload, uploadFailure);
     }
 
     private void RetireExtraEmptyPages()
@@ -179,7 +172,7 @@ internal sealed class ImageAtlasPage(
     TextureView textureView,
     TextureSlot textureSlot)
 {
-    private readonly ImageAtlasAllocator _allocator = new(1024, 1024);
+    private readonly ImageAtlasAllocator _allocator = new(ImageAtlas.PageSize, ImageAtlas.PageSize);
     private bool _destroyed;
 
     internal ulong Id { get; } = id;
@@ -205,33 +198,64 @@ internal sealed class ImageAtlasPage(
     }
 }
 
-internal sealed class ImageAtlasEntry(
-    ImageAtlasPage page,
-    ImageAtlasRegion region,
-    UploadHandle? upload,
-    Exception? uploadFailure)
+internal sealed class ImageAtlasEntry : IImageGpuResourceState
 {
-    private Exception? _uploadFailure = uploadFailure;
+    private readonly ImageAtlas _atlas;
+    private readonly TextureTable _textureTable;
+    private Exception? _uploadFailure;
     private bool _uploadFailureObserved;
 
-    internal ImageAtlasPage Page { get; } = page;
-    internal ImageAtlasRegion Region { get; } = region;
-    internal UploadHandle? Upload { get; } = upload;
-    internal bool IsRetired { get; set; }
-    internal bool IsUploadReady => _uploadFailure is null && Upload?.IsReady == true;
-
-    internal bool TryObserveUploadFailure(out Exception? failure, out bool firstObservation)
+    internal ImageAtlasEntry(
+        ImageAtlas atlas,
+        TextureTable textureTable,
+        ImageAtlasPage page,
+        ImageAtlasRegion region,
+        UploadHandle? upload,
+        Exception? uploadFailure)
     {
-        if (_uploadFailure is null && Upload?.IsFaulted == true)
-        {
-            _uploadFailure = Upload.Exception ?? new InvalidOperationException(
-                "The UI image atlas upload faulted without reporting an exception.");
-        }
+        _atlas = atlas;
+        _textureTable = textureTable;
+        Page = page;
+        Region = region;
+        Upload = upload;
+        _uploadFailure = uploadFailure;
+    }
 
-        failure = _uploadFailure;
+    public ulong ResourceId { get; set; }
+    public bool IsUploadReady => _uploadFailure is null && Upload?.IsReady == true;
+
+    public ImageRenderBinding Binding => new(
+        Page.TextureSlot.Index, Page.Texture.Width, Page.Texture.Height, Region);
+
+    internal ImageAtlasPage Page { get; }
+    internal UploadHandle? Upload { get; }
+    internal ImageAtlasRegion Region { get; }
+    internal bool IsRetired { get; set; }
+
+    public bool TryObserveUploadFailure(out Exception? failure, out bool firstObservation)
+    {
+        failure = UploadFailure;
         firstObservation = failure is not null && !_uploadFailureObserved;
         if (firstObservation)
             _uploadFailureObserved = true;
         return failure is not null;
+    }
+
+    public void Publish() => _textureTable.Publish(Page.TextureSlot);
+
+    public void Retire() => _atlas.Retire(this);
+
+    private Exception? UploadFailure
+    {
+        get
+        {
+            if (_uploadFailure is null && Upload?.IsFaulted == true)
+            {
+                _uploadFailure = Upload.Exception ?? new InvalidOperationException(
+                    "The image atlas upload faulted without reporting an exception.");
+            }
+
+            return _uploadFailure;
+        }
     }
 }

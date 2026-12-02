@@ -1,6 +1,11 @@
-namespace PanguEngine.UI.Rendering;
+namespace PanguEngine.Graphics;
 
-internal readonly record struct ImageAtlasRegion(
+/// <summary>Describes an image region in atlas pixels.</summary>
+/// <param name="X">The left pixel coordinate.</param>
+/// <param name="Y">The top pixel coordinate.</param>
+/// <param name="Width">The region width.</param>
+/// <param name="Height">The region height.</param>
+public readonly record struct ImageAtlasRegion(
     uint X,
     uint Y,
     uint Width,

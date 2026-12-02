@@ -57,7 +57,7 @@ internal readonly struct Vertex
         ClampMaxU = clampMaxU;
         ClampMaxV = clampMaxV;
         DrawMetadata = (drawDataIndex << DrawDataIndexShift) |
-            (textureIndex << TextureIndexShift) | (uint)materialKind;
+                       (textureIndex << TextureIndexShift) | (uint)materialKind;
     }
 
     internal readonly float X;
@@ -88,20 +88,6 @@ internal enum MaterialKind : uint
     TextMask
 }
 
-internal readonly record struct ImageRenderBinding(
-    uint TextureIndex,
-    uint TextureWidth,
-    uint TextureHeight,
-    ImageAtlasRegion Region);
-
-internal readonly record struct GlyphRenderBinding(
-    uint TextureIndex,
-    uint PageWidth,
-    uint PageHeight,
-    GlyphAtlasRegion Region,
-    int Left,
-    int Top);
-
 internal readonly record struct Batch
 {
     internal Batch(
@@ -118,10 +104,6 @@ internal readonly record struct Batch
     internal uint FirstIndex { get; }
     internal uint IndexCount { get; }
 }
-
-internal delegate ImageRenderBinding? ImageResolver(DrawImageCommand command);
-
-internal delegate GlyphRenderBinding? GlyphResolver(GlyphRasterKey key);
 
 internal sealed partial class DrawBuilder
 {
@@ -145,8 +127,8 @@ internal sealed partial class DrawBuilder
         uint framebufferWidth,
         uint framebufferHeight,
         bool convertSrgbToLinear,
-        ImageResolver? imageResolver = null,
-        GlyphResolver? glyphResolver = null)
+        ImageRenderResources? images = null,
+        GlyphRenderResources? glyphs = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         _vertices.Clear();
@@ -252,20 +234,15 @@ internal sealed partial class DrawBuilder
                             convertSrgbToLinear);
                         break;
                     case DrawImageCommand image:
-                        if (!TryGetImageBounds(image.Bounds, framebufferWidth, framebufferHeight, state, scissor, out var imageBounds))
+                        if (!TryGetImageBounds(image.Bounds, state, scissor, out var imageBounds))
                         {
                             break;
                         }
-                        if (imageResolver is null)
-                            throw new NotSupportedException("Image drawing requires an image resource resolver.");
-                        if (imageResolver(image) is { } binding)
+
+                        if (images is null)
+                            throw new NotSupportedException("Image drawing requires image rendering resources.");
+                        if (images.Resolve(image.Image) is { } binding)
                         {
-                            if (state.ClipGeometry is not null)
-                            {
-                                var original = Transform(image.Bounds, state);
-                                imageBounds = new PhysicalBounds(original.X, original.Y,
-                                    original.X + original.Width, original.Y + original.Height);
-                            }
                             AppendImage(
                                 image,
                                 binding,
@@ -276,12 +253,13 @@ internal sealed partial class DrawBuilder
 
                         break;
                     case DrawTextCommand text:
-                        if (glyphResolver is null)
-                            throw new NotSupportedException("Text drawing requires a glyph resource resolver.");
-                        AppendText(text, glyphResolver, state, scissor, convertSrgbToLinear);
+                        if (glyphs is null)
+                            throw new NotSupportedException("Text drawing requires glyph rendering resources.");
+                        AppendText(text, glyphs, state, scissor, convertSrgbToLinear);
                         break;
                     default:
-                        throw new NotSupportedException($"UI draw command '{command.GetType().Name}' is not supported.");
+                        throw new NotSupportedException(
+                            $"UI draw command '{command.GetType().Name}' is not supported.");
                 }
             }
 
@@ -363,26 +341,34 @@ internal sealed partial class DrawBuilder
     private void AppendImage(
         DrawImageCommand command,
         ImageRenderBinding binding,
-        PhysicalBounds bounds,
+        Rect bounds,
         Scissor scissor,
         double opacity)
     {
+        var physicalBounds = new PhysicalBounds(bounds.X, bounds.Y,
+            bounds.X + bounds.Width, bounds.Y + bounds.Height);
+        if (_imagePartitionBounds is { } partition)
+            physicalBounds = SnapImageBounds(physicalBounds, partition);
+        var left = Math.Max(physicalBounds.Left, scissor.X);
+        var top = Math.Max(physicalBounds.Top, scissor.Y);
+        var right = Math.Min(physicalBounds.Right, (double)scissor.X + scissor.Width);
+        var bottom = Math.Min(physicalBounds.Bottom, (double)scissor.Y + scissor.Height);
         var source = command.SourceRect;
         var textureWidth = (double)binding.TextureWidth;
         var textureHeight = (double)binding.TextureHeight;
         var sourceX = binding.Region.X + source.X;
         var sourceY = binding.Region.Y + source.Y;
-        var u0 = sourceX / textureWidth;
-        var v0 = sourceY / textureHeight;
-        var u1 = (sourceX + source.Width) / textureWidth;
-        var v1 = (sourceY + source.Height) / textureHeight;
+        var u0 = (sourceX + (left - bounds.X) / bounds.Width * source.Width) / textureWidth;
+        var v0 = (sourceY + (top - bounds.Y) / bounds.Height * source.Height) / textureHeight;
+        var u1 = (sourceX + (right - bounds.X) / bounds.Width * source.Width) / textureWidth;
+        var v1 = (sourceY + (bottom - bounds.Y) / bounds.Height * source.Height) / textureHeight;
         var (clampMinU, clampMaxU) = GetNormalizedClamp(sourceX, source.Width, textureWidth);
         var (clampMinV, clampMaxV) = GetNormalizedClamp(sourceY, source.Height, textureHeight);
         var materialKind = command.SamplingMode == ImageSamplingMode.Nearest
             ? MaterialKind.ImageNearest
             : MaterialKind.ImageLinear;
         AppendGeometry(
-            bounds,
+            new PhysicalBounds(left, top, right, bottom),
             scissor,
             materialKind,
             binding.TextureIndex,
@@ -402,7 +388,7 @@ internal sealed partial class DrawBuilder
 
     private void AppendText(
         DrawTextCommand command,
-        GlyphResolver glyphResolver,
+        GlyphRenderResources glyphs,
         DrawingState state,
         Scissor scissor,
         bool convertSrgbToLinear)
@@ -419,12 +405,7 @@ internal sealed partial class DrawBuilder
             {
                 foreach (var glyph in run.Glyphs)
                 {
-                    var key = new GlyphRasterKey(
-                        run.FontFace,
-                        pixelSize,
-                        glyph.GlyphId,
-                        GlyphRasterizationMode.Grayscale);
-                    if (glyphResolver(key) is not { } binding)
+                    if (glyphs.Resolve(run.FontFace, glyph.GlyphId, pixelSize) is not { } binding)
                         continue;
 
                     var penX = Finite(state.X + (command.Origin.X + glyph.X + glyph.XOffset) * state.Scale);
@@ -607,6 +588,7 @@ internal sealed partial class DrawBuilder
                 v1 = clippedV1;
             }
         }
+
         var vertexBase = checked((uint)_vertices.Count);
         _vertices.Add(new Vertex(
             (float)bounds.Left,

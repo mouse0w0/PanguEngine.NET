@@ -11,6 +11,7 @@ internal sealed class GraphicsTestDevice : GraphicsDevice
     internal List<TestDescriptorSet> DescriptorSets { get; } = [];
     internal List<(Texture Texture, byte[] Data, TextureUploadRegion? Region)> Uploads { get; } = [];
     internal Exception? UploadException { get; set; }
+    internal Exception? ViewCreationException { get; set; }
     internal UploadHandle UploadHandle { get; set; } = TestUploadHandle.Succeeded();
     internal Exception? DescriptorUpdateException { get; set; }
 
@@ -36,6 +37,8 @@ internal sealed class GraphicsTestDevice : GraphicsDevice
         Texture texture,
         in TextureViewDescription description)
     {
+        if (ViewCreationException is not null)
+            throw ViewCreationException;
         var view = new TestTextureView(texture, description);
         TextureViews.Add(view);
         return view;

@@ -21,7 +21,6 @@ internal sealed class WorldRenderer
     private static readonly Vector3D<float> LightColor = new(0.8f, 0.8f, 0.8f);
     private static readonly Vector3D<float> AmbientColor = new(0.2f, 0.2f, 0.2f);
 
-    private readonly GraphicsDevice _device;
     private readonly DescriptorSetLayout _worldDescriptorLayout;
     private readonly GraphicsBuffer _worldBuffer;
     private readonly ulong _worldUniformStride;
@@ -39,6 +38,7 @@ internal sealed class WorldRenderer
     /// <param name="colorFormat">The color attachment format.</param>
     /// <param name="depthStencilFormat">The depth/stencil attachment format.</param>
     /// <param name="frameSlotCount">The number of frame resource slots.</param>
+    /// <param name="textureTable">The shared texture bindings.</param>
     /// <param name="world">The client world to render.</param>
     /// <param name="models">The loaded block models.</param>
     public WorldRenderer(
@@ -46,13 +46,14 @@ internal sealed class WorldRenderer
         TextureFormat colorFormat,
         TextureFormat depthStencilFormat,
         uint frameSlotCount,
+        TextureTable textureTable,
         ClientWorld world,
         BlockModelManager models)
     {
-        _device = device ?? throw new ArgumentNullException(nameof(device));
+        ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(world);
 
-        _worldDescriptorLayout = _device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
+        _worldDescriptorLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
         [
             new DescriptorSetLayoutBinding(
                 0,
@@ -61,8 +62,8 @@ internal sealed class WorldRenderer
         ]));
 
         var worldUniformSize = (ulong)Unsafe.SizeOf<WorldUniform>();
-        _worldUniformStride = _device.GetAlignedUniformSize(worldUniformSize);
-        _worldBuffer = _device.CreateBuffer(new BufferDescription(
+        _worldUniformStride = device.GetAlignedUniformSize(worldUniformSize);
+        _worldBuffer = device.CreateBuffer(new BufferDescription(
             checked(_worldUniformStride * frameSlotCount),
             BufferUsage.Uniform,
             MemoryUsage.CpuToGpu));
@@ -71,7 +72,7 @@ internal sealed class WorldRenderer
         _worldDescriptorSets = new DescriptorSet[frameResourceCount];
         for (var i = 0; i < _worldDescriptorSets.Length; i++)
         {
-            _worldDescriptorSets[i] = _device.CreateDescriptorSet(new DescriptorSetDescription(
+            _worldDescriptorSets[i] = device.CreateDescriptorSet(new DescriptorSetDescription(
                 _worldDescriptorLayout,
                 [
                     DescriptorSetBinding.UniformBuffer(
@@ -83,21 +84,22 @@ internal sealed class WorldRenderer
         }
 
         _chunkRenderer = new ChunkRenderer(
-            _device,
+            device,
             colorFormat,
-            _worldDescriptorLayout,
             depthStencilFormat,
+            frameSlotCount,
+            textureTable,
+            _worldDescriptorLayout,
             world,
-            models,
-            frameSlotCount);
+            models);
         _selectionRenderer = new SelectionRenderer(
-            _device,
+            device,
             colorFormat,
             depthStencilFormat,
             _worldDescriptorLayout,
             world,
             frameSlotCount);
-        _playerRenderer = new PlayerRenderer(_device, colorFormat, depthStencilFormat,
+        _playerRenderer = new PlayerRenderer(device, colorFormat, depthStencilFormat,
             _worldDescriptorLayout, world, frameSlotCount);
     }
 
@@ -133,6 +135,7 @@ internal sealed class WorldRenderer
             _selectionRenderer.Prepare(frame.FrameSlot, selection);
             _playerRenderer.Prepare(frame.FrameSlot, worldRenderState, _worldAlpha);
         }
+
         return uploadFailure;
     }
 

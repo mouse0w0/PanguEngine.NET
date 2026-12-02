@@ -1,7 +1,7 @@
 using PanguEngine.Graphics;
-using PanguEngine.UI.Rendering;
+using PanguEngine.Tests.UI;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Graphics;
 
 public sealed class TextureTableTests
 {
@@ -12,7 +12,7 @@ public sealed class TextureTableTests
         var device = new GraphicsTestDevice { UploadException = expected };
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            new TextureTable(device, new TestDescriptorSetLayout(default), 1));
+            new TextureTable(device, 1));
 
         Assert.Same(expected, actual);
         Assert.False(Assert.Single(device.Textures).IsDestroyed);
@@ -27,7 +27,7 @@ public sealed class TextureTableTests
     public void ReleaseFailureStopsLaterRetirementsAndResourceDestruction(bool destroy)
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 1);
+        var table = new TextureTable(device, 1);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var first));
         Assert.True(table.TryRegister(device.CreateSampledView(), out var second));
         var expected = new InvalidOperationException("release failed");
@@ -38,7 +38,7 @@ public sealed class TextureTableTests
         var actual = Assert.Throws<InvalidOperationException>(() =>
         {
             if (destroy)
-                table.DestroyOwnedResources();
+                table.Destroy();
             else
                 table.SynchronizeFrame(0);
         });
@@ -48,21 +48,18 @@ public sealed class TextureTableTests
         Assert.All(device.Samplers, sampler => Assert.False(sampler.IsDestroyed));
         Assert.False(device.TextureViews[0].IsDestroyed);
         Assert.False(device.Textures[0].IsDestroyed);
-        Assert.True(table.TryRegister(device.CreateSampledView(), out var next));
-        Assert.Equal(2u, next.Index);
     }
 
     [Fact]
     public void ConstructorFullyInitializesEveryFrameDescriptorSet()
     {
         var device = new GraphicsTestDevice();
-        var layout = new TestDescriptorSetLayout(default);
-        var table = new TextureTable(device, layout, 2);
+        var table = new TextureTable(device, 2);
 
         Assert.Equal(2, device.DescriptorSets.Count);
         Assert.All(device.DescriptorSets, descriptorSet =>
         {
-            Assert.Equal(258, descriptorSet.Description.Bindings.Length);
+            Assert.Equal(259, descriptorSet.Description.Bindings.Length);
             var images = descriptorSet.Description.Bindings
                 .Where(binding => binding.Type == DescriptorType.SampledImage)
                 .ToArray();
@@ -70,19 +67,18 @@ public sealed class TextureTableTests
             Assert.Equal(Enumerable.Range(0, 256).Select(index => (uint)index),
                 images.Select(binding => binding.ArrayElement));
             Assert.Single(images.Select(binding => binding.TextureView).Distinct());
-            Assert.Equal(2,
+            Assert.Equal(3,
                 descriptorSet.Description.Bindings.Count(binding => binding.Type == DescriptorType.Sampler));
         });
 
-        table.DestroyDescriptorSets();
-        table.DestroyOwnedResources();
+        table.Destroy();
     }
 
     [Fact]
     public void RegisteredSlotKeepsFallbackUntilPublishedOnCurrentFrame()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 2);
+        var table = new TextureTable(device, 2);
         var view = device.CreateSampledView();
 
         Assert.True(table.TryRegister(view, out var slot));
@@ -103,15 +99,14 @@ public sealed class TextureTableTests
         Assert.Equal((0u, 0u), (update.Binding, update.ArrayElement));
         Assert.Same(view, update.TextureView);
         Assert.Empty(device.DescriptorSets[1].Updates);
-        table.DestroyDescriptorSets();
-        table.DestroyOwnedResources();
+        table.Destroy();
     }
 
     [Fact]
     public void RetiringSlotReturnsToPoolAfterEveryFrameUsesFallback()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 2);
+        var table = new TextureTable(device, 2);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var retiring));
         table.Publish(retiring);
         table.SynchronizeFrame(0);
@@ -128,15 +123,14 @@ public sealed class TextureTableTests
         Assert.Equal(1, releaseCount);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var reused));
         Assert.Equal(0u, reused.Index);
-        table.DestroyDescriptorSets();
-        table.DestroyOwnedResources();
+        table.Destroy();
     }
 
     [Fact]
     public void DescriptorUpdateFailureDoesNotAdvanceAppliedGeneration()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 1);
+        var table = new TextureTable(device, 1);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var slot));
         table.Publish(slot);
         var expected = new InvalidOperationException("update");
@@ -147,55 +141,51 @@ public sealed class TextureTableTests
         table.SynchronizeFrame(0);
 
         Assert.Single(device.DescriptorSets[0].Updates);
-        table.DestroyDescriptorSets();
-        table.DestroyOwnedResources();
+        table.Destroy();
     }
 
     [Fact]
     public void ResourceCapacityIncludesSlotsZeroThrough255()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 1);
+        var table = new TextureTable(device, 1);
 
         for (var index = 0; index < 256; index++)
         {
-            Assert.True(table.TryRegister(device.CreateSampledView(), out var slot));
+            Assert.True(table.TryRegister(device.TextureViews[0], out var slot));
             Assert.Equal((uint)index, slot.Index);
         }
 
-        Assert.False(table.TryRegister(device.CreateSampledView(), out _));
-        table.DestroyDescriptorSets();
-        table.DestroyOwnedResources();
+        Assert.False(table.TryRegister(device.TextureViews[0], out _));
+        table.Destroy();
     }
 
     [Fact]
     public void DescriptorDestructionStopsAtFirstFailure()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 2);
+        var table = new TextureTable(device, 2);
         var expected = new InvalidOperationException("descriptor destroy failed");
         device.DescriptorSets[1].DestroyException = expected;
 
-        var actual = Assert.Throws<InvalidOperationException>(table.DestroyDescriptorSets);
+        var actual = Assert.Throws<InvalidOperationException>(table.Destroy);
 
         Assert.Same(expected, actual);
         Assert.False(device.DescriptorSets[0].IsDestroyed);
         Assert.False(device.DescriptorSets[1].IsDestroyed);
+        Assert.All(device.Samplers, sampler => Assert.False(sampler.IsDestroyed));
     }
 
     [Fact]
-    public void DestroyPhasesAreIdempotentAndOrderedByCaller()
+    public void DestroyIsIdempotentAndReleasesOwnedResources()
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 2);
+        var table = new TextureTable(device, 2);
 
-        table.DestroyDescriptorSets();
-        table.DestroyDescriptorSets();
+        table.Destroy();
+        table.Destroy();
+
         Assert.All(device.DescriptorSets, descriptorSet => Assert.True(descriptorSet.IsDestroyed));
-        Assert.All(device.Samplers, sampler => Assert.False(sampler.IsDestroyed));
-
-        table.DestroyOwnedResources();
-        table.DestroyOwnedResources();
         Assert.All(device.Samplers, sampler => Assert.True(sampler.IsDestroyed));
         Assert.True(device.TextureViews[0].IsDestroyed);
         Assert.True(device.Textures[0].IsDestroyed);

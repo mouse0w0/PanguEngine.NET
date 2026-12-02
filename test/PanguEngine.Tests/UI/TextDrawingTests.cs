@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
@@ -70,24 +71,17 @@ public sealed class TextDrawingTests
     public void BuilderUsesEffectiveScaleAndTranslationForText()
     {
         using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
         var sourceRun = Assert.Single(Assert.Single(fonts.CreateLayout("A").Lines).GlyphRuns);
         var glyph = new PositionedGlyph(sourceRun.Glyphs[0].GlyphId, 0, 3, 5, 10, 0, 1, -2, false);
         var layout = new TextLayout(10, 20, TextBounds.Empty,
             [new TextLine(0, 1, 0, 0, 10, 20, 20, 5, [new TextGlyphRun(sourceRun.FontFace, 0, 1, [glyph])])]);
-        var binding = new GlyphRenderBinding(
-            7,
-            64,
-            32,
-            new GlyphAtlasRegion(2, 3, 5, 7),
-            -1,
-            6);
         var command = new DrawTextCommand(
             new Point(7, 11),
             layout,
             10,
             new Color(128, 64, 32, 128));
         var builder = new DrawBuilder();
-        var resolvedKeys = new List<GlyphRasterKey>();
 
         builder.Build(
             CommandList(
@@ -101,30 +95,25 @@ public sealed class TextDrawingTests
             400,
             300,
             true,
-            glyphResolver: key =>
-            {
-                resolvedKeys.Add(key);
-                return binding;
-            });
+            glyphs: resources.Glyphs);
 
-        var key = Assert.Single(resolvedKeys);
-        Assert.Same(Assert.Single(layout.Lines).GlyphRuns[0].FontFace, key.FontFace);
-        Assert.Equal(30u, key.PixelSize);
-        Assert.Equal(glyph.GlyphId, key.GlyphId);
+        var binding = Assert.IsType<GlyphRenderBinding>(
+            resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 30));
+        Assert.Single(resources.Device.Uploads.Where(upload => upload.Region is not null));
         var first = builder.Vertices[0];
-        Assert.Equal(40f, first.X);
-        Assert.Equal(49f, first.Y);
-        Assert.Equal(45f, builder.Vertices[2].X);
-        Assert.Equal(56f, builder.Vertices[2].Y);
-        Assert.Equal(2 / 64f, first.U);
-        Assert.Equal(3 / 32f, first.V);
-        Assert.Equal(2.5f / 64, first.ClampMinU);
-        Assert.Equal(3.5f / 32, first.ClampMinV);
-        Assert.Equal(6.5f / 64, first.ClampMaxU);
-        Assert.Equal(9.5f / 32, first.ClampMaxV);
+        Assert.Equal(41f + binding.Left, first.X);
+        Assert.Equal(55f - binding.Top, first.Y);
+        Assert.Equal(first.X + binding.Region.Width, builder.Vertices[2].X);
+        Assert.Equal(first.Y + binding.Region.Height, builder.Vertices[2].Y);
+        Assert.Equal(binding.Region.X / (float)binding.PageWidth, first.U);
+        Assert.Equal(binding.Region.Y / (float)binding.PageHeight, first.V);
+        Assert.Equal((binding.Region.X + 0.5f) / binding.PageWidth, first.ClampMinU);
+        Assert.Equal((binding.Region.Y + 0.5f) / binding.PageHeight, first.ClampMinV);
+        Assert.Equal((binding.Region.X + binding.Region.Width - 0.5f) / binding.PageWidth, first.ClampMaxU);
+        Assert.Equal((binding.Region.Y + binding.Region.Height - 0.5f) / binding.PageHeight, first.ClampMaxV);
         Assert.Equal((float)(128 / 255.0 * 0.5), first.A);
         Assert.Equal(MaterialKind.TextMask, first.MaterialKind);
-        Assert.Equal(7u, first.TextureIndex);
+        Assert.Equal(binding.TextureIndex, first.TextureIndex);
         Assert.Single(builder.Batches.ToArray());
     }
 
@@ -134,6 +123,7 @@ public sealed class TextDrawingTests
     public void AbsoluteTransformsControlTextPositionAndRasterSizeUntilRestored(bool separateComponents)
     {
         using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
         var sourceRun = Assert.Single(Assert.Single(fonts.CreateLayout("A").Lines).GlyphRuns);
         var glyph = new PositionedGlyph(sourceRun.Glyphs[0].GlyphId, 0, 3, 5, 10, 0, 1, -2, false);
         var layout = new TextLayout(10, 20, TextBounds.Empty,
@@ -149,131 +139,73 @@ public sealed class TextDrawingTests
                 context.DrawText(new Point(2, 3), layout, 10, new Color(255, 255, 255));
             context.DrawText(new Point(2, 3), layout, 10, new Color(255, 255, 255));
         }
+
         context.Complete();
         var builder = new DrawBuilder();
-        var resolvedKeys = new List<GlyphRasterKey>();
+        builder.Build(new DrawCommandList(commands), 100, 100, false, glyphs: resources.Glyphs);
 
-        builder.Build(new DrawCommandList(commands), 100, 100, false, glyphResolver: key =>
-        {
-            resolvedKeys.Add(key);
-            return new GlyphRenderBinding(1, 64, 32, new GlyphAtlasRegion(2, 3, 5, 7), -1, 6);
-        });
-
-        Assert.Equal(new uint[] { 10, 20 }, resolvedKeys.Select(key => key.PixelSize).ToArray());
+        var small = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 10));
+        var large = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 20));
+        Assert.Equal(2, resources.Device.Uploads.Count(upload => upload.Region is not null));
         Assert.Equal(2, builder.RectangleCount);
-        Assert.Equal(35f, builder.Vertices[0].X);
-        Assert.Equal(40f, builder.Vertices[0].Y);
-        Assert.Equal(40f, builder.Vertices[2].X);
-        Assert.Equal(47f, builder.Vertices[2].Y);
-        Assert.Equal(21f, builder.Vertices[4].X);
-        Assert.Equal(26f, builder.Vertices[4].Y);
-        Assert.Equal(26f, builder.Vertices[6].X);
-        Assert.Equal(33f, builder.Vertices[6].Y);
+        Assert.Equal(36f + small.Left, builder.Vertices[0].X);
+        Assert.Equal(46f - small.Top, builder.Vertices[0].Y);
+        Assert.Equal(36f + small.Left + small.Region.Width, builder.Vertices[2].X);
+        Assert.Equal(46f - small.Top + small.Region.Height, builder.Vertices[2].Y);
+        Assert.Equal(22f + large.Left, builder.Vertices[4].X);
+        Assert.Equal(32f - large.Top, builder.Vertices[4].Y);
+        Assert.Equal(22f + large.Left + large.Region.Width, builder.Vertices[6].X);
+        Assert.Equal(32f - large.Top + large.Region.Height, builder.Vertices[6].Y);
     }
 
     [Fact]
-    public void BuilderMergesConsecutiveGlyphsOnOnePageAndSkipsPendingGlyphs()
+    public void BuilderSkipsPendingGlyphsAndKeepsCachedGlyphsVisible()
     {
         using var fonts = new TextFontContext();
-        var layout = fonts.CreateLayout("AB");
-        var glyphs = Assert.Single(Assert.Single(layout.Lines).GlyphRuns).Glyphs;
-        Assert.Equal(2, glyphs.Count);
-        var binding = new GlyphRenderBinding(
-            11,
-            64,
-            64,
-            new GlyphAtlasRegion(1, 1, 4, 5),
-            0,
-            4);
-        var command = new DrawTextCommand(
-            Point.Zero,
-            layout,
-            16,
-            new Color(255, 255, 255));
+        using var resources = new RenderResourcesContext(fonts.FontManager);
+        var layout = fonts.CreateLayout("CB");
+        var run = Assert.Single(Assert.Single(layout.Lines).GlyphRuns);
+        var cached =
+            Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(run.FontFace, run.Glyphs[1].GlyphId, 16));
         var builder = new DrawBuilder();
 
+        resources.Device.UploadHandle = new TestUploadHandle();
         builder.Build(
-            CommandList(command),
+            CommandList(new DrawTextCommand(Point.Zero, layout, 16, new Color(255, 255, 255))),
             100,
             100,
             false,
-            glyphResolver: _ => binding);
+            glyphs: resources.Glyphs);
 
-        Assert.Equal(2, builder.RectangleCount);
-        Assert.Equal(12u, Assert.Single(builder.Batches.ToArray()).IndexCount);
-
-        builder.Build(
-            CommandList(command),
-            100,
-            100,
-            false,
-            glyphResolver: key => key.GlyphId == glyphs[0].GlyphId ? null : binding);
-
-        Assert.Equal(1, builder.RectangleCount);
         Assert.Equal(6u, Assert.Single(builder.Batches.ToArray()).IndexCount);
+        Assert.Equal(cached.Region.X / (float)cached.PageWidth, builder.Vertices[0].U);
+        Assert.Equal(cached.Region.Y / (float)cached.PageHeight, builder.Vertices[0].V);
+        Assert.Equal((cached.Region.X + cached.Region.Width) / (float)cached.PageWidth, builder.Vertices[2].U);
+        Assert.Equal((cached.Region.Y + cached.Region.Height) / (float)cached.PageHeight, builder.Vertices[2].V);
     }
 
-    [Fact]
-    public void BuilderDoesNotResolveGlyphsWhenOpacityZero()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InvisibleTextDoesNotResolveGlyphs(bool emptyClip)
     {
         using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
         var layout = fonts.CreateLayout("A");
-        var resolvedKeys = new List<GlyphRasterKey>();
         var builder = new DrawBuilder();
+        DrawCommand scope = emptyClip ? Clip(Rect.Zero) : Opacity(0);
 
         builder.Build(
             CommandList(
-                Opacity(0),
+                scope,
                 new DrawTextCommand(Point.Zero, layout, 16, new Color(255, 255, 255)),
                 Pop),
             100,
             100,
             false,
-            glyphResolver: key =>
-            {
-                resolvedKeys.Add(key);
-                return new GlyphRenderBinding(
-                    1,
-                    64,
-                    64,
-                    new GlyphAtlasRegion(0, 0, 1, 1),
-                    0,
-                    0);
-            });
+            glyphs: resources.Glyphs);
 
-        Assert.Empty(resolvedKeys);
-        Assert.Empty(builder.Vertices.ToArray());
-    }
-
-    [Fact]
-    public void BuilderDropsTextUnderEmptyClipWithoutResolvingGlyphs()
-    {
-        using var fonts = new TextFontContext();
-        var layout = fonts.CreateLayout("A");
-        var resolvedKeys = new List<GlyphRasterKey>();
-        var builder = new DrawBuilder();
-
-        builder.Build(
-            CommandList(
-                Clip(Rect.Zero),
-                new DrawTextCommand(Point.Zero, layout, 16, new Color(255, 255, 255)),
-                Pop),
-            100,
-            100,
-            false,
-            glyphResolver: key =>
-            {
-                resolvedKeys.Add(key);
-                return new GlyphRenderBinding(
-                    1,
-                    64,
-                    64,
-                    new GlyphAtlasRegion(0, 0, 1, 1),
-                    0,
-                    0);
-            });
-
-        Assert.Empty(resolvedKeys);
+        Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
         Assert.Empty(builder.Vertices.ToArray());
     }
 
@@ -281,26 +213,24 @@ public sealed class TextDrawingTests
     public void BuilderUsesClipParametersAndPreservesConservativeGlyphInkCulling()
     {
         using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
         var sourceRun = Assert.Single(Assert.Single(fonts.CreateLayout("A").Lines).GlyphRuns);
         var glyph = new PositionedGlyph(sourceRun.Glyphs[0].GlyphId, 0, 0, 0, 1, 0, 0, 0, false);
         var layout = new TextLayout(1, 1, TextBounds.Empty,
             [new TextLine(0, 1, 0, 0, 1, 1, 1, 0, [new TextGlyphRun(sourceRun.FontFace, 0, 1, [glyph])])]);
+        var binding =
+            Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 16));
         var builder = new DrawBuilder();
-        var resolutions = 0;
 
         builder.Build(
             CommandList(
                 Clip(new Rect(2.2, 0, 0.1, 10)),
-                new DrawTextCommand(new Point(1.1, 0), layout, 16, new Color(255, 255, 255)),
+                new DrawTextCommand(new Point(2.1 - binding.Region.Width - binding.Left, binding.Top),
+                    layout, 16, new Color(255, 255, 255)),
                 Pop),
             100, 100, false,
-            glyphResolver: _ =>
-            {
-                resolutions++;
-                return new GlyphRenderBinding(1, 8, 8, new GlyphAtlasRegion(0, 0, 1, 1), 0, 0);
-            });
+            glyphs: resources.Glyphs);
 
-        Assert.Equal(1, resolutions);
         Assert.Equal(1, builder.RectangleCount);
         Assert.Equal(2f, builder.Vertices[0].X);
         Assert.Equal(2.1f, builder.Vertices[2].X);
@@ -315,9 +245,12 @@ public sealed class TextDrawingTests
     public void BuilderPreservesMaterialOrderAcrossTextureSlotsInOneBatch()
     {
         using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
         var layout = fonts.CreateLayout("AB");
-        var glyphs = Assert.Single(Assert.Single(layout.Lines).GlyphRuns).Glyphs;
+        var run = Assert.Single(Assert.Single(layout.Lines).GlyphRuns);
+        var glyphs = run.Glyphs;
         var image = Image.FromRgba(new byte[4], 1, 1);
+        var imageBinding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var text = new DrawTextCommand(
             Point.Zero,
             layout,
@@ -334,22 +267,65 @@ public sealed class TextDrawingTests
             100,
             100,
             false,
-            _ => new ImageRenderBinding(30, 1, 1, new ImageAtlasRegion(0, 0, 1, 1)),
-            key => key.GlyphId == glyphs[0].GlyphId
-                ? new GlyphRenderBinding(20, 64, 64,
-                    new GlyphAtlasRegion(1, 1, 4, 5), 0, 4)
-                : new GlyphRenderBinding(21, 64, 64,
-                    new GlyphAtlasRegion(1, 1, 4, 5), 0, 4));
+            resources.Images,
+            resources.Glyphs);
 
+        var first = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(run.FontFace, glyphs[0].GlyphId, 16));
+        var second = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(run.FontFace, glyphs[1].GlyphId, 16));
+        Assert.NotEqual(first.TextureIndex, imageBinding.TextureIndex);
         Assert.Equal(24u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         Assert.Equal(
             [
                 (MaterialKind.Solid, 0u),
-                (MaterialKind.TextMask, 20u),
-                (MaterialKind.TextMask, 21u),
-                (MaterialKind.ImageLinear, 30u)
+                (MaterialKind.TextMask, first.TextureIndex),
+                (MaterialKind.TextMask, second.TextureIndex),
+                (MaterialKind.ImageLinear, imageBinding.TextureIndex)
             ],
-            builder.Vertices.ToArray().Chunk(4).Select(vertices => (vertices[0].MaterialKind, vertices[0].TextureIndex)));
+            builder.Vertices.ToArray().Chunk(4)
+                .Select(vertices => (vertices[0].MaterialKind, vertices[0].TextureIndex)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void ParameterizedClipKeepsOneGlyphQuadAndPreservesAtlasMapping(double radius)
+    {
+        using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
+        var source = Assert.Single(Assert.Single(fonts.CreateLayout("A").Lines).GlyphRuns);
+        var glyph = new PositionedGlyph(source.Glyphs[0].GlyphId, 0, 0, 0, 8, 0, 0, 0, false);
+        var layout = new TextLayout(8, 8, TextBounds.Empty,
+            [new TextLine(0, 1, 0, 0, 8, 8, 8, 0, [new TextGlyphRun(source.FontFace, 0, 1, [glyph])])]);
+        var binding = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(source.FontFace, glyph.GlyphId, 16));
+        var bounds = new Rect(2, 1, 4, 5);
+        DrawCommand clip = radius == 0
+            ? new PushClipCommand(bounds)
+            : new PushRoundedClipCommand(new RoundedClipGeometry(
+                new RoundedRectangle(bounds, new CornerRadius(radius))));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(clip,
+                new DrawTextCommand(new Point(-binding.Left, binding.Top), layout, 16, new Color(255, 255, 255)), Pop),
+            32, 32, false, glyphs: resources.Glyphs);
+        for (var i = 0; i < builder.VertexCount; i++)
+        {
+            var vertex = builder.Vertices[i];
+            Assert.Equal((binding.Region.X + vertex.X) / binding.PageWidth, vertex.U, 6);
+            Assert.Equal((binding.Region.Y + vertex.Y) / binding.PageHeight, vertex.V, 6);
+            Assert.Equal((binding.Region.X + 0.5f) / binding.PageWidth, vertex.ClampMinU);
+            Assert.Equal((binding.Region.X + binding.Region.Width - 0.5f) / binding.PageWidth, vertex.ClampMaxU);
+            Assert.Equal((binding.Region.Y + 0.5f) / binding.PageHeight, vertex.ClampMinV);
+            Assert.Equal((binding.Region.Y + binding.Region.Height - 0.5f) / binding.PageHeight, vertex.ClampMaxV);
+            Assert.Equal(1f, vertex.A);
+            Assert.Equal(MaterialKind.TextMask, vertex.MaterialKind);
+            Assert.Equal(binding.TextureIndex, vertex.TextureIndex);
+        }
+
+        Assert.Equal(4, builder.VertexCount);
+        Assert.Equal(2f, builder.Vertices[0].X);
+        Assert.Equal(1f, builder.Vertices[0].Y);
+        Assert.Equal(6f, builder.Vertices[2].X);
+        Assert.Equal(6f, builder.Vertices[2].Y);
+        Assert.Equal(0, builder.CellCoverageEvaluations);
     }
 
     private static DrawCommandList CommandList(params DrawCommand[] commands) =>
@@ -366,80 +342,6 @@ public sealed class TextDrawingTests
 
     private static DrawCommand Pop => PopCommand.Instance;
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(4)]
-    public void ParameterizedClipKeepsOneGlyphQuadAndPreservesAtlasMapping(double radius)
-    {
-        using var fonts = new TextFontContext();
-        var source = Assert.Single(Assert.Single(fonts.CreateLayout("A").Lines).GlyphRuns);
-        var glyph = new PositionedGlyph(source.Glyphs[0].GlyphId, 0, 0, 0, 8, 0, 0, 0, false);
-        var layout = new TextLayout(8, 8, TextBounds.Empty,
-            [new TextLine(0, 1, 0, 0, 8, 8, 8, 0, [new TextGlyphRun(source.FontFace, 0, 1, [glyph])])]);
-        var bounds = new Rect(2, 1, 4, 5);
-        DrawCommand clip = radius == 0
-            ? new PushClipCommand(bounds)
-            : new PushRoundedClipCommand(new RoundedClipGeometry(
-                new RoundedRectangle(bounds, new CornerRadius(radius))));
-        var builder = new DrawBuilder();
-        builder.Build(CommandList(clip,
-            new DrawTextCommand(Point.Zero, layout, 8, new Color(255, 255, 255)), Pop),
-            32, 32, false, glyphResolver: _ => new GlyphRenderBinding(7, 32, 32,
-                new GlyphAtlasRegion(2, 3, 8, 8), 0, 0));
-        for (var i = 0; i < builder.VertexCount; i++)
-        {
-            var vertex = builder.Vertices[i];
-            Assert.Equal((2 + vertex.X) / 32, vertex.U, 6);
-            Assert.Equal((3 + vertex.Y) / 32, vertex.V, 6);
-            Assert.Equal(2.5f / 32, vertex.ClampMinU);
-            Assert.Equal(9.5f / 32, vertex.ClampMaxU);
-            Assert.Equal(3.5f / 32, vertex.ClampMinV);
-            Assert.Equal(10.5f / 32, vertex.ClampMaxV);
-            Assert.Equal(1f, vertex.A);
-            Assert.Equal(MaterialKind.TextMask, vertex.MaterialKind);
-            Assert.Equal(7u, vertex.TextureIndex);
-        }
-        Assert.Equal(4, builder.VertexCount);
-        Assert.Equal(2f, builder.Vertices[0].X);
-        Assert.Equal(1f, builder.Vertices[0].Y);
-        Assert.Equal(6f, builder.Vertices[2].X);
-        Assert.Equal(6f, builder.Vertices[2].Y);
-        Assert.Equal(0, builder.CellCoverageEvaluations);
-    }
-
     private static DrawingContext CreateDrawingContext(List<DrawCommand> commands) =>
         new(commands);
-
-    private sealed class TextFontContext : IDisposable
-    {
-        private static readonly string FontPath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Assets",
-            "Fonts",
-            "SourceHanSansCN-Regular.otf");
-
-        private readonly FontManager _fontManager = new();
-        private readonly TextLayoutEngine _layoutEngine;
-        private readonly Font _font;
-
-        internal TextFontContext()
-        {
-            using var stream = File.OpenRead(FontPath);
-            _font = Assert.Single(_fontManager.Register(stream, 0));
-            _fontManager.DefaultFont = _font;
-            _layoutEngine = new TextLayoutEngine(_fontManager);
-        }
-
-        internal TextLayout CreateLayout(string text) =>
-            _layoutEngine.Layout(new TextLayoutRequest(
-                text,
-                _font,
-                16,
-                double.PositiveInfinity,
-                1,
-                TextWrapping.NoWrap,
-                TextAlignment.Left));
-
-        public void Dispose() => _fontManager.Destroy();
-    }
 }

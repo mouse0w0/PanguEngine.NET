@@ -1,8 +1,7 @@
 using PanguEngine.Graphics;
-using PanguEngine.UI.Drawing;
-using PanguEngine.UI.Rendering;
+using PanguEngine.Tests.UI;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Graphics;
 
 public sealed class ImageAtlasTests
 {
@@ -23,12 +22,54 @@ public sealed class ImageAtlasTests
     }
 
     [Fact]
+    public void PublishedPageDoesNotMakeAnotherRegionReadyOrHideItsFailure()
+    {
+        using var context = new AtlasContext(frameSlotCount: 1);
+        var first = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
+        first.Publish();
+        context.Table.SynchronizeFrame(0);
+        var upload = new TestUploadHandle();
+        context.Device.UploadHandle = upload;
+        var second = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
+
+        Assert.Same(first.Page, second.Page);
+        Assert.True(first.IsUploadReady);
+        Assert.False(second.IsUploadReady);
+
+        upload.SetReady();
+        Assert.True(second.IsUploadReady);
+        var failure = new InvalidOperationException("second region failed");
+        upload.SetFaulted(failure);
+        Assert.False(second.IsUploadReady);
+        Assert.True(second.TryObserveUploadFailure(out var actual, out _));
+        Assert.Same(failure, actual);
+        second.Retire();
+        Assert.True(first.IsUploadReady);
+        Assert.False(first.IsRetired);
+    }
+
+    [Fact]
+    public void RuntimePageViewFailureReleasesOnlyItsUncommittedTexture()
+    {
+        using var context = new AtlasContext(frameSlotCount: 1);
+        var failure = new InvalidOperationException("page view creation failed");
+        context.Device.ViewCreationException = failure;
+
+        var actual = Assert.Throws<InvalidOperationException>(() => context.Atlas.TryCreate(Image(4, 4)));
+
+        Assert.Same(failure, actual);
+        Assert.True(context.Device.Textures[^1].IsDestroyed);
+        Assert.False(context.Device.Textures[0].IsDestroyed);
+    }
+
+    [Fact]
     public void RegionWaitsForFramesAndUploadCompletionBeforeFreeing()
     {
         var upload = TestUploadHandle.Ready();
         using var context = new AtlasContext(frameSlotCount: 2, upload);
         var entry = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
-        context.Atlas.Retire(entry);
+        entry.Retire();
+        entry.Retire();
 
         context.Atlas.AdvanceFrame(0);
         context.Atlas.AdvanceFrame(1);
@@ -40,37 +81,35 @@ public sealed class ImageAtlasTests
     }
 
     [Fact]
-    public void ExtraEmptyPageRetiresItsTextureSlotAndResources()
+    public void EmptyAndDestroyedAtlasPagesRetireTheirTextureSlots()
     {
         using var context = new AtlasContext(frameSlotCount: 1);
         var first = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(1024, 1024)));
         var second = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(1024, 1024)));
 
-        context.Atlas.Retire(first);
-        context.Atlas.Retire(second);
+        first.Retire();
+        second.Retire();
         context.Atlas.AdvanceFrame(0);
         context.Table.SynchronizeFrame(0);
 
         Assert.False(first.Page.Texture.IsDestroyed);
         Assert.True(second.Page.Texture.IsDestroyed);
         Assert.True(second.Page.TextureView.IsDestroyed);
-    }
 
-    [Fact]
-    public void SynchronousUploadFailureIsStoredOnOnlyItsEntry()
-    {
-        using var context = new AtlasContext(frameSlotCount: 1);
-        var expected = new InvalidOperationException("upload");
-        context.Device.UploadException = expected;
+        context.Atlas.Destroy();
+        Assert.False(first.Page.Texture.IsDestroyed);
+        context.Table.SynchronizeFrame(0);
 
-        var failed = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
-        Assert.True(failed.TryObserveUploadFailure(out var failure, out var firstObservation));
-        Assert.Same(expected, failure);
-        Assert.True(firstObservation);
-
-        context.Device.UploadException = null;
-        var ready = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
-        Assert.True(ready.IsUploadReady);
+        Assert.True(first.Page.Texture.IsDestroyed);
+        Assert.True(first.Page.TextureView.IsDestroyed);
+        var view = context.Device.CreateSampledView();
+        Assert.True(context.Table.TryRegister(view, out var reused));
+        Assert.Equal(first.Page.TextureSlot.Index, reused.Index);
+        context.Table.Retire(reused, () =>
+        {
+            view.Destroy();
+            view.Texture.Destroy();
+        });
     }
 
     [Fact]
@@ -79,9 +118,7 @@ public sealed class ImageAtlasTests
         using var context = new AtlasContext(frameSlotCount: 1);
         TextureSlot lastSlot = default;
         for (var index = 0; index < TextureTable.SlotCount; index++)
-        {
-            Assert.True(context.Table.TryRegister(context.Device.CreateSampledView(), out lastSlot));
-        }
+            Assert.True(context.Table.TryRegister(context.Device.TextureViews[0], out lastSlot));
 
         var textureCount = context.Device.Textures.Count;
 
@@ -94,27 +131,8 @@ public sealed class ImageAtlasTests
         Assert.NotNull(context.Atlas.TryCreate(Image(4, 4)));
     }
 
-    [Fact]
-    public void DestroyFailureStopsBeforeBackingTextureAndRemainingPages()
-    {
-        var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, new TestDescriptorSetLayout(default), 1);
-        var atlas = new ImageAtlas(device, table);
-        var first = Assert.IsType<ImageAtlasEntry>(atlas.TryCreate(Image(1024, 1024)));
-        var second = Assert.IsType<ImageAtlasEntry>(atlas.TryCreate(Image(1024, 1024)));
-        var expected = new InvalidOperationException("view destroy failed");
-        Assert.IsType<TestTextureView>(second.Page.TextureView).DestroyException = expected;
-
-        var actual = Assert.Throws<InvalidOperationException>(atlas.Destroy);
-
-        Assert.Same(expected, actual);
-        Assert.False(second.Page.Texture.IsDestroyed);
-        Assert.False(first.Page.TextureView.IsDestroyed);
-        Assert.False(first.Page.Texture.IsDestroyed);
-    }
-
     private static Image Image(int width, int height) =>
-        PanguEngine.UI.Drawing.Image.FromRgba(new byte[checked(width * height * 4)], width, height);
+        PanguEngine.Graphics.Image.FromRgba(new byte[checked(width * height * 4)], width, height);
 
     private sealed class AtlasContext : IDisposable
     {
@@ -123,7 +141,7 @@ public sealed class ImageAtlasTests
             Device = new GraphicsTestDevice();
             if (upload is not null)
                 Device.UploadHandle = upload;
-            Table = new TextureTable(Device, new TestDescriptorSetLayout(default), frameSlotCount);
+            Table = new TextureTable(Device, frameSlotCount);
             Atlas = new ImageAtlas(Device, Table);
         }
 
@@ -133,9 +151,8 @@ public sealed class ImageAtlasTests
 
         public void Dispose()
         {
-            Table.DestroyDescriptorSets();
             Atlas.Destroy();
-            Table.DestroyOwnedResources();
+            Table.Destroy();
         }
     }
 }

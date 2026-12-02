@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.ExceptionServices;
 using PanguEngine.Client.UI;
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -514,9 +515,9 @@ public sealed class DrawingTests
             expectedClips,
             list.OfType<PushClipCommand>().Select(command => command.Clip));
 
+        using var resources = new RenderResourcesContext();
         var builder = new DrawBuilder();
-        builder.Build(list, 200, 200, false,
-            _ => new ImageRenderBinding(1, 200, 100, new ImageAtlasRegion(0, 0, 200, 100)));
+        builder.Build(list, 200, 200, false, resources.Images);
         Assert.Equal(includesBottom ? 4 : 3, builder.RectangleCount);
     }
 
@@ -717,13 +718,14 @@ public sealed class DrawingTests
         Assert.Equal(9, commands.Length);
         Assert.Equal(new Rect(0, 0, 30, 30), Assert.Single(list.OfType<PushClipCommand>()).Clip);
 
+        using var resources = new RenderResourcesContext();
         var builder = new DrawBuilder();
         builder.Build(
             list,
             200,
             200,
             false,
-            _ => new ImageRenderBinding(1, 12, 12, new ImageAtlasRegion(0, 0, 12, 12)));
+            resources.Images);
         Assert.Equal(4, builder.RectangleCount);
         Assert.Equal(new Scissor(0, 0, 200, 200), Assert.Single(builder.Batches.ToArray()).Scissor);
         var clipped = builder.Vertices.ToArray().First(vertex => vertex.DrawDataIndex != 0);

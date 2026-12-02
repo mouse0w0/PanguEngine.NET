@@ -1,6 +1,6 @@
-using PanguEngine.UI.Rendering;
+using PanguEngine.Graphics;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Graphics;
 
 public sealed class ImageAtlasAllocatorTests
 {

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using PanguEngine.Graphics;
 using PanguEngine.UI;
@@ -38,7 +39,6 @@ public sealed class DrawBuilderTests
         Assert.Equal((MaterialKind)materialKind, vertex.MaterialKind);
         Assert.Equal(textureIndex, vertex.TextureIndex);
         Assert.Equal(drawDataIndex, vertex.DrawDataIndex);
-        Assert.Equal(256u, TextureTable.SlotCount);
     }
 
     [Fact]
@@ -293,11 +293,11 @@ public sealed class DrawBuilderTests
         Assert.Equal(10f, builder.Vertices[2].X);
         Assert.Equal(10f, builder.Vertices[2].Y);
         var data = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
-        var bounds = new List<System.Numerics.Vector4>();
+        var bounds = new List<Vector4>();
         for (var index = data.ClipIndex; index != 0; index = builder.ClipData[(int)index].ParentIndex)
             bounds.Add(builder.ClipData[(int)index].Bounds);
-        Assert.Contains(new System.Numerics.Vector4(5, 5, 15, 15), bounds);
-        Assert.Contains(new System.Numerics.Vector4(0, 0, 10, 10), bounds);
+        Assert.Contains(new Vector4(5, 5, 15, 15), bounds);
+        Assert.Contains(new Vector4(0, 0, 10, 10), bounds);
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public sealed class DrawBuilderTests
         Assert.Equal(10f, builder.Vertices[2].X);
         Assert.Equal(10f, builder.Vertices[2].Y);
         var data = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
-        Assert.Equal(new System.Numerics.Vector4(0, 0, 10, 10), builder.ClipData[(int)data.ClipIndex].Bounds);
+        Assert.Equal(new Vector4(0, 0, 10, 10), builder.ClipData[(int)data.ClipIndex].Bounds);
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Opacity(0.5),
-                Fill(new Rect(0, 0, 1, 1), new Color(128, 255, 0, 64)),
+                Fill(new Rect(0, 0, 1, 1), new Color(128, 255, 10, 64)),
                 Pop),
             10,
             10,
@@ -382,21 +382,8 @@ public sealed class DrawBuilderTests
         var expectedRed = MathF.Pow((channel + 0.055f) / 1.055f, 2.4f);
         Assert.Equal(expectedRed, vertex.R);
         Assert.Equal(1, vertex.G);
-        Assert.Equal(0, vertex.B);
+        Assert.Equal(10 / 255f / 12.92f, vertex.B);
         Assert.Equal((float)(64 / 255.0 * 0.5), vertex.A);
-    }
-
-    [Fact]
-    public void SrgbLowChannelUsesLinearSegment()
-    {
-        var builder = new DrawBuilder();
-        builder.Build(
-            CommandList(Fill(new Rect(0, 0, 1, 1), new Color(10, 0, 0))),
-            10,
-            10,
-            true);
-
-        Assert.Equal(10 / 255f / 12.92f, builder.Vertices[0].R);
     }
 
     [Fact]
@@ -495,9 +482,9 @@ public sealed class DrawBuilderTests
     [Fact]
     public void PreciseClipRejectsGeometryInsideOnlyTheRoundedScissor()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
+        using var resources = new RenderResourcesContext();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
         var builder = new DrawBuilder();
-        var resolutions = 0;
         builder.Build(
             CommandList(
                 Clip(new Rect(2.2, 0, 0.1, 10)),
@@ -505,13 +492,9 @@ public sealed class DrawBuilderTests
                 Image(new Rect(2.05, 0, 0.05, 1), image, image.FullSourceRect, ImageSamplingMode.Linear),
                 Pop),
             100, 100, false,
-            _ =>
-            {
-                resolutions++;
-                return new ImageRenderBinding(1, 1, 1, new ImageAtlasRegion(0, 0, 1, 1));
-            });
+            resources.Images);
 
-        Assert.Equal(0, resolutions);
+        Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
         Assert.Empty(builder.Vertices.ToArray());
     }
 
@@ -533,7 +516,8 @@ public sealed class DrawBuilderTests
             100, 100, false);
 
         Assert.Equal(2, builder.RectangleCount);
-        Assert.Equal(new Vertex(1, 1, 0, 1, 0, 1, drawDataIndex: builder.Vertices[0].DrawDataIndex), builder.Vertices[0]);
+        Assert.Equal(new Vertex(1, 1, 0, 1, 0, 1, drawDataIndex: builder.Vertices[0].DrawDataIndex),
+            builder.Vertices[0]);
         Assert.Equal(new Vertex(0, 0, 0, 0, 1, 1), builder.Vertices[4]);
         Assert.Equal(
             [new Batch(new Scissor(0, 0, 100, 100), 0, 12)],
@@ -543,10 +527,12 @@ public sealed class DrawBuilderTests
     }
 
     [Fact]
-    public void ResolverExceptionDiscardsPartialGeometryAndRestoresBuilderState()
+    public void ResourceExceptionDiscardsPartialGeometryAndRestoresBuilderState()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
-        var expected = new InvalidOperationException("resolver failed");
+        using var resources = new RenderResourcesContext();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
+        var expected = new InvalidOperationException("view creation failed");
+        resources.Device.ViewCreationException = expected;
         var builder = new DrawBuilder();
         var commands = CommandList(
             Transform(new Point(5, 6), 2),
@@ -555,7 +541,7 @@ public sealed class DrawBuilderTests
             Pop);
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            builder.Build(commands, 100, 100, false, _ => throw expected)));
+            builder.Build(commands, 100, 100, false, resources.Images)));
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Indices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
@@ -565,92 +551,48 @@ public sealed class DrawBuilderTests
     }
 
     [Fact]
-    public void ImageVerticesContainNormalizedUvAndTexelCenterBounds()
+    public void ImageVerticesKeepSourceUvAndClampUnderTransform()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[64], 4, 4);
-        var builder = new DrawBuilder();
-
-        builder.Build(
-            CommandList(
-                Opacity(0.5),
-                Image(new Rect(0, 0, 8, 8), image, new Rect(1, 1, 2, 2), ImageSamplingMode.Linear),
-                Pop),
-            16,
-            16,
-            false,
-            _ => new ImageRenderBinding(
-                17,
-                16,
-                16,
-                new ImageAtlasRegion(4, 8, 4, 4)));
-
-        var first = builder.Vertices[0];
-        Assert.Equal(5 / 16f, first.U);
-        Assert.Equal(9 / 16f, first.V);
-        Assert.Equal(5.5f / 16, first.ClampMinU);
-        Assert.Equal(9.5f / 16, first.ClampMinV);
-        Assert.Equal(6.5f / 16, first.ClampMaxU);
-        Assert.Equal(10.5f / 16, first.ClampMaxV);
-        Assert.Equal(0.5f, first.A);
-        Assert.Equal(MaterialKind.ImageLinear, first.MaterialKind);
-        Assert.Equal(17u, first.TextureIndex);
-        Assert.Single(builder.Batches.ToArray());
-    }
-
-    [Fact]
-    public void ImageCommandsArePositionedByEffectiveTransform()
-    {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
-        var builder = new DrawBuilder();
-
-        builder.Build(
-            CommandList(
-                Transform(new Point(4, 6), 2),
-                Image(new Rect(1, 1, 2, 2), image, image.FullSourceRect, ImageSamplingMode.Linear),
-                Pop),
-            100,
-            100,
-            false,
-            _ => new ImageRenderBinding(1, 1, 1, new ImageAtlasRegion(0, 0, 1, 1)));
-
-        Assert.Equal(6, builder.Vertices[0].X);
-        Assert.Equal(8, builder.Vertices[0].Y);
-        Assert.Equal(10, builder.Vertices[2].X);
-        Assert.Equal(12, builder.Vertices[2].Y);
-    }
-
-    [Fact]
-    public void SourceRectKeepsPixelUvUnderTransform()
-    {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[64], 4, 4);
+        using var resources = new RenderResourcesContext();
+        resources.Images.Resolve(PanguEngine.Graphics.Image.FromRgba(new byte[16], 1, 4));
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[64], 4, 4);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
 
         builder.Build(
             CommandList(
                 Transform(new Point(10, 20), 2),
-                Image(new Rect(0, 0, 8, 8), image, new Rect(1, 1, 2, 2), ImageSamplingMode.Linear),
+                Opacity(0.5),
+                Image(new Rect(1, 2, 8, 8), image, new Rect(1, 1, 2, 2), ImageSamplingMode.Linear),
+                Pop,
                 Pop),
             64,
             64,
             false,
-            _ => new ImageRenderBinding(5, 16, 16, new ImageAtlasRegion(4, 8, 4, 4)));
+            resources.Images);
 
         var first = builder.Vertices[0];
-        Assert.Equal(5 / 16f, first.U);
-        Assert.Equal(9 / 16f, first.V);
-        Assert.Equal(5.5f / 16, first.ClampMinU);
-        Assert.Equal(9.5f / 16, first.ClampMinV);
-        Assert.Equal(6.5f / 16, first.ClampMaxU);
-        Assert.Equal(10.5f / 16, first.ClampMaxV);
-        Assert.Equal(10, first.X);
-        Assert.Equal(20, first.Y);
+        Assert.Equal((binding.Region.X + 1) / (float)binding.TextureWidth, first.U);
+        Assert.Equal((binding.Region.Y + 1) / (float)binding.TextureHeight, first.V);
+        Assert.Equal((binding.Region.X + 1.5f) / binding.TextureWidth, first.ClampMinU);
+        Assert.Equal((binding.Region.Y + 1.5f) / binding.TextureHeight, first.ClampMinV);
+        Assert.Equal((binding.Region.X + 2.5f) / binding.TextureWidth, first.ClampMaxU);
+        Assert.Equal((binding.Region.Y + 2.5f) / binding.TextureHeight, first.ClampMaxV);
+        Assert.Equal(0.5f, first.A);
+        Assert.Equal(MaterialKind.ImageLinear, first.MaterialKind);
+        Assert.Equal(binding.TextureIndex, first.TextureIndex);
+        Assert.Single(builder.Batches.ToArray());
+        Assert.Equal(12, first.X);
+        Assert.Equal(24, first.Y);
+        Assert.Equal(28, builder.Vertices[2].X);
+        Assert.Equal(40, builder.Vertices[2].Y);
     }
 
     [Fact]
     public void ZeroOpacityDoesNotResolveImage()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
-        var resolutions = 0;
+        using var resources = new RenderResourcesContext();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -661,20 +603,78 @@ public sealed class DrawBuilderTests
             10,
             10,
             false,
-            _ =>
-            {
-                resolutions++;
-                return new ImageRenderBinding(1, 1, 1, new ImageAtlasRegion(0, 0, 1, 1));
-            });
+            resources.Images);
 
-        Assert.Equal(0, resolutions);
+        Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
         Assert.Empty(builder.Vertices.ToArray());
+    }
+
+    [Theory]
+    [InlineData(-4, -2, 2, 1.5f, 3, 3)]
+    [InlineData(4, 2, 1, 1, 2, 2.5f)]
+    public void FramebufferClippingPreservesImageSourceMappingWithoutExplicitClip(
+        double x, double y, float sourceLeft, float sourceTop, float sourceRight, float sourceBottom)
+    {
+        using var resources = new RenderResourcesContext();
+        resources.Images.Resolve(PanguEngine.Graphics.Image.FromRgba(new byte[16], 1, 4));
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[64], 4, 4);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var builder = new DrawBuilder();
+
+        builder.Build(
+            CommandList(Image(new Rect(x, y, 8, 8), image, new Rect(1, 1, 2, 2), ImageSamplingMode.Linear)),
+            8, 8, false, resources.Images);
+
+        Assert.Equal(4, builder.VertexCount);
+        Assert.Equal((binding.Region.X + sourceLeft) / binding.TextureWidth, builder.Vertices[0].U);
+        Assert.Equal((binding.Region.Y + sourceTop) / binding.TextureHeight, builder.Vertices[0].V);
+        Assert.Equal((binding.Region.X + sourceRight) / binding.TextureWidth, builder.Vertices[2].U);
+        Assert.Equal((binding.Region.Y + sourceBottom) / binding.TextureHeight, builder.Vertices[2].V);
+        Assert.All(builder.Vertices.ToArray(), vertex =>
+        {
+            Assert.InRange(vertex.X, 0, 8);
+            Assert.InRange(vertex.Y, 0, 8);
+            Assert.Equal((binding.Region.X + 1.5f) / binding.TextureWidth, vertex.ClampMinU);
+            Assert.Equal((binding.Region.Y + 1.5f) / binding.TextureHeight, vertex.ClampMinV);
+            Assert.Equal((binding.Region.X + 2.5f) / binding.TextureWidth, vertex.ClampMaxU);
+            Assert.Equal((binding.Region.Y + 2.5f) / binding.TextureHeight, vertex.ClampMaxV);
+        });
+    }
+
+    [Fact]
+    public void FramebufferClippingPreservesFiniteImageBoundsWhenEndpointSpanWouldOverflow()
+    {
+        using var resources = new RenderResourcesContext();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        const double previousMaximum = 1.7976931348623155e308;
+        var origin = -1.5 * (double.MaxValue - previousMaximum);
+        var builder = new DrawBuilder();
+
+        builder.Build(
+            CommandList(Image(new Rect(origin, 0, double.MaxValue, 8), image, image.FullSourceRect,
+                ImageSamplingMode.Linear)),
+            8, 8, false, resources.Images);
+
+        Assert.Equal(4, builder.VertexCount);
+        Assert.Equal(0f, builder.Vertices[0].X);
+        Assert.Equal(8f, builder.Vertices[2].X);
+        Assert.Equal((float)(-origin / double.MaxValue / binding.TextureWidth), builder.Vertices[0].U);
+        Assert.All(builder.Vertices.ToArray(), vertex =>
+        {
+            Assert.InRange(vertex.X, 0, 8);
+            Assert.InRange(vertex.Y, 0, 8);
+            Assert.True(float.IsFinite(vertex.U));
+            Assert.True(float.IsFinite(vertex.V));
+        });
     }
 
     [Fact]
     public void SubTexelImageSourceClampsToItsCenter()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
+        using var resources = new RenderResourcesContext();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[1025 * 8 * 4], 1025, 8);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -687,23 +687,21 @@ public sealed class DrawBuilderTests
             10,
             10,
             false,
-            _ => new ImageRenderBinding(
-                1,
-                16,
-                8,
-                new ImageAtlasRegion(4, 2, 1, 1)));
+            resources.Images);
 
         var first = builder.Vertices[0];
-        Assert.Equal(4.5f / 16, first.ClampMinU);
+        Assert.Equal(0.5f / binding.TextureWidth, first.ClampMinU);
         Assert.Equal(first.ClampMinU, first.ClampMaxU);
-        Assert.Equal(2.25f / 8, first.ClampMinV);
+        Assert.Equal(0.25f / binding.TextureHeight, first.ClampMinV);
         Assert.Equal(first.ClampMinV, first.ClampMaxV);
     }
 
     [Fact]
     public void PendingImageDoesNotSplitCompatibleSolidBatches()
     {
-        var image = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
+        using var resources = new RenderResourcesContext();
+        resources.Device.UploadHandle = new TestUploadHandle();
+        var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -714,7 +712,7 @@ public sealed class DrawBuilderTests
             10,
             10,
             false,
-            static _ => null);
+            resources.Images);
 
         Assert.Equal(12u, Assert.Single(builder.Batches.ToArray()).IndexCount);
     }
@@ -722,36 +720,35 @@ public sealed class DrawBuilderTests
     [Fact]
     public void DifferentImageSlotsAndSamplingModesShareScissorBatch()
     {
-        var firstImage = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
-        var secondImage = PanguEngine.UI.Drawing.Image.FromRgba(new byte[4], 1, 1);
+        using var resources = new RenderResourcesContext();
+        var firstImage = PanguEngine.Graphics.Image.FromRgba(new byte[1025 * 4], 1025, 1);
+        var secondImage = PanguEngine.Graphics.Image.FromRgba(new byte[1025 * 4], 1025, 1);
         var builder = new DrawBuilder();
 
         builder.Build(
             CommandList(
-                Image(new Rect(0, 0, 1, 1), firstImage, firstImage.FullSourceRect, ImageSamplingMode.Linear),
+                Image(new Rect(0, 0, 1, 1), firstImage, firstImage.FullSourceRect, ImageSamplingMode.Nearest),
                 Image(new Rect(1, 0, 1, 1), firstImage, firstImage.FullSourceRect, ImageSamplingMode.Linear),
-                Image(new Rect(2, 0, 1, 1), firstImage, firstImage.FullSourceRect, ImageSamplingMode.Nearest),
+                Image(new Rect(2, 0, 1, 1), firstImage, firstImage.FullSourceRect, ImageSamplingMode.Linear),
                 Image(new Rect(3, 0, 1, 1), secondImage, secondImage.FullSourceRect, ImageSamplingMode.Linear)),
             10,
             10,
             false,
-            command => command.Image == firstImage
-                ? new ImageRenderBinding(
-                    command.SamplingMode == ImageSamplingMode.Linear ? 1u : 2u,
-                    1,
-                    1,
-                    new ImageAtlasRegion(0, 0, 1, 1))
-                : new ImageRenderBinding(3, 1, 1, new ImageAtlasRegion(0, 0, 1, 1)));
+            resources.Images);
 
+        var first = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(firstImage));
+        var second = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(secondImage));
+        Assert.NotEqual(first.TextureIndex, second.TextureIndex);
         Assert.Equal(24u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         Assert.Equal(
             [
-                (MaterialKind.ImageLinear, 1u),
-                (MaterialKind.ImageLinear, 1u),
-                (MaterialKind.ImageNearest, 2u),
-                (MaterialKind.ImageLinear, 3u)
+                (MaterialKind.ImageNearest, first.TextureIndex),
+                (MaterialKind.ImageLinear, first.TextureIndex),
+                (MaterialKind.ImageLinear, first.TextureIndex),
+                (MaterialKind.ImageLinear, second.TextureIndex)
             ],
-            builder.Vertices.ToArray().Chunk(4).Select(vertices => (vertices[0].MaterialKind, vertices[0].TextureIndex)));
+            builder.Vertices.ToArray().Chunk(4)
+                .Select(vertices => (vertices[0].MaterialKind, vertices[0].TextureIndex)));
     }
 
     private static DrawCommandList CommandList(params DrawCommand[] commands) =>

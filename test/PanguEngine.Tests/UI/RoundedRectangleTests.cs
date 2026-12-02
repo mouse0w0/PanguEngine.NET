@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -261,9 +262,6 @@ public sealed class RoundedRectangleTests
         Assert.Equal(10f, builder.Vertices[0].X);
         Assert.Equal(18f, builder.Vertices[2].X);
     }
-
-    private static PushRoundedClipCommand Clip(Rect bounds, double radius) =>
-        new(new RoundedClipGeometry(new RoundedRectangle(bounds, new CornerRadius(radius))));
 
     [Theory]
     [InlineData("radius-x: -1px")]
@@ -666,28 +664,31 @@ public sealed class RoundedRectangleTests
     [InlineData(ImageSamplingMode.Linear, 4)]
     public void ClippedImagesRetainOriginalUvAndClamp(ImageSamplingMode sampling, double radius)
     {
+        using var resources = new RenderResourcesContext();
+        resources.Images.Resolve(Image.FromRgba(new byte[4], 1, 1));
         var image = Image.FromRgba(new byte[64], 4, 4);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
                 radius == 0 ? new PushClipCommand(new Rect(0, 0, 8, 8)) : Clip(new Rect(0, 0, 8, 8), radius),
                 new DrawImageCommand(new Rect(-2, 0, 8, 8), image, new Rect(1, 1, 2, 2), sampling),
                 PopCommand.Instance
             ]), 64, 64, false,
-            _ => new ImageRenderBinding(17, 16, 16, new ImageAtlasRegion(4, 8, 4, 4)));
+            resources.Images);
         Assert.NotEmpty(builder.Vertices.ToArray());
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(0, builder.CellCoverageEvaluations);
         foreach (var vertex in builder.Vertices)
         {
-            Assert.Equal((5 + (vertex.X + 2) / 4) / 16, vertex.U, 6);
-            Assert.Equal((9 + vertex.Y / 4) / 16, vertex.V, 6);
-            Assert.Equal(5.5f / 16, vertex.ClampMinU);
-            Assert.Equal(9.5f / 16, vertex.ClampMinV);
-            Assert.Equal(6.5f / 16, vertex.ClampMaxU);
-            Assert.Equal(10.5f / 16, vertex.ClampMaxV);
+            Assert.Equal((binding.Region.X + 1 + (vertex.X + 2) / 4) / binding.TextureWidth, vertex.U, 6);
+            Assert.Equal((binding.Region.Y + 1 + vertex.Y / 4) / binding.TextureHeight, vertex.V, 6);
+            Assert.Equal((binding.Region.X + 1.5f) / binding.TextureWidth, vertex.ClampMinU);
+            Assert.Equal((binding.Region.Y + 1.5f) / binding.TextureHeight, vertex.ClampMinV);
+            Assert.Equal((binding.Region.X + 2.5f) / binding.TextureWidth, vertex.ClampMaxU);
+            Assert.Equal((binding.Region.Y + 2.5f) / binding.TextureHeight, vertex.ClampMaxV);
             Assert.Equal(sampling == ImageSamplingMode.Nearest ? MaterialKind.ImageNearest : MaterialKind.ImageLinear,
                 vertex.MaterialKind);
-            Assert.Equal(17u, vertex.TextureIndex);
+            Assert.Equal(binding.TextureIndex, vertex.TextureIndex);
         }
     }
 
@@ -698,6 +699,7 @@ public sealed class RoundedRectangleTests
     [InlineData(ImageSamplingMode.Linear, true)]
     public void NineSliceFractionalPartitionsCoverTheInteriorOnce(ImageSamplingMode sampling, bool border)
     {
+        using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[256], 8, 8);
         var brush = new NineSliceImageBrush(image, new ImageSlice(2), samplingMode: sampling);
         var outer = new RoundedRectangle(new Rect(0.25, 0.25, 20, 20), new CornerRadius(6));
@@ -714,7 +716,7 @@ public sealed class RoundedRectangleTests
 
         var textured = new DrawBuilder();
         textured.Build(new DrawCommandList(commands), 64, 64, false,
-            _ => new ImageRenderBinding(1, 8, 8, new ImageAtlasRegion(0, 0, 8, 8)));
+            resources.Images);
         Assert.InRange(textured.VertexCount, 4, 36);
         Assert.Equal(0, textured.CellCoverageEvaluations);
         for (var y = 0; y < 28; y++)
@@ -735,7 +737,9 @@ public sealed class RoundedRectangleTests
     [InlineData(false, true)]
     public void NineSlicePartitionsPreserveFractionalAncestorClipEdges(bool horizontal, bool clipAtStart)
     {
+        using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[256], 8, 8);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var brush = new NineSliceImageBrush(image, new ImageSlice(2));
         var origin = clipAtStart ? 0.75 : 0.25;
         var outer = new RoundedRectangle(new Rect(origin, origin, 20, 20), new CornerRadius(1));
@@ -750,7 +754,7 @@ public sealed class RoundedRectangleTests
             context.FillRoundedRectangle(new RoundedClipGeometry(outer), brush);
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList(commands), 64, 64, false,
-            _ => new ImageRenderBinding(1, 8, 8, new ImageAtlasRegion(0, 0, 8, 8)));
+            resources.Images);
 
         var x = horizontal ? 2 : 10;
         var y = horizontal ? 10 : 2;
@@ -765,22 +769,15 @@ public sealed class RoundedRectangleTests
             var vertex = builder.Vertices[i];
             var coordinate = horizontal ? vertex.X : vertex.Y;
             var source = clipAtStart ? coordinate - origin : 2 + (coordinate - 2.25) / 4;
-            Assert.Equal(source / 8, horizontal ? vertex.U : vertex.V, 6);
-            Assert.Equal((clipAtStart ? 0.5f : 2.5f) / 8, horizontal ? vertex.ClampMinU : vertex.ClampMinV);
-            Assert.Equal((clipAtStart ? 1.5f : 5.5f) / 8, horizontal ? vertex.ClampMaxU : vertex.ClampMaxV);
+            Assert.Equal(source / binding.TextureWidth, horizontal ? vertex.U : vertex.V, 6);
+            Assert.Equal((clipAtStart ? 0.5f : 2.5f) / binding.TextureWidth,
+                horizontal ? vertex.ClampMinU : vertex.ClampMinV);
+            Assert.Equal((clipAtStart ? 1.5f : 5.5f) / binding.TextureWidth,
+                horizontal ? vertex.ClampMaxU : vertex.ClampMaxV);
         }
 
         Assert.Equal(0, builder.CellCoverageEvaluations);
         Assert.Single(builder.Batches.ToArray());
-    }
-
-    private static DrawCommand[] Record(UIElement node, double size)
-    {
-        node.Measure(new Size(size, size));
-        node.Arrange(new Rect(0, 0, size, size));
-        var commands = new List<DrawCommand>();
-        node.AppendDrawCommands(commands, 1);
-        return commands.ToArray();
     }
 
     [Theory]
@@ -808,6 +805,7 @@ public sealed class RoundedRectangleTests
     [Fact]
     public void ReusedBuilderDoesNotRetainPreviousImageClip()
     {
+        using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[64], 4, 4);
         var commands = new DrawCommandList([
             Clip(new Rect(0, 0, 20, 20), 6),
@@ -816,12 +814,11 @@ public sealed class RoundedRectangleTests
             PopCommand.Instance
         ]);
         var builder = new DrawBuilder();
-        ImageResolver resolver = _ => new ImageRenderBinding(1, 4, 4, new ImageAtlasRegion(0, 0, 4, 4));
-        builder.Build(commands, 64, 64, false, resolver);
+        builder.Build(commands, 64, 64, false, resources.Images);
         Assert.Equal(8, builder.VertexCount);
         builder.Build(new DrawCommandList([
             new DrawImageCommand(new Rect(24, 0, 4, 4), image, image.FullSourceRect, ImageSamplingMode.Linear)
-        ]), 64, 64, false, resolver);
+        ]), 64, 64, false, resources.Images);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(24f, builder.Vertices[0].X);
         Assert.Equal(28f, builder.Vertices[2].X);
@@ -871,7 +868,9 @@ public sealed class RoundedRectangleTests
     [Fact]
     public void BakedRectangleClipKeepsImageUvAndAtlasClamp()
     {
+        using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[64], 4, 4);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
                 Clip(new Rect(0, 0, 32, 32), 8),
@@ -879,15 +878,15 @@ public sealed class RoundedRectangleTests
                 new DrawImageCommand(new Rect(0, 0, 32, 32), image, image.FullSourceRect, ImageSamplingMode.Linear),
                 PopCommand.Instance, PopCommand.Instance
             ]), 64, 64, false,
-            _ => new ImageRenderBinding(1, 4, 4, new ImageAtlasRegion(0, 0, 4, 4)));
+            resources.Images);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(12f, builder.Vertices[0].X);
-        Assert.Equal(0.375f, builder.Vertices[0].U);
-        Assert.Equal(0.375f, builder.Vertices[0].V);
-        Assert.Equal(0.5f, builder.Vertices[2].U);
-        Assert.Equal(0.5f, builder.Vertices[2].V);
-        Assert.Equal(0.125f, builder.Vertices[0].ClampMinU);
-        Assert.Equal(0.875f, builder.Vertices[0].ClampMaxU);
+        Assert.Equal(1.5f / binding.TextureWidth, builder.Vertices[0].U);
+        Assert.Equal(1.5f / binding.TextureHeight, builder.Vertices[0].V);
+        Assert.Equal(2f / binding.TextureWidth, builder.Vertices[2].U);
+        Assert.Equal(2f / binding.TextureHeight, builder.Vertices[2].V);
+        Assert.Equal(0.5f / binding.TextureWidth, builder.Vertices[0].ClampMinU);
+        Assert.Equal(3.5f / binding.TextureWidth, builder.Vertices[0].ClampMaxU);
         Assert.Equal(new Scissor(0, 0, 64, 64), Assert.Single(builder.Batches.ToArray()).Scissor);
     }
 
@@ -954,13 +953,6 @@ public sealed class RoundedRectangleTests
         Assert.Equal(0, builder.CellCoverageEvaluations);
     }
 
-    private static DrawBuilder Build(params DrawCommand[] commands)
-    {
-        var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList([.. commands]), 64, 64, false);
-        return builder;
-    }
-
     [Fact]
     public void RectangularClipMatchesTheZeroRadiusGpuClip()
     {
@@ -978,6 +970,7 @@ public sealed class RoundedRectangleTests
     [Fact]
     public void RectangularAndRoundedClipsShareBatchWithoutReorderingMaterials()
     {
+        using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[4], 1, 1);
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
@@ -987,7 +980,8 @@ public sealed class RoundedRectangleTests
             new DrawImageCommand(new Rect(12, 0, 8, 8), image, image.FullSourceRect, ImageSamplingMode.Linear),
             PopCommand.Instance,
             new FillRectangleCommand(new Rect(24, 0, 4, 4), new Color(0, 255, 0))
-        ]), 64, 64, false, _ => new ImageRenderBinding(1, 1, 1, new ImageAtlasRegion(0, 0, 1, 1)));
+        ]), 64, 64, false, resources.Images);
+        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
         Assert.Equal(12, builder.VertexCount);
         Assert.Equal(18u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         AssertClipContainsShape(builder, new RoundedRectangle(new Rect(0, 0, 8, 8), CornerRadius.Zero));
@@ -996,7 +990,7 @@ public sealed class RoundedRectangleTests
         Assert.Equal(0u, builder.Vertices[8].DrawDataIndex);
         Assert.Equal(MaterialKind.Solid, builder.Vertices[0].MaterialKind);
         Assert.Equal(MaterialKind.ImageLinear, builder.Vertices[4].MaterialKind);
-        Assert.Equal(1u, builder.Vertices[4].TextureIndex);
+        Assert.Equal(binding.TextureIndex, builder.Vertices[4].TextureIndex);
         Assert.Equal(MaterialKind.Solid, builder.Vertices[8].MaterialKind);
         Assert.Equal(1f, builder.Vertices[8].G);
         Assert.Equal(0, builder.CellCoverageEvaluations);
@@ -1027,6 +1021,25 @@ public sealed class RoundedRectangleTests
         var batch = Assert.Single(builder.Batches.ToArray());
         Assert.Equal(new Scissor(0, 0, 64, 64), batch.Scissor);
         Assert.Equal((uint)builder.IndexCount, batch.IndexCount);
+    }
+
+    private static PushRoundedClipCommand Clip(Rect bounds, double radius) =>
+        new(new RoundedClipGeometry(new RoundedRectangle(bounds, new CornerRadius(radius))));
+
+    private static DrawCommand[] Record(UIElement node, double size)
+    {
+        node.Measure(new Size(size, size));
+        node.Arrange(new Rect(0, 0, size, size));
+        var commands = new List<DrawCommand>();
+        node.AppendDrawCommands(commands, 1);
+        return commands.ToArray();
+    }
+
+    private static DrawBuilder Build(params DrawCommand[] commands)
+    {
+        var builder = new DrawBuilder();
+        builder.Build(new DrawCommandList([.. commands]), 64, 64, false);
+        return builder;
     }
 
     private static float SubmittedAlphaAt(DrawBuilder builder, int x, int y)

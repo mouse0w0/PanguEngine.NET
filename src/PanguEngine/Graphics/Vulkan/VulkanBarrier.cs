@@ -1,4 +1,5 @@
 using Silk.NET.Vulkan;
+using VkImage = Silk.NET.Vulkan.Image;
 using VkBuffer = Silk.NET.Vulkan.Buffer;
 
 namespace PanguEngine.Graphics.Vulkan;
@@ -173,7 +174,7 @@ internal static unsafe class VulkanBarrier
     /// </summary>
     public static void RecordImageLayoutTransition(
         CommandBuffer commandBuffer,
-        Image image,
+        VkImage image,
         uint mipLevel,
         uint levelCount,
         uint baseArrayLayer,

@@ -1,6 +1,7 @@
 using System.Reflection;
 using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Input;
 using PanguEngine.UI;

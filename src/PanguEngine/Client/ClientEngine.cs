@@ -192,6 +192,10 @@ public sealed class ClientEngine
         if (windowMode is not (WindowMode.Maximized or WindowMode.Fullscreen))
             PrimaryWindow.CenterOnScreen();
         PrimaryWindow.Show();
+        RenderServices.Initialize(
+            Device,
+            PrimaryWindow.Presenter.MaxFramesInFlight,
+            TextServices.FontManager);
         FileDialogs = new SdlFileDialogService();
         Clipboard = new SdlClipboard();
         var monitor = PrimaryWindow.Monitor ?? throw new InvalidOperationException(
@@ -259,7 +263,6 @@ public sealed class ClientEngine
         Renderer = new ClientRenderer(
             Device,
             PrimaryWindow.Presenter,
-            TextServices.FontManager,
             Ui,
             Game.World,
             BlockModelManager);
@@ -350,6 +353,7 @@ public sealed class ClientEngine
         Ui.Destroy();
         Input.Destroy();
         Renderer.Destroy();
+        RenderServices.Shutdown();
         if (_launchOptions.ConnectAddress is null)
             ServerEngine.Current.Destroy();
         Game.Destroy();

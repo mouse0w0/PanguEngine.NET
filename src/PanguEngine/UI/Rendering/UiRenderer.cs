@@ -12,23 +12,24 @@ internal sealed class UiRenderer
     private readonly bool _convertSrgbToLinear;
     private readonly DrawBuilder _builder = new();
     private readonly FrameResources[] _frameResources;
-    private readonly UiResourceManager _resourceManager;
+    private readonly TextureTable _textureTable;
+    private readonly ImageRenderResources _images;
+    private readonly GlyphRenderResources? _glyphs;
     private readonly GraphicsPipeline _pipeline;
-    private readonly DescriptorSetLayout _descriptorSetLayout;
     private readonly DescriptorSetLayout _drawDataLayout;
     private bool _destroyed;
 
     internal UiRenderer(
         GraphicsDevice device,
-        FontManager fontManager,
         TextureFormat colorFormat,
         TextureFormat depthStencilFormat,
-        uint frameSlotCount)
+        uint frameSlotCount,
+        TextureTable textureTable,
+        ImageRenderResources images,
+        GlyphRenderResources? glyphs = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(fontManager);
         ArgumentOutOfRangeException.ThrowIfZero(frameSlotCount);
-        fontManager.VerifyServiceAccess();
 
         _device = device;
         _convertSrgbToLinear = colorFormat is TextureFormat.R8G8B8A8Srgb or TextureFormat.B8G8R8A8Srgb;
@@ -36,27 +37,14 @@ internal sealed class UiRenderer
         for (var index = 0; index < _frameResources.Length; index++)
             _frameResources[index] = new FrameResources();
 
-        _descriptorSetLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
-        [
-            new DescriptorSetLayoutBinding(
-                0,
-                DescriptorType.SampledImage,
-                ShaderStageFlags.Fragment,
-                TextureTable.SlotCount),
-            new DescriptorSetLayoutBinding(1, DescriptorType.Sampler, ShaderStageFlags.Fragment),
-            new DescriptorSetLayoutBinding(2, DescriptorType.Sampler, ShaderStageFlags.Fragment)
-        ]));
+        _textureTable = textureTable;
+        _images = images;
+        _glyphs = glyphs;
         _drawDataLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
         [
             new DescriptorSetLayoutBinding(0, DescriptorType.StorageBuffer, ShaderStageFlags.Fragment),
             new DescriptorSetLayoutBinding(1, DescriptorType.StorageBuffer, ShaderStageFlags.Fragment)
         ]));
-        _resourceManager = new UiResourceManager(
-            device,
-            fontManager,
-            _descriptorSetLayout,
-            frameSlotCount,
-            UIToolkit.Logger);
         _pipeline = CreatePipeline(
             device,
             colorFormat,
@@ -65,18 +53,11 @@ internal sealed class UiRenderer
             "pangu/shaders/ui.frag",
             "ui.vert",
             "ui.frag",
-            _descriptorSetLayout,
+            textureTable.DescriptorSetLayout,
             _drawDataLayout);
     }
 
-    internal void PrepareFrame(Frame frame)
-    {
-        ObjectDisposedException.ThrowIf(_destroyed, this);
-        ArgumentNullException.ThrowIfNull(frame);
-        _resourceManager.PrepareFrame(frame.FrameSlot);
-    }
-
-    internal void Draw(Frame frame, DrawCommandList commands)
+    internal void PrepareDraw(Frame frame, DrawCommandList commands)
     {
         ObjectDisposedException.ThrowIf(_destroyed, this);
         ArgumentNullException.ThrowIfNull(frame);
@@ -90,9 +71,8 @@ internal sealed class UiRenderer
             frame.Width,
             frame.Height,
             _convertSrgbToLinear,
-            _resourceManager.ResolveImageBinding,
-            _resourceManager.ResolveGlyphBinding);
-        _resourceManager.SynchronizeAfterBuild(frame.FrameSlot);
+            _images,
+            _glyphs);
         if (_builder.IndexCount == 0)
             return;
 
@@ -105,10 +85,21 @@ internal sealed class UiRenderer
         indexBuffer.Write(_builder.Indices);
         resources.DrawDataBuffer!.Write(_builder.DrawData);
         resources.ClipDataBuffer!.Write(_builder.ClipData);
+    }
+
+    internal void Draw(Frame frame)
+    {
+        ObjectDisposedException.ThrowIf(_destroyed, this);
+        if (_builder.IndexCount == 0)
+            return;
+
+        var resources = _frameResources[checked((int)frame.FrameSlot)];
+        var vertexBuffer = resources.VertexBuffer!;
+        var indexBuffer = resources.IndexBuffer!;
 
         var commandList = frame.CommandList;
         commandList.SetGraphicsPipeline(_pipeline);
-        commandList.SetDescriptorSet(0, _resourceManager.GetTextureDescriptorSet(frame.FrameSlot));
+        commandList.SetDescriptorSet(0, _textureTable.GetDescriptorSet(frame.FrameSlot));
         commandList.SetDescriptorSet(1, resources.DrawDataDescriptorSet!);
         commandList.SetViewport(0, 0, frame.Width, frame.Height);
         commandList.SetVertexBuffer(0, vertexBuffer);
@@ -132,7 +123,6 @@ internal sealed class UiRenderer
             return;
         _destroyed = true;
 
-        _resourceManager.Destroy();
         foreach (var frame in _frameResources)
         {
             frame.DrawDataDescriptorSet?.Destroy();
@@ -144,7 +134,6 @@ internal sealed class UiRenderer
 
         _pipeline.Destroy();
         _drawDataLayout.Destroy();
-        _descriptorSetLayout.Destroy();
     }
 
     private static GraphicsPipeline CreatePipeline(

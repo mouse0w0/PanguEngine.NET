@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI.Drawing.Geometry;
 
@@ -123,7 +124,11 @@ internal sealed class FillRoundedRectangleCommand(RoundedClipGeometry geometry, 
 
 /// <summary>Represents a solid fill and stroke of a rectangle with optional elliptical corners.</summary>
 internal sealed class DrawRoundedShapeCommand(
-    RoundedRectangle centerline, double thickness, Color fill, Color stroke, StrokeLineJoin join) : DrawCommand
+    RoundedRectangle centerline,
+    double thickness,
+    Color fill,
+    Color stroke,
+    StrokeLineJoin join) : DrawCommand
 {
     internal RoundedRectangle Centerline { get; } = centerline;
     internal double Thickness { get; } = thickness;
@@ -134,7 +139,10 @@ internal sealed class DrawRoundedShapeCommand(
 
 /// <summary>Represents the complementary solid background and border of a rounded region.</summary>
 internal sealed class DrawRoundedDecorationCommand(
-    RoundedRectangle outer, RoundedRectangle inner, Color background, Color border) : DrawCommand
+    RoundedRectangle outer,
+    RoundedRectangle inner,
+    Color background,
+    Color border) : DrawCommand
 {
     internal RoundedRectangle Outer { get; } = outer;
     internal RoundedRectangle Inner { get; } = inner;

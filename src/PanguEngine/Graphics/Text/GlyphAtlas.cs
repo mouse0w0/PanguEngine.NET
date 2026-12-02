@@ -1,61 +1,23 @@
 namespace PanguEngine.Graphics.Text;
 
-internal interface IGlyphTextureSlotRegistry
-{
-    bool HasFreeSlot { get; }
-    bool TryRegister(TextureView view, out uint textureIndex);
-}
-
-internal sealed class GlyphAtlas : GraphicsResource
+internal sealed class GlyphAtlas
 {
     private const uint PageSize = 1024;
 
     private readonly GraphicsDevice _graphicsDevice;
-    private readonly FontManager _fontManager;
-    private readonly IGlyphTextureSlotRegistry _textureRegistry;
-    private readonly Thread _ownerThread = Thread.CurrentThread;
-    private readonly Dictionary<GlyphRasterKey, GlyphAtlasEntry> _entries = [];
-    private readonly Dictionary<GlyphRasterKey, GlyphBitmap> _allocationPending = [];
+    private readonly TextureTable _textureTable;
     private readonly List<GlyphAtlasPage> _pages = [];
-    private ulong _nextPageId;
 
-    internal GlyphAtlas(
-        GraphicsDevice graphicsDevice,
-        FontManager fontManager,
-        IGlyphTextureSlotRegistry textureRegistry)
+    internal GlyphAtlas(GraphicsDevice graphicsDevice, TextureTable textureTable)
     {
         _graphicsDevice = graphicsDevice;
-        _fontManager = fontManager;
-        _textureRegistry = textureRegistry;
+        _textureTable = textureTable;
     }
 
-    internal GlyphAtlasEntry? Resolve(in GlyphRasterKey key)
+    internal GlyphAtlasEntry? TryCreate(GlyphBitmap bitmap)
     {
-        VerifyOwnerThread();
-        ObjectDisposedException.ThrowIf(IsDestroyed, this);
-        if (_entries.TryGetValue(key, out var cached))
-            return cached;
-
-        if (!_allocationPending.TryGetValue(key, out var bitmap))
-        {
-            bitmap = _fontManager.Rasterize(
-                key.FontFace,
-                key.PixelSize,
-                key.GlyphId,
-                key.Mode);
-            if (bitmap.Width == 0 || bitmap.Height == 0)
-            {
-                var empty = GlyphAtlasEntry.Empty(bitmap);
-                _entries.Add(key, empty);
-                return empty;
-            }
-        }
-
         if (!TryAllocatePageRegion(bitmap, out var page, out var region))
-        {
-            _allocationPending[key] = bitmap;
             return null;
-        }
 
         var uploadRegion = TextureUploadRegion.Region2D(
             region.X - 1,
@@ -74,24 +36,17 @@ internal sealed class GlyphAtlas : GraphicsResource
             uploadFailure = exception;
         }
 
-        var entry = new GlyphAtlasEntry(bitmap, page, region, upload, uploadFailure);
-        _allocationPending.Remove(key);
-        _entries.Add(key, entry);
-        return entry;
+        return new GlyphAtlasEntry(bitmap, page, region, upload, uploadFailure);
     }
 
-    public override void Destroy()
+    internal void Destroy()
     {
-        VerifyOwnerThread();
-        if (IsDestroyed)
-            return;
-        MarkDestroyed();
-
         for (var index = _pages.Count - 1; index >= 0; index--)
-            _pages[index].Destroy();
+        {
+            var page = _pages[index];
+            _textureTable.Retire(page.TextureSlot, page.Destroy);
+        }
 
-        _entries.Clear();
-        _allocationPending.Clear();
         _pages.Clear();
     }
 
@@ -119,7 +74,7 @@ internal sealed class GlyphAtlas : GraphicsResource
             }
         }
 
-        if (!_textureRegistry.HasFreeSlot)
+        if (!_textureTable.HasFreeSlot)
         {
             page = null!;
             region = default;
@@ -151,17 +106,16 @@ internal sealed class GlyphAtlas : GraphicsResource
         var view = _graphicsDevice.CreateTextureView(
             texture,
             new TextureViewDescription(TextureViewDimension.Type2D, 0, 1, 0, 1));
-        if (!_textureRegistry.TryRegister(view, out var textureIndex))
-            throw new InvalidOperationException("The UI texture table had no slot for a glyph atlas page.");
+        if (!_textureTable.TryRegister(view, out var textureSlot))
+            throw new InvalidOperationException("The texture table had no slot for a glyph atlas page.");
 
         var page = new GlyphAtlasPage(
-            ++_nextPageId,
             width,
             height,
             dedicated,
             texture,
             view,
-            textureIndex);
+            textureSlot);
         _pages.Add(page);
         return page;
     }
@@ -175,34 +129,28 @@ internal sealed class GlyphAtlas : GraphicsResource
             bitmap.Pixels.Span.Slice(row * bitmap.Width, bitmap.Width).CopyTo(
                 padded.AsSpan((row + 1) * paddedWidth + 1, bitmap.Width));
         }
-        return padded;
-    }
 
-    private void VerifyOwnerThread()
-    {
-        if (Thread.CurrentThread != _ownerThread)
-            throw new InvalidOperationException("Glyph atlas access must remain on its owner thread.");
+        return padded;
     }
 }
 
 internal sealed class GlyphAtlasPage(
-    ulong id,
     uint width,
     uint height,
     bool isDedicated,
     Texture texture,
     TextureView textureView,
-    uint textureIndex) : GraphicsResource
+    TextureSlot textureSlot) : GraphicsResource
 {
     private readonly GlyphAtlasAllocator _allocator = new(width, height);
 
-    internal ulong Id { get; } = id;
     internal uint Width { get; } = width;
     internal uint Height { get; } = height;
     internal bool IsDedicated { get; } = isDedicated;
     internal Texture Texture { get; } = texture;
     internal TextureView TextureView { get; } = textureView;
-    internal uint TextureIndex { get; } = textureIndex;
+    internal TextureSlot TextureSlot { get; } = textureSlot;
+    internal uint TextureIndex => TextureSlot.Index;
 
     internal bool TryAllocate(uint width, uint height, out GlyphAtlasRegion region) =>
         _allocator.TryAllocate(width, height, out region);
@@ -251,6 +199,7 @@ internal sealed class GlyphAtlasEntry
     internal GlyphAtlasPage? Page { get; }
     internal GlyphAtlasRegion Region { get; }
     internal bool IsEmpty { get; }
+
     internal bool IsUploadReady =>
         _uploadFailure is null &&
         _upload is not null &&

@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
 
@@ -135,5 +136,5 @@ public sealed class BrushTests
     }
 
     private static Image Image(int width, int height) =>
-        PanguEngine.UI.Drawing.Image.FromRgba(new byte[checked(width * height * 4)], width, height);
+        PanguEngine.Graphics.Image.FromRgba(new byte[checked(width * height * 4)], width, height);
 }

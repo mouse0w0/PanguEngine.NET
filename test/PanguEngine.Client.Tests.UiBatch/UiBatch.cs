@@ -45,6 +45,10 @@ internal sealed class UiBatchScene : IClientTestScene
         TextServices.Initialize();
         TextServices.FontManager.RegisterResources(Engine.ResourceManager);
         TextServices.FontManager.DefaultFont = new Font("Source Han Sans CN");
+        RenderServices.Initialize(
+            ClientTestApp.Current.Device,
+            _presenter.MaxFramesInFlight,
+            TextServices.FontManager);
         _clipboard = new SdlClipboard();
         var monitor = window.Monitor ?? throw new InvalidOperationException(
             "UI scale initialization requires a current monitor.");
@@ -58,10 +62,12 @@ internal sealed class UiBatchScene : IClientTestScene
 
         _renderer = new UiRenderer(
             ClientTestApp.Current.Device,
-            TextServices.FontManager,
             _presenter.ColorFormat,
             TextureFormat.Undefined,
-            _presenter.MaxFramesInFlight);
+            _presenter.MaxFramesInFlight,
+            RenderServices.TextureTable,
+            RenderServices.Images,
+            RenderServices.Glyphs);
         _firstImage = CreateCheckerImage(16, 16, new Color(240, 70, 80), new Color(40, 205, 160));
         _secondImage = CreateCheckerImage(12, 20, new Color(70, 125, 245), new Color(245, 215, 70));
         _thirdImage = CreateCheckerImage(24, 16, new Color(245, 140, 55), new Color(90, 220, 235));
@@ -86,6 +92,7 @@ internal sealed class UiBatchScene : IClientTestScene
     {
         _uiManager.Destroy();
         _renderer.Destroy();
+        RenderServices.Shutdown();
         UIToolkit.Shutdown();
         TextServices.Shutdown();
         _clipboard.Destroy();
@@ -109,18 +116,31 @@ internal sealed class UiBatchScene : IClientTestScene
 
         try
         {
-            _renderer.PrepareFrame(frame);
+            RenderServices.PrepareFrame(frame.FrameSlot);
             var commandList = frame.CommandList;
-            commandList.BeginRecording();
             if (frame.Width == 0 || frame.Height == 0)
             {
+                commandList.BeginRecording();
                 commandList.PrepareForPresent(frame.ColorOutput);
                 commandList.EndRecording();
             }
             else
             {
-                var drawCommands = _scene.CreateDrawCommandList();
+                try
+                {
+                    var drawCommands = _scene.CreateDrawCommandList();
+                    _renderer.PrepareDraw(frame, drawCommands);
+                    RenderServices.SynchronizeAfterBuild(frame.FrameSlot);
+                }
+                catch
+                {
+                    commandList.BeginRecording();
+                    commandList.PrepareForPresent(frame.ColorOutput);
+                    commandList.EndRecording();
+                    throw;
+                }
 
+                commandList.BeginRecording();
                 commandList.BeginRendering(new RenderingDescription
                 {
                     Width = frame.Width,
@@ -132,7 +152,7 @@ internal sealed class UiBatchScene : IClientTestScene
                             new ClearColor(0.015f, 0.018f, 0.024f, 1))
                     ]
                 });
-                _renderer.Draw(frame, drawCommands);
+                _renderer.Draw(frame);
                 commandList.EndRendering();
                 commandList.PrepareForPresent(frame.ColorOutput);
                 commandList.EndRecording();
