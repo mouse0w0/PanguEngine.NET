@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NLog;
@@ -37,6 +38,7 @@ public static class Log
         var consoleTarget = new ColoredConsoleTarget("console")
         {
             Layout = layout,
+            Encoding = Encoding.UTF8,
             DetectConsoleAvailable = true
         };
         var asyncConsoleTarget = new AsyncTargetWrapper(consoleTarget)
