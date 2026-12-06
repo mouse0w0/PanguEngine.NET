@@ -52,4 +52,12 @@ public sealed class NetworkAddressTests
     {
         Assert.Throws<FormatException>(() => NetworkAddress.Parse(text));
     }
+
+    [Fact]
+    public void GettingIPEndPointRejectsHostNames()
+    {
+        var address = NetworkAddress.Parse("localhost:25000");
+
+        Assert.Throws<FormatException>(() => address.GetIPEndPoint());
+    }
 }

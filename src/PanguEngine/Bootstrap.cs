@@ -98,8 +98,7 @@ public static class Bootstrap
                     try
                     {
                         var address = NetworkAddress.Parse(args[++i]);
-                        if (!address.TryGetIPEndPoint(out listenAddress))
-                            throw new FormatException("The listening address must be an IP address.");
+                        listenAddress = address.GetIPEndPoint();
                     }
                     catch (FormatException error)
                     {

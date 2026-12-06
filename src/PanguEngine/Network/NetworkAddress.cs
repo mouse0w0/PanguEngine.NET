@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -60,19 +59,15 @@ public readonly record struct NetworkAddress(string Host, int Port)
         return new NetworkAddress(host, port);
     }
 
-    /// <summary>Attempts to convert this address to an IP endpoint without resolving host names.</summary>
-    /// <param name="endPoint">The IP endpoint on success, or null when the host is not an IP address.</param>
-    /// <returns>Whether the host is an IP address.</returns>
-    public bool TryGetIPEndPoint([NotNullWhen(true)] out IPEndPoint? endPoint)
+    /// <summary>Converts this address to an IP endpoint without resolving host names.</summary>
+    /// <returns>The IP endpoint with this address's host and port.</returns>
+    /// <exception cref="FormatException">The host is not an IP address.</exception>
+    public IPEndPoint GetIPEndPoint()
     {
         if (!IPAddress.TryParse(Host, out var address))
-        {
-            endPoint = null;
-            return false;
-        }
+            throw new FormatException("The host must be an IP address.");
 
-        endPoint = new IPEndPoint(address, Port);
-        return true;
+        return new IPEndPoint(address, Port);
     }
 
     /// <summary>Formats the host and port as a reusable address string.</summary>
