@@ -4,10 +4,8 @@ using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.World;
 using PanguEngine.Graphics;
-using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Rendering;
-using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Client.Rendering;
 
@@ -18,12 +16,13 @@ internal sealed class ClientRenderer
     private readonly GraphicsDevice _device;
     private readonly Presenter _presenter;
     private readonly UIManager _uiManager;
-    private readonly WorldRenderer _worldRenderer;
+    private readonly BlockModelManager _blockModels;
     private readonly UiRenderer _uiRenderer;
     private readonly DrawCommandList _uiCommands = new();
     private readonly ClientFrameTimeTracker _frameTimeTracker = new();
     private readonly RenderGraph _renderGraph;
     private readonly RenderGraphTexture _windowOutput;
+    private WorldRenderer? _worldRenderer;
     private WorldRenderState _worldRenderState;
     private bool _drawWorld;
     private uint _preparedWidth;
@@ -34,20 +33,12 @@ internal sealed class ClientRenderer
         GraphicsDevice device,
         Presenter presenter,
         UIManager uiManager,
-        ClientWorld world,
-        BlockModelManager models)
+        BlockModelManager blockModels)
     {
         _device = device;
         _presenter = presenter;
         _uiManager = uiManager;
-        _worldRenderer = new WorldRenderer(
-            device,
-            presenter.ColorFormat,
-            DepthStencilFormat,
-            presenter.MaxFramesInFlight,
-            RenderServices.TextureTable,
-            world,
-            models);
+        _blockModels = blockModels;
         _uiRenderer = new UiRenderer(
             device,
             presenter.ColorFormat,
@@ -98,15 +89,36 @@ internal sealed class ClientRenderer
     /// </summary>
     internal ClientFrameStatistics FrameStatistics => _frameTimeTracker.CreateSnapshot();
 
-    internal void PrepareFrame(Camera camera, double clientAlpha, double worldAlpha)
+    internal void AttachWorld(ClientWorld world)
+    {
+        _worldRenderer = new WorldRenderer(
+            _device,
+            _presenter.ColorFormat,
+            DepthStencilFormat,
+            _presenter.MaxFramesInFlight,
+            RenderServices.TextureTable,
+            world,
+            _blockModels);
+    }
+
+    internal void DetachWorld()
+    {
+        _device.WaitIdle();
+        _worldRenderer!.Destroy();
+        RenderServices.TextureTable.SynchronizeIdle();
+        _worldRenderer = null;
+        _drawWorld = false;
+    }
+
+    internal void PrepareFrame(ClientGame? game, double worldAlpha)
     {
         _preparedWidth = _presenter.Width;
         _preparedHeight = _presenter.Height;
-        _uiManager.UpdateFrame(new Size(_preparedWidth, _preparedHeight), clientAlpha);
-        _worldRenderer.PrepareFrame(camera, worldAlpha);
+        if (game is not null)
+            _worldRenderer!.PrepareFrame(game.Camera, worldAlpha);
     }
 
-    internal void DrawFrame(Camera camera, BlockHit? selection)
+    internal void DrawFrame(ClientGame? game)
     {
         _uiCommands.Clear();
         _uiManager.AppendDrawCommands(_uiCommands);
@@ -128,12 +140,16 @@ internal sealed class ClientRenderer
                 return;
             }
 
-            uploadFailure = _worldRenderer.PrepareDraw(
-                frame,
-                camera,
-                selection,
-                out _worldRenderState);
-            _drawWorld = uploadFailure is null;
+            _drawWorld = false;
+            if (game is not null)
+            {
+                uploadFailure = _worldRenderer!.PrepareDraw(
+                    frame,
+                    game.Camera,
+                    game.SelectedBlock,
+                    out _worldRenderState);
+                _drawWorld = uploadFailure is null;
+            }
             try
             {
                 _uiRenderer.PrepareDraw(frame, _uiCommands);
@@ -172,7 +188,7 @@ internal sealed class ClientRenderer
         _device.WaitIdle();
         _uiRenderer.Destroy();
         _renderGraph.Destroy();
-        _worldRenderer.Destroy();
+        _worldRenderer?.Destroy();
     }
 
     private void DrawWorld(RenderGraphContext context)
@@ -180,7 +196,7 @@ internal sealed class ClientRenderer
         context.CommandList.SetViewport(0, 0, context.Width, context.Height);
         context.CommandList.SetScissor(0, 0, context.Width, context.Height);
         if (_drawWorld)
-            _worldRenderer.Draw(context.CommandList, context.Frame.FrameSlot, _worldRenderState);
+            _worldRenderer!.Draw(context.CommandList, context.Frame.FrameSlot, _worldRenderState);
     }
 
     private void DrawUI(RenderGraphContext context)

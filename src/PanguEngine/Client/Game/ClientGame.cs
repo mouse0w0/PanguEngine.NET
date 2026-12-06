@@ -1,30 +1,39 @@
 using System.Diagnostics;
 using PanguEngine.Audio;
 using PanguEngine.Client.Input;
+using PanguEngine.Client.UI;
 using PanguEngine.Client.World;
 using PanguEngine.Input;
 using PanguEngine.Network;
-using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Server;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Client.Game;
 
-/// <summary>
-/// Represents the local client game instance.
-/// </summary>
+/// <summary>Owns one client game from connection through world loading, play, and closure.</summary>
 public sealed class ClientGame
 {
-    private readonly AudioSystem _audio;
-    private readonly Stopwatch _displayClock = Stopwatch.StartNew();
     private readonly ClientEngine _engine;
+    private readonly AudioSystem _audio;
     private readonly InputManager _input;
-    private IDisposable _gameContextActivation = null!;
+    private readonly Stopwatch _displayClock = Stopwatch.StartNew();
+    private readonly CancellationTokenSource _stop = new();
+
+    private IClientConnection? _connection;
+    private ClientWorld? _world;
+    private bool _closing;
+
+    private double _stepSeconds;
+    private double _interpolationStart;
+
+    private IDisposable? _gameContextActivation;
     private PlayerInputController _playerInput = null!;
 
-    /// <summary>Creates the local game without loading a world.</summary>
+    /// <summary>Creates a client game before its connection has been started.</summary>
     /// <param name="engine">The engine that owns this game.</param>
     internal ClientGame(ClientEngine engine)
     {
@@ -33,204 +42,311 @@ public sealed class ClientGame
         _audio = engine.Audio;
     }
 
-    /// <summary>The local client world state.</summary>
-    /// <remarks>Access is valid only after the initial world has been created.</remarks>
-    public ClientWorld World { get; private set; } = null!;
+    /// <summary>Gets whether the game's input resources are active and exit has not been requested.</summary>
+    public bool IsPlaying => _gameContextActivation is not null && !_closing;
 
-    /// <summary>The local client camera.</summary>
+    /// <summary>Gets the current world, whose player is ready when the engine publishes this game.</summary>
+    /// <exception cref="InvalidOperationException">No current world is available.</exception>
+    public ClientWorld World => _world ?? throw new InvalidOperationException("The client world is not available.");
+
+    /// <summary>Gets the local camera, available during play.</summary>
     public Camera Camera { get; private set; } = null!;
 
     /// <summary>The display block selected by the current camera ray, or null when it misses.</summary>
     public BlockHit? SelectedBlock { get; private set; }
 
-    /// <summary>The client session available after initial world loading.</summary>
-    internal ClientSession Session { get; private set; } = null!;
-
-    /// <summary>The current display time, in seconds.</summary>
+    internal ServerEngine? IntegratedServer { get; private set; }
+    internal string? FailureReason { get; private set; }
     internal double DisplayTimeSeconds => _displayClock.Elapsed.TotalSeconds;
 
-    /// <summary>Queues a registered custom Play packet for the server.</summary>
-    /// <param name="packet">The packet to send. Do not modify it or its payload after queueing it.</param>
-    /// <returns>Whether the packet was queued, not whether the server received it.</returns>
-    /// <remarks>Call from the client game thread.</remarks>
-    public bool TrySendPacket(ServerboundPacket packet) =>
-        PacketCodec.HasPlayId(packet) && Session.TrySendPacket(packet);
+    private bool CanSubmitInput => IsPlaying && _connection is { IsClosed: false };
 
-    /// <summary>Loads the initial world and initializes the local game state.</summary>
-    /// <param name="connection">The prepared Play connection.</param>
-    /// <remarks>Call once on the client thread before publishing the game.</remarks>
-    internal void Initialize(IClientConnection connection)
+    /// <summary>Runs this game until exit or disconnection and closes its resources after normal completion.</summary>
+    /// <param name="username">The player name used for this connection.</param>
+    /// <param name="address">The remote address, or null to start an integrated server.</param>
+    /// <param name="mods">The client's loaded mod versions.</param>
+    /// <param name="status">Displays connection and initial world loading status.</param>
+    /// <returns>A task that completes when the game has closed, or faults with an unexpected error.</returns>
+    internal async Task RunAsync(string username, NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods,
+        IStatusDisplay? status = null)
     {
-        var initial = LoadInitialWorld(connection);
-        Session = new ClientSession(connection, World, initial, DisplayTimeSeconds);
-        Session.OperationCompleted += OnOperationCompleted;
-        Camera = new Camera(initial.Player.Position, initial.Player.Yaw, initial.Player.Pitch);
-        _playerInput = new PlayerInputController(Camera);
-
-        _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
-        _input.StateInvalidated += ClearInput;
-        _input.RegisterHandler(BuiltinInputActions.Move, HandleMove);
-        _input.RegisterHandler(BuiltinInputActions.Look, HandleLook);
-        _input.RegisterHandler(BuiltinInputActions.BreakBlock, HandleBreakBlock);
-        _input.RegisterHandler(BuiltinInputActions.PlaceBlock, HandlePlaceBlock);
-        _input.RegisterHandler(
-            BuiltinInputActions.CapturePointer,
-            HandleCapturePointer);
-    }
-
-    internal void ReceivePending() => Session.ReceivePending(this);
-
-    /// <summary>
-    /// Prepares resources for the next client frame.
-    /// </summary>
-    /// <param name="clientAlpha">The client update interpolation factor for UI presentation.</param>
-    internal void PrepareFrame(double clientAlpha)
-    {
-        var alpha = Session.GetInterpolationAlpha(DisplayTimeSeconds);
-        var position = World.Player.Position;
-        Camera.Position = position.Previous + (position.Current - position.Previous) * alpha;
-        SelectedBlock = RaycastSelection(Camera.Position, Camera.Forward);
-        _audio.SetListener(new AudioListenerState(Camera.Position, Camera.Forward, Vector3D<double>.UnitY));
-        _engine.Renderer.PrepareFrame(Camera, clientAlpha, alpha);
-    }
-
-    /// <summary>
-    /// Draws a frame for the client game.
-    /// </summary>
-    internal void DrawFrame()
-    {
-        _engine.Renderer.DrawFrame(Camera, SelectedBlock);
-    }
-
-    internal void BeginClose() => Session.BeginClose();
-
-    /// <summary>
-    /// Releases resources owned by the client game.
-    /// </summary>
-    internal void Destroy()
-    {
-        Session.BeginClose();
-        _input.StateInvalidated -= ClearInput;
-        _gameContextActivation.Dispose();
-        Session.CloseConnection();
-        World.Destroy();
-    }
-
-    private InitialWorldStatePacket LoadInitialWorld(IClientConnection connection)
-    {
-        var started = Stopwatch.GetTimestamp();
-        var first = WaitForWorldPacket(connection, started);
-        if (first is not InitialWorldStatePacket initial)
-            throw new ConnectionClosedException("Expected initial world metadata.");
-        World = new ClientWorld();
-        initial.Type.Handle(this, initial);
-        var chunks = new HashSet<ChunkPos>();
-        while (true)
+        try
         {
-            var packet = WaitForWorldPacket(connection, started);
-            if (packet is ChunkDataPacket chunk && chunks.Count < initial.ChunkCount && chunks.Add(chunk.Position))
-                chunk.Type.Handle(this, chunk);
-            else if (packet is InitialWorldCompletePacket && chunks.Count == initial.ChunkCount)
+            _stop.Token.ThrowIfCancellationRequested();
+            status?.Text = "正在连接";
+            await ConnectAsync(username, address, mods);
+
+            status?.Text = "正在加载世界";
+            await Task.Yield();
+            var initial = await WaitForWorldAsync(_stop.Token);
+
+            while (true)
             {
-                packet.Type.Handle(this, packet);
-                return initial;
+                _stop.Token.ThrowIfCancellationRequested();
+                EnterWorld(initial, status);
+                status = null;
+                await Task.Yield();
+                initial = await ReceivePlayPacketsAsync(_stop.Token);
             }
-            else
-                throw new ConnectionClosedException("Invalid initial world sequence.");
+        }
+        catch (Exception error) when (error is ConnectionClosedException ||
+                                      error is OperationCanceledException && _stop.IsCancellationRequested)
+        {
+            if (error is ConnectionClosedException && !_stop.IsCancellationRequested)
+                FailureReason = error.Message;
+        }
+
+        await CloseAsync(status);
+    }
+
+    /// <summary>Establishes the connection for a local or remote game.</summary>
+    /// <param name="username">The player name used for this connection.</param>
+    /// <param name="address">The remote address, or null to start an integrated server.</param>
+    /// <param name="mods">The client's loaded mod versions.</param>
+    private async Task ConnectAsync(string username, NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods)
+    {
+        if (address is { } remote)
+        {
+            var connection = await TcpClientConnection.ConnectAsync(remote.Host, remote.Port, _stop.Token);
+            _connection = connection;
+            await connection.SetupAsync(username, Engine.RegistryManager, mods, _stop.Token);
+        }
+        else
+        {
+            IntegratedServer = ServerEngine.StartIntegrated();
+            _connection = IntegratedServer.ConnectInMemory(username);
         }
     }
 
-    private ClientboundPacket WaitForWorldPacket(IClientConnection connection, long started)
+    /// <summary>Waits for the first world description before a client world exists.</summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The server's first world description.</returns>
+    internal async Task<InitialWorldStatePacket> WaitForWorldAsync(CancellationToken cancellationToken = default)
     {
+        var started = Stopwatch.GetTimestamp();
+        var processed = 0;
         while (true)
         {
             var remaining = NetworkLimits.InitialTimeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
                 throw new ConnectionClosedException("Initial world loading timed out.");
-
-            var packet = connection.WaitForPacket(remaining);
-            if (packet is ClientboundHeartbeatPacket)
+            var packet = await _connection!.WaitForPacketAsync(remaining, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.InitialTimeout)
+                throw new ConnectionClosedException("Initial world loading timed out.");
+            if (packet is DisconnectPacket disconnected)
+                throw new ConnectionClosedException(disconnected.Reason);
+            if (packet is InitialWorldStatePacket initial)
+                return initial;
+            if (packet is not ClientboundHeartbeatPacket)
+                throw new ConnectionClosedException("Expected initial world metadata.");
+            if (++processed == 16)
             {
-                packet.Type.Handle(this, packet);
-                continue;
+                processed = 0;
+                await Task.Yield();
             }
-
-            if (packet is DisconnectPacket)
-                packet.Type.Handle(this, packet);
-            return packet;
         }
     }
 
-    private void OnOperationCompleted(InteractionResult result)
+    /// <summary>Enters a world and enables its display and player input.</summary>
+    /// <param name="initial">The server's description of the world being entered.</param>
+    /// <param name="status">The initial status page to close when it is still current.</param>
+    internal void EnterWorld(InitialWorldStatePacket initial, IStatusDisplay? status = null)
     {
-        _audio.PlayAt(result.Operation == BlockOperation.Break
-            ? BuiltinSoundEvents.BlockBreak
-            : BuiltinSoundEvents.BlockPlace, GetBlockCenter(result.Position));
+        DeactivateWorld();
+        InitializeWorld(initial);
+
+        _engine.Renderer.AttachWorld(World);
+        _engine.PublishGame(this);
+        _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
+        _input.StateInvalidated += SubmitCurrentInput;
+        _engine.Ui.IsGameActive = true;
+
+        if (status is not null && ReferenceEquals(_engine.Ui.CurrentScene, status))
+            _engine.Ui.Close();
+        if (IsPlaying && IntegratedServer is { } server)
+            server.IsPaused = _engine.Ui.CurrentScene?.PausesGame == true;
     }
 
-    private InputHandling HandleMove(InputActionEvent args)
+    /// <summary>Replaces the current world and establishes its player and camera.</summary>
+    /// <param name="initial">The server's description of the world being entered.</param>
+    internal void InitializeWorld(InitialWorldStatePacket initial)
     {
-        if (!Session.CanSubmitInput)
+        _world?.Destroy();
+        _world = new ClientWorld();
+        World.ApplyInitial(initial);
+        ResetWorldTiming(initial.StepSeconds, DisplayTimeSeconds);
+        Camera = new Camera(initial.Player.Position, initial.Player.Yaw, initial.Player.Pitch);
+        _playerInput = new PlayerInputController(Camera);
+        SelectedBlock = null;
+    }
+
+    /// <summary>Receives Play packets until the server starts another world or the connection ends.</summary>
+    /// <param name="cancellationToken">Requests the receive loop to stop.</param>
+    /// <returns>The next world's description.</returns>
+    internal async Task<InitialWorldStatePacket> ReceivePlayPacketsAsync(CancellationToken cancellationToken)
+    {
+        var processed = 0;
+        while (true)
+        {
+            var packet = await _connection!.WaitForPacketAsync(cancellationToken: cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (packet is InitialWorldStatePacket initial)
+                return initial;
+            packet.Type.Handle(this, packet);
+            if (++processed == 16)
+            {
+                processed = 0;
+                await Task.Yield();
+            }
+        }
+    }
+
+    /// <summary>Requests the game to end without waiting for resource closure.</summary>
+    internal void RequestClose()
+    {
+        if (_closing)
+            return;
+        _closing = true;
+        if (_gameContextActivation is not null)
+            _engine.Ui.IsGameActive = false;
+        IntegratedServer?.RequestShutdown();
+        _stop.Cancel();
+    }
+
+    private async Task CloseAsync(IStatusDisplay? status)
+    {
+        if (FailureReason is not null)
+            status?.Text = "正在结束连接";
+        _closing = true;
+        await _stop.CancelAsync();
+        IntegratedServer?.RequestShutdown();
+        DeactivateWorld();
+        if (IntegratedServer is { } server)
+        {
+            await server.DestroyAsync();
+            IntegratedServer = null;
+        }
+
+        if (_connection is TcpClientConnection remote)
+            await remote.CloseAsync();
+        else
+            _connection?.Close();
+        _connection = null;
+
+        _world?.Destroy();
+        _world = null;
+        _stop.Dispose();
+    }
+
+    private void DeactivateWorld()
+    {
+        if (_gameContextActivation is null)
+            return;
+        var activation = _gameContextActivation;
+        _gameContextActivation = null;
+        _engine.Ui.IsGameActive = false;
+        _input.StateInvalidated -= SubmitCurrentInput;
+        _input.ReleasePointer();
+        activation.Dispose();
+        _engine.Renderer.DetachWorld();
+    }
+
+    /// <summary>Prepares the game's display state for the next frame.</summary>
+    /// <returns>The world interpolation factor used for this frame.</returns>
+    internal double PrepareFrame()
+    {
+        var alpha = GetInterpolationAlpha(DisplayTimeSeconds);
+        var position = World.Player.Position;
+        Camera.Position = position.Previous + (position.Current - position.Previous) * alpha;
+        SelectedBlock = RaycastSelection(Camera.Position, Camera.Forward);
+        _audio.SetListener(new AudioListenerState(Camera.Position, Camera.Forward, Vector3D<double>.UnitY));
+        return alpha;
+    }
+
+    private BlockHit? RaycastSelection(Vector3D<double> position, Vector3D<double> direction)
+    {
+        var ray = new Ray3D<double>(position, direction);
+        return BlockRaycaster.TryRaycast(World, ray, 5d, out var hit) ? hit : null;
+    }
+
+    /// <summary>Applies an update to the current world at the specified display time.</summary>
+    /// <param name="update">The authoritative world update.</param>
+    /// <param name="now">The game's display time when handling the update, in seconds.</param>
+    internal void ApplyWorldUpdate(WorldUpdatePacket update, double now)
+    {
+        if (update.Players.All(player => player.NetworkId != World.PlayerNetworkId))
+            throw new ConnectionClosedException("The controlled player is missing from the server update.");
+        _interpolationStart = now;
+        World.Apply(update);
+    }
+
+    internal void ResetWorldTiming(double stepSeconds, double now)
+    {
+        _stepSeconds = stepSeconds;
+        _interpolationStart = now;
+    }
+
+    internal double GetInterpolationAlpha(double now) => Math.Clamp((now - _interpolationStart) / _stepSeconds, 0, 1);
+
+    internal InputHandling HandleMove(InputActionEvent args)
+    {
+        if (!CanSubmitInput)
             return InputHandling.Pass;
         SubmitCurrentInput();
         return InputHandling.Handled;
     }
 
-    private InputHandling HandleLook(InputActionEvent args)
+    internal InputHandling HandleLook(InputActionEvent args)
     {
-        if (args.Phase != InputActionPhase.Updated || !_input.IsPointerCaptured || !Session.CanSubmitInput)
+        if (!CanSubmitInput || args.Phase != InputActionPhase.Updated || !_input.IsPointerCaptured)
             return InputHandling.Pass;
-
         var delta = args.Value.Axis2D;
         _playerInput.ApplyMouseDelta(new Vector2D<float>((float)delta.X, (float)delta.Y));
         SubmitCurrentInput();
         return InputHandling.Handled;
     }
 
-    private InputHandling HandleBreakBlock(InputActionEvent args) =>
+    internal InputHandling HandleBreakBlock(InputActionEvent args) =>
         HandleInteractionRequest(BlockOperation.Break, args);
 
-    private InputHandling HandlePlaceBlock(InputActionEvent args) =>
+    internal InputHandling HandlePlaceBlock(InputActionEvent args) =>
         HandleInteractionRequest(BlockOperation.Place, args);
+
+    internal InputHandling HandleCapturePointer(InputActionEvent args)
+    {
+        if (!IsPlaying || args.Phase != InputActionPhase.Started || _input.IsPointerCaptured)
+            return InputHandling.Pass;
+        return _input.TryCapturePointer() ? InputHandling.Handled : InputHandling.Pass;
+    }
 
     private InputHandling HandleInteractionRequest(BlockOperation operation, InputActionEvent args)
     {
-        if (args.Phase == InputActionPhase.Started && Session.CanSubmitInput)
+        if (CanSubmitInput && args.Phase == InputActionPhase.Started)
         {
-            Session.RequestInteraction(operation, Camera.Yaw, Camera.Pitch);
+            _connection!.TrySend(new BlockInteractionPacket(operation, Camera.Yaw, Camera.Pitch));
             return InputHandling.Handled;
         }
-
         return InputHandling.Pass;
-    }
-
-    private InputHandling HandleCapturePointer(InputActionEvent args)
-    {
-        if (args.Phase != InputActionPhase.Started || _input.IsPointerCaptured)
-            return InputHandling.Pass;
-
-        return _input.TryCapturePointer()
-            ? InputHandling.Handled
-            : InputHandling.Pass;
     }
 
     private void SubmitCurrentInput()
     {
-        Session.RefreshInput(_input, Camera.Yaw, Camera.Pitch);
+        if (!CanSubmitInput)
+            return;
+        var movement = _input.GetValue(BuiltinInputActions.Move).Axis2D;
+        _connection!.TrySend(new InputStatePacket(movement.Y, movement.X, Camera.Yaw, Camera.Pitch));
     }
 
-    private void ClearInput() => SubmitCurrentInput();
-
-    private BlockHit? RaycastSelection(Vector3D<double> position, Vector3D<double> direction)
+    /// <summary>Plays feedback for a successful block operation.</summary>
+    /// <param name="result">The operation outcome received from the server.</param>
+    internal void ApplyInteractionResult(InteractionResult result)
     {
-        var ray = new Ray3D<double>(position, direction);
-        return BlockRaycaster.TryRaycast(
-            World,
-            ray,
-            5d,
-            out var hit)
-            ? hit
-            : null;
+        if (!result.IsSuccess)
+            return;
+        _audio.PlayAt(result.Operation == BlockOperation.Break
+            ? BuiltinSoundEvents.BlockBreak
+            : BuiltinSoundEvents.BlockPlace, GetBlockCenter(result.Position));
     }
 
     private static Vector3D<double> GetBlockCenter(BlockPos position) =>

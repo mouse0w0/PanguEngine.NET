@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Logging;
 using PanguEngine.Audio;
 using PanguEngine.Client.Game;
@@ -34,6 +33,9 @@ public sealed class ClientEngine
     private readonly LaunchOptions _launchOptions;
     private EngineWorkQueue _workQueue = null!;
     private bool _shutdownRequested;
+    private ClientGame? _runningGame;
+    private Task? _gameTask;
+    private bool _isRemoteGame;
 
     private ClientEngine(LaunchOptions launchOptions)
     {
@@ -96,13 +98,19 @@ public sealed class ClientEngine
     public InputManager Input { get; private set; } = null!;
 
     /// <summary>
-    /// Gets the local client game.
+    /// Gets the current game after its first world and player are ready, or null before that and after closure.
     /// </summary>
-    public ClientGame Game { get; private set; } = null!;
+    public ClientGame? Game { get; private set; }
 
     internal ClientRenderer Renderer { get; private set; } = null!;
 
     internal BlockModelManager BlockModelManager { get; private set; } = null!;
+
+    /// <summary>Gets or sets the server address retained between connection pages.</summary>
+    internal string ConnectionAddress { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the player name retained between connection pages.</summary>
+    internal string ConnectionUsername { get; set; } = "Player";
 
     private GraphicsBackend GraphicsBackend { get; set; } = null!;
 
@@ -122,6 +130,47 @@ public sealed class ClientEngine
     internal void RequestShutdown()
     {
         _shutdownRequested = true;
+        _runningGame?.RequestClose();
+    }
+
+    /// <summary>Starts a local or remote game.</summary>
+    /// <param name="username">The player name, or null to use the launch username or Player.</param>
+    /// <param name="address">The server to connect to, or null to start a local game.</param>
+    internal void BeginGame(string? username, NetworkAddress? address)
+    {
+        if (_shutdownRequested || _runningGame is not null)
+            return;
+        username ??= _launchOptions.Username ?? "Player";
+        if (address is null)
+        {
+            try { PlayerNames.Validate(username); }
+            catch (InvalidDataException error)
+            {
+                Ui.Open(new MessageMenu("无法开始游戏", error.Message, "返回主菜单",
+                    () => Ui.Open(new MainMenu(this))));
+                return;
+            }
+        }
+        _isRemoteGame = address is not null;
+        var mods = Engine.ModManager.LoadedMods.Select(mod =>
+            new ModVersionEntry(mod.Info.Id, mod.Info.Version.ToString())).ToArray();
+        var game = new ClientGame(this);
+        _runningGame = game;
+        var loading = new StatusMenu("加载游戏", "正在连接");
+        Ui.Open(loading);
+        _gameTask = game.RunAsync(username, address, mods, loading);
+    }
+
+    internal void PublishGame(ClientGame game) => Game = game;
+
+    /// <summary>Requests the current game to end and return to the main menu after resource closure.</summary>
+    internal void EndGame()
+    {
+        if (_shutdownRequested || Game is not { IsPlaying: true } game)
+            return;
+        var status = new StatusMenu("关闭游戏", "正在关闭游戏");
+        game.RequestClose();
+        Ui.Open(status);
     }
 
     private void Run()
@@ -132,24 +181,10 @@ public sealed class ClientEngine
         SynchronizationContext.SetSynchronizationContext(new EngineSynchronizationContext(_workQueue));
         try
         {
-            try
-            {
-                OnInit();
-            }
-            catch (ConnectionClosedException error)
-            {
-                Engine.Logger.LogInformation("Server connection ended: {Reason}", error.Message);
-                return;
-            }
+            OnInit();
 
-            try
-            {
-                OnRunning();
-            }
-            finally
-            {
-                OnShutdown();
-            }
+            OnRunning();
+            OnShutdown();
         }
         finally
         {
@@ -227,28 +262,15 @@ public sealed class ClientEngine
             PumpClientEvents,
             OnUpdate,
             GraphicsBackend.Render);
-        IClientConnection connection;
-        if (_launchOptions.ConnectAddress is { } address)
-        {
-            var mods = Engine.ModManager.LoadedMods.Select(mod =>
-                new ModVersionEntry(mod.Info.Id, mod.Info.Version.ToString())).ToArray();
-            connection = TcpClientConnection.Connect(new IPEndPoint(address, _launchOptions.Port),
-                _launchOptions.Username ?? throw new ArgumentException("--connect requires --username."),
-                Engine.RegistryManager, mods);
-        }
-        else
-        {
-            ServerEngine.StartIntegrated();
-            connection = ServerEngine.Current.ConnectInMemory(_launchOptions.Username ?? "Player");
-        }
-
-        var game = new ClientGame(this);
-        game.Initialize(connection);
-        Game = game;
+        Input.RegisterHandler(BuiltinInputActions.Move, args => Game?.HandleMove(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.Look, args => Game?.HandleLook(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.BreakBlock, args => Game?.HandleBreakBlock(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.PlaceBlock, args => Game?.HandlePlaceBlock(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.CapturePointer,
+            args => Game?.HandleCapturePointer(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);
         Input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, HandleToggleDebugInfo);
         Ui.CurrentSceneChanged += OnCurrentSceneChanged;
-        OnCurrentSceneChanged(null, Ui.CurrentScene);
         Engine.ModManager.RunClientSetup();
         BlockModelManager = new BlockModelManager(
             Engine.ResourceManager,
@@ -258,40 +280,31 @@ public sealed class ClientEngine
         BlockModelManager.Load();
         Audio.Load();
         Audio.MarkReady();
+        Renderer = new ClientRenderer(Device, PrimaryWindow.Presenter, Ui, BlockModelManager);
         Engine.ModManager.RunReady();
-
-        Renderer = new ClientRenderer(
-            Device,
-            PrimaryWindow.Presenter,
-            Ui,
-            Game.World,
-            BlockModelManager);
         Input.Start();
-    }
 
-    private bool ShouldContinue() =>
-        (!_shutdownRequested && WindowManager.VisibleWindows.Count > 0) ||
-        FileDialogs.HasPendingNativeRequests;
-
-    private void PumpClientEvents()
-    {
-        WindowManager.DoEvents();
-        _workQueue.RunPending();
-        Game.ReceivePending();
+        var address = _launchOptions.ConnectAddress;
+        ConnectionAddress = address?.ToString() ?? string.Empty;
+        ConnectionUsername = _launchOptions.Username ?? "Player";
+        if (address is not null)
+            BeginGame(_launchOptions.Username ?? throw new ArgumentException("--connect requires --username."),
+                address);
+        else
+            Ui.Open(new MainMenu(this));
     }
 
     private void OnRunning()
     {
-        PrimaryWindow.PreRender += (_, alpha) => Game.PrepareFrame(alpha);
-        PrimaryWindow.Render += (_, _) => Game.DrawFrame();
-        try
+        PrimaryWindow.PreRender += (_, alpha) =>
         {
-            Loop.Run();
-        }
-        catch (ConnectionClosedException error)
-        {
-            Engine.Logger.LogInformation("Server connection ended: {Reason}", error.Message);
-        }
+            var worldAlpha = Game is { IsPlaying: true } game ? game.PrepareFrame() : 0;
+            var presenter = PrimaryWindow.Presenter;
+            Ui.UpdateFrame(new Size(presenter.Width, presenter.Height), alpha);
+            Renderer.PrepareFrame(Game is { IsPlaying: true } current ? current : null, worldAlpha);
+        };
+        PrimaryWindow.Render += (_, _) => Renderer.DrawFrame(Game is { IsPlaying: true } game ? game : null);
+        Loop.Run();
     }
 
     private void OnUpdate()
@@ -300,44 +313,8 @@ public sealed class ClientEngine
         Ui.Update();
     }
 
-    private void OnCurrentSceneChanged(GameUIScene? oldScene, GameUIScene? newScene)
-    {
-        if (_launchOptions.ConnectAddress is null)
-            ServerEngine.Current.IsPaused = newScene?.PausesGame == true;
-    }
-
-    private InputHandling HandleTogglePause(InputActionEvent args)
-    {
-        if (args.Phase != InputActionPhase.Started)
-            return InputHandling.Pass;
-
-        if (Ui.CurrentScene is null)
-        {
-            Ui.Open(new PauseMenu());
-            return InputHandling.Handled;
-        }
-
-        if (Ui.CurrentScene.CloseOnEscape)
-        {
-            Ui.Close();
-            return InputHandling.Handled;
-        }
-
-        return InputHandling.Pass;
-    }
-
-    private InputHandling HandleToggleDebugInfo(InputActionEvent args)
-    {
-        if (args.Phase != InputActionPhase.Started || Ui.CurrentScene is not null)
-            return InputHandling.Pass;
-
-        ((DebugInfoHud)Ui.Hud.Get(ResourceKey.Create("pangu", "debug_info"))).Toggle();
-        return InputHandling.Handled;
-    }
-
     private void OnShutdown()
     {
-        Game.BeginClose();
         _workQueue.Destroy();
 
         FileDialogs.Destroy();
@@ -354,9 +331,6 @@ public sealed class ClientEngine
         Input.Destroy();
         Renderer.Destroy();
         RenderServices.Shutdown();
-        if (_launchOptions.ConnectAddress is null)
-            ServerEngine.Current.Destroy();
-        Game.Destroy();
         UIToolkit.Shutdown();
         Audio.Destroy();
         TextServices.Shutdown();
@@ -366,6 +340,103 @@ public sealed class ClientEngine
         SDL3.SDL_Quit();
 
         Engine.Shutdown();
+    }
+
+    private bool ShouldContinue()
+    {
+        if (WindowManager.VisibleWindows.Count == 0)
+            RequestShutdown();
+        return (!_shutdownRequested && WindowManager.VisibleWindows.Count > 0) ||
+               _runningGame is not null || FileDialogs.HasPendingNativeRequests;
+    }
+
+    private void PumpClientEvents()
+    {
+        WindowManager.DoEvents();
+        if (WindowManager.VisibleWindows.Count == 0)
+            RequestShutdown();
+        _workQueue.RunPending();
+        if (_gameTask is { IsCompleted: true })
+            CompleteGame();
+    }
+
+    private void CompleteGame()
+    {
+        _gameTask!.GetAwaiter().GetResult();
+        _gameTask = null;
+        var game = _runningGame!;
+        var wasPublished = Game is not null;
+        _runningGame = null;
+        Game = null;
+        if (_shutdownRequested)
+            return;
+        var returnToConnection = !wasPublished && _isRemoteGame;
+
+        if (game.FailureReason is { } reason)
+        {
+            Engine.Logger.LogInformation("Game connection ended: {Reason}", reason);
+            Ui.Open(new MessageMenu("连接已结束", reason,
+                returnToConnection ? "返回连接界面" : "返回主菜单",
+                returnToConnection
+                    ? () => Ui.Open(new ConnectionMenu(this))
+                    : () => Ui.Open(new MainMenu(this))));
+        }
+        else if (returnToConnection)
+            Ui.Open(new ConnectionMenu(this));
+        else
+            Ui.Open(new MainMenu(this));
+    }
+
+    private void OnCurrentSceneChanged(GameUIScene? oldScene, GameUIScene? newScene)
+    {
+        if (Game is { IsPlaying: true, IntegratedServer: { } server })
+            server.IsPaused = newScene?.PausesGame == true;
+    }
+
+    private InputHandling HandleTogglePause(InputActionEvent args)
+    {
+        if (args.Phase != InputActionPhase.Started)
+            return InputHandling.Pass;
+
+        switch (Ui.CurrentScene)
+        {
+            case MainMenu:
+                return InputHandling.Handled;
+            case ConnectionMenu connection:
+                connection.Return();
+                return InputHandling.Handled;
+            case UIShowcaseScene showcase:
+                showcase.Return();
+                return InputHandling.Handled;
+            case StatusMenu:
+                return InputHandling.Handled;
+            case MessageMenu message:
+                message.InvokeButtonAction();
+                return InputHandling.Handled;
+        }
+
+        if (Ui.CurrentScene is null && Game is { IsPlaying: true })
+        {
+            Ui.Open(new PauseMenu());
+            return InputHandling.Handled;
+        }
+
+        if (Ui.CurrentScene?.CloseOnEscape == true)
+        {
+            Ui.Close();
+            return InputHandling.Handled;
+        }
+
+        return InputHandling.Pass;
+    }
+
+    private InputHandling HandleToggleDebugInfo(InputActionEvent args)
+    {
+        if (args.Phase != InputActionPhase.Started || Game is not { IsPlaying: true } || Ui.CurrentScene is not null)
+            return InputHandling.Pass;
+
+        ((DebugInfoHud)Ui.Hud.Get(ResourceKey.Create("pangu", "debug_info"))).Toggle();
+        return InputHandling.Handled;
     }
 
     private static void InitializeTextServices()

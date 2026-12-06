@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using PanguEngine.Client.Game;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -51,7 +50,7 @@ public sealed class ServerEngineTests
         }
 
         Assert.True(connection.IsClosed);
-        var closed = Assert.IsType<DisconnectPacket>(connection.WaitForPacket());
+        var closed = Assert.IsType<DisconnectPacket>(ReceiveNonChunkPacket(connection));
         Assert.NotEmpty(closed.Reason);
         Assert.Throws<ConnectionClosedException>(() => connection.WaitForPacket(TimeSpan.Zero));
         Assert.Throws<ConnectionClosedException>(() => connection.TryReceive(out _));
@@ -67,21 +66,22 @@ public sealed class ServerEngineTests
         server.Start();
         ArgumentOutOfRangeException actual;
         ArgumentOutOfRangeException shutdownError;
+        using var stop = new CancellationTokenSource(Timeout);
         try
         {
             await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
             connection.TrySend(new BlockInteractionPacket(BlockOperation.Break, double.NaN, 0));
 
-            actual = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Task.Run(() =>
+            actual = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
             {
                 while (true)
-                    connection.WaitForPacket(Timeout);
-            }).WaitAsync(Timeout));
+                    await connection.WaitForPacketAsync(cancellationToken: stop.Token);
+            });
         }
         finally
         {
             shutdownError = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-                Task.Run(server.Destroy).WaitAsync(Timeout));
+                server.DestroyAsync().WaitAsync(Timeout));
         }
 
         Assert.Same(actual, shutdownError);
@@ -105,12 +105,12 @@ public sealed class ServerEngineTests
         {
             var initial = await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
             var result =
-                Assert.IsType<BlockInteractionResultPacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                Assert.IsType<BlockInteractionResultPacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
-            var final = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+            var final = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                 .WaitAsync(Timeout));
             var closed =
-                Assert.IsType<DisconnectPacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                Assert.IsType<DisconnectPacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
 
             var player = Assert.Single(final.Players).Pose;
@@ -140,7 +140,7 @@ public sealed class ServerEngineTests
         {
             var initial = await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
             var moving =
-                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
             var movingPose = Assert.Single(moving.Players).Pose;
             Assert.NotEqual(initial.Player.Position, movingPose.Position);
@@ -166,7 +166,7 @@ public sealed class ServerEngineTests
 
             server.IsPaused = false;
             var update =
-                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
             Assert.Equal(lastRunningUpdate.Tick + 1, update.Tick);
             Assert.Equal(lastPose, Assert.Single(update.Players).Pose);
@@ -175,7 +175,7 @@ public sealed class ServerEngineTests
             var started = Stopwatch.GetTimestamp();
             while (Assert.Single(update.Players).Pose.Position == lastPose.Position &&
                    Stopwatch.GetElapsedTime(started) < Timeout)
-                update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => connection.WaitForPacket(Timeout))
+                update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
             Assert.NotEqual(lastPose.Position, Assert.Single(update.Players).Pose.Position);
         }
@@ -193,35 +193,37 @@ public sealed class ServerEngineTests
         var connection = server.ConnectInMemory();
         try
         {
-            await Task.Run(() =>
+            await Task.Run(() => ClientGameTests.RunOnClientThread(async () =>
             {
                 var game = ClientGameTests.CreateGame();
-                var initial = ClientGameTests.LoadInitialWorld(game, connection);
+                var initial = await ClientGameTests.LoadInitialWorldAsync(game, connection);
                 var world = game.World;
-                ClientSession? session = null;
+                using var stopReceiving = new CancellationTokenSource();
+                Task? receiving = null;
                 try
                 {
                     Assert.Equal(0L, initial.Tick);
-                    session = ClientGameTests.CreateSession(game, connection, initial, 0);
                     Assert.Throws<InvalidOperationException>(() => server.ConnectInMemory("AnotherPlayer"));
                     server.IsPaused = false;
-                    session.SubmitInput(0, 0, 42, 12);
+                    Assert.True(connection.TrySend(new InputStatePacket(0, 0, 42, 12)));
+                    receiving = game.ReceivePlayPacketsAsync(stopReceiving.Token);
 
                     var started = Stopwatch.GetTimestamp();
                     while (world.Player.Rotation.Yaw != 42 && Stopwatch.GetElapsedTime(started) < Timeout)
                     {
-                        Thread.Sleep(1);
-                        game.ReceivePending();
+                        await Task.Yield();
                     }
 
                     Assert.Equal((42d, 12d), (world.Player.Rotation.Yaw, world.Player.Rotation.Pitch));
                 }
                 finally
                 {
-                    session?.BeginClose();
+                    stopReceiving.Cancel();
+                    if (receiving is not null)
+                        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving);
                     world.Destroy();
                 }
-            }).WaitAsync(Timeout);
+            })).WaitAsync(Timeout);
         }
         finally
         {
@@ -243,12 +245,12 @@ public sealed class ServerEngineTests
             await Task.Run(() =>
             {
                 ReceiveInitial(connection);
-                var first = Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(Timeout));
-                var second = Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(Timeout));
+                var first = Assert.IsType<BlockInteractionResultPacket>(ReceiveNonChunkPacket(connection));
+                var second = Assert.IsType<BlockInteractionResultPacket>(ReceiveNonChunkPacket(connection));
                 Assert.Equal(BlockOperation.Place, first.Result.Operation);
                 Assert.Equal(BlockOperation.Break, second.Result.Operation);
-                var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(Timeout));
-                var next = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(Timeout));
+                var update = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
+                var next = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
                 Assert.Equal(update.Tick + 1, next.Tick);
             }).WaitAsync(Timeout);
         }
@@ -270,7 +272,7 @@ public sealed class ServerEngineTests
         try
         {
             ReceiveInitial(connection);
-            Assert.IsType<DisconnectPacket>(connection.WaitForPacket(Timeout));
+            Assert.IsType<DisconnectPacket>(ReceiveNonChunkPacket(connection));
         }
         finally
         {
@@ -297,7 +299,7 @@ public sealed class ServerEngineTests
                 var remaining = Timeout - Stopwatch.GetElapsedTime(started);
                 Assert.True(remaining > TimeSpan.Zero);
                 packet = connection.WaitForPacket(remaining);
-            } while (packet is WorldUpdatePacket);
+            } while (packet is WorldUpdatePacket or ChunkDataPacket);
 
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(packet));
         }
@@ -308,12 +310,16 @@ public sealed class ServerEngineTests
         }
     }
 
-    private static InitialWorldStatePacket ReceiveInitial(IClientConnection connection)
+    private static InitialWorldStatePacket ReceiveInitial(IClientConnection connection) =>
+        Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(Timeout));
+
+    private static ClientboundPacket ReceiveNonChunkPacket(IClientConnection connection)
     {
-        var initial = Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(Timeout));
-        for (var i = 0; i < initial.ChunkCount; i++)
-            Assert.IsType<ChunkDataPacket>(connection.WaitForPacket(Timeout));
-        Assert.IsType<InitialWorldCompletePacket>(connection.WaitForPacket(Timeout));
-        return initial;
+        ClientboundPacket packet;
+        do
+        {
+            packet = connection.WaitForPacket(Timeout);
+        } while (packet is ChunkDataPacket);
+        return packet;
     }
 }

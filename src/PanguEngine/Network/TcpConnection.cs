@@ -84,7 +84,7 @@ internal sealed class TcpConnection
         }
     }
 
-    internal async Task WaitForFrameAsync(TimeSpan timeout)
+    internal async Task WaitForFrameAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
         Task available;
         lock (_gate)
@@ -97,7 +97,7 @@ internal sealed class TcpConnection
             _incomingAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
             available = _incomingAvailable.Task;
         }
-        try { await available.WaitAsync(timeout).ConfigureAwait(false); }
+        try { await available.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
         catch (TimeoutException)
         {
             throw new ConnectionClosedException("Timed out waiting for remote data.");
@@ -160,10 +160,12 @@ internal sealed class TcpConnection
         }
     }
 
-    internal void Destroy()
+    internal void Destroy() => DestroyAsync().GetAwaiter().GetResult();
+
+    internal async Task DestroyAsync()
     {
         Close("The connection was closed locally.");
-        Task.WhenAll(_receiveTask, _sendTask).GetAwaiter().GetResult();
+        await Task.WhenAll(_receiveTask, _sendTask).ConfigureAwait(false);
         _sendSignal.Dispose();
         _stop.Dispose();
         ThrowIfFaulted();

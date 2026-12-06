@@ -1,10 +1,10 @@
+using PanguEngine.Network.Packets;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
-using PanguEngine.Network.Packets.Clientbound;
-using PanguEngine.Network.Packets;
 
 namespace PanguEngine.Client.World;
 
@@ -14,11 +14,9 @@ namespace PanguEngine.Client.World;
 public sealed class ClientWorld : IReadOnlyBlockAccessor
 {
     private readonly Dictionary<uint, PlayerEntity> _players = [];
-    internal IReadOnlyDictionary<uint, PlayerEntity> Players => _players;
+
     /// <summary>The chunks that store this world's block state.</summary>
     public ChunkManager Chunks { get; } = new();
-    internal EntityManager Entities { get; } = new();
-    internal uint PlayerNetworkId { get; private set; }
 
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
     public long Tick { get; private set; }
@@ -26,8 +24,15 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     /// <summary>The controlled player entity in the client world.</summary>
     public PlayerEntity Player { get; private set; } = null!;
 
+    internal IReadOnlyDictionary<uint, PlayerEntity> Players => _players;
+    internal EntityManager Entities { get; } = new();
+    internal uint PlayerNetworkId { get; private set; }
+
     /// <summary>Raised after a block state is stored.</summary>
     internal event Action<BlockPos>? BlockChanged;
+
+    /// <summary>Raised after a chunk snapshot has been applied to this world.</summary>
+    internal event Action<ChunkPos>? ChunkChanged;
 
     /// <summary>
     /// Gets a block state by world block position.
@@ -67,6 +72,7 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     {
         Entities.Destroy();
         BlockChanged = null;
+        ChunkChanged = null;
     }
 
     internal void ApplyInitial(InitialWorldStatePacket initial)
@@ -80,6 +86,7 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     internal void ApplyChunk(ChunkDataPacket snapshot)
     {
         Chunks.ApplyChunk(snapshot.Position, snapshot.Blocks);
+        ChunkChanged?.Invoke(snapshot.Position);
     }
 
     internal void Apply(WorldUpdatePacket update)

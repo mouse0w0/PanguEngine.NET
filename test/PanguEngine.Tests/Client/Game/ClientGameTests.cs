@@ -1,55 +1,254 @@
 using System.Reflection;
 using PanguEngine.Client;
 using PanguEngine.Client.Game;
+using PanguEngine.Client.UI;
+using PanguEngine.Client.World;
 using PanguEngine.Network;
+using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Tests.Network;
+using PanguEngine.Threading;
+using PanguEngine.World.Blocks;
+using PanguEngine.World.Chunking;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Client.Game;
 
 public sealed class ClientGameTests
 {
-    internal static readonly Func<ClientGame, IClientConnection, InitialWorldStatePacket> LoadInitialWorld =
-        typeof(ClientGame).GetMethod("LoadInitialWorld", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .CreateDelegate<Func<ClientGame, IClientConnection, InitialWorldStatePacket>>();
+    internal sealed class TestStatusDisplay : IStatusDisplay
+    {
+        public string Text { get; set; } = string.Empty;
+    }
+
+    internal static InitialWorldStatePacket LoadInitialWorld(ClientGame game, IClientConnection connection)
+    {
+        InitialWorldStatePacket? initial = null;
+        RunOnClientThread(async () => initial = await LoadInitialWorldAsync(game, connection));
+        return initial!;
+    }
+
+    internal static async Task<InitialWorldStatePacket> LoadInitialWorldAsync(ClientGame game,
+        IClientConnection connection, CancellationToken cancellationToken = default)
+    {
+        AttachConnection(game, connection);
+        var initial = await game.WaitForWorldAsync(cancellationToken);
+        game.InitializeWorld(initial);
+        return initial;
+    }
+
+    internal static void RunOnClientThread(Func<Task> operation)
+        => RunOnClientThread(_ => operation());
+
+    internal static void RunOnClientThread(Func<EngineWorkQueue, Task> operation)
+    {
+        var previous = SynchronizationContext.Current;
+        var queue = new EngineWorkQueue();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        SynchronizationContext.SetSynchronizationContext(new EngineSynchronizationContext(queue));
+        try
+        {
+            var task = operation(queue);
+            while (!task.IsCompleted)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                queue.RunPending();
+                Thread.Sleep(1);
+            }
+            task.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            queue.Destroy();
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
 
     /// <summary>Creates a game for initial packet loading without starting the client engine.</summary>
     /// <remarks>Use only for packet loading and session processing without client resources.</remarks>
     internal static ClientGame CreateGame()
+        => new(CreateEngine());
+
+    internal static ClientEngine CreateEngine(LaunchOptions? options = null)
     {
         var constructor = typeof(ClientEngine).GetConstructor(
             BindingFlags.Instance | BindingFlags.NonPublic,
             binder: null,
             types: [typeof(LaunchOptions)],
             modifiers: null)!;
-        var engine = (ClientEngine)constructor.Invoke([LaunchOptions.Empty]);
-        return new ClientGame(engine);
+        return (ClientEngine)constructor.Invoke([options ?? LaunchOptions.Empty]);
     }
 
-    /// <summary>Creates and associates a session with a game whose initial world has loaded.</summary>
-    internal static ClientSession CreateSession(ClientGame game, IClientConnection connection,
-        InitialWorldStatePacket initial, double now)
+    /// <summary>Associates a packet connection independently of the current world.</summary>
+    internal static void AttachConnection(ClientGame game, IClientConnection connection)
     {
-        var session = new ClientSession(connection, game.World, initial, now);
-        typeof(ClientGame).GetProperty(nameof(ClientGame.Session), BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(game, session);
-        return session;
+        typeof(ClientGame).GetField("_connection", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(game, connection);
+    }
+
+    internal static ClientWorld? GetWorld(ClientGame game) =>
+        (ClientWorld?)typeof(ClientGame).GetField("_world", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game);
+
+    internal static IClientConnection? GetConnection(ClientGame game) =>
+        (IClientConnection?)typeof(ClientGame).GetField("_connection", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(game);
+
+    [Fact]
+    public async Task ClosingBeforeRunDoesNotCreateAConnectionOrWorld()
+    {
+        var game = CreateGame();
+        Assert.Throws<InvalidOperationException>(() => game.World);
+        game.RequestClose();
+
+        await game.RunAsync("Alice", null, []);
+
+        Assert.Null(GetConnection(game));
+        Assert.Throws<InvalidOperationException>(() => game.World);
+        Assert.Null(game.FailureReason);
+        Assert.False(game.IsPlaying);
+        game.RequestClose();
     }
 
     [Fact]
-    public void PlayHeartbeatsDoNotAdvanceTheInitialWorldSequence()
+    public void ClosingDestroysAndClearsTheCurrentWorld()
+    {
+        RunOnClientThread(async () =>
+        {
+            var game = CreateGame();
+            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]));
+            var player = game.World.Player;
+            var close = typeof(ClientGame).GetMethod("CloseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            await (Task)close.Invoke(game, [null])!;
+
+            Assert.False(player.IsAlive);
+            Assert.Throws<InvalidOperationException>(() => game.World);
+        });
+    }
+
+    [Fact]
+    public void InitialWorldIsReadyWhenMetadataArrivesWithoutAnyChunks()
+    {
+        RunOnClientThread(async () =>
+        {
+            var connection = new InMemoryConnection();
+            var game = CreateGame();
+            var loading = LoadInitialWorldAsync(game, connection);
+            Assert.False(loading.IsCompleted);
+            var initial = new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]);
+            connection.Publish(initial);
+            Assert.Same(initial, await loading);
+            Assert.NotNull(game.World.Player);
+            Assert.Equal(0, game.World.Chunks.Count);
+            game.World.Destroy();
+        });
+    }
+
+    [Fact]
+    public void InitialWorldLoadingYieldsBetweenQueuedBatches()
+    {
+        RunOnClientThread(async () =>
+        {
+            var connection = new InMemoryConnection();
+            var game = CreateGame();
+            for (var index = 0; index < 32; index++)
+                connection.Publish(new ClientboundHeartbeatPacket());
+            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]));
+            var loading = LoadInitialWorldAsync(game, connection);
+            Assert.False(loading.IsCompleted);
+            Assert.NotNull(await loading);
+            game.World.Destroy();
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationBeforeClientContinuationDoesNotApplyReceivedPacket(bool playing)
+    {
+        RunOnClientThread(async queue =>
+        {
+            var connection = new InMemoryConnection();
+            var game = CreateGame();
+            using var stop = new CancellationTokenSource();
+            Task receiving;
+            if (playing)
+            {
+                var initial = new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]);
+                connection.Publish(initial);
+                await LoadInitialWorldAsync(game, connection);
+                receiving = game.ReceivePlayPacketsAsync(stop.Token);
+                connection.Publish(new WorldUpdatePacket(1, [new(1, default)], []));
+            }
+            else
+            {
+                receiving = LoadInitialWorldAsync(game, connection, stop.Token);
+                connection.Publish(new InitialWorldStatePacket(1, 1, 0.05, [new(1, default)]));
+            }
+
+            Assert.True(SpinWait.SpinUntil(() => queue.PendingCount > 0, TimeSpan.FromSeconds(5)));
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving);
+            if (playing)
+                Assert.Equal(0L, game.World.Tick);
+            else
+                Assert.Throws<InvalidOperationException>(() => game.World);
+            GetWorld(game)?.Destroy();
+        });
+    }
+
+    [Fact]
+    public void ChunkSnapshotsCanRepeatAndInterleaveWithOtherPlayPackets()
     {
         var connection = new InMemoryConnection();
         var game = CreateGame();
-        var initial = new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)], 0);
+        connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]));
+        LoadInitialWorld(game, connection);
+        var source = new Chunk(default);
+        source.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
+        connection.Publish(ChunkDataPacket.Capture(source));
+        connection.Publish(new WorldUpdatePacket(1, [new(1, default)],
+            [new(default, BuiltinBlocks.Dirt.DefaultState)]));
+        connection.Publish(new TestPlayPackets.EchoReply("Alice", 42));
+        source.SetBlock(default, BuiltinBlocks.Grass.DefaultState);
+        var replacement = ChunkDataPacket.Capture(source);
+        connection.Publish(replacement);
+        connection.Publish(replacement);
+        var changed = new BlockPos(1, 0, 0);
+        connection.Publish(new WorldUpdatePacket(2, [new(1, default)],
+            [new(changed, BuiltinBlocks.Stone.DefaultState)]));
+        var later = new ChunkPos(1, 0, 0);
+        connection.Publish(ChunkDataPacket.Capture(new Chunk(later)));
+        connection.Publish(new DisconnectPacket("finished"));
+        RunOnClientThread(async () =>
+        {
+            var error = await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+            Assert.Equal("finished", error.Message);
+        });
+
+        Assert.Equal(2, game.World.Chunks.Count);
+        Assert.Same(BuiltinBlocks.Grass.DefaultState, game.World.GetBlock(default));
+        Assert.Same(BuiltinBlocks.Stone.DefaultState, game.World.GetBlock(changed));
+        Assert.Equal(2L, game.World.Tick);
+        game.World.Destroy();
+    }
+
+    [Fact]
+    public void InitialWorldLoadingLeavesLaterPlayPacketsQueued()
+    {
+        var connection = new InMemoryConnection();
+        var game = CreateGame();
+        var initial = new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]);
         connection.Publish(new ClientboundHeartbeatPacket());
         connection.Publish(initial);
-        connection.Publish(new ClientboundHeartbeatPacket());
-        connection.Publish(new InitialWorldCompletePacket());
+        var heartbeat = new ClientboundHeartbeatPacket();
+        connection.Publish(heartbeat);
         var update = new WorldUpdatePacket(1, [new(1, default)], []);
         connection.Publish(update);
 
         Assert.Same(initial, LoadInitialWorld(game, connection));
         Assert.True(connection.TryReceive(out var pending));
+        Assert.Same(heartbeat, pending);
+        Assert.True(connection.TryReceive(out pending));
         Assert.Same(update, pending);
         game.World.Destroy();
     }
@@ -65,16 +264,81 @@ public sealed class ClientGameTests
         {
             var playerNetworkId = 1u;
             connection.Publish(
-                new InitialWorldStatePacket(0, playerNetworkId, 0.05, [new(playerNetworkId, default)], 1));
+                new InitialWorldStatePacket(0, playerNetworkId, 0.05, [new(playerNetworkId, default)]));
         }
 
         var reason = "Initial world loading was stopped.";
         connection.Publish(new DisconnectPacket(reason));
 
-        var error = Assert.Throws<ConnectionClosedException>(() => LoadInitialWorld(game, connection));
+        RunOnClientThread(async () =>
+        {
+            if (receivedMetadata)
+                await LoadInitialWorldAsync(game, connection);
+            var error = await Assert.ThrowsAsync<ConnectionClosedException>(() => receivedMetadata
+                ? game.ReceivePlayPacketsAsync(default)
+                : LoadInitialWorldAsync(game, connection));
+            Assert.Equal(reason, error.Message);
+        });
+        GetWorld(game)?.Destroy();
+    }
 
-        Assert.Equal(reason, error.Message);
-        if (receivedMetadata)
+    [Fact]
+    public void WorldUpdateResetsInterpolationClock()
+    {
+        var game = CreateGame();
+        var id = 1u;
+        var initial = new InitialWorldStatePacket(0, id, 0.05, [new(id, default)]);
+        var world = new ClientWorld();
+        world.ApplyInitial(initial);
+        typeof(ClientGame).GetField("_world", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(game, world);
+        game.ResetWorldTiming(initial.StepSeconds, 0);
+        var position = new Vector3D<double>(1, 0, 0);
+        var update = new WorldUpdatePacket(1, [new(id, new PlayerPose(position, 45, 10))], []);
+
+        game.ApplyWorldUpdate(update, 10);
+
+        Assert.Equal(position, world.Player.Position.Current);
+        Assert.Equal(0, game.GetInterpolationAlpha(9));
+        Assert.Equal(0.5, game.GetInterpolationAlpha(10.025), 8);
+        Assert.Equal(1, game.GetInterpolationAlpha(11));
+        world.Destroy();
+    }
+
+    [Fact]
+    public void ConnectionSurvivesWorldReplacementAndAppliesLaterPacketsToTheNewWorld()
+    {
+        RunOnClientThread(async () =>
+        {
+            var connection = new InMemoryConnection();
+            var game = CreateGame();
+            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]));
+            await LoadInitialWorldAsync(game, connection);
+            var firstWorld = game.World;
+            var firstPlayer = firstWorld.Player;
+            Assert.Same(connection, GetConnection(game));
+            var next = new InitialWorldStatePacket(10, 2, 0.1, [new(2, default)]);
+            connection.Publish(next);
+            Assert.Same(next, await game.ReceivePlayPacketsAsync(default));
+            game.InitializeWorld(next);
+            Assert.Same(connection, GetConnection(game));
+            Assert.NotSame(firstWorld, game.World);
+            Assert.False(firstPlayer.IsAlive);
+            Assert.Equal(2u, game.World.Player.NetworkId);
+            Assert.Equal(0, game.World.Chunks.Count);
+
+            var firstChunk = ChunkDataPacket.Capture(new Chunk(default));
+            connection.Publish(new WorldUpdatePacket(11, [new(2, default)], []));
+            connection.Publish(firstChunk);
+            var laterChunk = ChunkDataPacket.Capture(new Chunk(new ChunkPos(1, 0, 0)));
+            connection.Publish(laterChunk);
+            connection.Publish(new WorldUpdatePacket(11, [new(2, default)], []));
+            connection.Publish(new DisconnectPacket("finished"));
+            var error = await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+            Assert.Equal("finished", error.Message);
+            Assert.Equal(2, game.World.Chunks.Count);
+            Assert.Equal(11L, game.World.Tick);
+            Assert.Equal(0L, firstWorld.Tick);
             game.World.Destroy();
+        });
     }
 }

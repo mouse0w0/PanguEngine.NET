@@ -6,6 +6,35 @@ namespace PanguEngine.Tests.Graphics;
 public sealed class TextureTableTests
 {
     [Fact]
+    public void IdleSynchronizationReclaimsAFullTablesRetiredSlotBeforeAnotherFrame()
+    {
+        var device = new GraphicsTestDevice();
+        var table = new TextureTable(device, 2);
+        var view = device.CreateSampledView();
+        Assert.True(table.TryRegister(view, out var retiring));
+        table.Publish(retiring);
+        for (var index = 1; index < TextureTable.SlotCount; index++)
+            Assert.True(table.TryRegister(view, out _));
+        table.SynchronizeFrame(0);
+        table.SynchronizeFrame(1);
+        var released = false;
+        table.Retire(retiring, () =>
+        {
+            Assert.All(device.DescriptorSets, descriptor =>
+                Assert.Same(device.TextureViews[0], descriptor.Bindings[(0, retiring.Index)].TextureView));
+            released = true;
+        });
+        Assert.False(table.TryRegister(view, out _));
+
+        table.SynchronizeIdle();
+
+        Assert.True(released);
+        Assert.True(table.TryRegister(view, out var replacement));
+        Assert.Equal(retiring, replacement);
+        table.Destroy();
+    }
+
+    [Fact]
     public void ConstructorFailurePreservesExceptionWithoutDestroyingCreatedResources()
     {
         var expected = new InvalidOperationException("fallback upload failed");

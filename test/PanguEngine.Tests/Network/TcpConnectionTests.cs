@@ -2,11 +2,72 @@ using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Registries;
 
 namespace PanguEngine.Tests.Network;
 
 public sealed class TcpConnectionTests
 {
+    internal static async Task<TcpClientConnection> ConnectToPlayAsync(IPEndPoint endpoint, string username,
+        RegistryManager registries, IReadOnlyList<ModVersionEntry> mods)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var connection = await TcpClientConnection.ConnectAsync(endpoint.Address.ToString(), endpoint.Port, stop.Token);
+        try
+        {
+            await connection.SetupAsync(username, registries, mods, stop.Token);
+            return connection;
+        }
+        catch
+        {
+            await connection.CloseAsync();
+            throw;
+        }
+    }
+
+    [Fact]
+    public async Task ExternalCancellationIsNotReportedAsAConnectionFailure()
+    {
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            TcpClientConnection.ConnectAsync("localhost", 20202, stop.Token));
+    }
+
+    [Fact]
+    public async Task ClosedHandshakePreservesAnAlreadyQueuedDisconnectReason()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        using var stop = new CancellationTokenSource(timeout);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var socket = new TcpClient();
+            await socket.ConnectAsync((IPEndPoint)listener.LocalEndpoint, stop.Token);
+            using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
+            var server = new TcpConnection(accepted);
+            var client = new TcpClientConnection(new TcpConnection(socket));
+            try
+            {
+                new TcpServerConnection(server).Disconnect("The server rejected the handshake.");
+                Assert.True(SpinWait.SpinUntil(() => client.IsClosed, timeout));
+                var error = await Assert.ThrowsAsync<ConnectionClosedException>(() =>
+                    client.SetupAsync("Alice", TestRegistryBootstrap.Manager, [], stop.Token));
+                Assert.Equal("The server rejected the handshake.", error.Message);
+            }
+            finally
+            {
+                await client.CloseAsync();
+                await server.DestroyAsync();
+            }
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
     [Fact]
     public async Task TcpClientReturnsQueuedPacketsBeforeReportingClosure()
     {

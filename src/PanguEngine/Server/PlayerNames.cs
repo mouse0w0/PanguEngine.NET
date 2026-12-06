@@ -7,14 +7,19 @@ internal sealed class PlayerNames
 
     internal void Reserve(string username)
     {
-        if (username.Length is < 1 or > 32 ||
-            username.Any(character => character is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')))
-            throw new InvalidDataException("Username must contain 1 to 32 ASCII letters, digits, or underscores.");
+        Validate(username);
         lock (_gate)
         {
             if (!_reservedNames.Add(username))
                 throw new InvalidDataException("Username is already in use.");
         }
+    }
+
+    internal static void Validate(string username)
+    {
+        if (username.Length is < 1 or > 32 ||
+            username.Any(character => character is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')))
+            throw new InvalidDataException("Username must contain 1 to 32 ASCII letters, digits, or underscores.");
     }
 
     internal void Release(string username)

@@ -54,7 +54,7 @@ public sealed class ServerGame
     }
 
     internal InitialWorldStatePacket CreateInitial(uint playerNetworkId) =>
-        new(Tick, playerNetworkId, StepSeconds, CapturePlayers(), World.Chunks.Count);
+        new(Tick, playerNetworkId, StepSeconds, CapturePlayers());
 
     internal IEnumerable<ChunkDataPacket> CaptureChunks()
     {

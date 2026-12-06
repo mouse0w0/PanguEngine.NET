@@ -34,7 +34,7 @@ internal sealed class UiShowcaseShell : Region
         Classes.Add("showcase-shell");
         ClipToBounds = true;
         Background = new SolidColorBrush(12, 14, 18);
-        _escapeHint = CreateClassedText("选择组件，直接体验控件 · Esc 回到游戏", "showcase-hint");
+        _escapeHint = CreateClassedText("选择组件，直接体验控件 · Esc 返回主菜单", "showcase-hint");
         _header = UiShowcaseWidgets.Column(CreateClassedText("UI 控件展示", "showcase-heading"), _escapeHint);
         _header.Spacing = 4;
         _pageTabs = new TabView
@@ -63,7 +63,7 @@ internal sealed class UiShowcaseShell : Region
         _scaleRow.Children.Add(new Text { Content = "缩放", VerticalAlignment = VerticalAlignment.Center });
         _scaleRow.Children.Add(_scaleEditor);
         _scaleRow.Children.Add(_restoreScale);
-        _returnButton = new Button { Content = "返回暂停菜单", MinHeight = 36, StyleId = "showcase-return" };
+        _returnButton = new Button { Content = "返回主菜单", MinHeight = 36, StyleId = "showcase-return" };
         Children.Add(_header);
         Children.Add(_pageTabs);
         Children.Add(_feedback);

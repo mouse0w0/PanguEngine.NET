@@ -105,7 +105,6 @@ public sealed class ServerGameTests
         var initial = game.CreateInitial(playerNetworkId);
 
         Assert.Equal(1L, initial.Tick);
-        Assert.Equal(game.World.Chunks.Count, initial.ChunkCount);
         Assert.Equal(game.FinishTick(advance: false).Players[0].Pose, initial.Player);
         game.Destroy();
     }
@@ -118,8 +117,7 @@ public sealed class ServerGameTests
         names.Reserve("Player");
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, "Player", names);
-        Assert.True(session.FinishInitialWorld());
-        Assert.IsType<InitialWorldCompletePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        session.EnableCustomPackets();
         var player = new Player(game, "Player", game.SpawnPlayerEntity(), session);
         return (game, player, game.CreateInitial(player.Entity.NetworkId), connection);
     }

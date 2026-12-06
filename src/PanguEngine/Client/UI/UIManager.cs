@@ -40,6 +40,8 @@ public sealed class UIManager
     /// </summary>
     public GameUIScene? CurrentScene { get; private set; }
 
+    internal bool IsGameActive { get; set; }
+
     internal event Action<GameUIScene?, GameUIScene?>? CurrentSceneChanged;
 
     /// <summary>Gets the current scene's pointer shape, or an arrow when no scene is available.</summary>
@@ -158,7 +160,8 @@ public sealed class UIManager
         _isUpdating = true;
         try
         {
-            Hud.Update();
+            if (IsGameActive)
+                Hud.Update();
             CurrentScene?.Update();
         }
         finally
@@ -195,10 +198,11 @@ public sealed class UIManager
         _isUpdating = true;
         try
         {
-            Hud.UpdateFrame(alpha);
+            if (IsGameActive)
+                Hud.UpdateFrame(alpha);
             if (CurrentScene is { IsOpen: true } scene)
                 scene.UpdateFrame(alpha);
-            if (Hud.Scene.IsOpen)
+            if (IsGameActive && Hud.Scene.IsOpen)
                 Hud.PrepareFrame(viewportSize);
             if (CurrentScene is { IsOpen: true } current)
                 current.PrepareFrame(viewportSize);
@@ -214,7 +218,8 @@ public sealed class UIManager
         VerifyAccess();
         VerifyLifecycleOperation();
         VerifyNotUpdating();
-        commands.Append(Hud.Scene);
+        if (IsGameActive)
+            commands.Append(Hud.Scene);
         if (CurrentScene is { } scene)
             commands.Append(scene);
     }

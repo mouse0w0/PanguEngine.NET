@@ -183,6 +183,14 @@ public sealed class TextureTable
         CompleteRetirements();
     }
 
+    /// <summary>Synchronizes all frame slots after the host has waited for the GPU to become idle.</summary>
+    /// <remarks>No recorded or pending command may still use any frame's descriptor set.</remarks>
+    internal void SynchronizeIdle()
+    {
+        for (uint frameSlot = 0; frameSlot < _frames.Length; frameSlot++)
+            SynchronizeFrame(frameSlot);
+    }
+
     /// <summary>Gets a borrowed descriptor set for binding during this frame.</summary>
     /// <param name="frameSlot">The presentation frame slot.</param>
     /// <returns>The shared descriptor set.</returns>

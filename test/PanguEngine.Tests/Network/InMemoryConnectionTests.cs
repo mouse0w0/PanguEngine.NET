@@ -9,6 +9,45 @@ namespace PanguEngine.Tests.Network;
 public sealed class InMemoryConnectionTests
 {
     [Fact]
+    public async Task AsyncWaitWakesForPacketsAndCancellationDoesNotConsumeMessages()
+    {
+        var connection = new InMemoryConnection();
+        var waiting = connection.WaitForPacketAsync().AsTask();
+        Assert.False(waiting.IsCompleted);
+        var heartbeat = new ClientboundHeartbeatPacket();
+        connection.Publish(heartbeat);
+        Assert.Same(heartbeat, await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        using var stop = new CancellationTokenSource();
+        waiting = connection.WaitForPacketAsync(cancellationToken: stop.Token).AsTask();
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        var disconnected = new DisconnectPacket("The server stopped.");
+        connection.Publish(disconnected);
+        connection.Complete();
+        Assert.Same(disconnected, await connection.WaitForPacketAsync());
+        await Assert.ThrowsAsync<ConnectionClosedException>(() => connection.WaitForPacketAsync().AsTask());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AsyncWaitWakesOnClosureAndPreservesServerFault(bool faulted)
+    {
+        var connection = new InMemoryConnection();
+        var waiting = connection.WaitForPacketAsync().AsTask();
+        var error = new InvalidOperationException("server failed");
+        if (faulted)
+            connection.Complete(error);
+        else
+            connection.Close();
+        if (faulted)
+            Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(() => waiting));
+        else
+            await Assert.ThrowsAsync<ConnectionClosedException>(() => waiting);
+    }
+
+    [Fact]
     public void CapturedChunkRemainsStableWhenWorldChanges()
     {
         var chunk = new Chunk(default);

@@ -16,6 +16,7 @@ public sealed class ServerEngine
     private readonly IPEndPoint? _listenEndpoint;
     private readonly PlayerNames _playerNames = new();
     private readonly Thread _thread;
+    private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _connectionClaimed;
     private bool _isPaused;
     private RemoteSession? _pendingLocalSession;
@@ -37,8 +38,8 @@ public sealed class ServerEngine
             };
     }
 
-    /// <summary>The server running in this process.</summary>
-    public static ServerEngine Current { get; private set; } = null!;
+    /// <summary>The server running in this process, or null when no server is running.</summary>
+    public static ServerEngine? Current { get; private set; }
 
     /// <summary>Whether this instance runs without a client engine.</summary>
     public bool IsDedicated { get; }
@@ -89,12 +90,27 @@ public sealed class ServerEngine
     {
         RequestShutdown();
         WaitForExit();
+        if (ReferenceEquals(Current, this))
+            Current = null;
     }
 
-    internal static void StartIntegrated()
+    /// <summary>Stops the integrated server and asynchronously waits for its world to be destroyed.</summary>
+    /// <returns>A task that completes after shutdown or faults with the server's original error.</returns>
+    internal async Task DestroyAsync()
     {
-        Current = new ServerEngine(false);
-        Current.Start();
+        RequestShutdown();
+        await _exited.Task;
+        _connection.ThrowIfFaulted();
+        if (ReferenceEquals(Current, this))
+            Current = null;
+    }
+
+    internal static ServerEngine StartIntegrated()
+    {
+        var server = new ServerEngine(false);
+        Current = server;
+        server.Start();
+        return server;
     }
 
     internal static void StartDedicated(LaunchOptions options)
@@ -335,6 +351,7 @@ public sealed class ServerEngine
         {
             _connection.Complete(error);
         }
+        _exited.SetResult();
     }
 
     private void RunDedicated()
@@ -430,7 +447,8 @@ public sealed class ServerEngine
                 return false;
         }
 
-        return joined.Session.FinishInitialWorld();
+        joined.Session.EnableCustomPackets();
+        return true;
     }
 
     private static void LeavePlay(ServerGame game, ref Player? player)

@@ -113,6 +113,7 @@ public sealed class HudManagerTests
             Assert.Equal(2, builder.RectangleCount);
             Assert.Equal(new Vertex(2, 4, 1, 0, 0, 0.25f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
                 builder.Vertices[0]);
+
             Assert.Equal(new Vertex(10, 10, 1, 0, 0, 0.25f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
                 builder.Vertices[2]);
             Assert.Equal(new Vertex(0.5f, 1, 0, 1, 0, 1), builder.Vertices[4]);
@@ -132,6 +133,17 @@ public sealed class HudManagerTests
             Assert.Equal(1, builder.RectangleCount);
             Assert.Equal(new Vertex(2, 4, 1, 0, 0, 0.25f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
                 builder.Vertices[0]);
+
+            manager.IsGameActive = false;
+            commands.Clear();
+            manager.UpdateFrame(new Size(200, 100), 0);
+            manager.AppendDrawCommands(commands);
+            Assert.Empty(commands);
+
+            manager.IsGameActive = true;
+            manager.UpdateFrame(new Size(200, 100), 0);
+            manager.AppendDrawCommands(commands);
+            Assert.Single(commands.OfType<FillRectangleCommand>());
         }
         finally
         {
@@ -261,6 +273,7 @@ public sealed class HudManagerTests
         definitions.Register(ResourceKey.Create("test", "hud"), new HudDefinition(() => new TestHud(root)));
         definitions.Freeze();
         manager.InitializeHud(definitions);
+        manager.IsGameActive = true;
     }
 
     private sealed class ProgressHud(ProgressBar bar) : Hud(bar)

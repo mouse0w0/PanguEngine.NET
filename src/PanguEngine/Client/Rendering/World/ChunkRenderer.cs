@@ -113,11 +113,11 @@ internal sealed class ChunkRenderer
         _dispatchTickets = new ChunkMeshBuildTicket[_meshBuildQueue.DispatchBudget];
         foreach (var chunk in _world.Chunks.EnumerateChunks())
         {
-            _meshUpdateState.Register(chunk.Position);
-            Invalidate(chunk.Position);
+            OnChunkChanged(chunk.Position);
         }
 
         _world.BlockChanged += OnBlockChanged;
+        _world.ChunkChanged += OnChunkChanged;
     }
 
     internal List<UploadHandle> UpdateMeshes(Vector3D<double> cameraPosition)
@@ -274,6 +274,7 @@ internal sealed class ChunkRenderer
     internal void Destroy()
     {
         _world.BlockChanged -= OnBlockChanged;
+        _world.ChunkChanged -= OnChunkChanged;
         _meshBuildQueue.Dispose();
         _meshes.Clear();
         _instanceSlots.Clear();
@@ -437,6 +438,8 @@ internal sealed class ChunkRenderer
         _meshUpdateState.Register(position.ToChunkPos());
         Invalidate(position);
     }
+
+    private void OnChunkChanged(ChunkPos position) => _meshUpdateState.MarkChunkChanged(position);
 
     private void Invalidate(ChunkPos position)
     {
@@ -655,6 +658,18 @@ internal sealed class ChunkMeshUpdateState
     internal void Register(ChunkPos position)
     {
         _versions.TryAdd(position, 0);
+    }
+
+    internal void MarkChunkChanged(ChunkPos position)
+    {
+        Register(position);
+        Invalidate(position);
+        Invalidate(position.Offset(-1, 0, 0));
+        Invalidate(position.Offset(1, 0, 0));
+        Invalidate(position.Offset(0, -1, 0));
+        Invalidate(position.Offset(0, 1, 0));
+        Invalidate(position.Offset(0, 0, -1));
+        Invalidate(position.Offset(0, 0, 1));
     }
 
     internal void Invalidate(ChunkPos position)

@@ -10,14 +10,14 @@ namespace PanguEngine.Client.UI.Scenes;
 /// </summary>
 internal sealed class UIShowcaseScene : GameUIScene
 {
-    private readonly Action _returnToPause;
+    private readonly Action _returnToMainMenu;
     private readonly UiShowcaseShell _shell;
 
     private double _openingScale;
 
-    internal UIShowcaseScene(StyleSheet sheet, StyleSheet overrides, Action returnToPause)
+    internal UIShowcaseScene(StyleSheet sheet, StyleSheet overrides, Action returnToMainMenu)
     {
-        _returnToPause = returnToPause;
+        _returnToMainMenu = returnToMainMenu;
 
         _shell = new UiShowcaseShell();
         SetStyleSheets([sheet, overrides]);
@@ -32,10 +32,7 @@ internal sealed class UIShowcaseScene : GameUIScene
                 UiShowcaseWidgets.Examples(UiShowcaseLayout.CreateExamples()))
         ]);
 
-        PausesGame = true;
-        CloseOnEscape = true;
-
-        _shell.ReturnButton.Click += (_, _) => ReturnToPause();
+        _shell.ReturnButton.Click += (_, _) => Return();
         _shell.ScaleEditor.Subscribe(NumericUpDown<double>.ValueProperty, (_, args) => Scale = args.NewValue);
         _shell.RestoreScaleButton.Click += (_, _) =>
         {
@@ -49,7 +46,7 @@ internal sealed class UIShowcaseScene : GameUIScene
 
     internal UiShowcaseShell Shell => _shell;
 
-    internal void ReturnToPause() => _returnToPause();
+    internal void Return() => _returnToMainMenu();
 
     internal static UIShowcaseScene CreateForClient()
     {
@@ -60,7 +57,11 @@ internal sealed class UIShowcaseScene : GameUIScene
         return new UIShowcaseScene(
             sheet,
             overrides,
-            static () => ClientEngine.Current.Ui.Open(new PauseMenu()));
+            static () =>
+            {
+                var engine = ClientEngine.Current;
+                engine.Ui.Open(new MainMenu(engine));
+            });
     }
 
     /// <inheritdoc />

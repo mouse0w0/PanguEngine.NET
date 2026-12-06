@@ -2,6 +2,7 @@
 using System.Net;
 using PanguEngine.Client;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Network;
 using PanguEngine.Server;
 using Silk.NET.Maths;
 
@@ -35,7 +36,7 @@ public static class Bootstrap
         var modPaths = new List<string>();
         var vulkanValidation = VulkanValidationChecks.None;
         var server = false;
-        IPAddress? connectAddress = null;
+        NetworkAddress? connectAddress = null;
         string? username = null;
         IPAddress? listenAddress = null;
         int? port = null;
@@ -79,9 +80,16 @@ public static class Bootstrap
                     server = true;
                     break;
                 case "--connect":
-                    if (connectAddress is not null || i + 1 >= args.Length ||
-                        !IPAddress.TryParse(args[++i], out connectAddress))
-                        throw new ArgumentException("--connect requires one IP address.");
+                    if (connectAddress is not null || i + 1 >= args.Length)
+                        throw new ArgumentException("--connect requires one address and cannot be repeated.");
+                    try
+                    {
+                        connectAddress = NetworkAddress.Parse(args[++i]);
+                    }
+                    catch (FormatException error)
+                    {
+                        throw new ArgumentException($"Invalid --connect address: {error.Message}", error);
+                    }
                     break;
                 case "--listen":
                     if (listenAddress is not null || i + 1 >= args.Length ||
@@ -149,8 +157,8 @@ public static class Bootstrap
             throw new ArgumentException("--server and --connect cannot be combined.");
         if (listenAddress is not null && !server)
             throw new ArgumentException("--listen requires --server.");
-        if (port.HasValue && !server && connectAddress is null)
-            throw new ArgumentException("--port requires --server or --connect.");
+        if (port.HasValue && !server)
+            throw new ArgumentException("--port requires --server.");
         if (connectAddress is not null && username is null)
             throw new ArgumentException("--connect requires --username.");
 

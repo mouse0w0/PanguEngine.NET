@@ -234,6 +234,42 @@ public sealed class HudRegistrationTests
     }
 
     [Fact]
+    public void HudUpdatesStopOutsideGamesAndResumeOnTheSameInstance()
+    {
+        var events = new List<string>();
+        var component = new RecordingHud(events: events);
+        var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
+        definitions.Register(ResourceKey.Create("test", "hud"), new HudDefinition(() => component));
+        definitions.Freeze();
+        var manager = new UIManager();
+        manager.InitializeHud(definitions);
+        try
+        {
+            manager.Update();
+            manager.UpdateFrame(new Size(100, 100), 0);
+            Assert.Empty(events);
+            manager.IsGameActive = true;
+            manager.Update();
+            manager.UpdateFrame(new Size(100, 100), 0);
+            Assert.Equal(["hud:fixed", "hud:frame:0"], events);
+            events.Clear();
+            manager.IsGameActive = false;
+            manager.Update();
+            manager.UpdateFrame(new Size(100, 100), 0);
+            Assert.Empty(events);
+            manager.IsGameActive = true;
+            manager.Update();
+            Assert.Equal(["hud:fixed"], events);
+            manager.IsGameActive = false;
+        }
+        finally
+        {
+            manager.Destroy();
+        }
+        Assert.Equal(1, component.DestroyCalls);
+    }
+
+    [Fact]
     public void ComponentsUpdateInRegistrationOrder()
     {
         var events = new List<string>();
@@ -243,7 +279,7 @@ public sealed class HudRegistrationTests
         definitions.Register(ResourceKey.Create("test", "second"),
             new HudDefinition(() => new RecordingHud(events: events, name: "second")));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
 
         try
         {
@@ -271,7 +307,7 @@ public sealed class HudRegistrationTests
         RecordingHud? hud = null;
         definitions.Register(key, new HudDefinition(() => hud = new RecordingHud(events: events, name: "hud")));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
 
         try
         {
@@ -402,7 +438,7 @@ public sealed class HudRegistrationTests
     public void ComponentUpdatesRejectSynchronousSceneChangesAndDestruction(bool fixedUpdate)
     {
         var events = new List<string>();
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
         var scene = new GameUIScene(new Panel());
 
         void Check()

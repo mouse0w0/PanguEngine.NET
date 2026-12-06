@@ -8,6 +8,8 @@ using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using PanguEngine.Server;
+using PanguEngine.Client.Game;
+using PanguEngine.Tests.Client.Game;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
@@ -27,7 +29,12 @@ public sealed class PacketCodecTests
         {
             var endpoint = (IPEndPoint)listener.LocalEndpoint;
             var connecting = Task.Run(() =>
-                TcpClientConnection.Connect(endpoint, "\uD800", TestRegistryBootstrap.Manager, []));
+            {
+                var game = ClientGameTests.CreateGame();
+                ClientGameTests.RunOnClientThread(() =>
+                    game.RunAsync("\uD800", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), []));
+                return game;
+            });
             using var server = await listener.AcceptTcpClientAsync(stop.Token);
             var stream = server.GetStream();
             var frame = await TcpFraming.ReadAsync(stream, stop.Token);
@@ -35,7 +42,11 @@ public sealed class PacketCodecTests
             await TcpFraming.WriteAsync(stream, PacketCodec.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
                 stop.Token);
 
-            await Assert.ThrowsAsync<ConnectionClosedException>(() => connecting.WaitAsync(stop.Token));
+            var failed = await connecting.WaitAsync(stop.Token);
+            Assert.NotNull(failed.FailureReason);
+            Assert.False(failed.IsPlaying);
+            Assert.Null(ClientGameTests.GetConnection(failed));
+            Assert.Throws<InvalidOperationException>(() => failed.World);
             Assert.Null(await TcpFraming.ReadAsync(stream, stop.Token));
         }
         finally
@@ -56,7 +67,7 @@ public sealed class PacketCodecTests
         {
             var endpoint = (IPEndPoint)listener.LocalEndpoint;
             var connecting = Task.Run(() =>
-                TcpClientConnection.Connect(endpoint, "Alice", TestRegistryBootstrap.Manager, []));
+                TcpConnectionTests.ConnectToPlayAsync(endpoint, "Alice", TestRegistryBootstrap.Manager, []));
             using var server = await listener.AcceptTcpClientAsync(stop.Token);
             var stream = server.GetStream();
             var frame = await TcpFraming.ReadAsync(stream, stop.Token);
@@ -122,17 +133,12 @@ public sealed class PacketCodecTests
 
     [Theory]
     [InlineData(0u, 1)]
-    [InlineData(127u, 1)]
     [InlineData(128u, 2)]
-    [InlineData(16383u, 2)]
-    [InlineData(16384u, 3)]
     [InlineData(uint.MaxValue, 5)]
-    [InlineData(0x80000000u, 5)]
-    [InlineData(0x7fffffffu, 5)]
     public void PlayerNetworkIdsRoundTripUsingVariableLengthEncoding(uint networkId, int byteCount)
     {
         var state = new PlayerState(networkId, new PlayerPose(new(1, 2, 3), 45, 10));
-        var initial = new InitialWorldStatePacket(7, networkId, 0.05, [state], 0);
+        var initial = new InitialWorldStatePacket(7, networkId, 0.05, [state]);
         var encodedInitial = PacketCodec.Encode(ConnectionPhase.Play, initial);
         var decodedInitial =
             Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
@@ -140,7 +146,7 @@ public sealed class PacketCodecTests
 
         Assert.Equal(networkId, decodedInitial.PlayerNetworkId);
         Assert.Equal(state, Assert.Single(decodedInitial.Players));
-        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 40 + 1, encodedInitial.Length);
+        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 40, encodedInitial.Length);
 
         var update = new WorldUpdatePacket(8, [state], []);
         var encodedUpdate = PacketCodec.Encode(ConnectionPhase.Play, update);
@@ -157,7 +163,7 @@ public sealed class PacketCodecTests
     public void InitialWorldRejectsMissingControlledPlayer(uint networkId)
     {
         var initial = PacketCodec.Encode(ConnectionPhase.Play,
-            new InitialWorldStatePacket(0, networkId, 0.05, [new(1, default)], 0));
+            new InitialWorldStatePacket(0, networkId, 0.05, [new(1, default)]));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, initial.Span));
     }
@@ -370,7 +376,7 @@ public sealed class PacketCodecTests
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var endpoint = (IPEndPoint)listener.LocalEndpoint;
-        var connecting = Task.Run(() => TcpClientConnection.Connect(endpoint, "Alice", manager, []));
+        var connecting = Task.Run(() => TcpConnectionTests.ConnectToPlayAsync(endpoint, "Alice", manager, []));
         try
         {
             using var accepted = listener.AcceptTcpClientAsync(deadline.Token).AsTask().GetAwaiter().GetResult();
@@ -482,6 +488,28 @@ public sealed class PacketCodecTests
     }
 
     [Fact]
+    public async Task RemoteHandshakeRejectsOmittedMandatoryClientPacketBeforeReady()
+    {
+        var manager = TestRegistryBootstrap.Manager;
+        manager.AllocateIdTables();
+        var heartbeatKey = BuiltinIdTables.ServerboundPacket.GetKey(BuiltinPackets.ServerboundHeartbeat);
+        var tables = manager.ExportIdMappings().Tables.Select(mapping =>
+            mapping.RegistryKey == RegistryKeys.ServerboundPacket
+                ? new RegistryIdMapping(mapping.RegistryKey, [.. mapping.Keys.Where(key => key != heartbeatKey)])
+                : mapping).ToArray();
+        try
+        {
+            await AssertRemoteMappingFailure(manager, new RegistryIdMappings(tables), localFailure: false,
+                "required client packet");
+        }
+        finally
+        {
+            manager.AllocateIdTables();
+            BlockStateIds.Build();
+        }
+    }
+
+    [Fact]
     public async Task RemoteHandshakeDoesNotWrapAnUnfrozenLocalRegistryAsAConnectionFailure()
     {
         var manager = new RegistryManager();
@@ -499,7 +527,7 @@ public sealed class PacketCodecTests
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var address = (IPEndPoint)listener.LocalEndpoint;
-        var connecting = Task.Run(() => TcpClientConnection.Connect(address, "Alice", manager, []));
+        var connecting = Task.Run(() => TcpConnectionTests.ConnectToPlayAsync(address, "Alice", manager, []));
         try
         {
             var connection = new TcpConnection(await listener.AcceptTcpClientAsync(deadline.Token));

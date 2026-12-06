@@ -48,41 +48,6 @@ public sealed class UISceneTests
     }
 
     [Fact]
-    public void PauseMenuExitButtonUsesDangerClassWithoutLocalColors()
-    {
-        var scene = new PauseMenu();
-        scene.Root!.UpdateStyles();
-        var root = Assert.IsType<Panel>(scene.Root);
-        var panel = Assert.IsType<StackPanel>(Assert.Single(root.Children));
-        var buttons = panel.Children.OfType<Button>().ToArray();
-
-        Assert.Equal(3, buttons.Length);
-        Assert.DoesNotContain("danger", (IReadOnlySet<string>)buttons.Single(button => button.Content is "回到游戏").Classes);
-        var exit = buttons.Single(button => button.Content is "退出游戏");
-        Assert.Contains("danger", (IReadOnlySet<string>)exit.Classes);
-        Assert.Equal(new SolidColorBrush(104, 43, 45), exit.Background);
-        Assert.Equal(new SolidColorBrush(157, 73, 77), exit.BorderBrush);
-        Assert.Equal("Button.danger", Assert.Single(exit.GetStyleValueSources(Region.BackgroundProperty)).SelectorText);
-        Assert.False(Assert.Single(exit.GetStyleValueSources(Region.BackgroundProperty)).IsMaskedByLocalValue);
-        Assert.False(Assert.Single(exit.GetStyleValueSources(Region.BorderBrushProperty)).IsMaskedByLocalValue);
-    }
-
-    [Fact]
-    public void PauseMenuShowsUiShowcaseEntryBetweenResumeAndExit()
-    {
-        var scene = new PauseMenu();
-        var root = Assert.IsType<Panel>(scene.Root);
-        var panel = Assert.IsType<StackPanel>(Assert.Single(root.Children));
-        var buttons = panel.Children.OfType<Button>().ToArray();
-
-        Assert.Equal(
-            new[] { "回到游戏", "UI 展示", "退出游戏" },
-            buttons.Select(button => Assert.IsType<string>(button.Content)).ToArray());
-        var showcase = buttons.Single(button => button.Content is "UI 展示");
-        Assert.DoesNotContain("danger", (IReadOnlySet<string>)showcase.Classes);
-    }
-
-    [Fact]
     public void ScaleDefaultsToOneAndRejectsInvalidValuesWithoutChangingState()
     {
         var scene = new UIScene();

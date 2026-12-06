@@ -15,6 +15,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
     private bool _completed;
     private bool _acceptingRequests = true;
     private ExceptionDispatchInfo? _fault;
+    private TaskCompletionSource? _incomingAvailable;
 
     internal InMemoryConnection(object? synchronization = null)
     {
@@ -65,6 +66,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
             if (_completed)
                 return false;
             _clientboundPackets.Enqueue(packet);
+            _incomingAvailable?.TrySetResult();
             Monitor.PulseAll(_gate);
             return true;
         }
@@ -89,7 +91,11 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         {
             _fault?.Throw();
             if (_clientboundPackets.TryDequeue(out packet))
+            {
+                if (_clientboundPackets.Count == 0)
+                    _incomingAvailable = null;
                 return true;
+            }
             if (_completed)
                 throw new ConnectionClosedException("The local server has stopped.");
             return false;
@@ -114,8 +120,53 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
             }
             _fault?.Throw();
             if (_clientboundPackets.TryDequeue(out var packet))
+            {
+                if (_clientboundPackets.Count == 0)
+                    _incomingAvailable = null;
                 return packet;
+            }
             throw new ConnectionClosedException("The local server has stopped.");
+        }
+    }
+
+    public async ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Task available;
+            lock (_gate)
+            {
+                _fault?.Throw();
+                if (_clientboundPackets.TryDequeue(out var packet))
+                {
+                    if (_clientboundPackets.Count == 0)
+                        _incomingAvailable = null;
+                    return packet;
+                }
+                if (_completed)
+                    throw new ConnectionClosedException("The local server has stopped.");
+                _incomingAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+                available = _incomingAvailable.Task;
+            }
+            try
+            {
+                if (timeout is { } limit)
+                {
+                    var remaining = limit - Stopwatch.GetElapsedTime(started);
+                    if (remaining <= TimeSpan.Zero)
+                        throw new ConnectionClosedException("Timed out waiting for the local server.");
+                    await available.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                    await available.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                throw new ConnectionClosedException("Timed out waiting for the local server.");
+            }
         }
     }
 
@@ -126,6 +177,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
             if (error is not null)
                 _fault = ExceptionDispatchInfo.Capture(error);
             _completed = true;
+            _incomingAvailable?.TrySetResult();
             Monitor.PulseAll(_gate);
         }
     }
@@ -136,6 +188,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         {
             _serverboundPackets.Clear();
             _completed = true;
+            _incomingAvailable?.TrySetResult();
             Monitor.PulseAll(_gate);
         }
     }

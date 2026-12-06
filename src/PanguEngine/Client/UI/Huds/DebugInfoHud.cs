@@ -62,7 +62,7 @@ public sealed class DebugInfoHud : Hud
             return;
 
         var engine = ClientEngine.Current;
-        var game = engine.Game;
+        var game = engine.Game!;
         var camera = game.Camera;
         var position = game.World.Player.Position.Current;
         var block = new BlockPos(

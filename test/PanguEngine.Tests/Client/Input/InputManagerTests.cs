@@ -1,19 +1,20 @@
+using System.Reflection;
+using PanguEngine.Client;
 using PanguEngine.Client.Game;
 using PanguEngine.Client.Input;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Client.UI.Scenes;
-using PanguEngine.Client.World;
 using PanguEngine.Input;
 using PanguEngine.Registries;
 using PanguEngine.Tests.Windowing;
 using PanguEngine.Tests.UI;
+using PanguEngine.Tests.Client.Game;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.Windowing;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
-using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using Silk.NET.Maths;
 using KeyEventArgs = PanguEngine.Windowing.KeyEventArgs;
@@ -896,23 +897,15 @@ public sealed class InputManagerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SessionRefreshUsesMovementRemainingAfterInputInvalidation(bool loseFocus)
+    public void GameUsesMovementRemainingAfterInputInvalidation(bool loseFocus)
     {
         var action = BuiltinInputActions.Move;
         var (input, window, ui) = CreateManager(("test:move", action));
         using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
         var connection = new InMemoryConnection();
-        var id = 1u;
-        var world = new ClientWorld();
-        var initial = new InitialWorldStatePacket(0, id, 0.05, [new(id, default)], 0);
-        world.ApplyInitial(initial);
-        var session = new ClientSession(connection, world, initial, 0);
-        input.RegisterHandler(action, _ =>
-        {
-            session.RefreshInput(input, 0, 0);
-            return InputHandling.Handled;
-        });
-        input.StateInvalidated += () => session.RefreshInput(input, 0, 0);
+        var game = CreatePlayingGame(input, ui, connection, gameToken);
+        input.RegisterHandler(action, game.HandleMove);
+        input.StateInvalidated += CreateInputSubmitter(game);
         input.Start();
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
         ReceiveRequests(connection);
@@ -937,17 +930,13 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:move", action));
         using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
         var connection = new InMemoryConnection();
-        var world = new ClientWorld();
-        var id = 1u;
-        var initial = new InitialWorldStatePacket(0, id, 0.05, [new(id, default)], 0);
-        world.ApplyInitial(initial);
-        var session = new ClientSession(connection, world, initial, 0);
-        void Submit() => session.RefreshInput(input, 42, 12);
-        input.StateInvalidated += Submit;
+        var game = CreatePlayingGame(input, ui, connection, gameToken, 42, 12);
+        var submit = CreateInputSubmitter(game);
+        input.StateInvalidated += submit;
         input.RegisterHandler(action, args =>
         {
             if (args.Phase == InputActionPhase.Started)
-                Submit();
+                submit();
             return InputHandling.Handled;
         });
         input.Start();
@@ -964,10 +953,9 @@ public sealed class InputManagerTests
         window.RaiseKeyUp(new KeyEventArgs(Key.W, KeyAction.Release, KeyModifiers.None));
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
         Assert.Equal(1d, Assert.IsType<InputStatePacket>(ReceiveRequests(connection)[^1]).Forward);
-        input.StateInvalidated -= Submit;
+        input.StateInvalidated -= submit;
         input.Destroy();
         ui.Destroy();
-        world.Destroy();
     }
 
     [Fact]
@@ -978,16 +966,8 @@ public sealed class InputManagerTests
         using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
         input.Bindings.SetBinding(ResourceKey.Parse("test:move/forward"), InputSource.MouseWheel, KeyModifiers.None);
         var connection = new InMemoryConnection();
-        var id = 1u;
-        var world = new ClientWorld();
-        var initial = new InitialWorldStatePacket(0, id, 0.05, [new(id, default)], 0);
-        world.ApplyInitial(initial);
-        var session = new ClientSession(connection, world, initial, 0);
-        input.RegisterHandler(action, _ =>
-        {
-            session.RefreshInput(input, 0, 0);
-            return InputHandling.Handled;
-        });
+        var game = CreatePlayingGame(input, ui, connection, gameToken);
+        input.RegisterHandler(action, game.HandleMove);
         input.Start();
 
         window.RaiseScroll(new ScrollEventArgs(0, 1));
@@ -997,6 +977,56 @@ public sealed class InputManagerTests
         Assert.Equal((0d, 0d), (submitted.Forward, submitted.Right));
         input.Destroy();
         ui.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingGameOrConnectionStopsInputInvalidationSubmissions(bool closeConnection)
+    {
+        var action = BuiltinInputActions.Move;
+        var (input, window, ui) = CreateManager(("test:move", action));
+        using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection, gameToken, 42, 12);
+        input.RegisterHandler(action, game.HandleMove);
+        input.StateInvalidated += CreateInputSubmitter(game);
+        input.Start();
+        window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
+        Assert.NotEmpty(ReceiveRequests(connection));
+
+        if (closeConnection)
+            connection.Complete(new InvalidOperationException("Input must not be sent after the connection closes."));
+        else
+            game.RequestClose();
+        ui.Open(new StatusMenu("关闭游戏", "正在关闭游戏"));
+        window.RaiseFocusChanged(false);
+
+        Assert.Empty(ReceiveRequests(connection));
+        if (!closeConnection)
+            Assert.False(game.IsPlaying);
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    private static Action CreateInputSubmitter(ClientGame game)
+    {
+        var submit = typeof(ClientGame).GetMethod("SubmitCurrentInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return () => submit.Invoke(game, null);
+    }
+
+    private static ClientGame CreatePlayingGame(InputManager input, UIManager ui, IClientConnection connection,
+        IDisposable activation, double yaw = 0, double pitch = 0)
+    {
+        var engine = ClientGameTests.CreateEngine();
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
+        var game = new ClientGame(engine);
+        ClientGameTests.AttachConnection(game, connection);
+        typeof(ClientGame).GetProperty(nameof(ClientGame.Camera))!.SetValue(game, new Camera(default, yaw, pitch));
+        typeof(ClientGame).GetField("_gameContextActivation", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(game, activation);
+        return game;
     }
 
     private static List<ServerboundPacket> ReceiveRequests(IServerConnection connection)

@@ -1140,7 +1140,7 @@ public sealed class UIManagerTests
     public void ToolkitPrecedesAllGameFrameCallbacksAndLayout()
     {
         var events = new List<string>();
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
         var hud = new RecordingHud(new TestNode { MeasureAction = () => events.Add("hud-layout") })
         {
             FixedAction = () => events.Add("hud-fixed"),
@@ -1187,7 +1187,7 @@ public sealed class UIManagerTests
         var queue = new EngineWorkQueue();
         var dispatcher = new EngineDispatcher(queue);
         var events = new List<string>();
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
         var hud = new RecordingHud(new TestNode());
         var scene = new RecordingScene(new TestNode
         {
@@ -1340,7 +1340,7 @@ public sealed class UIManagerTests
         };
         var hudTicker = UIToolkit.CreateTicker(_ => events.Add("hud-ticker"));
         var ticker = UIToolkit.CreateTicker(_ => events.Add("scene-ticker"));
-        var manager = new UIManager();
+        var manager = new UIManager { IsGameActive = true };
         try
         {
             manager.InitializeHud(definitions);
@@ -1488,6 +1488,7 @@ public sealed class UIManagerTests
         definitions.Register(key, new HudDefinition(() => new RecordingHud(root)));
         definitions.Freeze();
         manager.InitializeHud(definitions);
+        manager.IsGameActive = true;
         return key;
     }
 

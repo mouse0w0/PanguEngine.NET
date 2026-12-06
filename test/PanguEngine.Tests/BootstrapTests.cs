@@ -1,19 +1,28 @@
+using System.Net;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Network;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Tests;
 
 public sealed class BootstrapTests
 {
-    [Fact]
-    public void ParseOptionsSeparatesRemoteAddressAndPort()
+    [Theory]
+    [InlineData("example.org:25000", "example.org", 25000)]
+    [InlineData("[::1]:25000", "::1", 25000)]
+    [InlineData("::1", "::1", 20202)]
+    public void ParseOptionsAcceptsRemoteAddressWithOptionalPort(string text, string host, int port)
     {
-        var remote = Bootstrap.ParseOptions(["--connect", "::1", "--username", "Alice"]);
-        Assert.Equal(System.Net.IPAddress.IPv6Loopback, remote.ConnectAddress);
-        Assert.Equal(20202, remote.Port);
+        var remote = Bootstrap.ParseOptions(["--connect", text, "--username", "Alice"]);
+        Assert.Equal(new NetworkAddress(host, port), remote.ConnectAddress);
         Assert.Equal("Alice", remote.Username);
+    }
+
+    [Fact]
+    public void ParseOptionsSeparatesListenAddressAndPort()
+    {
         var server = Bootstrap.ParseOptions(["--server", "--listen", "0.0.0.0", "--port", "20203"]);
-        Assert.Equal(System.Net.IPAddress.Any, server.ListenAddress);
+        Assert.Equal(IPAddress.Any, server.ListenAddress);
         Assert.Equal(20203, server.Port);
     }
 
@@ -23,11 +32,14 @@ public sealed class BootstrapTests
         string[][] inputs =
         [
             ["--connect"], ["--listen"], ["--port"],
-            ["--connect", "localhost"], ["--connect", "127.0.0.1:20202"],
-            ["--server", "--connect", "127.0.0.1"], ["--listen", "127.0.0.1"],
+            ["--connect", "[::1]:", "--username", "Alice"],
+            ["--server", "--connect", "127.0.0.1", "--username", "Alice"],
+            ["--listen", "127.0.0.1"],
+            ["--server", "--listen", "localhost"],
             ["--port", "20202"], ["--server", "--port", "0"],
             ["--server", "--port", "65536"], ["--server", "--port", "abc"],
-            ["--connect", "::1", "--connect", "::1"],
+            ["--connect", "127.0.0.1", "--username", "Alice", "--port", "25000"],
+            ["--connect", "::1", "--connect", "::1", "--username", "Alice"],
             ["--server", "--listen", "::1", "--listen", "::1"],
             ["--server", "--port", "20202", "--port", "20202"],
             ["--connect", "127.0.0.1"], ["--username"],

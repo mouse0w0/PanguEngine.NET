@@ -1,7 +1,6 @@
 using System.Text;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
-using PanguEngine.Network.Packets.Clientbound;
 
 namespace PanguEngine.Server.Game;
 
@@ -11,7 +10,7 @@ internal sealed class RemoteSession
     private readonly IServerConnection _connection;
     private readonly PlayerNames _playerNames;
     private bool _closing;
-    private bool _initialWorldSent;
+    private bool _customPacketsEnabled;
     private bool _nameReleased;
 
     internal RemoteSession(IServerConnection connection,
@@ -77,13 +76,9 @@ internal sealed class RemoteSession
 
     internal bool TrySend(ClientboundPacket packet) => _connection.TrySend(packet);
 
-    internal bool FinishInitialWorld()
-    {
-        _initialWorldSent = TrySend(new InitialWorldCompletePacket());
-        return _initialWorldSent;
-    }
+    internal void EnableCustomPackets() => _customPacketsEnabled = true;
 
-    internal bool TrySendCustom(ClientboundPacket packet) => _initialWorldSent && !IsClosing && TrySend(packet);
+    internal bool TrySendCustom(ClientboundPacket packet) => _customPacketsEnabled && !IsClosing && TrySend(packet);
 
     /// <summary>Releases a reserved username once the connection is closed and preparation has ended.</summary>
     /// <remarks>Only the game thread releases the reservation, including when Play was never entered.</remarks>

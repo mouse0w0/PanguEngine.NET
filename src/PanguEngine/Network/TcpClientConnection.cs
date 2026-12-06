@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using PanguEngine.Network.Packets;
@@ -50,65 +49,115 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         }
     }
 
+    public async ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var limit = timeout ?? NetworkLimits.FrameTimeout;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryReceive(out var packet))
+                return packet;
+            var remaining = limit - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero)
+                throw new ConnectionClosedException("Timed out waiting for server data.");
+            await connection.WaitForFrameAsync(remaining, cancellationToken);
+        }
+    }
+
     public void Close() => connection.Destroy();
 
-    internal static TcpClientConnection Connect(IPEndPoint endpoint, string username, RegistryManager registries,
-        IReadOnlyList<ModVersionEntry> mods)
+    internal Task CloseAsync() => connection.DestroyAsync();
+
+    internal static async Task<TcpClientConnection> ConnectAsync(string host, int port,
+        CancellationToken cancellationToken)
     {
-        var client = new TcpClient(endpoint.AddressFamily);
-        ConnectAsync(client, endpoint).GetAwaiter().GetResult();
-        var transport = new TcpConnection(client);
-        var result = new TcpClientConnection(transport);
-        var started = Stopwatch.GetTimestamp();
+        var client = new TcpClient();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(NetworkLimits.ConnectTimeout);
         try
         {
-            if (!result.TrySend(new ClientHelloPacket(PacketCodec.ProtocolVersion)))
-                throw new ConnectionClosedException("The server connection ended during the handshake.");
-            result.WaitExpected<LoginStartPacket>(started);
-            result._phase = ConnectionPhase.Login;
-            if (!result.TrySend(new LoginRequestPacket(username)))
-                throw new ConnectionClosedException("The server connection ended during login.");
-            result.WaitExpected<LoginSuccessPacket>(started);
-            result._phase = ConnectionPhase.Configuration;
-            if (!result.TrySend(new ClientModsPacket(mods)))
-                throw new ConnectionClosedException("The server connection ended during configuration.");
-            var manifest = result.WaitExpected<ContentManifestPacket>(started);
+            await client.ConnectAsync(host, port, deadline.Token);
+        }
+        catch (Exception error) when (error is SocketException or OperationCanceledException or NotSupportedException)
+        {
+            client.Dispose();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ConnectionClosedException($"Could not connect to {host}:{port}: {error.Message}");
+        }
+        return new TcpClientConnection(new TcpConnection(client));
+    }
+
+    /// <summary>Configures the remote session before exchanging Play packets.</summary>
+    /// <param name="username">The player name presented to the server.</param>
+    /// <param name="registries">The client's content registries.</param>
+    /// <param name="mods">The client's loaded mod versions.</param>
+    /// <param name="cancellationToken">Cancels connection setup.</param>
+    /// <returns>A task that completes when the server accepts the configured session.</returns>
+    internal async Task SetupAsync(string username, RegistryManager registries, IReadOnlyList<ModVersionEntry> mods,
+        CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            SendSetup(new ClientHelloPacket(PacketCodec.ProtocolVersion));
+            await WaitExpectedAsync<LoginStartPacket>(started, cancellationToken);
+            _phase = ConnectionPhase.Login;
+            SendSetup(new LoginRequestPacket(username));
+            await WaitExpectedAsync<LoginSuccessPacket>(started, cancellationToken);
+            _phase = ConnectionPhase.Configuration;
+            SendSetup(new ClientModsPacket(mods));
+            var manifest = await WaitExpectedAsync<ContentManifestPacket>(started, cancellationToken);
             registries.BindIdTables(manifest.Mappings);
+            ValidateRequiredClientPackets();
             BlockStateIds.Build();
             if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.HandshakeTimeout)
                 throw new ConnectionClosedException("Connection setup timed out.");
-            if (!result.TrySend(new ContentReadyPacket()))
-                throw new ConnectionClosedException("The server connection ended during content confirmation.");
-            result.WaitExpected<PlayStartPacket>(started);
-            result._phase = ConnectionPhase.Play;
-            transport.EnableHeartbeat(PacketCodec.Encode(ConnectionPhase.Play, new ServerboundHeartbeatPacket()));
-            return result;
+            SendSetup(new ContentReadyPacket());
+            await WaitExpectedAsync<PlayStartPacket>(started, cancellationToken);
+            _phase = ConnectionPhase.Play;
+            connection.EnableHeartbeat(PacketCodec.Encode(_phase, new ServerboundHeartbeatPacket()));
         }
-        catch (Exception error) when (error is ConnectionClosedException or InvalidDataException or EncoderFallbackException)
+        catch (Exception error) when (error is InvalidDataException or EncoderFallbackException)
         {
-            result.Close();
             throw new ConnectionClosedException(error.Message);
         }
     }
 
-    private T WaitExpected<T>(long started) where T : ClientboundPacket
+    private async Task<T> WaitExpectedAsync<T>(long started, CancellationToken cancellationToken)
+        where T : ClientboundPacket
     {
         var remaining = NetworkLimits.HandshakeTimeout - Stopwatch.GetElapsedTime(started);
         if (remaining <= TimeSpan.Zero)
             throw new ConnectionClosedException("Connection setup timed out.");
-        var packet = WaitForPacket(remaining);
+        var packet = await WaitForPacketAsync(remaining, cancellationToken);
+        if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.HandshakeTimeout)
+            throw new ConnectionClosedException("Connection setup timed out.");
         if (packet is DisconnectPacket disconnected)
             throw new ConnectionClosedException(disconnected.Reason);
         return packet as T ?? throw new ConnectionClosedException("Unexpected message during connection setup.");
     }
 
-    private static async Task ConnectAsync(TcpClient client, IPEndPoint endpoint)
+    private void SendSetup(ServerboundPacket packet)
     {
-        using var deadline = new CancellationTokenSource(NetworkLimits.ConnectTimeout);
-        try { await client.ConnectAsync(endpoint, deadline.Token).ConfigureAwait(false); }
-        catch (Exception error) when (error is SocketException or OperationCanceledException)
+        if (TrySend(packet))
+            return;
+        while (TryReceive(out var pending))
         {
-            throw new ConnectionClosedException($"Could not connect to {endpoint}: {error.Message}");
+            if (pending is DisconnectPacket disconnected)
+                throw new ConnectionClosedException(disconnected.Reason);
         }
+        throw new ConnectionClosedException(connection.CloseReason);
+    }
+
+    private static void ValidateRequiredClientPackets()
+    {
+        var ids = BuiltinIdTables.ServerboundPacket;
+        if (!ids.TryGetId(BuiltinPackets.InputState, out _) ||
+            !ids.TryGetId(BuiltinPackets.BlockInteraction, out _) ||
+            !ids.TryGetId(BuiltinPackets.ServerboundHeartbeat, out _))
+            throw new InvalidDataException("The server mapping omits a required client packet.");
     }
 }

@@ -16,5 +16,11 @@ internal interface IClientConnection
     /// <summary>Waits for the next queued packet, including a disconnect notice.</summary>
     /// <exception cref="ConnectionClosedException">The connection has ended with no packets remaining, or the wait timed out.</exception>
     ClientboundPacket WaitForPacket(TimeSpan? timeout = null);
+
+    /// <summary>Asynchronously waits for the next queued packet without closing the connection when canceled.</summary>
+    /// <param name="timeout">The wait limit, or null for the connection's default.</param>
+    /// <param name="cancellationToken">Cancels this wait.</param>
+    /// <returns>The next queued packet, including a disconnect notice.</returns>
+    ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default);
     void Close();
 }

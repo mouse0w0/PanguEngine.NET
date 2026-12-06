@@ -66,14 +66,21 @@ public sealed class ClientWorldTests
             chunkPosition.Z * Chunk.SizeZ + localPosition.Z);
         var world = new ClientWorld();
         var notifications = 0;
+        var snapshots = new List<ChunkPos>();
         world.BlockChanged += _ => notifications++;
+        world.ChunkChanged += changed =>
+        {
+            snapshots.Add(changed);
+            Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(position));
+        };
         var id = 1u;
-        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [new(id, default)], 1));
+        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [new(id, default)]));
         world.Chunks.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         world.ApplyChunk(packet);
 
         Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(position));
         Assert.Equal(0, notifications);
+        Assert.Equal([chunkPosition], snapshots);
         Assert.Equal(7L, world.Tick);
         world.Chunks.SetBlock(position, BuiltinBlocks.Air.DefaultState);
         var index = localPosition.X | (localPosition.Z << Chunk.BitsX) |
@@ -90,7 +97,7 @@ public sealed class ClientWorldTests
         using var context = EntityTestContext.Create();
         var source = context.SpawnPlayer(new Vector3D<double>(8, 22, 24));
         var initial = new InitialWorldStatePacket(7, id, 0.05,
-            [new(id, new PlayerPose(source.Position.Current, source.Rotation.Yaw, source.Rotation.Pitch))], 0);
+            [new(id, new PlayerPose(source.Position.Current, source.Rotation.Yaw, source.Rotation.Pitch))]);
         var world = new ClientWorld();
         world.Entities.Spawn(BuiltinEntityTypes.Player, EntityTestContext.CreatePlayerValues(default));
         world.ApplyInitial(initial);
@@ -118,7 +125,7 @@ public sealed class ClientWorldTests
         var self = 1u;
         var remote = 2u;
         var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default)], 0));
+        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default)]));
         var controlled = world.Player;
         var pose = new PlayerPose(new Vector3D<double>(3, 4, 5), 40, 10);
         world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, pose)], []));

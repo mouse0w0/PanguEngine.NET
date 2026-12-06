@@ -61,8 +61,7 @@ public sealed class BlockInteractionTests
         names.Reserve("Player");
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, "Player", names);
-        Assert.True(session.FinishInitialWorld());
-        Assert.IsType<InitialWorldCompletePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        session.EnableCustomPackets();
         return (game, new Player(game, "Player", game.SpawnPlayerEntity(), session), connection);
     }
 

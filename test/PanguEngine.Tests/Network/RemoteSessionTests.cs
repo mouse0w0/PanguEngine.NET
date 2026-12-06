@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Client.World;
+using PanguEngine.Client.Game;
 using PanguEngine.Modding;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
@@ -19,6 +20,101 @@ namespace PanguEngine.Tests.Network;
 [Collection("Network globals")]
 public sealed class RemoteSessionTests
 {
+    [Fact]
+    public async Task CancellingRemoteHandshakeClosesTheConnection()
+    {
+        await Task.Run(() => ClientGameTests.RunOnClientThread(async () =>
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                var endpoint = (IPEndPoint)listener.LocalEndpoint;
+                var game = ClientGameTests.CreateGame();
+                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), []);
+                using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
+                var frame = await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token);
+                Assert.NotNull(frame);
+                Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
+
+                game.RequestClose();
+                await running;
+
+                Assert.Null(game.FailureReason);
+                Assert.Null(await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token));
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        })).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationOrInvalidMessageBeforeWorldMetadataDoesNotPublishGame(bool cancel)
+    {
+        await Task.Run(() => ClientGameTests.RunOnClientThread(async () =>
+        {
+            var manager = TestRegistryBootstrap.Manager;
+            manager.AllocateIdTables();
+            BlockStateIds.Build();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                var endpoint = (IPEndPoint)listener.LocalEndpoint;
+                var engine = ClientGameTests.CreateEngine();
+                var game = new ClientGame(engine);
+                var loading = new ClientGameTests.TestStatusDisplay();
+                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), [], loading);
+                var transport = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
+                var server = new TcpServerConnection(transport);
+                var preparing = server.PrepareAsync(new ContentManifestPacket(manager.ExportIdMappings()), [], new PlayerNames());
+                try
+                {
+                    Assert.True((await preparing.WaitAsync(stop.Token)).IsReady);
+                    while (loading.Text != "正在加载世界")
+                    {
+                        stop.Token.ThrowIfCancellationRequested();
+                        await Task.Yield();
+                    }
+                    await Task.Yield();
+                    Assert.False(game.IsPlaying);
+                    Assert.Null(engine.Game);
+                    Assert.Throws<InvalidOperationException>(() => game.World);
+                    if (cancel)
+                        game.RequestClose();
+                    else
+                        Assert.True(server.TrySend(new WorldUpdatePacket(0, [new(1, default)], [])));
+                    await running;
+                    if (cancel)
+                        Assert.Null(game.FailureReason);
+                    else
+                        Assert.Equal("Expected initial world metadata.", game.FailureReason);
+                    Assert.Null(engine.Game);
+                    Assert.Throws<InvalidOperationException>(() => game.World);
+                    while (!transport.IsClosed)
+                    {
+                        stop.Token.ThrowIfCancellationRequested();
+                        await Task.Yield();
+                    }
+                }
+                finally
+                {
+                    await transport.DestroyAsync();
+                }
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        })).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public void ClosingInMemoryClientLeavesThePlayingSession()
     {
@@ -97,7 +193,6 @@ public sealed class RemoteSessionTests
     [Theory]
     [InlineData(typeof(InitialWorldStatePacket))]
     [InlineData(typeof(ChunkDataPacket))]
-    [InlineData(typeof(InitialWorldCompletePacket))]
     public void RejectedInitialWorldPacketDoesNotHandOffPlayInput(Type rejectedType)
     {
         TestRegistryBootstrap.Manager.AllocateIdTables();
@@ -120,6 +215,7 @@ public sealed class RemoteSessionTests
             Assert.Null(player);
             Assert.Empty(players.OnlinePlayers);
             Assert.Equal(initialEntityCount, game.World.Entities.Count);
+            Assert.False(session.TrySendCustom(new TestPlayPackets.EchoReply("Alice", 42)));
             Assert.Throws<InvalidDataException>(() => names.Reserve("ALICE"));
 
             connection.IsClosed = true;
@@ -144,7 +240,7 @@ public sealed class RemoteSessionTests
         {
             var address = (IPEndPoint)listener.LocalEndpoint;
             var connecting = Task.Run(() =>
-                TcpClientConnection.Connect(address, "invalid name", TestRegistryBootstrap.Manager, []));
+                TcpConnectionTests.ConnectToPlayAsync(address, "invalid name", TestRegistryBootstrap.Manager, []));
             var connection = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
             try
             {
@@ -430,13 +526,18 @@ public sealed class RemoteSessionTests
             var firstGame = ClientGameTests.CreateGame();
             var initial = ClientGameTests.LoadInitialWorld(firstGame, first);
             firstWorld = firstGame.World;
+            ReceiveChunksUntilUpdate(first, firstWorld);
             second = ConnectPlayPeer(endpoint, "Bob", stop.Token);
             var secondGame = ClientGameTests.CreateGame();
             var other = ClientGameTests.LoadInitialWorld(secondGame, second);
             secondWorld = secondGame.World;
+            ReceiveChunksUntilUpdate(second, secondWorld);
             Assert.NotEqual(initial.PlayerNetworkId, other.PlayerNetworkId);
             Assert.Equal(2, secondWorld.Players.Count);
+            Assert.True(firstWorld.Chunks.Count > 0);
             Assert.Equal(firstWorld.Chunks.Count, secondWorld.Chunks.Count);
+            Assert.Same(BuiltinBlocks.Stone.DefaultState, firstWorld.GetBlock(new(8, 22, 22)));
+            Assert.Same(BuiltinBlocks.Stone.DefaultState, secondWorld.GetBlock(new(8, 22, 22)));
 
             Assert.True(first.TrySend(new TestPlayPackets.EchoRequest(42)));
             ClientboundPacket reply;
@@ -604,9 +705,37 @@ public sealed class RemoteSessionTests
             throw new ConnectionClosedException("The test peer has no packet to read.");
         }
 
+        public async ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await connection.WaitForFrameAsync(timeout ?? NetworkLimits.FrameTimeout, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryReceive(out var packet))
+                return packet;
+            throw new ConnectionClosedException("The test peer has no packet to read.");
+        }
+
         public void Close() => connection.Destroy();
 
         public void Dispose() => Close();
+    }
+
+    private static void ReceiveChunksUntilUpdate(IClientConnection connection, ClientWorld world)
+    {
+        while (true)
+        {
+            var packet = connection.WaitForPacket(TimeSpan.FromSeconds(5));
+            if (packet is ClientboundHeartbeatPacket)
+                continue;
+            if (packet is ChunkDataPacket chunk)
+                world.ApplyChunk(chunk);
+            else
+            {
+                world.Apply(Assert.IsType<WorldUpdatePacket>(packet));
+                return;
+            }
+        }
     }
 
     private sealed class RejectingInitialWorldConnection(Type rejectedType) : IServerConnection

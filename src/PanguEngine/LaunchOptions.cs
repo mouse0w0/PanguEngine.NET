@@ -1,5 +1,6 @@
 using System.Net;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Network;
 using Silk.NET.Maths;
 
 namespace PanguEngine;
@@ -23,7 +24,7 @@ public sealed class LaunchOptions
     public bool Server { get; init; }
 
     /// <summary>The remote server address, or null for an integrated game.</summary>
-    public IPAddress? ConnectAddress { get; init; }
+    public NetworkAddress? ConnectAddress { get; init; }
 
     /// <summary>The client username, or null to use the local-game default.</summary>
     public string? Username { get; init; }
@@ -31,7 +32,7 @@ public sealed class LaunchOptions
     /// <summary>The dedicated server listening address.</summary>
     public IPAddress? ListenAddress { get; init; }
 
-    /// <summary>The remote or listening TCP port.</summary>
+    /// <summary>The dedicated server listening TCP port.</summary>
     public int Port { get; init; } = 20202;
 
     /// <summary>

@@ -11,6 +11,30 @@ public sealed class ChunkRendererStateTests : IDisposable
     private readonly List<ChunkMesh> _meshes = [];
 
     [Fact]
+    public void IncomingChunkRegistersItselfAndInvalidatesExistingNeighbors()
+    {
+        var state = new ChunkMeshUpdateState();
+        var center = new ChunkPos(2, 3, 4);
+        ChunkPos[] neighbors =
+        [
+            center.Offset(-1, 0, 0), center.Offset(1, 0, 0),
+            center.Offset(0, -1, 0), center.Offset(0, 1, 0),
+            center.Offset(0, 0, -1), center.Offset(0, 0, 1)
+        ];
+        foreach (var neighbor in neighbors)
+            state.Register(neighbor);
+        var distant = center.Offset(2, 0, 0);
+        state.Register(distant);
+
+        state.MarkChunkChanged(center);
+
+        Assert.True(state.IsDirty(center));
+        Assert.All(neighbors, neighbor => Assert.True(state.IsDirty(neighbor)));
+        Assert.False(state.IsDirty(distant));
+        Assert.Equal(7, state.DirtyCount);
+    }
+
+    [Fact]
     public void RepeatedInvalidationKeepsOneDirtyEntryAndAdvancesVersion()
     {
         var state = new ChunkMeshUpdateState();

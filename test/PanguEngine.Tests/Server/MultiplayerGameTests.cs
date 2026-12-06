@@ -82,8 +82,7 @@ public sealed class MultiplayerGameTests
         names.Reserve(username);
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, username, names);
-        Assert.True(session.FinishInitialWorld());
-        Assert.IsType<InitialWorldCompletePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        session.EnableCustomPackets();
         return (new Player(game, username, game.SpawnPlayerEntity(), session), connection);
     }
 }
