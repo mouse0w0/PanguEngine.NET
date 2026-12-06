@@ -5,7 +5,7 @@
     },
     "Server": {
       "commandName": "Project",
-      "commandLineArgs": "--server --listen 127.0.0.1 --port 20202"
+      "commandLineArgs": "--server --listen 127.0.0.1:20202"
     },
     "Client 1 (Auto Connect)": {
       "commandName": "Project",

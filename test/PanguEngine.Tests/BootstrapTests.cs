@@ -18,12 +18,16 @@ public sealed class BootstrapTests
         Assert.Equal("Alice", remote.Username);
     }
 
-    [Fact]
-    public void ParseOptionsSeparatesListenAddressAndPort()
+    [Theory]
+    [InlineData("0.0.0.0:20203", "0.0.0.0", 20203)]
+    [InlineData("0.0.0.0", "0.0.0.0", 20202)]
+    [InlineData("[::1]:25000", "::1", 25000)]
+    [InlineData("2001:db8::1:443", "2001:db8::1:443", 20202)]
+    [InlineData("[::1]", "::1", 20202)]
+    public void ParseOptionsAcceptsListenEndpointWithOptionalPort(string text, string ip, int port)
     {
-        var server = Bootstrap.ParseOptions(["--server", "--listen", "0.0.0.0", "--port", "20203"]);
-        Assert.Equal(IPAddress.Any, server.ListenAddress);
-        Assert.Equal(20203, server.Port);
+        var server = Bootstrap.ParseOptions(["--server", "--listen", text]);
+        Assert.Equal(new IPEndPoint(IPAddress.Parse(ip), port), server.ListenAddress);
     }
 
     [Fact]
@@ -31,17 +35,16 @@ public sealed class BootstrapTests
     {
         string[][] inputs =
         [
-            ["--connect"], ["--listen"], ["--port"],
+            ["--connect"], ["--listen"],
             ["--connect", "[::1]:", "--username", "Alice"],
             ["--server", "--connect", "127.0.0.1", "--username", "Alice"],
-            ["--listen", "127.0.0.1"],
-            ["--server", "--listen", "localhost"],
-            ["--port", "20202"], ["--server", "--port", "0"],
-            ["--server", "--port", "65536"], ["--server", "--port", "abc"],
-            ["--connect", "127.0.0.1", "--username", "Alice", "--port", "25000"],
+            ["--listen", "127.0.0.1:20202"],
+            ["--server", "--listen", "localhost:25000"],
+            ["--server", "--listen", "127.0.0.1:0"],
+            ["--server", "--listen", "[::1]:"],
+            ["--server", "--port", "20202"],
             ["--connect", "::1", "--connect", "::1", "--username", "Alice"],
             ["--server", "--listen", "::1", "--listen", "::1"],
-            ["--server", "--port", "20202", "--port", "20202"],
             ["--connect", "127.0.0.1"], ["--username"],
             ["--username", "Alice", "--username", "Bob"]
         ];

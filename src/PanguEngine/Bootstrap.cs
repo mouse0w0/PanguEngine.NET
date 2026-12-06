@@ -38,8 +38,7 @@ public static class Bootstrap
         var server = false;
         NetworkAddress? connectAddress = null;
         string? username = null;
-        IPAddress? listenAddress = null;
-        int? port = null;
+        IPEndPoint? listenAddress = null;
         string? windowTitle = null;
         Vector2D<int>? windowSize = null;
         WindowMode? windowMode = null;
@@ -75,6 +74,7 @@ public static class Bootstrap
                             _ => throw new ArgumentException($"Unknown Vulkan validation group '{group}'.")
                         };
                     }
+
                     break;
                 case "--server":
                     server = true;
@@ -90,23 +90,27 @@ public static class Bootstrap
                     {
                         throw new ArgumentException($"Invalid --connect address: {error.Message}", error);
                     }
+
                     break;
                 case "--listen":
-                    if (listenAddress is not null || i + 1 >= args.Length ||
-                        !IPAddress.TryParse(args[++i], out listenAddress))
-                        throw new ArgumentException("--listen requires one IP address.");
+                    if (listenAddress is not null || i + 1 >= args.Length)
+                        throw new ArgumentException("--listen requires one IP address and cannot be repeated.");
+                    try
+                    {
+                        var address = NetworkAddress.Parse(args[++i]);
+                        if (!address.TryGetIPEndPoint(out listenAddress))
+                            throw new FormatException("The listening address must be an IP address.");
+                    }
+                    catch (FormatException error)
+                    {
+                        throw new ArgumentException($"Invalid --listen address: {error.Message}", error);
+                    }
+
                     break;
                 case "--username":
                     if (username is not null || i + 1 >= args.Length)
                         throw new ArgumentException("--username requires one name and cannot be repeated.");
                     username = args[++i];
-                    break;
-                case "--port":
-                    if (port.HasValue || i + 1 >= args.Length ||
-                        !int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedPort) ||
-                        parsedPort is < 1 or > 65535)
-                        throw new ArgumentException("--port requires one port between 1 and 65535.");
-                    port = parsedPort;
                     break;
                 case "--window-title":
                     if (i + 1 >= args.Length)
@@ -157,8 +161,6 @@ public static class Bootstrap
             throw new ArgumentException("--server and --connect cannot be combined.");
         if (listenAddress is not null && !server)
             throw new ArgumentException("--listen requires --server.");
-        if (port.HasValue && !server)
-            throw new ArgumentException("--port requires --server.");
         if (connectAddress is not null && username is null)
             throw new ArgumentException("--connect requires --username.");
 
@@ -169,7 +171,6 @@ public static class Bootstrap
             ConnectAddress = connectAddress,
             Username = username,
             ListenAddress = listenAddress,
-            Port = port ?? 20202,
             ModPaths = modPaths.ToArray(),
             WindowTitle = windowTitle,
             WindowSize = windowSize,

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -42,7 +43,8 @@ public readonly record struct NetworkAddress(string Host, int Port)
             portText = text[(separator + 1)..];
         }
         else if (text.Contains(':') &&
-                 (!IPAddress.TryParse(text, out var bareAddress) || bareAddress.AddressFamily != AddressFamily.InterNetworkV6))
+                 (!IPAddress.TryParse(text, out var bareAddress) ||
+                  bareAddress.AddressFamily != AddressFamily.InterNetworkV6))
             throw new FormatException("IPv6 地址格式不正确。");
 
         var hostType = Uri.CheckHostName(host);
@@ -52,9 +54,25 @@ public readonly record struct NetworkAddress(string Host, int Port)
             throw new FormatException("域名过长。");
         var port = DefaultPort;
         if (portText is not null &&
-            (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535))
+            (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) ||
+             port is < 1 or > 65535))
             throw new FormatException("端口必须是 1 至 65535 的整数。");
         return new NetworkAddress(host, port);
+    }
+
+    /// <summary>Attempts to convert this address to an IP endpoint without resolving host names.</summary>
+    /// <param name="endPoint">The IP endpoint on success, or null when the host is not an IP address.</param>
+    /// <returns>Whether the host is an IP address.</returns>
+    public bool TryGetIPEndPoint([NotNullWhen(true)] out IPEndPoint? endPoint)
+    {
+        if (!IPAddress.TryParse(Host, out var address))
+        {
+            endPoint = null;
+            return false;
+        }
+
+        endPoint = new IPEndPoint(address, Port);
+        return true;
     }
 
     /// <summary>Formats the host and port as a reusable address string.</summary>

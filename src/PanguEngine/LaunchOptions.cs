@@ -29,11 +29,8 @@ public sealed class LaunchOptions
     /// <summary>The client username, or null to use the local-game default.</summary>
     public string? Username { get; init; }
 
-    /// <summary>The dedicated server listening address.</summary>
-    public IPAddress? ListenAddress { get; init; }
-
-    /// <summary>The dedicated server listening TCP port.</summary>
-    public int Port { get; init; } = 20202;
+    /// <summary>The dedicated server listening endpoint.</summary>
+    public IPEndPoint? ListenAddress { get; init; }
 
     /// <summary>
     /// Additional mod paths to load during startup.

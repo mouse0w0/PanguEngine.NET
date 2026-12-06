@@ -116,7 +116,8 @@ public sealed class ServerEngine
     internal static void StartDedicated(LaunchOptions options)
     {
         Engine.Initialize(options);
-        Current = new ServerEngine(true, new IPEndPoint(options.ListenAddress ?? IPAddress.Loopback, options.Port));
+        Current = new ServerEngine(true,
+            options.ListenAddress ?? new IPEndPoint(IPAddress.Loopback, NetworkAddress.DefaultPort));
         var server = Current;
         ConsoleCancelEventHandler cancel = (_, args) =>
         {
@@ -351,6 +352,7 @@ public sealed class ServerEngine
         {
             _connection.Complete(error);
         }
+
         _exited.SetResult();
     }
 
