@@ -27,12 +27,12 @@ public readonly record struct NetworkAddress(string Host, int Port)
             var end = text.IndexOf(']');
             if (end < 0 || !IPAddress.TryParse(text[1..end], out var address) ||
                 address.AddressFamily != AddressFamily.InterNetworkV6)
-                throw new FormatException("IPv6 地址格式不正确。");
+                throw new FormatException("Invalid IPv6 address format.");
             host = text[1..end];
             if (end + 1 < text.Length)
             {
                 if (text[end + 1] != ':')
-                    throw new FormatException("IPv6 地址后应使用冒号指定端口。");
+                    throw new FormatException("A colon must separate the IPv6 address from the port.");
                 portText = text[(end + 2)..];
             }
         }
@@ -45,18 +45,18 @@ public readonly record struct NetworkAddress(string Host, int Port)
         else if (text.Contains(':') &&
                  (!IPAddress.TryParse(text, out var bareAddress) ||
                   bareAddress.AddressFamily != AddressFamily.InterNetworkV6))
-            throw new FormatException("IPv6 地址格式不正确。");
+            throw new FormatException("Invalid IPv6 address format.");
 
         var hostType = Uri.CheckHostName(host);
         if (host.Length == 0 || hostType == UriHostNameType.Unknown)
-            throw new FormatException("请输入有效的 IP 地址或域名。");
+            throw new FormatException("Enter a valid IP address or host name.");
         if (hostType == UriHostNameType.Dns && host.Length > (host.EndsWith('.') ? 254 : 253))
-            throw new FormatException("域名过长。");
+            throw new FormatException("The host name is too long.");
         var port = DefaultPort;
         if (portText is not null &&
             (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) ||
              port is < 1 or > 65535))
-            throw new FormatException("端口必须是 1 至 65535 的整数。");
+            throw new FormatException("The port must be an integer between 1 and 65535.");
         return new NetworkAddress(host, port);
     }
 
