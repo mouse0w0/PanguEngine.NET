@@ -9,4 +9,4 @@ public readonly record struct ImageRenderBinding(
     uint TextureIndex,
     uint TextureWidth,
     uint TextureHeight,
-    ImageAtlasRegion Region);
+    AtlasRegion Region);

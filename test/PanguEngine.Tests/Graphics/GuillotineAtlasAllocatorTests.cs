@@ -2,44 +2,44 @@ using PanguEngine.Graphics;
 
 namespace PanguEngine.Tests.Graphics;
 
-public sealed class ImageAtlasAllocatorTests
+public sealed class GuillotineAtlasAllocatorTests
 {
     [Fact]
     public void ExactPageAllocationUsesWholePage()
     {
-        var allocator = new ImageAtlasAllocator(8, 8);
+        var allocator = new GuillotineAtlasAllocator(8, 8);
 
         Assert.True(allocator.TryAllocate(8, 8, out var region));
-        Assert.Equal(new ImageAtlasRegion(0, 0, 8, 8), region);
+        Assert.Equal(new AtlasRegion(0, 0, 8, 8), region);
         Assert.False(allocator.TryAllocate(1, 1, out _));
     }
 
     [Fact]
     public void WiderRemainderKeepsRightRegionAtFullHeight()
     {
-        var allocator = new ImageAtlasAllocator(10, 6);
+        var allocator = new GuillotineAtlasAllocator(10, 6);
 
         Assert.True(allocator.TryAllocate(4, 4, out _));
         Assert.True(allocator.TryAllocate(6, 6, out var region));
 
-        Assert.Equal(new ImageAtlasRegion(4, 0, 6, 6), region);
+        Assert.Equal(new AtlasRegion(4, 0, 6, 6), region);
     }
 
     [Fact]
     public void TallerRemainderKeepsBottomRegionAtFullWidth()
     {
-        var allocator = new ImageAtlasAllocator(6, 10);
+        var allocator = new GuillotineAtlasAllocator(6, 10);
 
         Assert.True(allocator.TryAllocate(4, 4, out _));
         Assert.True(allocator.TryAllocate(6, 6, out var region));
 
-        Assert.Equal(new ImageAtlasRegion(0, 4, 6, 6), region);
+        Assert.Equal(new AtlasRegion(0, 4, 6, 6), region);
     }
 
     [Fact]
     public void AllocationUsesBestRemainingArea()
     {
-        var allocator = new ImageAtlasAllocator(10, 10);
+        var allocator = new GuillotineAtlasAllocator(10, 10);
         Assert.True(allocator.TryAllocate(4, 4, out var first));
         Assert.True(allocator.TryAllocate(6, 4, out var second));
         allocator.Free(first);
@@ -53,7 +53,7 @@ public sealed class ImageAtlasAllocatorTests
     [Fact]
     public void FreeMergesAdjacentRegionsBackIntoWholePage()
     {
-        var allocator = new ImageAtlasAllocator(8, 8);
+        var allocator = new GuillotineAtlasAllocator(8, 8);
         Assert.True(allocator.TryAllocate(4, 8, out var left));
         Assert.True(allocator.TryAllocate(4, 8, out var right));
 
@@ -61,13 +61,13 @@ public sealed class ImageAtlasAllocatorTests
         allocator.Free(left);
 
         Assert.True(allocator.TryAllocate(8, 8, out var whole));
-        Assert.Equal(new ImageAtlasRegion(0, 0, 8, 8), whole);
+        Assert.Equal(new AtlasRegion(0, 0, 8, 8), whole);
     }
 
     [Fact]
     public void FragmentedSpaceDoesNotOverlapNewAllocation()
     {
-        var allocator = new ImageAtlasAllocator(8, 8);
+        var allocator = new GuillotineAtlasAllocator(8, 8);
         Assert.True(allocator.TryAllocate(4, 4, out var topLeft));
         Assert.True(allocator.TryAllocate(4, 4, out var topRight));
         Assert.True(allocator.TryAllocate(4, 4, out var bottomLeft));

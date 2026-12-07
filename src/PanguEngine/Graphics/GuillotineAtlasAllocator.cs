@@ -1,22 +1,19 @@
 namespace PanguEngine.Graphics;
 
-/// <summary>Describes an image region in atlas pixels.</summary>
-/// <param name="X">The left pixel coordinate.</param>
-/// <param name="Y">The top pixel coordinate.</param>
-/// <param name="Width">The region width.</param>
-/// <param name="Height">The region height.</param>
-public readonly record struct ImageAtlasRegion(
-    uint X,
-    uint Y,
-    uint Width,
-    uint Height);
-
-internal sealed class ImageAtlasAllocator(uint width, uint height)
+/// <summary>Allocates and reclaims atlas pixel regions using guillotine partitioning.</summary>
+/// <param name="width">The atlas width in pixels.</param>
+/// <param name="height">The atlas height in pixels.</param>
+public sealed class GuillotineAtlasAllocator(uint width, uint height)
 {
-    private readonly List<ImageAtlasRegion> _freeRegions =
+    private readonly List<AtlasRegion> _freeRegions =
         [new(0, 0, width, height)];
 
-    internal bool TryAllocate(uint width, uint height, out ImageAtlasRegion region)
+    /// <summary>Attempts to allocate a region with the requested pixel dimensions.</summary>
+    /// <param name="width">The requested region width in pixels.</param>
+    /// <param name="height">The requested region height in pixels.</param>
+    /// <param name="region">The allocated region, or the default value if no region fits.</param>
+    /// <returns>Whether a region was allocated.</returns>
+    public bool TryAllocate(uint width, uint height, out AtlasRegion region)
     {
         var bestIndex = -1;
         var bestRemainingArea = ulong.MaxValue;
@@ -62,7 +59,9 @@ internal sealed class ImageAtlasAllocator(uint width, uint height)
         return true;
     }
 
-    internal void Free(ImageAtlasRegion region)
+    /// <summary>Releases an allocated region for reuse.</summary>
+    /// <param name="region">A region allocated by this allocator that has not already been freed.</param>
+    public void Free(AtlasRegion region)
     {
         _freeRegions.Add(region);
         while (TryMergeFirstPair())
@@ -70,7 +69,7 @@ internal sealed class ImageAtlasAllocator(uint width, uint height)
         }
     }
 
-    private void Split(ImageAtlasRegion free, uint width, uint height)
+    private void Split(AtlasRegion free, uint width, uint height)
     {
         var remainingWidth = free.Width - width;
         var remainingHeight = free.Height - height;
@@ -113,9 +112,9 @@ internal sealed class ImageAtlasAllocator(uint width, uint height)
     }
 
     private static bool TryMerge(
-        ImageAtlasRegion first,
-        ImageAtlasRegion second,
-        out ImageAtlasRegion merged)
+        AtlasRegion first,
+        AtlasRegion second,
+        out AtlasRegion merged)
     {
         if (first.X == second.X && first.Width == second.Width)
         {
@@ -151,7 +150,7 @@ internal sealed class ImageAtlasAllocator(uint width, uint height)
         return false;
     }
 
-    private static int CompareRegions(ImageAtlasRegion first, ImageAtlasRegion second)
+    private static int CompareRegions(AtlasRegion first, AtlasRegion second)
     {
         var result = first.Y.CompareTo(second.Y);
         if (result != 0)

@@ -285,7 +285,7 @@ internal sealed class StandaloneImageState : IImageGpuResourceState
         _slot.Index,
         _texture.Width,
         _texture.Height,
-        new ImageAtlasRegion(0, 0, _texture.Width, _texture.Height));
+        new AtlasRegion(0, 0, _texture.Width, _texture.Height));
 
     public bool TryObserveUploadFailure(out Exception? failure, out bool firstObservation)
     {

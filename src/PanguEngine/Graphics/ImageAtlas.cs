@@ -125,7 +125,7 @@ internal sealed class ImageAtlas
     private ImageAtlasEntry Upload(
         Image image,
         ImageAtlasPage page,
-        ImageAtlasRegion region)
+        AtlasRegion region)
     {
         page.ActiveRegionCount++;
         UploadHandle? upload = null;
@@ -172,7 +172,7 @@ internal sealed class ImageAtlasPage(
     TextureView textureView,
     TextureSlot textureSlot)
 {
-    private readonly ImageAtlasAllocator _allocator = new(ImageAtlas.PageSize, ImageAtlas.PageSize);
+    private readonly GuillotineAtlasAllocator _allocator = new(ImageAtlas.PageSize, ImageAtlas.PageSize);
     private bool _destroyed;
 
     internal ulong Id { get; } = id;
@@ -182,10 +182,10 @@ internal sealed class ImageAtlasPage(
     internal int ActiveRegionCount { get; set; }
     internal int RetiringRegionCount { get; set; }
 
-    internal bool TryAllocate(uint width, uint height, out ImageAtlasRegion region) =>
+    internal bool TryAllocate(uint width, uint height, out AtlasRegion region) =>
         _allocator.TryAllocate(width, height, out region);
 
-    internal void Free(ImageAtlasRegion region) => _allocator.Free(region);
+    internal void Free(AtlasRegion region) => _allocator.Free(region);
 
     internal void Destroy()
     {
@@ -209,7 +209,7 @@ internal sealed class ImageAtlasEntry : IImageGpuResourceState
         ImageAtlas atlas,
         TextureTable textureTable,
         ImageAtlasPage page,
-        ImageAtlasRegion region,
+        AtlasRegion region,
         UploadHandle? upload,
         Exception? uploadFailure)
     {
@@ -229,7 +229,7 @@ internal sealed class ImageAtlasEntry : IImageGpuResourceState
 
     internal ImageAtlasPage Page { get; }
     internal UploadHandle? Upload { get; }
-    internal ImageAtlasRegion Region { get; }
+    internal AtlasRegion Region { get; }
     internal bool IsRetired { get; set; }
 
     public bool TryObserveUploadFailure(out Exception? failure, out bool firstObservation)

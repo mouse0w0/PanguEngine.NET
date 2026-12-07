@@ -35,7 +35,7 @@ public sealed class ImageRenderResourcesTests
         var binding = Assert.IsType<ImageRenderBinding>(context.Images.Resolve(image));
 
         Assert.Equal((1025u, 1u), (binding.TextureWidth, binding.TextureHeight));
-        Assert.Equal(new ImageAtlasRegion(0, 0, 1025, 1), binding.Region);
+        Assert.Equal(new AtlasRegion(0, 0, 1025, 1), binding.Region);
         Assert.Single(context.Device.Uploads.Where(upload => upload.Texture.Width == 1025 && upload.Region is null));
         GC.KeepAlive(image);
     }
