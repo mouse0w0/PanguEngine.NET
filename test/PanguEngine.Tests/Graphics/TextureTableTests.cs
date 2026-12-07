@@ -5,6 +5,22 @@ namespace PanguEngine.Tests.Graphics;
 
 public sealed class TextureTableTests
 {
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(9u)]
+    [InlineData(64u)]
+    public void UnsupportedFrameCountIsRejectedBeforeCreatingResources(uint frameSlotCount)
+    {
+        var device = new GraphicsTestDevice();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TextureTable(device, frameSlotCount));
+
+        Assert.Empty(device.Textures);
+        Assert.Empty(device.TextureViews);
+        Assert.Empty(device.Samplers);
+        Assert.Empty(device.DescriptorSets);
+    }
+
     [Fact]
     public void IdleSynchronizationReclaimsAFullTablesRetiredSlotBeforeAnotherFrame()
     {
@@ -131,24 +147,34 @@ public sealed class TextureTableTests
         table.Destroy();
     }
 
-    [Fact]
-    public void RetiringSlotReturnsToPoolAfterEveryFrameUsesFallback()
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(3u)]
+    [InlineData(8u)]
+    public void RetiringSlotReturnsToPoolAfterEveryFrameUsesFallback(uint frameSlotCount)
     {
         var device = new GraphicsTestDevice();
-        var table = new TextureTable(device, 2);
+        var table = new TextureTable(device, frameSlotCount);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var retiring));
         table.Publish(retiring);
-        table.SynchronizeFrame(0);
-        table.SynchronizeFrame(1);
+        for (uint frameSlot = 0; frameSlot < frameSlotCount; frameSlot++)
+            table.SynchronizeFrame(frameSlot);
         var releaseCount = 0;
 
         table.Retire(retiring, () => releaseCount++);
-        table.SynchronizeFrame(0);
+        for (uint frameSlot = 1; frameSlot < frameSlotCount; frameSlot++)
+        {
+            table.SynchronizeFrame(frameSlot);
+            table.SynchronizeFrame(frameSlot);
+            Assert.Equal(0, releaseCount);
+        }
         Assert.Equal(0, releaseCount);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var whileRetiring));
         Assert.Equal(1u, whileRetiring.Index);
 
-        table.SynchronizeFrame(1);
+        table.SynchronizeFrame(0);
+        Assert.Equal(1, releaseCount);
+        table.SynchronizeFrame(0);
         Assert.Equal(1, releaseCount);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var reused));
         Assert.Equal(0u, reused.Index);

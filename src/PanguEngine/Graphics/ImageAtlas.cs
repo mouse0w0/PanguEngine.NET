@@ -44,20 +44,17 @@ internal sealed class ImageAtlas
         entry.IsRetired = true;
         entry.Page.ActiveRegionCount--;
         entry.Page.RetiringRegionCount++;
-        _retiringRegions.Add(new RetiringRegion(
-            entry,
-            new bool[_textureTable.FrameSlotCount]));
-        Array.Fill(_retiringRegions[^1].PendingFrames, true);
+        _retiringRegions.Add(new RetiringRegion(entry, _textureTable.AllFramesMask));
     }
 
     internal void AdvanceFrame(uint frameSlot)
     {
-        var frameIndex = checked((int)frameSlot);
+        var remainingFramesMask = (byte)(byte.MaxValue ^ (1 << checked((int)frameSlot)));
         for (var index = _retiringRegions.Count - 1; index >= 0; index--)
         {
             var retirement = _retiringRegions[index];
-            retirement.PendingFrames[frameIndex] = false;
-            if (retirement.PendingFrames.Contains(true) ||
+            retirement.PendingFrames &= remainingFramesMask;
+            if (retirement.PendingFrames != 0 ||
                 retirement.Entry.Upload is { IsCompleted: false })
             {
                 continue;
@@ -159,10 +156,10 @@ internal sealed class ImageAtlas
         }
     }
 
-    private sealed class RetiringRegion(ImageAtlasEntry entry, bool[] pendingFrames)
+    private sealed class RetiringRegion(ImageAtlasEntry entry, byte pendingFrames)
     {
         internal ImageAtlasEntry Entry { get; } = entry;
-        internal bool[] PendingFrames { get; } = pendingFrames;
+        internal byte PendingFrames { get; set; } = pendingFrames;
     }
 }
 

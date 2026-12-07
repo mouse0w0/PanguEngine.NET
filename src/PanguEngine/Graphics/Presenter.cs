@@ -7,6 +7,9 @@ namespace PanguEngine.Graphics;
 /// </summary>
 public abstract class Presenter
 {
+    /// <summary>The maximum number of in-flight frame slots supported by the engine.</summary>
+    public const uint MaxFrameSlotCount = 8;
+
     /// <summary>
     /// Gets whether the presenter has been destroyed.
     /// </summary>
@@ -30,6 +33,7 @@ public abstract class Presenter
     /// <summary>
     /// Gets the number of in-flight frame slots available to frame-local resources.
     /// </summary>
+    /// <remarks>The count is between one and <see cref="MaxFrameSlotCount"/>.</remarks>
     public abstract uint MaxFramesInFlight { get; }
 
     /// <summary>

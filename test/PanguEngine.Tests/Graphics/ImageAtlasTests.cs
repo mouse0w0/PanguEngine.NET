@@ -62,17 +62,50 @@ public sealed class ImageAtlasTests
         Assert.False(context.Device.Textures[0].IsDestroyed);
     }
 
-    [Fact]
-    public void RegionWaitsForFramesAndUploadCompletionBeforeFreeing()
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(3u)]
+    [InlineData(8u)]
+    public void RetiredRegionIsReusedOnlyAfterEveryFrameCompletes(uint frameSlotCount)
+    {
+        using var context = new AtlasContext(frameSlotCount);
+        var first = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
+        context.Atlas.TryCreate(Image(4, 4));
+        first.Retire();
+        for (uint frameSlot = 0; frameSlot + 1 < frameSlotCount; frameSlot++)
+        {
+            context.Atlas.AdvanceFrame(frameSlot);
+            context.Atlas.AdvanceFrame(frameSlot);
+        }
+
+        var before = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
+        Assert.NotEqual(first.Region, before.Region);
+
+        context.Atlas.AdvanceFrame(frameSlotCount - 1);
+        var after = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
+
+        Assert.Same(first.Page, after.Page);
+        Assert.Equal(first.Region, after.Region);
+    }
+
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(3u)]
+    [InlineData(8u)]
+    public void RegionWaitsForFramesAndUploadCompletionBeforeFreeing(uint frameSlotCount)
     {
         var upload = TestUploadHandle.Ready();
-        using var context = new AtlasContext(frameSlotCount: 2, upload);
+        using var context = new AtlasContext(frameSlotCount, upload);
         var entry = Assert.IsType<ImageAtlasEntry>(context.Atlas.TryCreate(Image(4, 4)));
         entry.Retire();
         entry.Retire();
 
-        context.Atlas.AdvanceFrame(0);
-        context.Atlas.AdvanceFrame(1);
+        for (uint frameSlot = 0; frameSlot < frameSlotCount; frameSlot++)
+        {
+            context.Atlas.AdvanceFrame(frameSlot);
+            context.Atlas.AdvanceFrame(frameSlot);
+            Assert.Equal(1, entry.Page.RetiringRegionCount);
+        }
         Assert.Equal(1, entry.Page.RetiringRegionCount);
 
         upload.SetSucceeded();

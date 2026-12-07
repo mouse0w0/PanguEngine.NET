@@ -260,9 +260,7 @@ public static unsafe class VulkanContext
             MaxSamplerLodBias = properties.Limits.MaxSamplerLodBias;
 
             KhrSurface.GetPhysicalDeviceSurfaceCapabilities(PhysicalDevice, surface, out var capabilities);
-            MaxFramesInFlight = capabilities.MinImageCount + 1;
-            if (capabilities.MaxImageCount > 0 && MaxFramesInFlight > capabilities.MaxImageCount)
-                MaxFramesInFlight = capabilities.MaxImageCount;
+            MaxFramesInFlight = SelectFrameSlotCount(capabilities.MinImageCount, capabilities.MaxImageCount);
 
             CreateLogicalDevice(surface);
 
@@ -316,6 +314,15 @@ public static unsafe class VulkanContext
 
             throw;
         }
+    }
+
+    internal static uint SelectFrameSlotCount(uint minImageCount, uint maxImageCount)
+    {
+        if (minImageCount > Presenter.MaxFrameSlotCount)
+            throw new NotSupportedException("The surface requires more than eight swapchain images.");
+
+        var count = Math.Min(minImageCount + 1, Presenter.MaxFrameSlotCount);
+        return maxImageCount > 0 ? Math.Min(count, maxImageCount) : count;
     }
 
     /// <summary>

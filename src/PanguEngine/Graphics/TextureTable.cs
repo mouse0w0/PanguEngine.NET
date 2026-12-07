@@ -30,10 +30,14 @@ public sealed class TextureTable
 
     /// <summary>Creates a texture table for one presentation frame cycle.</summary>
     /// <param name="graphicsDevice">The graphics device.</param>
-    /// <param name="frameSlotCount">The number of presentation frame slots.</param>
+    /// <param name="frameSlotCount">The number of presentation frame slots, from one through eight.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The frame slot count is outside the supported range.</exception>
     public TextureTable(GraphicsDevice graphicsDevice, uint frameSlotCount)
     {
         ArgumentOutOfRangeException.ThrowIfZero(frameSlotCount);
+        if (frameSlotCount > Presenter.MaxFrameSlotCount)
+            throw new ArgumentOutOfRangeException(nameof(frameSlotCount), "At most eight frame slots are supported.");
+        AllFramesMask = (byte)((1 << (int)frameSlotCount) - 1);
         DescriptorSetLayout = graphicsDevice.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
         [
             new DescriptorSetLayoutBinding(0, DescriptorType.SampledImage, ShaderStageFlags.Fragment, SlotCount),
@@ -73,7 +77,7 @@ public sealed class TextureTable
 
         _slots = new SlotState[checked((int)SlotCount)];
         for (var index = 0; index < _slots.Length; index++)
-            _slots[index] = new SlotState(_fallbackView, _frames.Length);
+            _slots[index] = new SlotState(_fallbackView);
         for (uint index = 0; index < SlotCount; index++)
             _freeSlots.Add(index);
     }
@@ -87,6 +91,8 @@ public sealed class TextureTable
 
     /// <summary>Gets the number of frame slots tracked by this table.</summary>
     public int FrameSlotCount => _frames.Length;
+
+    internal byte AllFramesMask { get; }
 
     /// <summary>Registers a view without publishing it or taking ownership.</summary>
     /// <param name="view">The view retained until its retirement completes.</param>
@@ -143,7 +149,7 @@ public sealed class TextureTable
             state.DescriptorGeneration++;
         }
 
-        Array.Fill(state.PendingFrames, true);
+        state.PendingFrames = AllFramesMask;
         state.Release = release;
     }
 
@@ -174,10 +180,11 @@ public sealed class TextureTable
                 frame.AppliedDescriptorGenerations[slotIndex] = _slots[slotIndex].DescriptorGeneration;
         }
 
+        var remainingFramesMask = (byte)(byte.MaxValue ^ (1 << frameIndex));
         foreach (var slot in _slots)
         {
             if (slot.Status == SlotStatus.Retiring)
-                slot.PendingFrames[frameIndex] = false;
+                slot.PendingFrames &= remainingFramesMask;
         }
 
         CompleteRetirements();
@@ -241,7 +248,7 @@ public sealed class TextureTable
         for (uint slotIndex = 0; slotIndex < SlotCount; slotIndex++)
         {
             var slot = _slots[slotIndex];
-            if (slot.Status != SlotStatus.Retiring || slot.PendingFrames.Contains(true))
+            if (slot.Status != SlotStatus.Retiring || slot.PendingFrames != 0)
                 continue;
 
             var release = slot.Release!;
@@ -295,13 +302,13 @@ public sealed class TextureTable
         Retiring
     }
 
-    private sealed class SlotState(TextureView view, int frameSlotCount)
+    private sealed class SlotState(TextureView view)
     {
         internal TextureView View { get; set; } = view;
         internal TextureView RegisteredView { get; set; } = view;
         internal ulong DescriptorGeneration { get; set; }
         internal SlotStatus Status { get; set; }
-        internal bool[] PendingFrames { get; } = new bool[frameSlotCount];
+        internal byte PendingFrames { get; set; }
         internal Action? Release { get; set; }
     }
 
