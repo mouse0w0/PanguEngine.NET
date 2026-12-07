@@ -19,6 +19,9 @@ internal sealed unsafe class VulkanCommandList : CommandList
     private TextureFormat[] _renderingColorFormats = [];
     private int _renderingColorFormatCount;
     private TextureFormat _renderingDepthStencilFormat;
+    private uint _renderingWidth;
+    private uint _renderingHeight;
+    private bool _depthStencilReadOnly;
 
     /// <summary>Creates a command list bound to a command buffer.</summary>
     /// <param name="commandBuffer">The command buffer used for recording.</param>
@@ -213,11 +216,81 @@ internal sealed unsafe class VulkanCommandList : CommandList
             _graphicsPipeline = null;
             _renderingColorFormatCount = colorAttachmentCount;
             _renderingDepthStencilFormat = renderingDepthStencilFormat;
+            _renderingWidth = description.Width;
+            _renderingHeight = description.Height;
+            _depthStencilReadOnly = depthStencilDescription?.ReadOnly == true;
         }
         finally
         {
             Array.Clear(_colorAttachmentViews, 0, colorAttachmentCount);
         }
+    }
+
+    /// <inheritdoc/>
+    public override void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+        int x, int y, uint width, uint height)
+    {
+        var rectangle = GetClearRectangle(x, y, width, height);
+        if (attachmentIndex >= _renderingColorFormatCount)
+            throw new ArgumentOutOfRangeException(nameof(attachmentIndex));
+        ClearAttachment attachment = new()
+        {
+            AspectMask = ImageAspectFlags.ColorBit,
+            ColorAttachment = attachmentIndex,
+            ClearValue = new ClearValue
+            {
+                Color = new ClearColorValue
+                {
+                    Float32_0 = color.R, Float32_1 = color.G,
+                    Float32_2 = color.B, Float32_3 = color.A
+                }
+            }
+        };
+        VulkanContext.Vk.CmdClearAttachments(_commandBuffer, 1, &attachment, 1, &rectangle);
+    }
+
+    /// <inheritdoc/>
+    public override void ClearDepthStencilAttachment(float depth, uint stencil,
+        int x, int y, uint width, uint height)
+    {
+        var rectangle = GetClearRectangle(x, y, width, height);
+        if (_renderingDepthStencilFormat == TextureFormat.Undefined || _depthStencilReadOnly)
+            throw new InvalidOperationException("Clearing requires a writable depth/stencil attachment.");
+        ValidateDepthClearValue(depth);
+        var aspects = (VulkanMapping.HasDepthAspect(_renderingDepthStencilFormat) ? ImageAspectFlags.DepthBit : 0) |
+                      (VulkanMapping.HasStencilAspect(_renderingDepthStencilFormat) ? ImageAspectFlags.StencilBit : 0);
+        ClearAttachment attachment = new()
+        {
+            AspectMask = aspects,
+            ClearValue = new ClearValue
+                { DepthStencil = new ClearDepthStencilValue { Depth = depth, Stencil = stencil } }
+        };
+        VulkanContext.Vk.CmdClearAttachments(_commandBuffer, 1, &attachment, 1, &rectangle);
+    }
+
+    /// <summary>Validates a normalized depth clear value.</summary>
+    internal static void ValidateDepthClearValue(float depth)
+    {
+        if (!(depth >= 0 && depth <= 1))
+            throw new ArgumentOutOfRangeException(nameof(depth), "Depth clear values must be between zero and one.");
+    }
+
+    /// <summary>Gets a clear rectangle contained within the active rendering area.</summary>
+    private ClearRect GetClearRectangle(int x, int y, uint width, uint height)
+    {
+        EnsureRecording();
+        if (!_rendering)
+            throw new InvalidOperationException("Attachment clearing requires an active rendering operation.");
+        if (x < 0 || y < 0 || width == 0 || height == 0 ||
+            (ulong)x + width > _renderingWidth || (ulong)y + height > _renderingHeight)
+            throw new ArgumentOutOfRangeException(nameof(width),
+                "The clear rectangle must fit the active rendering area.");
+        return new ClearRect
+        {
+            Rect = new Rect2D { Offset = new Offset2D(x, y), Extent = new Extent2D(width, height) },
+            BaseArrayLayer = 0,
+            LayerCount = 1
+        };
     }
 
     /// <inheritdoc/>

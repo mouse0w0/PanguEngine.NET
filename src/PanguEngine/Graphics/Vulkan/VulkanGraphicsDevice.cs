@@ -569,6 +569,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             description.Usage.HasFlag(TextureUsage.DepthStencilAttachment))
             throw new InvalidOperationException(
                 "Texture cannot be both a color attachment and a depth/stencil attachment.");
+        ValidateAttachmentExtent(description, VulkanContext.MaxFramebufferWidth, VulkanContext.MaxFramebufferHeight);
         if (description.Usage.HasFlag(TextureUsage.ColorAttachment))
             ValidateColorAttachmentFormat(description.Format);
         if (description.Usage.HasFlag(TextureUsage.DepthStencilAttachment))
@@ -633,6 +634,16 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
                 throw new ArgumentException("Cube-compatible textures must have at least six array layers.",
                     nameof(description));
         }
+    }
+
+    /// <summary>Validates texture attachment dimensions against the device framebuffer limits.</summary>
+    internal static void ValidateAttachmentExtent(in TextureDescription description, uint maxWidth, uint maxHeight)
+    {
+        if ((description.Usage & (TextureUsage.ColorAttachment | TextureUsage.DepthStencilAttachment)) == 0)
+            return;
+        if (description.Width > maxWidth || description.Height > maxHeight)
+            throw new ArgumentOutOfRangeException(nameof(description),
+                "Texture attachment dimensions exceed the device framebuffer limits.");
     }
 
     private static void ValidateSampledAndTransferFormat(in TextureDescription description)

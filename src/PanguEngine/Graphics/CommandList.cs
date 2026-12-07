@@ -17,6 +17,26 @@ public abstract class CommandList
     /// <param name="description">The rendering description.</param>
     public abstract void BeginRendering(in RenderingDescription description);
 
+    /// <summary>Clears a rectangle of a color attachment within the active rendering operation.</summary>
+    /// <param name="attachmentIndex">The color attachment index.</param>
+    /// <param name="color">The clear color.</param>
+    /// <param name="x">The rectangle x coordinate.</param>
+    /// <param name="y">The rectangle y coordinate.</param>
+    /// <param name="width">The rectangle width.</param>
+    /// <param name="height">The rectangle height.</param>
+    public abstract void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+        int x, int y, uint width, uint height);
+
+    /// <summary>Clears a rectangle of the writable depth/stencil attachment within the active rendering operation.</summary>
+    /// <param name="depth">The depth clear value between zero and one, inclusive.</param>
+    /// <param name="stencil">The stencil clear value.</param>
+    /// <param name="x">The rectangle x coordinate.</param>
+    /// <param name="y">The rectangle y coordinate.</param>
+    /// <param name="width">The rectangle width.</param>
+    /// <param name="height">The rectangle height.</param>
+    public abstract void ClearDepthStencilAttachment(float depth, uint stencil,
+        int x, int y, uint width, uint height);
+
     /// <summary>
     /// Sets the active viewport.
     /// </summary>

@@ -116,6 +116,12 @@ public static unsafe class VulkanContext
     /// </summary>
     public static uint MaxImageArrayLayers { get; private set; }
 
+    /// <summary>Maximum supported width for framebuffer attachments.</summary>
+    public static uint MaxFramebufferWidth { get; private set; }
+
+    /// <summary>Maximum supported height for framebuffer attachments.</summary>
+    public static uint MaxFramebufferHeight { get; private set; }
+
     /// <summary>
     /// Gets whether sampler anisotropy is supported by the physical device.
     /// </summary>
@@ -255,6 +261,8 @@ public static unsafe class VulkanContext
             MaxImageDimension2D = properties.Limits.MaxImageDimension2D;
             MaxImageDimension3D = properties.Limits.MaxImageDimension3D;
             MaxImageArrayLayers = properties.Limits.MaxImageArrayLayers;
+            MaxFramebufferWidth = properties.Limits.MaxFramebufferWidth;
+            MaxFramebufferHeight = properties.Limits.MaxFramebufferHeight;
             SamplerAnisotropySupported = physicalDeviceFeatures.SamplerAnisotropy;
             MaxSamplerAnisotropy = properties.Limits.MaxSamplerAnisotropy;
             MaxSamplerLodBias = properties.Limits.MaxSamplerLodBias;

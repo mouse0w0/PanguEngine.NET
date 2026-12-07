@@ -23,6 +23,10 @@ internal sealed class RenderGraphTestCommands : CommandList
     internal List<TextureView> SampledTextures { get; } = [];
     internal List<RenderingDescription> Renderings { get; } = [];
     internal List<TextureView> PresentedTextures { get; } = [];
+    internal List<(int X, int Y, uint Width, uint Height)> ColorClearRectangles { get; } = [];
+    internal List<(int X, int Y, uint Width, uint Height)> DepthClearRectangles { get; } = [];
+    internal List<(float X, float Y, float Width, float Height)> Viewports { get; } = [];
+    internal List<(int X, int Y, uint Width, uint Height)> Scissors { get; } = [];
 
     public override void BeginRecording() => Events.Add("record");
 
@@ -30,6 +34,20 @@ internal sealed class RenderGraphTestCommands : CommandList
     {
         Events.Add("begin");
         Renderings.Add(description);
+    }
+
+    public override void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+        int x, int y, uint width, uint height)
+    {
+        Events.Add("clear-color");
+        ColorClearRectangles.Add((x, y, width, height));
+    }
+
+    public override void ClearDepthStencilAttachment(float depth, uint stencil,
+        int x, int y, uint width, uint height)
+    {
+        Events.Add("clear-depth-stencil");
+        DepthClearRectangles.Add((x, y, width, height));
     }
 
     public override void EndRendering() => Events.Add("end");
@@ -50,10 +68,12 @@ internal sealed class RenderGraphTestCommands : CommandList
 
     public override void SetViewport(float x, float y, float width, float height)
     {
+        Viewports.Add((x, y, width, height));
     }
 
     public override void SetScissor(int x, int y, uint width, uint height)
     {
+        Scissors.Add((x, y, width, height));
     }
 
     public override void SetGraphicsPipeline(GraphicsPipeline pipeline)
