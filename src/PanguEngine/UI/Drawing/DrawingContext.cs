@@ -179,6 +179,20 @@ public sealed class DrawingContext
                 samplingMode));
     }
 
+    /// <summary>Appends a borrowed texture region without transferring resource ownership.</summary>
+    /// <param name="bounds">The destination rectangle in local drawing coordinates.</param>
+    /// <param name="source">The source resolved during draw preparation using the physical display size.</param>
+    /// <param name="samplingMode">The sampling mode for the resolved region.</param>
+    public void DrawTexture(Rect bounds, ITextureSource source,
+        ImageSamplingMode samplingMode = ImageSamplingMode.Linear)
+    {
+        VerifyActive();
+        ArgumentNullException.ThrowIfNull(source);
+        if (bounds.Width == 0 || bounds.Height == 0)
+            return;
+        _commands.Add(new DrawTextureCommand(bounds, source, samplingMode));
+    }
+
     /// <summary>
     /// Appends an immutable text layout using local drawing coordinates.
     /// </summary>

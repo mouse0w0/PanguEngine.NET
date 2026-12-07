@@ -253,6 +253,26 @@ public sealed class DrawImageCommand : DrawCommand
     public ImageSamplingMode SamplingMode { get; }
 }
 
+/// <summary>Represents a borrowed texture-region draw in local coordinates.</summary>
+public sealed class DrawTextureCommand : DrawCommand
+{
+    internal DrawTextureCommand(Rect bounds, ITextureSource source, ImageSamplingMode samplingMode)
+    {
+        Bounds = bounds;
+        Source = source;
+        SamplingMode = samplingMode;
+    }
+
+    /// <summary>Gets the unclipped destination bounds in local drawing coordinates.</summary>
+    public Rect Bounds { get; }
+
+    /// <summary>Gets the source responsible for the borrowed texture's lifetime.</summary>
+    public ITextureSource Source { get; }
+
+    /// <summary>Gets the sampling mode.</summary>
+    public ImageSamplingMode SamplingMode { get; }
+}
+
 /// <summary>
 /// Represents an immutable laid-out text draw in local drawing coordinates.
 /// </summary>

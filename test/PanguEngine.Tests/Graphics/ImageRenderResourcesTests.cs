@@ -14,10 +14,10 @@ public sealed class ImageRenderResourcesTests
         var image = CreateImage();
         var otherImage = CreateImage();
 
-        var binding = Assert.IsType<ImageRenderBinding>(first.Images.Resolve(image));
-        Assert.Equal(binding, Assert.IsType<ImageRenderBinding>(first.Images.Resolve(image)));
-        var sharedPage = Assert.IsType<ImageRenderBinding>(first.Images.Resolve(otherImage));
-        Assert.IsType<ImageRenderBinding>(second.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(first.Images.Resolve(image));
+        Assert.Equal(binding, Assert.IsType<TextureBinding>(first.Images.Resolve(image)));
+        var sharedPage = Assert.IsType<TextureBinding>(first.Images.Resolve(otherImage));
+        Assert.IsType<TextureBinding>(second.Images.Resolve(image));
 
         Assert.Equal(binding.TextureIndex, sharedPage.TextureIndex);
         Assert.Equal(2, first.Device.Uploads.Count(upload => upload.Region is not null));
@@ -32,7 +32,7 @@ public sealed class ImageRenderResourcesTests
         using var context = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[1025 * 4], 1025, 1);
 
-        var binding = Assert.IsType<ImageRenderBinding>(context.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(context.Images.Resolve(image));
 
         Assert.Equal((1025u, 1u), (binding.TextureWidth, binding.TextureHeight));
         Assert.Equal(new AtlasRegion(0, 0, 1025, 1), binding.Region);
@@ -54,7 +54,7 @@ public sealed class ImageRenderResourcesTests
         context.Images.AdvanceFrame(0);
         context.Images.AdvanceFrame(1);
         var image = Image.FromRgba(new byte[1024 * 1024 * 4], 1024, 1024);
-        var reused = Assert.IsType<ImageRenderBinding>(context.Images.Resolve(image));
+        var reused = Assert.IsType<TextureBinding>(context.Images.Resolve(image));
 
         Assert.Equal(previous, reused);
         Assert.Single(context.Device.Uploads.Select(upload => upload.Texture).Where(texture => texture.Width == 1024)
@@ -90,7 +90,7 @@ public sealed class ImageRenderResourcesTests
     {
         using var context = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[width * 4], width, 1);
-        var binding = Assert.IsType<ImageRenderBinding>(context.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(context.Images.Resolve(image));
         context.Table.SynchronizeFrame(0);
         context.Table.SynchronizeFrame(1);
         var view = context.Device.TextureViews[1];
@@ -126,8 +126,8 @@ public sealed class ImageRenderResourcesTests
         var images = new ImageRenderResources(device, table);
         var first = Image.FromRgba(new byte[width * height * 4], width, height);
         var second = Image.FromRgba(new byte[width * height * 4], width, height);
-        Assert.IsType<ImageRenderBinding>(images.Resolve(first));
-        Assert.IsType<ImageRenderBinding>(images.Resolve(second));
+        Assert.IsType<TextureBinding>(images.Resolve(first));
+        Assert.IsType<TextureBinding>(images.Resolve(second));
         var firstView = device.TextureViews[1];
         var secondView = device.TextureViews[2];
         var expected = new InvalidOperationException("view destroy failed");
@@ -158,7 +158,7 @@ public sealed class ImageRenderResourcesTests
         Assert.Null(context.Images.Resolve(image));
 
         var healthy = CreateImage();
-        Assert.IsType<ImageRenderBinding>(context.Images.Resolve(healthy));
+        Assert.IsType<TextureBinding>(context.Images.Resolve(healthy));
         Assert.Single(context.Device.TextureViews.Where(view => view.Width == 1024));
         context.Images.AdvanceFrame(0);
         context.Images.AdvanceFrame(1);
@@ -179,7 +179,7 @@ public sealed class ImageRenderResourcesTests
         Assert.Empty(context.Device.DescriptorSets[0].Updates);
 
         upload.SetReady();
-        var binding = Assert.IsType<ImageRenderBinding>(context.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(context.Images.Resolve(image));
         context.Table.SynchronizeFrame(0);
         var update = Assert.Single(Assert.Single(context.Device.DescriptorSets[0].Updates));
         Assert.Equal(binding.TextureIndex, update.ArrayElement);
@@ -193,10 +193,10 @@ public sealed class ImageRenderResourcesTests
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<Image> ResolveUnrootedImage(ImageRenderResources resources,
-        out ImageRenderBinding binding)
+        out TextureBinding binding)
     {
         var image = Image.FromRgba(new byte[1024 * 1024 * 4], 1024, 1024);
-        binding = Assert.IsType<ImageRenderBinding>(resources.Resolve(image));
+        binding = Assert.IsType<TextureBinding>(resources.Resolve(image));
         return new WeakReference<Image>(image);
     }
 

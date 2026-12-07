@@ -18,7 +18,7 @@ public sealed class RenderServicesTests
             Assert.Same(images, RenderServices.Images);
             RenderServices.PrepareFrame(0);
 
-            var binding = Assert.IsType<ImageRenderBinding>(images.Resolve(image));
+            var binding = Assert.IsType<TextureBinding>(images.Resolve(image));
             Assert.Throws<InvalidOperationException>(() => RenderServices.Glyphs);
             Assert.Empty(device.DescriptorSets[0].Updates);
             RenderServices.SynchronizeAfterBuild(0);

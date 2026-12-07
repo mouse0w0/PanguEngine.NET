@@ -250,7 +250,7 @@ public sealed class TextDrawingTests
         var run = Assert.Single(Assert.Single(layout.Lines).GlyphRuns);
         var glyphs = run.Glyphs;
         var image = Image.FromRgba(new byte[4], 1, 1);
-        var imageBinding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var imageBinding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var text = new DrawTextCommand(
             Point.Zero,
             layout,

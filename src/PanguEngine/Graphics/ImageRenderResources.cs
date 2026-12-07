@@ -43,7 +43,7 @@ public sealed class ImageRenderResources
     /// <param name="image">The image source retained while its binding is used.</param>
     /// <returns>A binding, or null while the image is pending, unavailable or failed.</returns>
     /// <remarks>Repeated resolutions of the same image reuse its GPU state.</remarks>
-    public ImageRenderBinding? Resolve(Image image)
+    public TextureBinding? Resolve(Image image)
     {
         VerifyOwnerThread();
         ObjectDisposedException.ThrowIf(_destroyed, this);
@@ -244,7 +244,7 @@ internal interface IImageGpuResourceState
 {
     ulong ResourceId { get; set; }
     bool IsUploadReady { get; }
-    ImageRenderBinding Binding { get; }
+    TextureBinding Binding { get; }
 
     bool TryObserveUploadFailure(out Exception? failure, out bool firstObservation);
     void Publish();
@@ -281,7 +281,7 @@ internal sealed class StandaloneImageState : IImageGpuResourceState
     public ulong ResourceId { get; set; }
     public bool IsUploadReady => _uploadFailure is null && _upload?.IsReady == true;
 
-    public ImageRenderBinding Binding => new(
+    public TextureBinding Binding => new(
         _slot.Index,
         _texture.Width,
         _texture.Height,

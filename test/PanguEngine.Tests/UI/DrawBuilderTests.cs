@@ -3,12 +3,163 @@ using System.Runtime.InteropServices;
 using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
+using PanguEngine.UI.Drawing.Geometry;
 using PanguEngine.UI.Rendering;
 
 namespace PanguEngine.Tests.UI;
 
 public sealed class DrawBuilderTests
 {
+    [Fact]
+    public void BorrowedTextureUsesPhysicalDemandAndWholeRegionUv()
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(64, 128, 128, 128)));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                Transform(Point.Zero, 2),
+                new DrawTextureCommand(new Rect(0, 0, 48, 48), source, ImageSamplingMode.Nearest), Pop),
+            200, 200, false);
+
+        Assert.Equal(96, source.RequestedWidth);
+        Assert.Equal(64f / 1024, builder.Vertices[0].U);
+        Assert.Equal(192f / 1024, builder.Vertices[2].U);
+        Assert.Equal(256f / 1024, builder.Vertices[2].V);
+        Assert.Equal(7u, builder.Vertices[0].TextureIndex);
+    }
+
+    [Theory]
+    [InlineData(256u)]
+    [InlineData(uint.MaxValue)]
+    public void BorrowedTextureRejectsOutOfRangeTextureIndex(uint textureIndex)
+    {
+        var source = new TextureSource(new TextureBinding(textureIndex, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var builder = new DrawBuilder();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.Build(CommandList(
+                new DrawTextureCommand(new Rect(0, 0, 64, 64), source, ImageSamplingMode.Nearest)),
+            100, 100, false));
+        Assert.Equal(0, builder.IndexCount);
+        Assert.Empty(builder.Vertices.ToArray());
+    }
+
+    [Fact]
+    public void AtlasRegionUsesPageUvWithoutSplittingBatch()
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(64, 128, 32, 32)));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                Fill(new Rect(0, 0, 10, 10), new Color(255, 0, 0)),
+                new DrawTextureCommand(new Rect(10, 0, 10, 10), source, ImageSamplingMode.Nearest),
+                Fill(new Rect(20, 0, 10, 10), new Color(0, 255, 0))),
+            100, 100, false);
+
+        var batch = Assert.Single(builder.Batches.ToArray());
+        Assert.Equal(0u, batch.FirstIndex);
+        Assert.Equal(18u, batch.IndexCount);
+        Assert.Equal(64f / 1024, builder.Vertices[4].U);
+        Assert.Equal(128f / 1024, builder.Vertices[4].V);
+    }
+
+    [Fact]
+    public void InvisibleBorrowedTextureDoesNotRequestResolution()
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(Opacity(0),
+                new DrawTextureCommand(new Rect(0, 0, 64, 64), source, ImageSamplingMode.Nearest), Pop),
+            100, 100, false);
+
+        Assert.Equal(0, source.RequestedWidth);
+        Assert.Equal(0, builder.IndexCount);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 8, 8, false)]
+    [InlineData(120, 0, 8, 8, false)]
+    [InlineData(120, 120, 8, 8, false)]
+    [InlineData(0, 120, 8, 8, false)]
+    [InlineData(8, 8, 32, 32, true)]
+    [InlineData(63, 0, 2, 2, true)]
+    [InlineData(18, 18, 0.5, 0.5, true)]
+    public void RoundedClipOnlyRequestsPotentiallyVisibleTextures(
+        double x, double y, double width, double height, bool visible)
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                new PushRoundedClipCommand(new RoundedClipGeometry(
+                    new RoundedRectangle(new Rect(0, 0, 128, 128), new CornerRadius(64)))),
+                new DrawTextureCommand(new Rect(x, y, width, height), source, ImageSamplingMode.Nearest), Pop),
+            128, 128, false);
+
+        Assert.Equal(visible ? width : 0, source.RequestedWidth);
+        Assert.Equal(visible, builder.IndexCount > 0);
+    }
+
+    [Theory]
+    [InlineData(20, 20)]
+    [InlineData(60, 60)]
+    public void OppositeLargeCornersKeepPartiallyVisibleTexture(double x, double y)
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                new PushRoundedClipCommand(new RoundedClipGeometry(new RoundedRectangle(
+                    new Rect(0, 0, 100, 100), new CornerRadius(100, 0, 100, 0)))),
+                new DrawTextureCommand(new Rect(x, y, 30, 30), source, ImageSamplingMode.Nearest), Pop),
+            100, 100, false);
+
+        Assert.Equal(30, source.RequestedWidth);
+        Assert.True(builder.IndexCount > 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BorrowedTextureRespectsRoundedAncestorsAndConstraints(bool constraint)
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var rounded = new RoundedRectangle(new Rect(0, 0, 128, 128), new CornerRadius(64));
+        var square = new RoundedRectangle(new Rect(0, 0, 128, 128), CornerRadius.Zero);
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                new PushRoundedClipCommand(new RoundedClipGeometry(constraint ? square : rounded,
+                    constraint: constraint ? rounded : null)),
+                new PushRoundedClipCommand(new RoundedClipGeometry(square)),
+                new DrawTextureCommand(new Rect(0, 0, 8, 8), source, ImageSamplingMode.Nearest), Pop, Pop),
+            128, 128, false);
+
+        Assert.Equal(0, source.RequestedWidth);
+        Assert.Equal(0, builder.IndexCount);
+    }
+
+    [Fact]
+    public void BorrowedTextureInsideExcludedRoundedRegionDoesNotRequestResolution()
+    {
+        var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(0, 0, 64, 64)));
+        var outer = new RoundedRectangle(new Rect(0, 0, 128, 128), new CornerRadius(64));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+                new PushRoundedClipCommand(new RoundedClipGeometry(outer,
+                    outer.Deflate(new Rect(8, 8, 112, 112)))),
+                new DrawTextureCommand(new Rect(56, 56, 16, 16), source, ImageSamplingMode.Nearest), Pop),
+            128, 128, false);
+
+        Assert.Equal(0, source.RequestedWidth);
+        Assert.Equal(0, builder.IndexCount);
+    }
+
+    private sealed class TextureSource(TextureBinding binding) : ITextureSource
+    {
+        internal double RequestedWidth { get; private set; }
+
+        public TextureBinding? Resolve(double pixelWidth, double pixelHeight)
+        {
+            RequestedWidth = pixelWidth;
+            return binding;
+        }
+    }
+
     [Fact]
     public void UnifiedVertexInputMatchesFiftyTwoByteLayout()
     {
@@ -556,7 +707,7 @@ public sealed class DrawBuilderTests
         using var resources = new RenderResourcesContext();
         resources.Images.Resolve(PanguEngine.Graphics.Image.FromRgba(new byte[16], 1, 4));
         var image = PanguEngine.Graphics.Image.FromRgba(new byte[64], 4, 4);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -618,7 +769,7 @@ public sealed class DrawBuilderTests
         using var resources = new RenderResourcesContext();
         resources.Images.Resolve(PanguEngine.Graphics.Image.FromRgba(new byte[16], 1, 4));
         var image = PanguEngine.Graphics.Image.FromRgba(new byte[64], 4, 4);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -646,7 +797,7 @@ public sealed class DrawBuilderTests
     {
         using var resources = new RenderResourcesContext();
         var image = PanguEngine.Graphics.Image.FromRgba(new byte[4], 1, 1);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         const double previousMaximum = 1.7976931348623155e308;
         var origin = -1.5 * (double.MaxValue - previousMaximum);
         var builder = new DrawBuilder();
@@ -674,7 +825,7 @@ public sealed class DrawBuilderTests
     {
         using var resources = new RenderResourcesContext();
         var image = PanguEngine.Graphics.Image.FromRgba(new byte[1025 * 8 * 4], 1025, 8);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -736,8 +887,8 @@ public sealed class DrawBuilderTests
             false,
             resources.Images);
 
-        var first = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(firstImage));
-        var second = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(secondImage));
+        var first = Assert.IsType<TextureBinding>(resources.Images.Resolve(firstImage));
+        var second = Assert.IsType<TextureBinding>(resources.Images.Resolve(secondImage));
         Assert.NotEqual(first.TextureIndex, second.TextureIndex);
         Assert.Equal(24u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         Assert.Equal(

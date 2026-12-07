@@ -221,7 +221,7 @@ internal sealed class ImageAtlasEntry : IImageGpuResourceState
     public ulong ResourceId { get; set; }
     public bool IsUploadReady => _uploadFailure is null && Upload?.IsReady == true;
 
-    public ImageRenderBinding Binding => new(
+    public TextureBinding Binding => new(
         Page.TextureSlot.Index, Page.Texture.Width, Page.Texture.Height, Region);
 
     internal ImageAtlasPage Page { get; }

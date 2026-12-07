@@ -243,12 +243,31 @@ internal sealed partial class DrawBuilder
                             throw new NotSupportedException("Image drawing requires image rendering resources.");
                         if (images.Resolve(image.Image) is { } binding)
                         {
-                            AppendImage(
-                                image,
+                            AppendTexture(
+                                image.SourceRect,
+                                image.SamplingMode,
                                 binding,
                                 imageBounds,
                                 scissor,
                                 state.Opacity);
+                        }
+
+                        break;
+                    case DrawTextureCommand texture:
+                        if (!TryGetImageBounds(texture.Bounds, state, scissor, out var textureBounds))
+                            break;
+                        if (state.ClipGeometry is { } textureClip && !textureClip.Intersects(Expand(
+                                IntersectBounds(textureBounds,
+                                    new Rect(scissor.X, scissor.Y, scissor.Width, scissor.Height)), 1)))
+                            break;
+                        if (texture.Source.Resolve(texture.Bounds.Width * state.Scale,
+                                texture.Bounds.Height * state.Scale) is { } textureBinding)
+                        {
+                            if (textureBinding.TextureIndex >= TextureTable.SlotCount)
+                                throw new ArgumentOutOfRangeException(nameof(textureBinding.TextureIndex),
+                                    "The texture index must be within the shared texture table.");
+                            AppendTexture(new Rect(0, 0, textureBinding.Region.Width, textureBinding.Region.Height),
+                                texture.SamplingMode, textureBinding, textureBounds, scissor, state.Opacity);
                         }
 
                         break;
@@ -338,9 +357,10 @@ internal sealed partial class DrawBuilder
             0);
     }
 
-    private void AppendImage(
-        DrawImageCommand command,
-        ImageRenderBinding binding,
+    private void AppendTexture(
+        Rect source,
+        ImageSamplingMode samplingMode,
+        TextureBinding binding,
         Rect bounds,
         Scissor scissor,
         double opacity)
@@ -353,7 +373,6 @@ internal sealed partial class DrawBuilder
         var top = Math.Max(physicalBounds.Top, scissor.Y);
         var right = Math.Min(physicalBounds.Right, (double)scissor.X + scissor.Width);
         var bottom = Math.Min(physicalBounds.Bottom, (double)scissor.Y + scissor.Height);
-        var source = command.SourceRect;
         var textureWidth = (double)binding.TextureWidth;
         var textureHeight = (double)binding.TextureHeight;
         var sourceX = binding.Region.X + source.X;
@@ -364,7 +383,7 @@ internal sealed partial class DrawBuilder
         var v1 = (sourceY + (bottom - bounds.Y) / bounds.Height * source.Height) / textureHeight;
         var (clampMinU, clampMaxU) = GetNormalizedClamp(sourceX, source.Width, textureWidth);
         var (clampMinV, clampMaxV) = GetNormalizedClamp(sourceY, source.Height, textureHeight);
-        var materialKind = command.SamplingMode == ImageSamplingMode.Nearest
+        var materialKind = samplingMode == ImageSamplingMode.Nearest
             ? MaterialKind.ImageNearest
             : MaterialKind.ImageLinear;
         AppendGeometry(

@@ -667,7 +667,7 @@ public sealed class RoundedRectangleTests
         using var resources = new RenderResourcesContext();
         resources.Images.Resolve(Image.FromRgba(new byte[4], 1, 1));
         var image = Image.FromRgba(new byte[64], 4, 4);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
                 radius == 0 ? new PushClipCommand(new Rect(0, 0, 8, 8)) : Clip(new Rect(0, 0, 8, 8), radius),
@@ -739,7 +739,7 @@ public sealed class RoundedRectangleTests
     {
         using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[256], 8, 8);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var brush = new NineSliceImageBrush(image, new ImageSlice(2));
         var origin = clipAtStart ? 0.75 : 0.25;
         var outer = new RoundedRectangle(new Rect(origin, origin, 20, 20), new CornerRadius(1));
@@ -870,7 +870,7 @@ public sealed class RoundedRectangleTests
     {
         using var resources = new RenderResourcesContext();
         var image = Image.FromRgba(new byte[64], 4, 4);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
                 Clip(new Rect(0, 0, 32, 32), 8),
@@ -981,7 +981,7 @@ public sealed class RoundedRectangleTests
             PopCommand.Instance,
             new FillRectangleCommand(new Rect(24, 0, 4, 4), new Color(0, 255, 0))
         ]), 64, 64, false, resources.Images);
-        var binding = Assert.IsType<ImageRenderBinding>(resources.Images.Resolve(image));
+        var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         Assert.Equal(12, builder.VertexCount);
         Assert.Equal(18u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         AssertClipContainsShape(builder, new RoundedRectangle(new Rect(0, 0, 8, 8), CornerRadius.Zero));

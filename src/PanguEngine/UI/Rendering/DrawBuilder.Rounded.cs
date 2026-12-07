@@ -229,6 +229,37 @@ internal sealed partial class DrawBuilder
         shape.Contains(new Point(bounds.X + bounds.Width, bounds.Y + bounds.Height)) &&
         shape.Contains(new Point(bounds.X, bounds.Y + bounds.Height));
 
+    private static bool Intersects(RoundedRectangle shape, Rect bounds)
+    {
+        var overlap = IntersectBounds(shape.Bounds, bounds);
+        if (overlap.Width == 0 || overlap.Height == 0)
+            return false;
+        var right = overlap.X + overlap.Width;
+        var bottom = overlap.Y + overlap.Height;
+        var shapeRight = shape.Bounds.X + shape.Bounds.Width;
+        var shapeBottom = shape.Bounds.Y + shape.Bounds.Height;
+        if (right < shape.Bounds.X + shape.TopLeft.X && bottom < shape.Bounds.Y + shape.TopLeft.Y &&
+            !InsideCorner(right - shape.Bounds.X, bottom - shape.Bounds.Y, shape.TopLeft))
+            return false;
+        if (overlap.X > shapeRight - shape.TopRight.X && bottom < shape.Bounds.Y + shape.TopRight.Y &&
+            !InsideCorner(shapeRight - overlap.X, bottom - shape.Bounds.Y, shape.TopRight))
+            return false;
+        if (overlap.X > shapeRight - shape.BottomRight.X && overlap.Y > shapeBottom - shape.BottomRight.Y &&
+            !InsideCorner(shapeRight - overlap.X, shapeBottom - overlap.Y, shape.BottomRight))
+            return false;
+        if (right < shape.Bounds.X + shape.BottomLeft.X && overlap.Y > shapeBottom - shape.BottomLeft.Y &&
+            !InsideCorner(right - shape.Bounds.X, shapeBottom - overlap.Y, shape.BottomLeft))
+            return false;
+        return true;
+
+        static bool InsideCorner(double x, double y, Point radius)
+        {
+            var dx = (x - radius.X) / radius.X;
+            var dy = (y - radius.Y) / radius.Y;
+            return dx * dx + dy * dy <= 1;
+        }
+    }
+
     private static bool TryGetImageBounds(Rect bounds, DrawingState state, Scissor scissor,
         out Rect transformedBounds)
     {
@@ -323,6 +354,19 @@ internal sealed partial class DrawBuilder
                     return false;
                 if (node.Inner is { } inner &&
                     IntersectBounds(inner.Bounds, bounds) is { Width: > 0, Height: > 0 })
+                    return false;
+            }
+
+            return true;
+        }
+
+        internal bool Intersects(Rect bounds)
+        {
+            for (var node = this; node is not null; node = node.Parent)
+            {
+                if (!DrawBuilder.Intersects(node.Outer, bounds) ||
+                    node.Constraint is { } constraint && !DrawBuilder.Intersects(constraint, bounds) ||
+                    node.Inner is { } inner && DrawBuilder.Contains(inner, bounds))
                     return false;
             }
 
