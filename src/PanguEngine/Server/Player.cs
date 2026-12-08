@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
+using PanguEngine.Audio;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Entities;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Server;
 
@@ -44,6 +47,37 @@ public sealed class Player
     /// <remarks>Call from the server game thread.</remarks>
     public bool TrySendPacket(ClientboundPacket packet) =>
         PacketCodec.HasPlayId(packet) && Session.TrySendCustom(packet);
+
+    /// <summary>Requests a non-spatial sound on this player's client.</summary>
+    /// <param name="sound">The registered sound event.</param>
+    /// <param name="volume">The finite, non-negative volume multiplier.</param>
+    /// <param name="pitch">The finite, positive pitch multiplier.</param>
+    /// <remarks>Call from the server game thread.</remarks>
+    public void PlaySound(SoundEvent sound, float volume = 1, float pitch = 1)
+    {
+        if (!float.IsFinite(volume) || volume < 0)
+            throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be finite and non-negative.");
+        if (!float.IsFinite(pitch) || pitch <= 0)
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Pitch must be finite and positive.");
+        TrySendPacket(new PlaySoundPacket(sound, volume, pitch, Random.Shared.NextInt64()));
+    }
+
+    /// <summary>Requests a spatial sound on this player's client.</summary>
+    /// <param name="sound">The registered sound event.</param>
+    /// <param name="position">The world-space sound position.</param>
+    /// <param name="volume">The finite, non-negative volume multiplier.</param>
+    /// <param name="pitch">The finite, positive pitch multiplier.</param>
+    /// <remarks>Call from the server game thread.</remarks>
+    public void PlaySoundAt(SoundEvent sound, Vector3D<double> position, float volume = 1, float pitch = 1)
+    {
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+            throw new ArgumentOutOfRangeException(nameof(position), "Position components must be finite.");
+        if (!float.IsFinite(volume) || volume < 0)
+            throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be finite and non-negative.");
+        if (!float.IsFinite(pitch) || pitch <= 0)
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Pitch must be finite and positive.");
+        TrySendPacket(new PlaySoundAtPacket(sound, position, volume, pitch, Random.Shared.NextInt64()));
+    }
 
     private static Guid CreateOfflineId(string username)
     {

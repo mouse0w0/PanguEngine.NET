@@ -36,10 +36,18 @@ internal static class BuiltinPackets
 
     internal static readonly ClientboundPacketType BlockInteractionResult = ClientboundPacketType.Create(
         BlockInteractionResultPacket.Read, Packet.Write,
-        static (game, packet) => game.ApplyInteractionResult(packet.Result));
+        static (_, _) => { });
 
     internal static readonly ClientboundPacketType ClientboundHeartbeat = ClientboundPacketType.Create(
         static (ref _) => new ClientboundHeartbeatPacket(), static (_, ref _) => { }, static (_, _) => { });
+
+    internal static readonly ClientboundPacketType PlaySound = ClientboundPacketType.Create(
+        PlaySoundPacket.Read, Packet.Write,
+        static (game, packet) => game.PlaySound(packet.Sound, packet.Volume, packet.Pitch, packet.Seed));
+
+    internal static readonly ClientboundPacketType PlaySoundAt = ClientboundPacketType.Create(
+        PlaySoundAtPacket.Read, Packet.Write,
+        static (game, packet) => game.PlaySoundAt(packet.Sound, packet.Position, packet.Volume, packet.Pitch, packet.Seed));
 
     internal static void Register(IWritableRegistry<ServerboundPacketType> serverbound,
         IWritableRegistry<ClientboundPacketType> clientbound)
@@ -54,6 +62,8 @@ internal static class BuiltinPackets
         clientbound.Register(Key("world_update"), WorldUpdate);
         clientbound.Register(Key("block_interaction_result"), BlockInteractionResult);
         clientbound.Register(Key("heartbeat"), ClientboundHeartbeat);
+        clientbound.Register(Key("play_sound"), PlaySound);
+        clientbound.Register(Key("play_sound_at"), PlaySoundAt);
     }
 
     private static ResourceKey Key(string name) => ResourceKey.Create("pangu", name);

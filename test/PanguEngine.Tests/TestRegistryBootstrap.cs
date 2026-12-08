@@ -53,6 +53,7 @@ internal static class TestRegistryBootstrap
         Manager.FreezeAll();
         BuiltinIdTables.ServerboundPacket.Allocate();
         BuiltinIdTables.ClientboundPacket.Allocate();
+        BuiltinIdTables.SoundEvent.Allocate();
         typeof(Engine).GetProperty(nameof(Engine.RegistryManager))!.SetValue(null, Manager);
     }
 }

@@ -1,3 +1,4 @@
+using PanguEngine.Audio;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -38,6 +39,8 @@ public sealed class BlockInteractionTests
 
         var placed = Update(game, player, [request]);
 
+        Assert.Same(BuiltinSoundEvents.BlockPlace,
+            Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero)).Sound);
         Assert.True(Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result
             .IsSuccess);
         Assert.Equal(target, Assert.Single(placed.Changes).Position);
@@ -62,7 +65,7 @@ public sealed class BlockInteractionTests
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, "Player", names);
         session.EnableCustomPackets();
-        return (game, new Player(game, "Player", game.SpawnPlayerEntity(), session), connection);
+        return (game, game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session), connection);
     }
 
     private static WorldUpdatePacket Update(

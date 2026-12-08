@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
+using PanguEngine.Audio;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -634,6 +635,96 @@ public sealed class PacketCodecTests
     {
         var packet = new BlockInteractionResultPacket(new InteractionResult(
             (BlockOperation)operation, (InteractionStatus)status, default));
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Fact]
+    public void RegisteredSoundRoundTripsWithItsWorldPosition()
+    {
+        var packet = new PlaySoundAtPacket(
+            BuiltinSoundEvents.BlockPlace, new(1.25, -2.5, 3.75), 0.4f, 1.5f, long.MinValue);
+        var decoded = Assert.IsType<PlaySoundAtPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+
+        Assert.Equal(packet, decoded);
+        Assert.Same(BuiltinPackets.PlaySoundAt, decoded.Type);
+    }
+
+    [Fact]
+    public void RegisteredNonSpatialSoundRoundTripsWithPlaybackParameters()
+    {
+        var packet = new PlaySoundPacket(BuiltinSoundEvents.BlockPlace, 0.4f, 1.5f, long.MinValue);
+        var decoded = Assert.IsType<PlaySoundPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+
+        Assert.Equal(packet, decoded);
+        Assert.Same(BuiltinPackets.PlaySound, decoded.Type);
+    }
+
+    [Theory]
+    [InlineData("play_sound", false)]
+    [InlineData("play_sound", true)]
+    [InlineData("play_sound_at", false)]
+    [InlineData("play_sound_at", true)]
+    public void SoundPacketRejectsUnknownSoundIdIncludingEmptyMapping(string packetName, bool emptyMapping)
+    {
+        var ids = BuiltinIdTables.SoundEvent;
+        var original = ids.ExportMapping();
+        try
+        {
+            if (emptyMapping)
+                ids.Bind(new RegistryIdMapping(ids.Key, []));
+            var buffer = new ArrayBufferWriter<byte>();
+            var writer = new Writer(buffer);
+            writer.WriteVarUInt32(PlayId(packetName));
+            writer.WriteCount(ids.Count);
+            if (packetName == "play_sound_at")
+            {
+                writer.WriteDouble(1);
+                writer.WriteDouble(2);
+                writer.WriteDouble(3);
+            }
+            writer.WriteSingle(1);
+            writer.WriteSingle(1);
+            writer.WriteInt64(0);
+
+            Assert.Throws<InvalidDataException>(() =>
+                PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
+        }
+        finally
+        {
+            ids.Bind(original);
+        }
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 0, 0)]
+    [InlineData(0, double.PositiveInfinity, 0)]
+    [InlineData(0, 0, double.NegativeInfinity)]
+    public void SoundPacketRejectsNonFinitePosition(double x, double y, double z)
+    {
+        var packet = new PlaySoundAtPacket(BuiltinSoundEvents.BlockPlace, new(x, y, z), 1, 1, 0);
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Theory]
+    [InlineData(false, float.NaN, 1)]
+    [InlineData(false, -1, 1)]
+    [InlineData(false, 1, float.PositiveInfinity)]
+    [InlineData(false, 1, 0)]
+    [InlineData(true, float.NaN, 1)]
+    [InlineData(true, -1, 1)]
+    [InlineData(true, 1, float.PositiveInfinity)]
+    [InlineData(true, 1, 0)]
+    public void SoundPacketsRejectInvalidPlaybackParameters(bool spatial, float volume, float pitch)
+    {
+        ClientboundPacket packet = spatial
+            ? new PlaySoundAtPacket(BuiltinSoundEvents.BlockPlace, new(0, 0, 0), volume, pitch, 0)
+            : new PlaySoundPacket(BuiltinSoundEvents.BlockPlace, volume, pitch, 0);
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));

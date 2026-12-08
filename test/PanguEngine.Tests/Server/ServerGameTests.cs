@@ -1,3 +1,4 @@
+using PanguEngine.Audio;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -43,7 +44,11 @@ public sealed class ServerGameTests
             new InputStatePacket(0, 0, 0, 0)
         ]);
 
-        var results = new[] { ReadResult(connection), ReadResult(connection) };
+        var results = new[]
+        {
+            ReadResult(connection, BuiltinSoundEvents.BlockBreak),
+            ReadResult(connection, BuiltinSoundEvents.BlockBreak)
+        };
         Assert.Equal([first, second], results.Select(result => result.Position));
         Assert.All(results, result => Assert.True(result.IsSuccess));
         Assert.False(connection.TryReceive(out _));
@@ -65,7 +70,11 @@ public sealed class ServerGameTests
             new BlockInteractionPacket(BlockOperation.Break, -90, 0)
         ]);
 
-        var results = new[] { ReadResult(connection), ReadResult(connection) };
+        var results = new[]
+        {
+            ReadResult(connection, BuiltinSoundEvents.BlockPlace),
+            ReadResult(connection, BuiltinSoundEvents.BlockBreak)
+        };
         Assert.Equal([BlockOperation.Place, BlockOperation.Break], results.Select(result => result.Operation));
         Assert.All(results, result => Assert.True(result.IsSuccess));
         Assert.Equal(2, update.Changes.Count);
@@ -88,7 +97,7 @@ public sealed class ServerGameTests
             new BlockInteractionPacket(BlockOperation.Break, -90, 0)
         ]);
 
-        Assert.True(ReadResult(connection).IsSuccess);
+        Assert.True(ReadResult(connection, BuiltinSoundEvents.BlockBreak).IsSuccess);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         Assert.Equal(24.4, update.Players[0].Pose.Position.Z, 8);
         game.Destroy();
@@ -118,7 +127,7 @@ public sealed class ServerGameTests
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, "Player", names);
         session.EnableCustomPackets();
-        var player = new Player(game, "Player", game.SpawnPlayerEntity(), session);
+        var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
         return (game, player, game.CreateInitial(player.Entity.NetworkId), connection);
     }
 
@@ -129,6 +138,9 @@ public sealed class ServerGameTests
         return game.FinishTick();
     }
 
-    private static InteractionResult ReadResult(InMemoryConnection connection) =>
-        Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result;
+    private static InteractionResult ReadResult(InMemoryConnection connection, SoundEvent sound)
+    {
+        Assert.Same(sound, Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero)).Sound);
+        return Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result;
+    }
 }

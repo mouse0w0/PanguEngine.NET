@@ -47,6 +47,24 @@ public sealed class SoundEventTests
         Assert.Throws<ArgumentNullException>(() => new SoundEvent(null!));
     }
 
+    [Theory]
+    [InlineData(float.NaN, 1, 16, 1)]
+    [InlineData(-1, 1, 16, 1)]
+    [InlineData(16, 0, 16, 1)]
+    [InlineData(16, 1, float.PositiveInfinity, 1)]
+    [InlineData(16, 2, 1, 1)]
+    [InlineData(16, 1, 16, -1)]
+    public void SoundEventRejectsInvalidSpatialConfiguration(
+        float broadcastDistance,
+        float referenceDistance,
+        float maxDistance,
+        float rolloffFactor)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SoundEvent(BuiltinSoundCategories.SoundEffects,
+                broadcastDistance, referenceDistance, maxDistance, rolloffFactor));
+    }
+
     [Fact]
     public void Listener_RejectsDegenerateOrientation()
     {

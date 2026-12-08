@@ -9,7 +9,7 @@ public sealed class FlatWorldGeneratorTests
     [Fact]
     public void GenerateCreatesCenteredNineByNineChunkRegion()
     {
-        var world = new ServerWorld();
+        var world = new ServerWorld([]);
 
         FlatWorldGenerator.Generate(world);
 
@@ -28,7 +28,7 @@ public sealed class FlatWorldGeneratorTests
     [Fact]
     public void GenerateFillsFixedLayersAndLeavesOutsideAir()
     {
-        var world = new ServerWorld();
+        var world = new ServerWorld([]);
 
         FlatWorldGenerator.Generate(world);
 

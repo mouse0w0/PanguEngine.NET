@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using PanguEngine.Audio;
 using PanguEngine.Client.World;
 using PanguEngine.Client.Game;
 using PanguEngine.Modding;
@@ -556,8 +557,17 @@ public sealed class RemoteSessionTests
                 response = first.WaitForPacket(TimeSpan.FromSeconds(5));
             } while (response is WorldUpdatePacket);
 
-            Assert.True(Assert.IsType<BlockInteractionResultPacket>(response).Result.IsSuccess);
+            var sound = Assert.IsType<PlaySoundAtPacket>(response);
+            Assert.Same(BuiltinSoundEvents.BlockBreak, sound.Sound);
+            Assert.True(Assert.IsType<BlockInteractionResultPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)))
+                .Result.IsSuccess);
             var update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
+            ClientboundPacket otherResponse;
+            do
+            {
+                otherResponse = second.WaitForPacket(TimeSpan.FromSeconds(5));
+            } while (otherResponse is WorldUpdatePacket);
+            Assert.Equal(sound, Assert.IsType<PlaySoundAtPacket>(otherResponse));
             WorldUpdatePacket otherUpdate;
             do
             {

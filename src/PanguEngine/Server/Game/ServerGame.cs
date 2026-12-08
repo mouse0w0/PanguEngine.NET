@@ -1,3 +1,4 @@
+using PanguEngine.Audio;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
@@ -21,9 +22,9 @@ public sealed class ServerGame
 
     internal ServerGame()
     {
-        World = new ServerWorld();
-        FlatWorldGenerator.Generate(World);
         PlayerManager = new PlayerManager(this);
+        World = new ServerWorld(PlayerManager.OnlinePlayers);
+        FlatWorldGenerator.Generate(World);
     }
 
     /// <summary>The authoritative world, accessed only from the server thread.</summary>
@@ -113,6 +114,9 @@ public sealed class ServerGame
             : BuiltinBlocks.Stone.DefaultState;
         World.SetBlock(position, state);
         _changes.Add(new BlockChange(position, state));
+        World.PlaySoundAt(packet.Operation == BlockOperation.Break
+            ? BuiltinSoundEvents.BlockBreak
+            : BuiltinSoundEvents.BlockPlace, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
         return new InteractionResult(packet.Operation, InteractionStatus.Success, position);
     }
 

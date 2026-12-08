@@ -338,17 +338,22 @@ public sealed class ClientGame
         _connection!.TrySend(new InputStatePacket(movement.Y, movement.X, Camera.Yaw, Camera.Pitch));
     }
 
-    /// <summary>Plays feedback for a successful block operation.</summary>
-    /// <param name="result">The operation outcome received from the server.</param>
-    internal void ApplyInteractionResult(InteractionResult result)
-    {
-        if (!result.IsSuccess)
-            return;
-        _audio.PlayAt(result.Operation == BlockOperation.Break
-            ? BuiltinSoundEvents.BlockBreak
-            : BuiltinSoundEvents.BlockPlace, GetBlockCenter(result.Position));
-    }
+    /// <summary>Plays a non-spatial sound requested by the server.</summary>
+    /// <param name="sound">The registered sound event.</param>
+    /// <param name="volume">The non-negative volume multiplier.</param>
+    /// <param name="pitch">The positive pitch multiplier.</param>
+    /// <param name="seed">The playback seed interpreted using local sound resources.</param>
+    internal void PlaySound(SoundEvent sound, float volume, float pitch, long seed) =>
+        _audio.Play(sound, volume, pitch, seed);
 
-    private static Vector3D<double> GetBlockCenter(BlockPos position) =>
-        new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5);
+    /// <summary>Plays a spatial sound requested by the server.</summary>
+    /// <param name="sound">The registered sound event.</param>
+    /// <param name="position">The world-space sound position.</param>
+    /// <param name="volume">The non-negative volume multiplier.</param>
+    /// <param name="pitch">The positive pitch multiplier.</param>
+    /// <param name="seed">The playback seed interpreted using local sound resources.</param>
+    internal void PlaySoundAt(SoundEvent sound, Vector3D<double> position, float volume, float pitch, long seed) =>
+        _audio.PlayAt(sound, position,
+            sound.ReferenceDistance, sound.MaxDistance, sound.RolloffFactor,
+            volume, pitch, seed);
 }
