@@ -2,11 +2,13 @@ using PanguEngine.Audio;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Registries;
 using PanguEngine.Server.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
+using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Server.Game;
@@ -87,7 +89,7 @@ public sealed class ServerGame
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
-    internal static bool IsFinalInput(ServerboundPacket packet) => packet is InputStatePacket or BlockInteractionPacket;
+    internal static bool IsFinalInput(ServerboundPacket packet) => packet is InputStatePacket or InteractionPacket;
 
     internal static void ApplyInput(PlayerEntity player, InputStatePacket input)
     {
@@ -95,26 +97,33 @@ public sealed class ServerGame
         player.SetRotation(new RotationComponent(input.Yaw, input.Pitch));
     }
 
-    internal InteractionResult ApplyInteraction(PlayerEntity player, BlockInteractionPacket packet)
+    internal InteractionResult ApplyInteraction(Player player, InteractionPacket packet)
     {
-        var ray = new Ray3D<double>(player.Position.Current, EntityPoseMath.GetForward(packet.Yaw, packet.Pitch));
-        if (!BlockRaycaster.TryRaycast(World, ray, 5, out var hit))
-            return new InteractionResult(packet.Operation, InteractionStatus.NoHit, default);
+        var entity = player.Entity;
+        var ray = new Ray3D<double>(entity.Position.Current, EntityPoseMath.GetForward(packet.Yaw, packet.Pitch));
+        var hasHit = BlockRaycaster.TryRaycast(World, ray, 5, out var hit);
+        if (packet.Action == InteractionAction.Use)
+        {
+            var context = new ItemUseContext(player, ray, hasHit ? hit : null);
+            return entity.HeldItem.Use(context);
+        }
 
-        var position = packet.Operation == BlockOperation.Break
-            ? hit.BlockPosition
-            : hit.BlockPosition.Offset(hit.Face);
-        if (packet.Operation == BlockOperation.Place && !World.GetBlock(position).IsAir)
-            return new InteractionResult(packet.Operation, InteractionStatus.Occupied, position);
+        if (!hasHit)
+            return new InteractionResult(InteractionStatus.NoHit);
 
-        var state = packet.Operation == BlockOperation.Break
-            ? BuiltinBlocks.Air.DefaultState
-            : BuiltinBlocks.Stone.DefaultState;
-        World.SetBlock(position, state);
-        World.PlaySoundAt(packet.Operation == BlockOperation.Break
-            ? BuiltinSoundEvents.BlockBreak
-            : BuiltinSoundEvents.BlockPlace, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
-        return new InteractionResult(packet.Operation, InteractionStatus.Success, position);
+        if (packet.Action == InteractionAction.Pick)
+        {
+            var item = BuiltinItems.FindBlockItem(hit.BlockState.Block);
+            if (item is null)
+                return new InteractionResult(InteractionStatus.NoItem, hit.BlockPosition);
+            entity.HeldItem = item;
+            return new InteractionResult(InteractionStatus.Success, hit.BlockPosition);
+        }
+
+        World.SetBlock(hit.BlockPosition, BuiltinBlocks.Air.DefaultState);
+        var position = hit.BlockPosition;
+        World.PlaySoundAt(BuiltinSoundEvents.BlockBreak, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
+        return new InteractionResult(InteractionStatus.Success, position);
     }
 
     internal void Destroy() => World.Destroy();
@@ -126,7 +135,8 @@ public sealed class ServerGame
     }
 
     private PlayerState[] CapturePlayers() =>
-        _players.Select(entry => new PlayerState(entry.Key, GetPose(entry.Value))).ToArray();
+        _players.Select(entry => new PlayerState(entry.Key, GetPose(entry.Value),
+            BuiltinIdTables.Item.GetId(entry.Value.HeldItem))).ToArray();
 
     private static PlayerPose GetPose(PlayerEntity player)
     {

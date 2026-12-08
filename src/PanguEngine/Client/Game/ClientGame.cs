@@ -8,7 +8,6 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Server;
-using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 
@@ -307,11 +306,14 @@ public sealed class ClientGame
         return InputHandling.Handled;
     }
 
-    internal InputHandling HandleBreakBlock(InputActionEvent args) =>
-        HandleInteractionRequest(BlockOperation.Break, args);
+    internal InputHandling HandleAttack(InputActionEvent args) =>
+        HandleInteractionRequest(InteractionAction.Attack, args);
 
-    internal InputHandling HandlePlaceBlock(InputActionEvent args) =>
-        HandleInteractionRequest(BlockOperation.Place, args);
+    internal InputHandling HandleUse(InputActionEvent args) =>
+        HandleInteractionRequest(InteractionAction.Use, args);
+
+    internal InputHandling HandlePick(InputActionEvent args) =>
+        HandleInteractionRequest(InteractionAction.Pick, args);
 
     internal InputHandling HandleCapturePointer(InputActionEvent args)
     {
@@ -320,13 +322,14 @@ public sealed class ClientGame
         return _input.TryCapturePointer() ? InputHandling.Handled : InputHandling.Pass;
     }
 
-    private InputHandling HandleInteractionRequest(BlockOperation operation, InputActionEvent args)
+    private InputHandling HandleInteractionRequest(InteractionAction action, InputActionEvent args)
     {
         if (CanSubmitInput && args.Phase == InputActionPhase.Started)
         {
-            _connection!.TrySend(new BlockInteractionPacket(operation, Camera.Yaw, Camera.Pitch));
+            _connection!.TrySend(new InteractionPacket(action, Camera.Yaw, Camera.Pitch));
             return InputHandling.Handled;
         }
+
         return InputHandling.Pass;
     }
 

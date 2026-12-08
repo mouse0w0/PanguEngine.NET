@@ -11,6 +11,9 @@ public static class RegistryKeys
     /// <summary>The key of the block registry.</summary>
     public static ResourceKey Block { get; } = ResourceKey.Create("pangu", "block");
 
+    /// <summary>The key of the item registry.</summary>
+    public static ResourceKey Item { get; } = ResourceKey.Create("pangu", "item");
+
     /// <summary>The key of the sound category registry.</summary>
     public static ResourceKey SoundCategory { get; } = ResourceKey.Create("pangu", "sound_category");
 

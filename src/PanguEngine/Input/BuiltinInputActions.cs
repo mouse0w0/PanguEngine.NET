@@ -27,13 +27,17 @@ public static class BuiltinInputActions
             new Vector2D<double>(1, 1))
     ]);
 
-    /// <summary>The block breaking action.</summary>
-    public static InputAction BreakBlock { get; } = new(InputValueType.Button,
+    /// <summary>The attack action.</summary>
+    public static InputAction Attack { get; } = new(InputValueType.Button,
         [InputBinding.Button("default", BuiltinInputContexts.Game, MouseButton.Left)]);
 
-    /// <summary>The block placement action.</summary>
-    public static InputAction PlaceBlock { get; } = new(InputValueType.Button,
+    /// <summary>The item use action.</summary>
+    public static InputAction Use { get; } = new(InputValueType.Button,
         [InputBinding.Button("default", BuiltinInputContexts.Game, MouseButton.Right)]);
+
+    /// <summary>The target item picking action.</summary>
+    public static InputAction Pick { get; } = new(InputValueType.Button,
+        [InputBinding.Button("default", BuiltinInputContexts.Game, MouseButton.Middle)]);
 
     /// <summary>The pointer capture action.</summary>
     public static InputAction CapturePointer { get; } = new(InputValueType.Button,
@@ -54,8 +58,9 @@ public static class BuiltinInputActions
     {
         registry.Register(ResourceKey.Create("pangu", "move"), Move);
         registry.Register(ResourceKey.Create("pangu", "look"), Look);
-        registry.Register(ResourceKey.Create("pangu", "break_block"), BreakBlock);
-        registry.Register(ResourceKey.Create("pangu", "place_block"), PlaceBlock);
+        registry.Register(ResourceKey.Create("pangu", "attack"), Attack);
+        registry.Register(ResourceKey.Create("pangu", "use"), Use);
+        registry.Register(ResourceKey.Create("pangu", "pick"), Pick);
         registry.Register(ResourceKey.Create("pangu", "capture_pointer"), CapturePointer);
         registry.Register(ResourceKey.Create("pangu", "toggle_pause"), TogglePause);
         registry.Register(ResourceKey.Create("pangu", "toggle_debug_info"), ToggleDebugInfo);

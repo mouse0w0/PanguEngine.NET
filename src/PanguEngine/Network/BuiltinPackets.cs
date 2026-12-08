@@ -13,10 +13,10 @@ internal static class BuiltinPackets
         InputStatePacket.Read, Packet.Write,
         static (player, packet) => ServerGame.ApplyInput(player.Entity, packet));
 
-    internal static readonly ServerboundPacketType BlockInteraction = ServerboundPacketType.Create(
-        BlockInteractionPacket.Read, Packet.Write,
+    internal static readonly ServerboundPacketType Interaction = ServerboundPacketType.Create(
+        InteractionPacket.Read, Packet.Write,
         static (player, packet) => player.TrySendPacket(
-            new BlockInteractionResultPacket(player.Game.ApplyInteraction(player.Entity, packet))));
+            new InteractionResultPacket(packet.Action, player.Game.ApplyInteraction(player, packet))));
 
     internal static readonly ServerboundPacketType ServerboundHeartbeat = ServerboundPacketType.Create(
         static (ref _) => new ServerboundHeartbeatPacket(), static (_, ref _) => { }, static (_, _) => { });
@@ -34,8 +34,8 @@ internal static class BuiltinPackets
         WorldUpdatePacket.Read, Packet.Write,
         static (game, packet) => game.ApplyWorldUpdate(packet, game.DisplayTimeSeconds));
 
-    internal static readonly ClientboundPacketType BlockInteractionResult = ClientboundPacketType.Create(
-        BlockInteractionResultPacket.Read, Packet.Write,
+    internal static readonly ClientboundPacketType InteractionResult = ClientboundPacketType.Create(
+        InteractionResultPacket.Read, Packet.Write,
         static (_, _) => { });
 
     internal static readonly ClientboundPacketType ClientboundHeartbeat = ClientboundPacketType.Create(
@@ -47,20 +47,21 @@ internal static class BuiltinPackets
 
     internal static readonly ClientboundPacketType PlaySoundAt = ClientboundPacketType.Create(
         PlaySoundAtPacket.Read, Packet.Write,
-        static (game, packet) => game.PlaySoundAt(packet.Sound, packet.Position, packet.Volume, packet.Pitch, packet.Seed));
+        static (game, packet) =>
+            game.PlaySoundAt(packet.Sound, packet.Position, packet.Volume, packet.Pitch, packet.Seed));
 
     internal static void Register(IWritableRegistry<ServerboundPacketType> serverbound,
         IWritableRegistry<ClientboundPacketType> clientbound)
     {
         serverbound.Register(Key("input_state"), InputState);
-        serverbound.Register(Key("block_interaction"), BlockInteraction);
+        serverbound.Register(Key("interaction"), Interaction);
         serverbound.Register(Key("heartbeat"), ServerboundHeartbeat);
 
         clientbound.Register(Key("disconnect"), Disconnect);
         clientbound.Register(Key("initial_world_state"), InitialWorldState);
         clientbound.Register(Key("chunk_data"), ChunkData);
         clientbound.Register(Key("world_update"), WorldUpdate);
-        clientbound.Register(Key("block_interaction_result"), BlockInteractionResult);
+        clientbound.Register(Key("interaction_result"), InteractionResult);
         clientbound.Register(Key("heartbeat"), ClientboundHeartbeat);
         clientbound.Register(Key("play_sound"), PlaySound);
         clientbound.Register(Key("play_sound_at"), PlaySoundAt);

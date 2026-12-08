@@ -8,12 +8,15 @@ using PanguEngine.Registries;
 using PanguEngine.Tests.Network;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
+using PanguEngine.World.Items;
 
 namespace PanguEngine.Tests;
 
 internal static class TestRegistryBootstrap
 {
     internal static readonly object CustomIdValue = new();
+    internal static readonly Item NonPlaceableItem = new();
+    internal static readonly SoundEvent ItemUseSound = new(BuiltinSoundCategories.SoundEffects);
 
     internal static readonly Block StatefulBlock = new(
         BlockProperty.CreateBoolean("powered"), BlockProperty.CreateInteger("level", 0, 2));
@@ -42,10 +45,14 @@ internal static class TestRegistryBootstrap
         Manager.RegisterIdTable(CustomIdTable);
         BuiltinHuds.Register(BuiltinRegistries.Hud);
         BuiltinBlocks.Register(BuiltinRegistries.Block);
+        BuiltinItems.Register(BuiltinRegistries.Item);
+        BuiltinRegistries.Item.Register(ResourceKey.Parse("test:stateful_block"), new BlockItem(StatefulBlock));
+        BuiltinRegistries.Item.Register(ResourceKey.Parse("test:non_placeable"), NonPlaceableItem);
         BuiltinRegistries.Block.Register(ResourceKey.Parse("test:stateful_block"), StatefulBlock);
         BuiltinRegistries.Block.Register(ResourceKey.Parse("test:palette_block"), PaletteBlock);
         BuiltinSoundCategories.Register(BuiltinRegistries.SoundCategory);
         BuiltinSoundEvents.Register(BuiltinRegistries.SoundEvent);
+        BuiltinRegistries.SoundEvent.Register(ResourceKey.Parse("test:item_use"), ItemUseSound);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
         BuiltinEntityComponents.Register(BuiltinRegistries.EntityComponentType);
@@ -53,6 +60,7 @@ internal static class TestRegistryBootstrap
         Manager.FreezeAll();
         BuiltinIdTables.ServerboundPacket.Allocate();
         BuiltinIdTables.ClientboundPacket.Allocate();
+        BuiltinIdTables.Item.Allocate();
         BuiltinIdTables.SoundEvent.Allocate();
         typeof(Engine).GetProperty(nameof(Engine.RegistryManager))!.SetValue(null, Manager);
     }

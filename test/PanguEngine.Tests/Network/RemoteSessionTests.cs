@@ -2,8 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Audio;
-using PanguEngine.Client.World;
 using PanguEngine.Client.Game;
+using PanguEngine.Client.World;
 using PanguEngine.Modding;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
@@ -33,11 +33,13 @@ public sealed class RemoteSessionTests
             {
                 var endpoint = (IPEndPoint)listener.LocalEndpoint;
                 var game = ClientGameTests.CreateGame();
-                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), []);
+                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port),
+                    []);
                 using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
                 var frame = await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token);
                 Assert.NotNull(frame);
-                Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
+                Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake,
+                    frame!.Value.Span));
 
                 game.RequestClose();
                 await running;
@@ -71,10 +73,12 @@ public sealed class RemoteSessionTests
                 var engine = ClientGameTests.CreateEngine();
                 var game = new ClientGame(engine);
                 var loading = new ClientGameTests.TestStatusDisplay();
-                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), [], loading);
+                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), [],
+                    loading);
                 var transport = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
                 var server = new TcpServerConnection(transport);
-                var preparing = server.PrepareAsync(new ContentManifestPacket(manager.ExportIdMappings()), [], new PlayerNames());
+                var preparing = server.PrepareAsync(new ContentManifestPacket(manager.ExportIdMappings()), [],
+                    new PlayerNames());
                 try
                 {
                     Assert.True((await preparing.WaitAsync(stop.Token)).IsReady);
@@ -83,6 +87,7 @@ public sealed class RemoteSessionTests
                         stop.Token.ThrowIfCancellationRequested();
                         await Task.Yield();
                     }
+
                     await Task.Yield();
                     Assert.False(game.IsPlaying);
                     Assert.Null(engine.Game);
@@ -90,7 +95,7 @@ public sealed class RemoteSessionTests
                     if (cancel)
                         game.RequestClose();
                     else
-                        Assert.True(server.TrySend(new WorldUpdatePacket(0, [new(1, default)], [])));
+                        Assert.True(server.TrySend(new WorldUpdatePacket(0, [new(1, default, 0)], [])));
                     await running;
                     if (cancel)
                         Assert.Null(game.FailureReason);
@@ -178,8 +183,8 @@ public sealed class RemoteSessionTests
         var names = new PlayerNames();
         names.Reserve("Alice");
         var session = new RemoteSession(connection, "Alice", names);
-        var place = new BlockInteractionPacket(BlockOperation.Place, 0, 0);
-        var remove = new BlockInteractionPacket(BlockOperation.Break, 0, 0);
+        var place = new InteractionPacket(InteractionAction.Use, 0, 0);
+        var remove = new InteractionPacket(InteractionAction.Attack, 0, 0);
         var input = new InputStatePacket(0, 0, 0, 0);
         Assert.True(connection.TrySend(place));
         Assert.True(connection.TrySend(remove));
@@ -550,7 +555,7 @@ public sealed class RemoteSessionTests
 
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(reply));
 
-            Assert.True(first.TrySend(new BlockInteractionPacket(BlockOperation.Break, -90, 0)));
+            Assert.True(first.TrySend(new InteractionPacket(InteractionAction.Attack, -90, 0)));
             ClientboundPacket response;
             do
             {
@@ -559,7 +564,7 @@ public sealed class RemoteSessionTests
 
             var sound = Assert.IsType<PlaySoundAtPacket>(response);
             Assert.Same(BuiltinSoundEvents.BlockBreak, sound.Sound);
-            Assert.True(Assert.IsType<BlockInteractionResultPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)))
+            Assert.True(Assert.IsType<InteractionResultPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)))
                 .Result.IsSuccess);
             var update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
             ClientboundPacket otherResponse;
@@ -567,6 +572,7 @@ public sealed class RemoteSessionTests
             {
                 otherResponse = second.WaitForPacket(TimeSpan.FromSeconds(5));
             } while (otherResponse is WorldUpdatePacket);
+
             Assert.Equal(sound, Assert.IsType<PlaySoundAtPacket>(otherResponse));
             WorldUpdatePacket otherUpdate;
             do

@@ -2,6 +2,7 @@ using PanguEngine.Audio;
 using PanguEngine.Network.Packets;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
+using PanguEngine.World.Items;
 
 namespace PanguEngine.Registries;
 
@@ -13,11 +14,15 @@ public static class BuiltinIdTables
     /// <summary>The current block identifiers.</summary>
     public static readonly RegistryIdTable<Block> Block = new(BuiltinRegistries.Block);
 
+    /// <summary>The current item identifiers.</summary>
+    public static readonly RegistryIdTable<Item> Item = new(BuiltinRegistries.Item);
+
     /// <summary>The current entity type identifiers.</summary>
     public static readonly RegistryIdTable<EntityType> EntityType = new(BuiltinRegistries.EntityType);
 
     /// <summary>The current entity component type identifiers.</summary>
-    public static readonly RegistryIdTable<ComponentType> EntityComponentType = new(BuiltinRegistries.EntityComponentType);
+    public static readonly RegistryIdTable<ComponentType> EntityComponentType =
+        new(BuiltinRegistries.EntityComponentType);
 
     /// <summary>The current sound category identifiers.</summary>
     public static readonly RegistryIdTable<SoundCategory> SoundCategory = new(BuiltinRegistries.SoundCategory);
@@ -36,6 +41,7 @@ public static class BuiltinIdTables
     internal static void Register(RegistryManager manager)
     {
         manager.RegisterIdTable(Block);
+        manager.RegisterIdTable(Item);
         manager.RegisterIdTable(EntityType);
         manager.RegisterIdTable(EntityComponentType);
         manager.RegisterIdTable(SoundCategory);

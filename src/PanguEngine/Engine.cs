@@ -9,6 +9,7 @@ using PanguEngine.Registries;
 using PanguEngine.Resources;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
+using PanguEngine.World.Items;
 
 namespace PanguEngine;
 
@@ -67,6 +68,7 @@ public static class Engine
         BuiltinPackets.Register(BuiltinRegistries.ServerboundPacket, BuiltinRegistries.ClientboundPacket);
         BuiltinHuds.Register(BuiltinRegistries.Hud);
         BuiltinBlocks.Register(BuiltinRegistries.Block);
+        BuiltinItems.Register(BuiltinRegistries.Item);
         BuiltinSoundCategories.Register(BuiltinRegistries.SoundCategory);
         BuiltinSoundEvents.Register(BuiltinRegistries.SoundEvent);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);

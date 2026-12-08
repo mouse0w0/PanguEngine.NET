@@ -44,12 +44,13 @@ internal static class PacketData
         {
             writer.WriteVarUInt32(player.NetworkId);
             WritePose(ref writer, player.Pose);
+            writer.WriteCount(player.HeldItemId);
         }
     }
 
     internal static PlayerState[] ReadPlayers(ref Reader reader)
     {
-        var count = reader.ReadCount(Math.Min(NetworkLimits.MaxConnections, reader.RemainingLength / 41));
+        var count = reader.ReadCount(Math.Min(NetworkLimits.MaxConnections, reader.RemainingLength / 42));
         var players = new PlayerState[count];
         var ids = new HashSet<uint>();
         for (var i = 0; i < count; i++)
@@ -57,8 +58,13 @@ internal static class PacketData
             var id = reader.ReadVarUInt32();
             if (!ids.Add(id))
                 throw new InvalidDataException("Duplicate player network identifier.");
-            players[i] = new PlayerState(id, ReadPose(ref reader));
+            var pose = ReadPose(ref reader);
+            var heldItemId = reader.ReadVarUInt32();
+            if (heldItemId >= (uint)BuiltinIdTables.Item.Count)
+                throw new InvalidDataException("Unknown held item identifier.");
+            players[i] = new PlayerState(id, pose, (int)heldItemId);
         }
+
         return players;
     }
 

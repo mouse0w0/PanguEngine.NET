@@ -1,5 +1,6 @@
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Registries;
 using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -120,7 +121,10 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
                     .Add(BuiltinEntityComponents.MoveIntent, default), state.NetworkId);
                 _players.Add(state.NetworkId, player);
             }
+
+            player.HeldItem = BuiltinIdTables.Item.Get(state.HeldItemId);
         }
+
         foreach (var id in _players.Keys.Where(id => !present.Contains(id)).ToArray())
         {
             Entities.Destroy(_players[id].Handle);

@@ -67,7 +67,7 @@ public sealed class ServerGameTests
         var second = new BlockPos(8, 22, 21);
         world.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
         world.SetBlock(second, BuiltinBlocks.Stone.DefaultState);
-        var click = new BlockInteractionPacket(BlockOperation.Break, -90, 0);
+        var click = new InteractionPacket(InteractionAction.Attack, -90, 0);
 
         var update = Update(game, player, [
             click,
@@ -80,8 +80,8 @@ public sealed class ServerGameTests
             ReadResult(connection, BuiltinSoundEvents.BlockBreak),
             ReadResult(connection, BuiltinSoundEvents.BlockBreak)
         };
-        Assert.Equal([first, second], results.Select(result => result.Position));
-        Assert.All(results, result => Assert.True(result.IsSuccess));
+        Assert.Equal([first, second], results.Select(result => result.Result.Position));
+        Assert.All(results, result => Assert.True(result.Result.IsSuccess));
         Assert.False(connection.TryReceive(out _));
         Assert.Equal([first, second], update.Changes.Select(change => change.Position));
         Assert.True(world.GetBlock(first).IsAir);
@@ -97,17 +97,22 @@ public sealed class ServerGameTests
         world.SetBlock(new BlockPos(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
-            new BlockInteractionPacket(BlockOperation.Place, -90, 0),
-            new BlockInteractionPacket(BlockOperation.Break, -90, 0)
+            new InteractionPacket(InteractionAction.Use, -90, 0),
+            new InteractionPacket(InteractionAction.Attack, -90, 0)
         ]);
 
-        var results = new[]
-        {
-            ReadResult(connection, BuiltinSoundEvents.BlockPlace),
-            ReadResult(connection, BuiltinSoundEvents.BlockBreak)
-        };
-        Assert.Equal([BlockOperation.Place, BlockOperation.Break], results.Select(result => result.Operation));
-        Assert.All(results, result => Assert.True(result.IsSuccess));
+        var placeSound = Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var placed = Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var breakSound = Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var broken = Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(InteractionAction.Use, placed.Action);
+        Assert.Equal(InteractionAction.Attack, broken.Action);
+        Assert.True(placed.Result.IsSuccess);
+        Assert.True(broken.Result.IsSuccess);
+        Assert.Same(BuiltinSoundEvents.BlockPlace, placeSound.Sound);
+        Assert.Same(BuiltinSoundEvents.BlockBreak, breakSound.Sound);
+        Assert.Equal(placeSound.Position, breakSound.Position);
+        Assert.False(connection.TryReceive(out _));
         Assert.Equal(2, update.Changes.Count);
         Assert.Equal(update.Changes[0].Position, update.Changes[1].Position);
         Assert.Same(BuiltinBlocks.Stone.DefaultState, update.Changes[0].State);
@@ -125,10 +130,10 @@ public sealed class ServerGameTests
 
         var update = Update(game, player, [
             new InputStatePacket(-1, 0, -90, 0),
-            new BlockInteractionPacket(BlockOperation.Break, -90, 0)
+            new InteractionPacket(InteractionAction.Attack, -90, 0)
         ]);
 
-        Assert.True(ReadResult(connection, BuiltinSoundEvents.BlockBreak).IsSuccess);
+        Assert.True(ReadResult(connection, BuiltinSoundEvents.BlockBreak).Result.IsSuccess);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         Assert.Equal(24.4, update.Players[0].Pose.Position.Z, 8);
         game.Destroy();
@@ -169,9 +174,9 @@ public sealed class ServerGameTests
         return game.FinishTick();
     }
 
-    private static InteractionResult ReadResult(InMemoryConnection connection, SoundEvent sound)
+    private static InteractionResultPacket ReadResult(InMemoryConnection connection, SoundEvent sound)
     {
         Assert.Same(sound, Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero)).Sound);
-        return Assert.IsType<BlockInteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result;
+        return Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero));
     }
 }

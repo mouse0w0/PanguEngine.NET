@@ -64,7 +64,7 @@ public sealed class InputRegistryTests
             BuiltinInputActions.Move.Bindings.Select(binding => binding.Name));
         Assert.True(
             BuiltinInputActions.CapturePointer.Bindings[0].Priority >
-            BuiltinInputActions.BreakBlock.Bindings[0].Priority);
+            BuiltinInputActions.Attack.Bindings[0].Priority);
         Assert.Same(BuiltinInputContexts.Game, BuiltinInputActions.TogglePause.Bindings[0].Context);
         Assert.Same(BuiltinInputContexts.Ui, BuiltinInputActions.TogglePause.Bindings[1].Context);
     }

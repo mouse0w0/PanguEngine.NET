@@ -4,6 +4,7 @@ using PanguEngine.Input;
 using PanguEngine.Network.Packets;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
+using PanguEngine.World.Items;
 
 namespace PanguEngine.Registries;
 
@@ -15,6 +16,9 @@ public static class BuiltinRegistries
     /// <summary>The built-in block registry.</summary>
     public static readonly DefaultedRegistry<Block> Block =
         new(RegistryKeys.Block, ResourceKey.Create("pangu", "air"));
+
+    /// <summary>The built-in item registry.</summary>
+    public static readonly Registry<Item> Item = new(RegistryKeys.Item, World.Items.Item.ValidateRegistration);
 
     /// <summary>The built-in sound category registry.</summary>
     public static readonly Registry<SoundCategory> SoundCategory = new(RegistryKeys.SoundCategory);
@@ -54,6 +58,7 @@ public static class BuiltinRegistries
     internal static void Register(RegistryManager manager)
     {
         manager.Register(Block);
+        manager.Register(Item);
         manager.Register(SoundCategory);
         manager.Register(SoundEvent);
         manager.Register(Hud);

@@ -55,7 +55,8 @@ public sealed class ClientEngineTests
             click.Invoke(nextPanel.Children.OfType<Button>().Single(button => Equals(button.Content, "连接服务器")), null);
             var nextConnection = Assert.IsType<ConnectionMenu>(ui.CurrentScene);
             Assert.NotSame(connection, nextConnection);
-            var nextConnectionPanel = Assert.Single(Assert.IsType<Panel>(nextConnection.Root).Children.OfType<StackPanel>());
+            var nextConnectionPanel =
+                Assert.Single(Assert.IsType<Panel>(nextConnection.Root).Children.OfType<StackPanel>());
             var nextInputs = nextConnectionPanel.Children.OfType<TextBox>().ToArray();
             Assert.Equal("[::1]:25000", nextInputs[0].Text);
             Assert.Equal("Bob", nextInputs[1].Text);
@@ -85,9 +86,10 @@ public sealed class ClientEngineTests
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
         if (published)
         {
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default)]));
+            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
             engine.PublishGame(game);
         }
+
         if (failed)
             typeof(ClientGame).GetProperty(nameof(ClientGame.FailureReason),
                 BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(game, "connection ended");
@@ -106,6 +108,7 @@ public sealed class ClientEngineTests
                 Assert.Null(engine.Game);
                 connectionOpens++;
             }
+
             if (scene is MainMenu)
             {
                 Assert.Null(engine.Game);
@@ -131,7 +134,8 @@ public sealed class ClientEngineTests
                     var escape = new InputActionEvent(BuiltinInputActions.TogglePause, BuiltinInputContexts.Ui,
                         InputActionPhase.Started, default, null);
                     var togglePause = typeof(ClientEngine).GetMethod("HandleTogglePause", flags)!;
-                    Assert.Equal(InputHandling.Handled, Assert.IsType<InputHandling>(togglePause.Invoke(engine, [escape])));
+                    Assert.Equal(InputHandling.Handled,
+                        Assert.IsType<InputHandling>(togglePause.Invoke(engine, [escape])));
                 }
                 else
                 {
@@ -139,6 +143,7 @@ public sealed class ClientEngineTests
                     click.Invoke(back, null);
                 }
             }
+
             Assert.Equal(returnToConnection ? 1 : 0, connectionOpens);
             Assert.Equal(returnToConnection ? 0 : 1, mainMenuOpens);
             if (returnToConnection)
@@ -197,7 +202,8 @@ public sealed class ClientEngineTests
                         var loading = Assert.IsType<StatusMenu>(ui.CurrentScene);
                         var escape = new InputActionEvent(BuiltinInputActions.TogglePause, BuiltinInputContexts.Ui,
                             InputActionPhase.Started, default, null);
-                        Assert.Equal(InputHandling.Handled, Assert.IsType<InputHandling>(togglePause.Invoke(engine, [escape])));
+                        Assert.Equal(InputHandling.Handled,
+                            Assert.IsType<InputHandling>(togglePause.Invoke(engine, [escape])));
                         Assert.Same(loading, ui.CurrentScene);
                         Assert.False(running.IsCompleted);
                         Assert.False(game.IsPlaying);
@@ -222,6 +228,7 @@ public sealed class ClientEngineTests
                         if (attempt == 1)
                             Assert.Same(scene, ui.CurrentScene);
                     }
+
                     Assert.Null(engine.Game);
                     Assert.Null(runningGame.GetValue(engine));
                     Assert.Null(gameTask.GetValue(engine));
@@ -238,10 +245,12 @@ public sealed class ClientEngineTests
                             Assert.Null(runningGame.GetValue(engine));
                             Assert.Same(scene, ui.CurrentScene);
                         }
+
                         engine.BeginGame("Alice", new NetworkAddress("localhost", 20202));
                         Assert.Null(runningGame.GetValue(engine));
                         Assert.Same(scene, ui.CurrentScene);
                     }
+
                     previousGame = game;
                 }
             });

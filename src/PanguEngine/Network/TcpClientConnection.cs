@@ -24,12 +24,16 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         packet = null;
         if (!connection.TryPeek(out var frame))
             return false;
-        try { packet = PacketCodec.ReadClientbound(_phase, frame.Span); }
+        try
+        {
+            packet = PacketCodec.ReadClientbound(_phase, frame.Span);
+        }
         catch (Exception error) when (error is InvalidDataException or EndOfStreamException or DecoderFallbackException)
         {
             connection.Close(error.Message);
             throw new ConnectionClosedException(error.Message);
         }
+
         connection.Consume();
         return true;
     }
@@ -86,6 +90,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             cancellationToken.ThrowIfCancellationRequested();
             throw new ConnectionClosedException($"Could not connect to {host}:{port}: {error.Message}");
         }
+
         return new TcpClientConnection(new TcpConnection(client));
     }
 
@@ -149,6 +154,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             if (pending is DisconnectPacket disconnected)
                 throw new ConnectionClosedException(disconnected.Reason);
         }
+
         throw new ConnectionClosedException(connection.CloseReason);
     }
 
@@ -156,7 +162,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
     {
         var ids = BuiltinIdTables.ServerboundPacket;
         if (!ids.TryGetId(BuiltinPackets.InputState, out _) ||
-            !ids.TryGetId(BuiltinPackets.BlockInteraction, out _) ||
+            !ids.TryGetId(BuiltinPackets.Interaction, out _) ||
             !ids.TryGetId(BuiltinPackets.ServerboundHeartbeat, out _))
             throw new InvalidDataException("The server mapping omits a required client packet.");
     }

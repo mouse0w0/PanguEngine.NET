@@ -9,17 +9,58 @@ using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using PanguEngine.Server;
-using PanguEngine.Client.Game;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
+using PanguEngine.World.Items;
 
 namespace PanguEngine.Tests.Network;
 
 [Collection("Network globals")]
 public sealed class PacketCodecTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void InteractionRequestRoundTrips(int action)
+    {
+        var packet = new InteractionPacket((InteractionAction)action, 45, 10);
+        Assert.Equal(packet, PacketCodec.ReadServerbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+    }
+
+    [Fact]
+    public void InteractionRequestRejectsUnknownAction()
+    {
+        var packet = new InteractionPacket((InteractionAction)3, 45, 10);
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayerStateRejectsUnknownHeldItemIdIncludingEmptyMapping(bool emptyMapping)
+    {
+        var ids = BuiltinIdTables.Item;
+        var original = ids.ExportMapping();
+        try
+        {
+            if (emptyMapping)
+                ids.Bind(new RegistryIdMapping(ids.Key, []));
+            var update = new WorldUpdatePacket(0, [new(1, default, ids.Count)], []);
+            var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
+            Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+        }
+        finally
+        {
+            ids.Bind(original);
+        }
+    }
+
     [Fact]
     public async Task InvalidUsernameEncodingClosesTheEstablishedConnection()
     {
@@ -138,7 +179,8 @@ public sealed class PacketCodecTests
     [InlineData(uint.MaxValue, 5)]
     public void PlayerNetworkIdsRoundTripUsingVariableLengthEncoding(uint networkId, int byteCount)
     {
-        var state = new PlayerState(networkId, new PlayerPose(new(1, 2, 3), 45, 10));
+        var state = new PlayerState(networkId, new PlayerPose(new(1, 2, 3), 45, 10),
+            BuiltinIdTables.Item.GetId(BuiltinItems.Dirt));
         var initial = new InitialWorldStatePacket(7, networkId, 0.05, [state]);
         var encodedInitial = PacketCodec.Encode(ConnectionPhase.Play, initial);
         var decodedInitial =
@@ -147,7 +189,7 @@ public sealed class PacketCodecTests
 
         Assert.Equal(networkId, decodedInitial.PlayerNetworkId);
         Assert.Equal(state, Assert.Single(decodedInitial.Players));
-        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 40, encodedInitial.Length);
+        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 40 + 1, encodedInitial.Length);
 
         var update = new WorldUpdatePacket(8, [state], []);
         var encodedUpdate = PacketCodec.Encode(ConnectionPhase.Play, update);
@@ -155,7 +197,7 @@ public sealed class PacketCodecTests
             Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encodedUpdate.Span));
 
         Assert.Equal(state, Assert.Single(decodedUpdate.Players));
-        Assert.Equal(1 + 8 + 1 + byteCount + 40 + 1, encodedUpdate.Length);
+        Assert.Equal(1 + 8 + 1 + byteCount + 40 + 1 + 1, encodedUpdate.Length);
     }
 
     [Theory]
@@ -164,7 +206,7 @@ public sealed class PacketCodecTests
     public void InitialWorldRejectsMissingControlledPlayer(uint networkId)
     {
         var initial = PacketCodec.Encode(ConnectionPhase.Play,
-            new InitialWorldStatePacket(0, networkId, 0.05, [new(1, default)]));
+            new InitialWorldStatePacket(0, networkId, 0.05, [new(1, default, 0)]));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, initial.Span));
     }
@@ -173,7 +215,7 @@ public sealed class PacketCodecTests
     public void PlayerListRejectsDuplicateNetworkIds()
     {
         var update = PacketCodec.Encode(ConnectionPhase.Play,
-            new WorldUpdatePacket(0, [new(0, default), new(0, default)], []));
+            new WorldUpdatePacket(0, [new(0, default, 0), new(0, default, 0)], []));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, update.Span));
     }
@@ -611,40 +653,57 @@ public sealed class PacketCodecTests
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(1, 1)]
-    [InlineData(1, 2)]
-    public void BlockInteractionResultRoundTripsThroughItsRegisteredPacket(int operation, int status)
+    [InlineData(0, 0, true)]
+    [InlineData(1, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(1, 2, true)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, 3, true)]
+    [InlineData(1, 4, false)]
+    public void InteractionResultRoundTripsThroughItsRegisteredPacket(int action, int status, bool hasPosition)
     {
-        var packet = new BlockInteractionResultPacket(new InteractionResult(
-            (BlockOperation)operation, (InteractionStatus)status, new BlockPos(-1, 64, 2)));
+        var packet = new InteractionResultPacket((InteractionAction)action,
+            new InteractionResult((InteractionStatus)status, hasPosition ? new BlockPos(-1, 64, 2) : null));
 
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
         var decoded =
-            Assert.IsType<BlockInteractionResultPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            Assert.IsType<InteractionResultPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
                 encoded.Span));
 
         Assert.Equal(packet, decoded);
-        Assert.Same(BuiltinPackets.BlockInteractionResult, decoded.Type);
+        Assert.Same(BuiltinPackets.InteractionResult, decoded.Type);
     }
 
     [Theory]
-    [InlineData(2, 0)]
-    [InlineData(0, 3)]
-    public void BlockInteractionResultRejectsUnknownOperationOrStatus(int operation, int status)
+    [InlineData(3, 0)]
+    [InlineData(0, 5)]
+    public void InteractionResultRejectsUnknownActionOrStatus(int action, int status)
     {
-        var packet = new BlockInteractionResultPacket(new InteractionResult(
-            (BlockOperation)operation, (InteractionStatus)status, default));
+        var packet = new InteractionResultPacket((InteractionAction)action,
+            new InteractionResult((InteractionStatus)status));
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
 
     [Fact]
+    public void InteractionResultPreservesTheWorldOriginAsAPosition()
+    {
+        var packet = new InteractionResultPacket(InteractionAction.Use,
+            new InteractionResult(InteractionStatus.Success, new BlockPos(0, 0, 0)));
+
+        var decoded = Assert.IsType<InteractionResultPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+
+        Assert.Equal(new BlockPos(0, 0, 0), decoded.Result.Position);
+    }
+
+    [Fact]
     public void RegisteredSoundRoundTripsWithItsWorldPosition()
     {
         var packet = new PlaySoundAtPacket(
-            BuiltinSoundEvents.BlockPlace, new(1.25, -2.5, 3.75), 0.4f, 1.5f, long.MinValue);
+            TestRegistryBootstrap.ItemUseSound, new(1.25, -2.5, 3.75), 0.4f, 1.5f, long.MinValue);
         var decoded = Assert.IsType<PlaySoundAtPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
             PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
 
@@ -686,6 +745,7 @@ public sealed class PacketCodecTests
                 writer.WriteDouble(2);
                 writer.WriteDouble(3);
             }
+
             writer.WriteSingle(1);
             writer.WriteSingle(1);
             writer.WriteInt64(0);

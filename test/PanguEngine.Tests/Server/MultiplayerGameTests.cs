@@ -46,7 +46,7 @@ public sealed class MultiplayerGameTests
         game.Apply(player,
         [
             new InputStatePacket(1, 0, 1e308, 0),
-            new BlockInteractionPacket(BlockOperation.Break, 1e308, 0)
+            new InteractionPacket(InteractionAction.Attack, 1e308, 0)
         ]);
         var position = Assert.Single(game.FinishTick().Players).Pose.Position;
         Assert.True(double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z));
@@ -129,6 +129,7 @@ public sealed class MultiplayerGameTests
             Assert.Equal(0.5f, sound.Volume);
             Assert.Equal(1.25f, sound.Pitch);
         }
+
         Assert.False(firstConnection.TryReceive(out _));
         Assert.False(secondConnection.TryReceive(out _));
         game.Destroy();
@@ -164,16 +165,16 @@ public sealed class MultiplayerGameTests
         var target = new BlockPos(8, 22, 22);
         game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
         game.BeginTick();
-        game.Apply(first, [new BlockInteractionPacket(BlockOperation.Break, -90, 0)]);
-        game.Apply(second, [new BlockInteractionPacket(BlockOperation.Break, -90, 0)]);
+        game.Apply(first, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
+        game.Apply(second, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
         var firstSound = Assert.IsType<PlaySoundAtPacket>(firstConnection.WaitForPacket(TimeSpan.Zero));
         Assert.Same(BuiltinSoundEvents.BlockBreak, firstSound.Sound);
         Assert.Equal(new Vector3D<double>(8.5, 22.5, 22.5), firstSound.Position);
         Assert.Equal(InteractionStatus.Success,
-            Assert.IsType<BlockInteractionResultPacket>(firstConnection.WaitForPacket(TimeSpan.Zero)).Result.Status);
+            Assert.IsType<InteractionResultPacket>(firstConnection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.Same(firstSound, Assert.IsType<PlaySoundAtPacket>(secondConnection.WaitForPacket(TimeSpan.Zero)));
         Assert.Equal(InteractionStatus.NoHit,
-            Assert.IsType<BlockInteractionResultPacket>(secondConnection.WaitForPacket(TimeSpan.Zero)).Result.Status);
+            Assert.IsType<InteractionResultPacket>(secondConnection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.False(firstConnection.TryReceive(out _));
         Assert.False(secondConnection.TryReceive(out _));
         var update = game.FinishTick();

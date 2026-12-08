@@ -6,16 +6,16 @@ using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Client.UI.Scenes;
 using PanguEngine.Input;
-using PanguEngine.Registries;
-using PanguEngine.Tests.Windowing;
-using PanguEngine.Tests.UI;
-using PanguEngine.Tests.Client.Game;
-using PanguEngine.UI;
-using PanguEngine.UI.Controls;
-using PanguEngine.Windowing;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Registries;
+using PanguEngine.Tests.Client.Game;
+using PanguEngine.Tests.UI;
+using PanguEngine.Tests.Windowing;
+using PanguEngine.UI;
+using PanguEngine.UI.Controls;
+using PanguEngine.Windowing;
 using Silk.NET.Maths;
 using KeyEventArgs = PanguEngine.Windowing.KeyEventArgs;
 using UiKeyEventArgs = PanguEngine.UI.Input.KeyEventArgs;
@@ -579,7 +579,7 @@ public sealed class InputManagerTests
                 return InputHandling.Pass;
             return input.TryCapturePointer() ? InputHandling.Handled : InputHandling.Pass;
         });
-        input.RegisterHandler(BuiltinInputActions.BreakBlock, args =>
+        input.RegisterHandler(BuiltinInputActions.Attack, args =>
         {
             if (args.Phase == InputActionPhase.Started)
                 breaks++;
@@ -948,7 +948,8 @@ public sealed class InputManagerTests
         Assert.Equal((0d, 0d, 42d, 12d), (stopped.Forward, stopped.Right, stopped.Yaw, stopped.Pitch));
         ui.Close();
         Assert.Equal(0d, input.GetValue(action).Axis2D.Y);
-        Assert.All(ReceiveRequests(connection), packet => Assert.Equal(0d, Assert.IsType<InputStatePacket>(packet).Forward));
+        Assert.All(ReceiveRequests(connection),
+            packet => Assert.Equal(0d, Assert.IsType<InputStatePacket>(packet).Forward));
 
         window.RaiseKeyUp(new KeyEventArgs(Key.W, KeyAction.Release, KeyModifiers.None));
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
@@ -1011,7 +1012,8 @@ public sealed class InputManagerTests
 
     private static Action CreateInputSubmitter(ClientGame game)
     {
-        var submit = typeof(ClientGame).GetMethod("SubmitCurrentInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var submit =
+            typeof(ClientGame).GetMethod("SubmitCurrentInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
         return () => submit.Invoke(game, null);
     }
 

@@ -143,7 +143,10 @@ public sealed class ClientEngine
         username ??= _launchOptions.Username ?? "Player";
         if (address is null)
         {
-            try { PlayerNames.Validate(username); }
+            try
+            {
+                PlayerNames.Validate(username);
+            }
             catch (InvalidDataException error)
             {
                 Ui.Open(new MessageMenu("无法开始游戏", error.Message, "返回主菜单",
@@ -151,6 +154,7 @@ public sealed class ClientEngine
                 return;
             }
         }
+
         _isRemoteGame = address is not null;
         var mods = Engine.ModManager.LoadedMods.Select(mod =>
             new ModVersionEntry(mod.Info.Id, mod.Info.Version.ToString())).ToArray();
@@ -264,8 +268,9 @@ public sealed class ClientEngine
             GraphicsBackend.Render);
         Input.RegisterHandler(BuiltinInputActions.Move, args => Game?.HandleMove(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.Look, args => Game?.HandleLook(args) ?? InputHandling.Pass);
-        Input.RegisterHandler(BuiltinInputActions.BreakBlock, args => Game?.HandleBreakBlock(args) ?? InputHandling.Pass);
-        Input.RegisterHandler(BuiltinInputActions.PlaceBlock, args => Game?.HandlePlaceBlock(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.Attack, args => Game?.HandleAttack(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.Use, args => Game?.HandleUse(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.Pick, args => Game?.HandlePick(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.CapturePointer,
             args => Game?.HandleCapturePointer(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);

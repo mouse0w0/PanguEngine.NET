@@ -1,4 +1,5 @@
 using PanguEngine.World.Entities.Components;
+using PanguEngine.World.Items;
 
 namespace PanguEngine.World.Entities;
 
@@ -22,6 +23,9 @@ public sealed class PlayerEntity : Entity
     /// <summary>The player's current local movement intent.</summary>
     public MoveIntentComponent MoveIntent =>
         Entities.GetComponent(Handle, BuiltinEntityComponents.MoveIntent);
+
+    /// <summary>The player's current held item.</summary>
+    public Item HeldItem { get; internal set; } = BuiltinItems.Stone;
 
     internal void SetRotation(RotationComponent value)
     {

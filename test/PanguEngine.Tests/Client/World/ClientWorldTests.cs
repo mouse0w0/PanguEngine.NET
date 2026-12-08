@@ -6,6 +6,7 @@ using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
+using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Client.World;
@@ -74,7 +75,7 @@ public sealed class ClientWorldTests
             Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(position));
         };
         var id = 1u;
-        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [new(id, default)]));
+        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [new(id, default, 0)]));
         world.Chunks.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         world.ApplyChunk(packet);
 
@@ -97,7 +98,7 @@ public sealed class ClientWorldTests
         using var context = EntityTestContext.Create();
         var source = context.SpawnPlayer(new Vector3D<double>(8, 22, 24));
         var initial = new InitialWorldStatePacket(7, id, 0.05,
-            [new(id, new PlayerPose(source.Position.Current, source.Rotation.Yaw, source.Rotation.Pitch))]);
+            [new(id, new PlayerPose(source.Position.Current, source.Rotation.Yaw, source.Rotation.Pitch), 0)]);
         var world = new ClientWorld();
         world.Entities.Spawn(BuiltinEntityTypes.Player, EntityTestContext.CreatePlayerValues(default));
         world.ApplyInitial(initial);
@@ -108,10 +109,12 @@ public sealed class ClientWorldTests
         Assert.Same(source.Type, world.Player.Type);
         Assert.NotSame(source, world.Player);
         var pose = new PlayerPose(new Vector3D<double>(9, 22, 24), 45, 10);
-        world.Apply(new WorldUpdatePacket(8, [new(id, pose)], []));
+        world.Apply(new WorldUpdatePacket(8, [new(id, pose, 1)], []));
 
         Assert.Equal(pose.Position, world.Player.Position.Current);
         Assert.Equal(new RotationComponent(pose.Yaw, pose.Pitch), world.Player.Rotation);
+        Assert.Same(BuiltinItems.Grass, world.Player.HeldItem);
+        Assert.Same(BuiltinItems.Stone, source.HeldItem);
         Assert.Equal(initial.Player.Position, source.Position.Current);
         Assert.Equal(new RotationComponent(initial.Player.Yaw, initial.Player.Pitch), source.Rotation);
         world.Destroy();
@@ -125,22 +128,22 @@ public sealed class ClientWorldTests
         var self = 1u;
         var remote = 2u;
         var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default)]));
+        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default, 0)]));
         var controlled = world.Player;
         var pose = new PlayerPose(new Vector3D<double>(3, 4, 5), 40, 10);
-        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, pose)], []));
+        world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, pose, 0)], []));
         var other = world.Players[remote];
         Assert.Equal(remote, other.NetworkId);
         Assert.Equal(pose.Position, other.Position.Previous);
         Assert.Equal(pose.Position, other.Position.Current);
         var next = pose with { Position = new Vector3D<double>(6, 4, 5) };
-        world.Apply(new WorldUpdatePacket(1, [new(self, default), new(remote, next)], []));
+        world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, next, 0)], []));
         Assert.Same(controlled, world.Player);
         Assert.Same(controlled, world.Players[self]);
         Assert.Same(other, world.Players[remote]);
         Assert.Equal(pose.Position, other.Position.Previous);
         Assert.Equal(next.Position, other.Position.Current);
-        world.Apply(new WorldUpdatePacket(2, [new(self, default)], []));
+        world.Apply(new WorldUpdatePacket(2, [new(self, default, 0)], []));
         Assert.False(other.IsAlive);
         Assert.Single(world.Players);
         world.Destroy();

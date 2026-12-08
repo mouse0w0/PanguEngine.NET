@@ -2,15 +2,13 @@ using PanguEngine.World.Chunking;
 
 namespace PanguEngine.World.Interaction;
 
-/// <summary>Describes the outcome of one requested block operation.</summary>
-/// <param name="Operation">The requested operation.</param>
-/// <param name="Status">The outcome of the operation.</param>
-/// <param name="Position">The affected or occupied position, or the default position when no block was hit.</param>
-internal readonly record struct InteractionResult(
-    BlockOperation Operation,
+/// <summary>Describes the outcome of one requested interaction.</summary>
+/// <param name="Status">The outcome of the action.</param>
+/// <param name="Position">The affected or targeted position, or null when none applies.</param>
+public readonly record struct InteractionResult(
     InteractionStatus Status,
-    BlockPos Position)
+    BlockPos? Position = null)
 {
-    /// <summary>Whether the requested operation changed a block.</summary>
-    internal bool IsSuccess => Status == InteractionStatus.Success;
+    /// <summary>Whether the requested action succeeded.</summary>
+    public bool IsSuccess => Status == InteractionStatus.Success;
 }
