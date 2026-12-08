@@ -1,4 +1,5 @@
 using PanguEngine.Client.Game;
+using PanguEngine.Client.Rendering.Items;
 using PanguEngine.Client.Rendering.World;
 using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.UI;
@@ -18,6 +19,7 @@ internal sealed class ClientRenderer
     private readonly UIManager _uiManager;
     private readonly BlockModelManager _blockModels;
     private readonly UiRenderer _uiRenderer;
+    private readonly ItemRenderer _itemRenderer;
     private readonly DrawCommandList _uiCommands = new();
     private readonly ClientFrameTimeTracker _frameTimeTracker = new();
     private readonly RenderGraph _renderGraph;
@@ -47,6 +49,8 @@ internal sealed class ClientRenderer
             RenderServices.TextureTable,
             RenderServices.Images,
             RenderServices.Glyphs);
+        _itemRenderer = new ItemRenderer(device, blockModels, ClientRenderServices.ItemIcons,
+            RenderServices.TextureTable);
         _renderGraph = new RenderGraph(device, presenter.MaxFramesInFlight);
         _windowOutput = _renderGraph.ImportTexture(presenter.ColorFormat);
         var depthStencil = _renderGraph.CreateTexture(new RenderGraphTextureDescription
@@ -125,36 +129,33 @@ internal sealed class ClientRenderer
         if (!_presenter.TryBeginFrame(out var frame))
             return;
 
+        var commandList = frame.CommandList;
+        var canDraw = frame.Width != 0 && frame.Height != 0
+                                       && frame.Width == _preparedWidth
+                                       && frame.Height == _preparedHeight;
         InvalidOperationException? uploadFailure = null;
         try
         {
-            RenderServices.PrepareFrame(frame.FrameSlot);
-            var commandList = frame.CommandList;
-            if (frame.Width == 0 || frame.Height == 0
-                                 || frame.Width != _preparedWidth
-                                 || frame.Height != _preparedHeight)
-            {
-                commandList.BeginRecording();
-                commandList.PrepareForPresent(frame.ColorOutput);
-                commandList.EndRecording();
-                return;
-            }
-
-            _drawWorld = false;
-            if (game is not null)
-            {
-                uploadFailure = _worldRenderer!.PrepareDraw(
-                    frame,
-                    game.Camera,
-                    game.SelectedBlock,
-                    out _worldRenderState);
-                _drawWorld = uploadFailure is null;
-            }
-
             try
             {
-                _uiRenderer.PrepareDraw(frame, _uiCommands);
-                RenderServices.SynchronizeAfterBuild(frame.FrameSlot);
+                RenderServices.PrepareFrame(frame.FrameSlot);
+                _itemRenderer.PrepareFrame(frame.FrameSlot);
+                if (canDraw)
+                {
+                    _drawWorld = false;
+                    if (game is not null)
+                    {
+                        uploadFailure = _worldRenderer!.PrepareDraw(
+                            frame, game.Camera, game.SelectedBlock, out _worldRenderState);
+                        _drawWorld = uploadFailure is null;
+                    }
+
+                    _uiRenderer.PrepareDraw(frame, _uiCommands);
+                    if (_itemRenderer.PrepareDraw())
+                        _uiRenderer.PrepareDraw(frame, _uiCommands);
+                    RenderServices.SynchronizeAfterBuild(frame.FrameSlot);
+                    _renderGraph.BindTexture(_windowOutput, frame.ColorOutput);
+                }
             }
             catch
             {
@@ -164,10 +165,17 @@ internal sealed class ClientRenderer
                 throw;
             }
 
-            _renderGraph.BindTexture(_windowOutput, frame.ColorOutput);
-
             commandList.BeginRecording();
-            _renderGraph.Execute(frame);
+            if (canDraw)
+            {
+                _itemRenderer.Draw(commandList);
+                _renderGraph.Execute(frame);
+            }
+            else
+            {
+                commandList.PrepareForPresent(frame.ColorOutput);
+            }
+
             commandList.EndRecording();
         }
         finally
@@ -189,6 +197,7 @@ internal sealed class ClientRenderer
         _device.WaitIdle();
         _uiRenderer.Destroy();
         _renderGraph.Destroy();
+        _itemRenderer.Destroy();
         _worldRenderer?.Destroy();
     }
 

@@ -235,6 +235,7 @@ public sealed class ClientEngine
             Device,
             PrimaryWindow.Presenter.MaxFramesInFlight,
             TextServices.FontManager);
+        ClientRenderServices.Initialize();
         FileDialogs = new SdlFileDialogService();
         Clipboard = new SdlClipboard();
         var monitor = PrimaryWindow.Monitor ?? throw new InvalidOperationException(
@@ -335,6 +336,7 @@ public sealed class ClientEngine
         Ui.Destroy();
         Input.Destroy();
         Renderer.Destroy();
+        ClientRenderServices.Shutdown();
         RenderServices.Shutdown();
         UIToolkit.Shutdown();
         Audio.Destroy();
