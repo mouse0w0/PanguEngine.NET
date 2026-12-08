@@ -83,7 +83,7 @@ internal sealed class TriangleScene : IClientTestScene
                 Height = frame.Height,
                 ColorAttachments =
                 [
-                    new ColorAttachmentDescription(frame.ColorOutput, new ClearColor(0, 0, 0, 1))
+                    new ColorAttachmentDescription(frame.ColorOutput, Color.Black)
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

@@ -1,7 +1,7 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI.Styling;
@@ -38,7 +38,7 @@ public sealed class CssFontTests
         Assert.Equal(FontWeight.SemiBold, child.FontWeight);
         Assert.Equal(FontStyle.Normal, child.FontStyle);
         Assert.Equal(1d, child.LineHeight);
-        Assert.Equal(new Color(0x12, 0x34, 0x56), child.Color);
+        Assert.Equal(Color.FromSrgbBytes(0x12, 0x34, 0x56), child.Color);
     }
 
     [Fact]

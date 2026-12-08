@@ -68,12 +68,12 @@ internal sealed class UiBatchScene : IClientTestScene
             RenderServices.TextureTable,
             RenderServices.Images,
             RenderServices.Glyphs);
-        _firstImage = CreateCheckerImage(16, 16, new Color(240, 70, 80), new Color(40, 205, 160));
-        _secondImage = CreateCheckerImage(12, 20, new Color(70, 125, 245), new Color(245, 215, 70));
-        _thirdImage = CreateCheckerImage(24, 16, new Color(245, 140, 55), new Color(90, 220, 235));
-        _fourthImage = CreateCheckerImage(18, 14, new Color(175, 95, 235), new Color(230, 235, 245));
+        _firstImage = CreateCheckerImage(16, 16, (240, 70, 80), (40, 205, 160));
+        _secondImage = CreateCheckerImage(12, 20, (70, 125, 245), (245, 215, 70));
+        _thirdImage = CreateCheckerImage(24, 16, (245, 140, 55), (90, 220, 235));
+        _fourthImage = CreateCheckerImage(18, 14, (175, 95, 235), (230, 235, 245));
         _nineSliceImage = CreateNineSliceImage();
-        _oversizedImage = CreateCheckerImage(1025, 1, new Color(245, 245, 245), new Color(35, 45, 60));
+        _oversizedImage = CreateCheckerImage(1025, 1, (245, 245, 245), (35, 45, 60));
         _root = new UiBatchNode(
             _firstImage,
             _secondImage,
@@ -149,7 +149,7 @@ internal sealed class UiBatchScene : IClientTestScene
                     [
                         new ColorAttachmentDescription(
                             frame.ColorOutput,
-                            new ClearColor(0.015f, 0.018f, 0.024f, 1))
+                            Color.FromLinear(0.015f, 0.018f, 0.024f, 1))
                     ]
                 });
                 _renderer.Draw(frame);
@@ -166,7 +166,8 @@ internal sealed class UiBatchScene : IClientTestScene
         _completedFrames++;
     }
 
-    private static Image CreateCheckerImage(int width, int height, Color first, Color second)
+    private static Image CreateCheckerImage(int width, int height,
+        (byte R, byte G, byte B) first, (byte R, byte G, byte B) second)
     {
         var pixels = new byte[checked(width * height * 4)];
         for (var y = 0; y < height; y++)
@@ -200,17 +201,17 @@ internal sealed class UiBatchScene : IClientTestScene
     private static Image CreateNineSliceImage()
     {
         const int size = 24;
-        var colors = new Color[]
+        var colors = new (byte R, byte G, byte B)[]
         {
-            new(235, 70, 70),
-            new(245, 190, 55),
-            new(90, 205, 115),
-            new(75, 145, 235),
-            new(235, 235, 240),
-            new(155, 95, 220),
-            new(45, 195, 190),
-            new(245, 125, 55),
-            new(220, 85, 160)
+            (235, 70, 70),
+            (245, 190, 55),
+            (90, 205, 115),
+            (75, 145, 235),
+            (235, 235, 240),
+            (155, 95, 220),
+            (45, 195, 190),
+            (245, 125, 55),
+            (220, 85, 160)
         };
         var pixels = new byte[size * size * 4];
         for (var y = 0; y < size; y++)
@@ -274,7 +275,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 {
                     Content = "Dynamic glyph atlas  Aa 0123",
                     FontSize = 24,
-                    Color = new Color(245, 245, 245),
+                    Color = Color.WhiteSmoke,
                     Wrapping = TextWrapping.NoWrap
                 },
                 new Text
@@ -284,7 +285,7 @@ internal sealed class UiBatchScene : IClientTestScene
                     FontWeight = FontWeight.Normal,
                     FontStyle = FontStyle.Normal,
                     FontSize = 18,
-                    Color = new Color(95, 225, 185),
+                    Color = Color.FromSrgbBytes(95, 225, 185),
                     Wrapping = TextWrapping.Wrap,
                     Alignment = TextAlignment.Center
                 },
@@ -292,7 +293,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 {
                     Content = "Right aligned\nshort line",
                     FontSize = 14,
-                    Color = new Color(245, 210, 70),
+                    Color = Color.FromSrgbBytes(245, 210, 70),
                     Wrapping = TextWrapping.NoWrap,
                     Alignment = TextAlignment.Right,
                     Opacity = 0.65
@@ -466,25 +467,25 @@ internal sealed class UiBatchScene : IClientTestScene
             using (context.PushClip(Scale(new Rect(40, 40, 300, 180), layoutScale, offsetX, offsetY)))
             {
                 context.FillRectangle(Scale(new Rect(20, 20, 260, 150), layoutScale, offsetX, offsetY),
-                    new Color(230, 64, 80, 180));
+                    Color.FromSrgbBytes(230, 64, 80, 180));
                 context.FillRectangle(Scale(new Rect(120, 70, 260, 150), layoutScale, offsetX, offsetY),
-                    new Color(40, 190, 150, 160));
+                    Color.FromSrgbBytes(40, 190, 150, 160));
                 var count = Dense ? 128 : 4;
                 for (var index = 0; index < count; index++)
                 {
                     var x = 48 + index % 16 * 17;
                     var y = 48 + index / 16 * 17;
                     context.FillRectangle(Scale(new Rect(x, y, 12, 12), layoutScale, offsetX, offsetY),
-                        new Color(245, 210, 70, 150));
+                        Color.FromSrgbBytes(245, 210, 70, 150));
                 }
             }
 
             using (context.PushClip(Scale(new Rect(380, 80, 220, 220), layoutScale, offsetX, offsetY)))
             {
                 context.FillRectangle(Scale(new Rect(340, 40, 300, 300), layoutScale, offsetX, offsetY),
-                    new Color(70, 110, 240, 150));
+                    Color.FromSrgbBytes(70, 110, 240, 150));
                 context.FillRectangle(Scale(new Rect(430, 130, 140, 140), layoutScale, offsetX, offsetY),
-                    new Color(245, 245, 245, 120));
+                    Color.FromSrgbBytes(245, 245, 245, 120));
             }
 
             var imagePanels = new[]
@@ -495,7 +496,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 new Rect(460, 250, 120, 90)
             };
             foreach (var panel in imagePanels)
-                context.FillRectangle(Scale(panel, layoutScale, offsetX, offsetY), new Color(32, 36, 44));
+                context.FillRectangle(Scale(panel, layoutScale, offsetX, offsetY), Color.FromSrgbBytes(32, 36, 44));
 
             context.DrawImage(
                 Scale(new Rect(40, 250, 120, 90), layoutScale, offsetX, offsetY),
@@ -535,7 +536,7 @@ internal sealed class UiBatchScene : IClientTestScene
             protected override void DrawCore(DrawingContext context) =>
                 context.FillRectangle(
                     new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height),
-                    new Color(245, 245, 245, 210));
+                    Color.FromSrgbBytes(245, 245, 245, 210));
         }
 
         private sealed class TextClipPanel : Panel

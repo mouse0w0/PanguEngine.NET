@@ -67,7 +67,6 @@ public sealed class ImageViewTests
             commands,
             100,
             100,
-            false,
             resources.Images);
         Assert.Equal(0f, builder.Vertices[0].X);
         Assert.Equal(25f, builder.Vertices[0].Y);

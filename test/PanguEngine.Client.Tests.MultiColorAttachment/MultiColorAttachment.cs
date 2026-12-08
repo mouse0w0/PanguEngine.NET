@@ -82,8 +82,8 @@ internal sealed class MultiColorAttachmentScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.02f, 0.03f, 0.05f, 1)),
-                    new ColorAttachmentDescription(offscreenAttachment, new ClearColor(0, 0, 0, 1))
+                        Color.FromLinear(0.02f, 0.03f, 0.05f, 1)),
+                    new ColorAttachmentDescription(offscreenAttachment, Color.Black)
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

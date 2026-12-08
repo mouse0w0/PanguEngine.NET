@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -27,14 +28,15 @@ internal sealed class MainMenu : GameUIScene
             Margin = new Thickness(8),
             Padding = new Thickness(16)
         };
-        panel.Children.Add(new Text { Content = "PanguEngine", FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new Text
+            { Content = "PanguEngine", FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(singleplayer);
         panel.Children.Add(connect);
         panel.Children.Add(showcase);
         panel.Children.Add(exit);
         Root = new Panel
         {
-            Background = new SolidColorBrush(0, 0, 0),
+            Background = new SolidColorBrush(Color.Black),
             Children = { panel }
         };
     }

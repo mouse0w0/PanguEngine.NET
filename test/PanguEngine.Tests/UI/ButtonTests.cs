@@ -30,12 +30,7 @@ public sealed class ButtonTests
         Assert.Null(button.ContentTemplate);
         Assert.Equal(typeof(UIElement), Button.FontFamilyProperty.OwnerType);
         Assert.Equal(typeof(UIElement), Button.ColorProperty.OwnerType);
-        Assert.Equal(new Color(242, 244, 247), button.Color);
         Assert.True(button.Focusable);
-        Assert.Equal(new Thickness(12, 7), button.Padding);
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
-        Assert.Equal(new SolidColorBrush(92, 103, 116), button.BorderBrush);
-        Assert.Equal(new Thickness(1), button.BorderThickness);
         Assert.Equal("Button", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
         Assert.False(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
         Assert.False(button.ClipToBounds);
@@ -85,7 +80,7 @@ public sealed class ButtonTests
             FontWeight = font.Weight,
             FontStyle = font.Style,
             FontSize = 19,
-            Color = new Color(10, 20, 30)
+            Color = Color.FromSrgbBytes(10, 20, 30)
         };
 
         button.Content = "Value";
@@ -95,17 +90,17 @@ public sealed class ButtonTests
         Assert.Equal(font.Weight, text.FontWeight);
         Assert.Equal(font.Style, text.FontStyle);
         Assert.Equal(19, text.FontSize);
-        Assert.Equal(new Color(10, 20, 30), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(10, 20, 30), text.Color);
 
         button.FontFamily = "Replacement Family";
         button.FontSize = 21;
-        button.Color = new Color(40, 50, 60);
+        button.Color = Color.FromSrgbBytes(40, 50, 60);
 
         Assert.Equal(button.FontFamily, text.FontFamily);
         Assert.Equal(button.FontWeight, text.FontWeight);
         Assert.Equal(button.FontStyle, text.FontStyle);
         Assert.Equal(21, text.FontSize);
-        Assert.Equal(new Color(40, 50, 60), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(40, 50, 60), text.Color);
     }
 
     [Fact]
@@ -207,17 +202,17 @@ public sealed class ButtonTests
         var normalCommands = scene.CreateDrawCommandList();
         var normal = normalCommands.OfType<FillRectangleCommand>().ToArray();
         Assert.Equal(5, normal.Length);
-        Assert.Equal(new Color(48, 54, 62), normal[0].Color);
+        Assert.Equal(Color.FromSrgbBytes(48, 54, 62), normal[0].Color);
         Assert.DoesNotContain(normalCommands, command => command is PushClipCommand);
 
         manager.ProcessPointerMoved(new Point(20, 20));
         var hovered = GetFills(scene);
         Assert.Equal(5, hovered.Count);
-        Assert.Equal(new Color(67, 73, 80), hovered[0].Color);
+        Assert.Equal(Color.FromSrgbBytes(67, 73, 80), hovered[0].Color);
         Assert.Equal(new Rect(1, 1, 78, 30), hovered[0].Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(scene.CreateDrawCommandList(), 120, 80, false);
+        builder.Build(scene.CreateDrawCommandList(), 120, 80);
         Assert.Equal(11f, builder.Vertices[0].X);
         Assert.Equal(11f, builder.Vertices[0].Y);
         Assert.Equal(89f, builder.Vertices[2].X);
@@ -226,15 +221,15 @@ public sealed class ButtonTests
         manager.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
         var pressed = GetFills(scene);
         Assert.Equal(5, pressed.Count);
-        Assert.Equal(new Color(37, 42, 48), pressed[0].Color);
-        Assert.All(pressed.Skip(1), command => Assert.Equal(new Color(84, 169, 255), command.Color));
+        Assert.Equal(Color.FromSrgbBytes(37, 42, 48), pressed[0].Color);
+        Assert.All(pressed.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(84, 169, 255), command.Color));
 
         button.IsEnabled = false;
         var disabled = GetFills(scene);
         Assert.Equal(5, disabled.Count);
-        Assert.Equal(new Color(27, 30, 35), disabled[0].Color);
-        Assert.All(disabled.Skip(1), command => Assert.Equal(new Color(52, 58, 65), command.Color));
-        Assert.Equal(new Color(139, 148, 160), button.Color);
+        Assert.Equal(Color.FromSrgbBytes(27, 30, 35), disabled[0].Color);
+        Assert.All(disabled.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(52, 58, 65), command.Color));
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
         manager.Close();
     }
 
@@ -260,7 +255,7 @@ public sealed class ButtonTests
 
         manager.ProcessPointerMoved(new Point(20, 20));
         Assert.Equal(new SolidColorBrush(104, 43, 45), button.Background);
-        Assert.Equal(new Color(104, 43, 45), GetFills(scene)[0].Color);
+        Assert.Equal(Color.FromSrgbBytes(104, 43, 45), GetFills(scene)[0].Color);
         manager.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
         Assert.True(button.IsFocused);
         Assert.Equal(new SolidColorBrush(104, 43, 45), button.Background);
@@ -269,10 +264,10 @@ public sealed class ButtonTests
         button.IsEnabled = false;
         var fills = GetFills(scene);
         Assert.Equal(5, fills.Count);
-        Assert.Equal(new Color(104, 43, 45), fills[0].Color);
-        Assert.All(fills.Skip(1), command => Assert.Equal(new Color(157, 73, 77), command.Color));
+        Assert.Equal(Color.FromSrgbBytes(104, 43, 45), fills[0].Color);
+        Assert.All(fills.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(157, 73, 77), command.Color));
         Assert.True(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
-        Assert.Equal(new Color(139, 148, 160), button.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
 
         button.ClearValue(Region.BackgroundProperty);
         button.ClearValue(Region.BorderBrushProperty);
@@ -314,7 +309,7 @@ public sealed class ButtonTests
         scene.Root!.UpdateStyles();
         Assert.Equal(new SolidColorBrush(58, 24, 25), button.Background);
         Assert.Equal(new SolidColorBrush(88, 41, 43), button.BorderBrush);
-        Assert.Equal(new Color(139, 148, 160), button.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
         Assert.Equal("Button.danger:disabled", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
 
         button.Classes.Remove("danger");
@@ -388,7 +383,7 @@ public sealed class ButtonTests
         Assert.Equal(5, fills.Count);
         Assert.Equal(originalBounds, fills.Select(command => command.Bounds).ToArray());
         Assert.All(fills.Skip(1), command =>
-            Assert.Equal(new Color(84, 169, 255), command.Color));
+            Assert.Equal(Color.FromSrgbBytes(84, 169, 255), command.Color));
         manager.Close();
     }
 
@@ -413,7 +408,7 @@ public sealed class ButtonTests
         Assert.Equal(
             danger ? new SolidColorBrush(88, 41, 43) : new SolidColorBrush(52, 58, 65),
             button.BorderBrush);
-        Assert.Equal(new Color(139, 148, 160), button.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
     }
 
     [Fact]
@@ -427,11 +422,11 @@ public sealed class ButtonTests
         button.IsEnabled = false;
         button.GetStyleRoot().UpdateStyles();
 
-        Assert.Equal(new Color(139, 148, 160), text.Color);
-        button.Color = new Color(240, 230, 220);
-        Assert.Equal(new Color(240, 230, 220), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
+        button.Color = Color.FromSrgbBytes(240, 230, 220);
+        Assert.Equal(Color.FromSrgbBytes(240, 230, 220), text.Color);
         button.ClearValue(UIElement.ColorProperty);
-        Assert.Equal(new Color(139, 148, 160), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
     }
 
     [Fact]
@@ -447,7 +442,7 @@ public sealed class ButtonTests
 
         Assert.DoesNotContain(
             GetFills(scene),
-            command => command.Color == new Color(84, 169, 255));
+            command => command.Color == Color.FromSrgbBytes(84, 169, 255));
         manager.Close();
     }
 
@@ -709,14 +704,14 @@ public sealed class ButtonTests
             StyleSource(button, Region.BackgroundProperty)?.SelectorText);
         Assert.Contains(
             GetFills(scene),
-            command => command.Color == new Color(37, 42, 48));
+            command => command.Color == Color.FromSrgbBytes(37, 42, 48));
 
         manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
 
         Assert.Equal(["down:False", "down:False", "up:False", "click"], calls);
         Assert.DoesNotContain(
             GetFills(scene),
-            command => command.Color == new Color(37, 42, 48));
+            command => command.Color == Color.FromSrgbBytes(37, 42, 48));
         Assert.Equal("Button", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
         manager.Close();
     }

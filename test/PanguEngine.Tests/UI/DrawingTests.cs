@@ -145,7 +145,7 @@ public sealed class DrawingTests
         {
             DrawAction = context => context.FillRectangle(
                 new Rect(0.3, 0.7, 3.1, 4.1),
-                new Color(255, 255, 255))
+                Color.White)
         };
         var scene = new UIScene(node) { Scale = 1.5 };
         Arrange(node, new Rect(0, 0, 10, 10));
@@ -156,7 +156,7 @@ public sealed class DrawingTests
             Assert.Single(commands.OfType<FillRectangleCommand>()).Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
 
         Assert.Equal(new Vertex(0.45f, 1.05f, 1, 1, 1, 1), builder.Vertices[0]);
         Assert.Equal(new Vertex(5.1f, 7.2f, 1, 1, 1, 1), builder.Vertices[2]);
@@ -168,17 +168,17 @@ public sealed class DrawingTests
         var root = new DrawingParent
         {
             DrawAction = context =>
-                context.FillRectangle(new Rect(1, 2, 3, 4), new Color(1, 0, 0))
+                context.FillRectangle(new Rect(1, 2, 3, 4), Color.FromSrgbBytes(1, 0, 0))
         };
         var first = new DrawingNode
         {
             DrawAction = context =>
-                context.FillRectangle(new Rect(2, 3, 4, 5), new Color(2, 0, 0))
+                context.FillRectangle(new Rect(2, 3, 4, 5), Color.FromSrgbBytes(2, 0, 0))
         };
         var second = new DrawingNode
         {
             DrawAction = context =>
-                context.FillRectangle(new Rect(3, 4, 5, 6), new Color(3, 0, 0))
+                context.FillRectangle(new Rect(3, 4, 5, 6), Color.FromSrgbBytes(3, 0, 0))
         };
         root.Add(first);
         root.Add(second);
@@ -191,14 +191,14 @@ public sealed class DrawingTests
         var commands = list.OfType<FillRectangleCommand>().ToArray();
 
         Assert.Equal(
-            [new Color(1, 0, 0), new Color(2, 0, 0), new Color(3, 0, 0)],
+            [Color.FromSrgbBytes(1, 0, 0), Color.FromSrgbBytes(2, 0, 0), Color.FromSrgbBytes(3, 0, 0)],
             commands.Select(command => command.Color));
         Assert.Equal(new Rect(1, 2, 3, 4), commands[0].Bounds);
         Assert.Equal(new Rect(2, 3, 4, 5), commands[1].Bounds);
         Assert.Equal(new Rect(3, 4, 5, 6), commands[2].Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 400, 300, false);
+        builder.Build(list, 400, 300);
 
         Assert.Equal(11f, builder.Vertices[0].X);
         Assert.Equal(22f, builder.Vertices[0].Y);
@@ -217,7 +217,7 @@ public sealed class DrawingTests
     [Fact]
     public void RegionBackgroundUsesBorderInnerBoundsWithoutVisibleBorder()
     {
-        var background = new Color(10, 20, 30, 140);
+        var background = Color.FromSrgbBytes(10, 20, 30, 140);
         var region = new DrawingRegion
         {
             Background = new SolidColorBrush(background),
@@ -235,10 +235,10 @@ public sealed class DrawingTests
     [Fact]
     public void RegionDrawsDecorationAndCustomContentBeforeChild()
     {
-        var background = new Color(10, 20, 30, 140);
-        var border = new Color(40, 50, 60, 170);
-        var customColor = new Color(65, 75, 85);
-        var childColor = new Color(70, 80, 90);
+        var background = Color.FromSrgbBytes(10, 20, 30, 140);
+        var border = Color.FromSrgbBytes(40, 50, 60, 170);
+        var customColor = Color.FromSrgbBytes(65, 75, 85);
+        var childColor = Color.FromSrgbBytes(70, 80, 90);
         var region = new DrawingRegion
         {
             Background = new SolidColorBrush(background),
@@ -310,8 +310,8 @@ public sealed class DrawingTests
     [Fact]
     public void RegionDrawingUsesCommittedBorderInnerBounds()
     {
-        var background = new Color(10, 20, 30, 140);
-        var border = new Color(40, 50, 60, 170);
+        var background = Color.FromSrgbBytes(10, 20, 30, 140);
+        var border = Color.FromSrgbBytes(40, 50, 60, 170);
         var region = new DrawingRegion
         {
             Background = new SolidColorBrush(background),
@@ -355,8 +355,8 @@ public sealed class DrawingTests
     [Fact]
     public void RegionWithoutBaseSkipsDecorationButStillDrawsSelfAndChildren()
     {
-        var customColor = new Color(70, 80, 90);
-        var childColor = new Color(100, 110, 120);
+        var customColor = Color.FromSrgbBytes(70, 80, 90);
+        var childColor = Color.FromSrgbBytes(100, 110, 120);
         var region = new DrawingRegion
         {
             DrawBase = false,
@@ -382,7 +382,7 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(0, 0, 1, 1), commands[1].Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
+        builder.Build(list, 100, 100);
         Assert.Equal(0f, builder.Vertices[0].X);
         Assert.Equal(0f, builder.Vertices[0].Y);
         Assert.Equal(2f, builder.Vertices[4].X);
@@ -410,7 +410,7 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(0, 0, 30, 30), Assert.Single(list.OfType<PushClipCommand>()).Clip);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
+        builder.Build(list, 100, 100);
         Assert.Equal(new Scissor(0, 0, 100, 100), Assert.Single(builder.Batches.ToArray()).Scissor);
         var data = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
         Assert.Equal(new Vector4(10, 20, 40, 50), builder.ClipData[(int)data.ClipIndex].Bounds);
@@ -517,7 +517,7 @@ public sealed class DrawingTests
 
         using var resources = new RenderResourcesContext();
         var builder = new DrawBuilder();
-        builder.Build(list, 200, 200, false, resources.Images);
+        builder.Build(list, 200, 200, resources.Images);
         Assert.Equal(includesBottom ? 4 : 3, builder.RectangleCount);
     }
 
@@ -724,7 +724,6 @@ public sealed class DrawingTests
             list,
             200,
             200,
-            false,
             resources.Images);
         Assert.Equal(4, builder.RectangleCount);
         Assert.Equal(new Scissor(0, 0, 200, 200), Assert.Single(builder.Batches.ToArray()).Scissor);
@@ -761,8 +760,8 @@ public sealed class DrawingTests
     [Fact]
     public void CommandListDoesNotTrackLaterNodeChanges()
     {
-        var firstColor = new Color(1, 2, 3);
-        var secondColor = new Color(4, 5, 6);
+        var firstColor = Color.FromSrgbBytes(1, 2, 3);
+        var secondColor = Color.FromSrgbBytes(4, 5, 6);
         var node = new DrawingNode
         {
             DrawAction = context =>
@@ -803,10 +802,10 @@ public sealed class DrawingTests
         var reordered = scene.CreateDrawCommandList();
 
         Assert.Equal(
-            [new Color(1, 0, 0), new Color(2, 0, 0)],
+            [Color.FromSrgbBytes(1, 0, 0), Color.FromSrgbBytes(2, 0, 0)],
             original.OfType<FillRectangleCommand>().Select(command => command.Color));
         Assert.Equal(
-            [new Color(2, 0, 0), new Color(1, 0, 0)],
+            [Color.FromSrgbBytes(2, 0, 0), Color.FromSrgbBytes(1, 0, 0)],
             reordered.OfType<FillRectangleCommand>().Select(command => command.Color));
     }
 
@@ -821,7 +820,7 @@ public sealed class DrawingTests
                 using var clip = context.PushClip(new Rect(5, 5, 20, 20));
                 context.FillRectangle(
                     new Rect(0, 0, 40, 40),
-                    new Color(10, 20, 30));
+                    Color.FromSrgbBytes(10, 20, 30));
             }
         };
         root.Add(child);
@@ -835,7 +834,7 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(0, 0, 40, 40), command.Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 200, 200, false);
+        builder.Build(list, 200, 200);
         Assert.Equal(new Scissor(0, 0, 200, 200), Assert.Single(builder.Batches.ToArray()).Scissor);
         Assert.Equal(35f, builder.Vertices[0].X);
         Assert.Equal(45f, builder.Vertices[0].Y);
@@ -850,12 +849,12 @@ public sealed class DrawingTests
         {
             ClipToBounds = true,
             DrawAction = context =>
-                context.FillRectangle(new Rect(20, 0, 5, 5), new Color(1, 0, 0))
+                context.FillRectangle(new Rect(20, 0, 5, 5), Color.FromSrgbBytes(1, 0, 0))
         };
         var child = new DrawingNode
         {
             DrawAction = context =>
-                context.FillRectangle(new Rect(20, 0, 5, 5), new Color(2, 0, 0))
+                context.FillRectangle(new Rect(20, 0, 5, 5), Color.FromSrgbBytes(2, 0, 0))
         };
         root.Add(child);
         var scene = new UIScene(root);
@@ -870,9 +869,9 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(20, 0, 5, 5), commands[1].Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
+        builder.Build(list, 100, 100);
         Assert.Equal(1, builder.RectangleCount);
-        Assert.Equal(1 / 255f, builder.Vertices[0].R);
+        Assert.Equal(Color.FromSrgbBytes(1, 0, 0).R, builder.Vertices[0].R);
         Assert.Equal(0f, builder.Vertices[0].G);
     }
 
@@ -883,7 +882,7 @@ public sealed class DrawingTests
         var child = new DrawingNode
         {
             DrawAction = context =>
-                context.FillRectangle(new Rect(20, 0, 5, 5), new Color(1, 0, 0))
+                context.FillRectangle(new Rect(20, 0, 5, 5), Color.FromSrgbBytes(1, 0, 0))
         };
         root.Add(child);
         var scene = new UIScene(root);
@@ -896,7 +895,7 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(20, 0, 5, 5), command.Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
+        builder.Build(list, 100, 100);
         Assert.Equal(1, builder.RectangleCount);
     }
 
@@ -907,14 +906,14 @@ public sealed class DrawingTests
         {
             DrawAction = context =>
             {
-                context.FillRectangle(Rect.Zero, new Color(1, 1, 1));
-                context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1, 0));
+                context.FillRectangle(Rect.Zero, Color.FromSrgbBytes(1, 1, 1));
+                context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1, 0));
                 using (context.PushClip(Rect.Zero))
-                    context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1));
+                    context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
                 using (context.PushClip(new Rect(5, 5, 1, 1)))
-                    context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1));
+                    context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
                 using (context.PushOpacity(0))
-                    context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1));
+                    context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
         var scene = new UIScene(node);
@@ -925,7 +924,7 @@ public sealed class DrawingTests
         Assert.Equal(3, list.OfType<FillRectangleCommand>().Count());
 
         var builder = new DrawBuilder();
-        builder.Build(list, 10, 10, false);
+        builder.Build(list, 10, 10);
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
     }
@@ -933,7 +932,7 @@ public sealed class DrawingTests
     [Fact]
     public void BrushRectangleOverloadUsesExistingSolidCommandSemantics()
     {
-        var color = new Color(10, 20, 30, 140);
+        var color = Color.FromSrgbBytes(10, 20, 30, 140);
         var node = new DrawingNode
         {
             Opacity = 0.5,
@@ -960,7 +959,7 @@ public sealed class DrawingTests
     [Fact]
     public void NodeAndContextOpacityMultiplyWithoutChangingColorAlpha()
     {
-        var color = new Color(10, 20, 30, 128);
+        var color = Color.FromSrgbBytes(10, 20, 30, 128);
         var root = new DrawingParent { Opacity = 0.5 };
         var child = new DrawingNode
         {
@@ -983,8 +982,8 @@ public sealed class DrawingTests
         Assert.Equal(new Rect(0, 0, 10, 10), command.Bounds);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
-        Assert.Equal((float)(128 / 255.0 * 0.0625), builder.Vertices[0].A);
+        builder.Build(list, 100, 100);
+        Assert.Equal((float)(128 / 255f * 0.0625), builder.Vertices[0].A);
     }
 
     [Fact]
@@ -999,7 +998,7 @@ public sealed class DrawingTests
                 errors.Add(Record.Exception(() => { _ = context.PushOpacity(double.PositiveInfinity); }));
                 errors.Add(Record.Exception(() => { _ = context.PushOpacity(-0.01); }));
                 errors.Add(Record.Exception(() => { _ = context.PushOpacity(1.01); }));
-                context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1));
+                context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
         var scene = new UIScene(node);
@@ -1088,7 +1087,7 @@ public sealed class DrawingTests
         Assert.Throws<InvalidOperationException>(() =>
             captured!.FillRectangle(
                 new Rect(0, 0, 1, 1),
-                new Color(1, 1, 1)));
+                Color.FromSrgbBytes(1, 1, 1)));
     }
 
     [Fact]
@@ -1340,7 +1339,7 @@ public sealed class DrawingTests
             DrawAction = context =>
                 context.FillRectangle(
                     new Rect(double.MaxValue, 0, 1, 1),
-                    new Color(1, 1, 1))
+                    Color.FromSrgbBytes(1, 1, 1))
         };
         var scene = new UIScene(node);
         Arrange(node, new Rect(double.MaxValue, 0, 1, 1));
@@ -1348,7 +1347,7 @@ public sealed class DrawingTests
         var list = scene.CreateDrawCommandList();
 
         var builder = new DrawBuilder();
-        Assert.Throws<InvalidOperationException>(() => builder.Build(list, 100, 100, false));
+        Assert.Throws<InvalidOperationException>(() => builder.Build(list, 100, 100));
     }
 
     [Fact]
@@ -1371,7 +1370,7 @@ public sealed class DrawingTests
         Assert.Equal(1, drawCalls);
 
         var builder = new DrawBuilder();
-        builder.Build(list, 100, 100, false);
+        builder.Build(list, 100, 100);
         Assert.Empty(builder.Vertices.ToArray());
     }
 
@@ -1383,7 +1382,7 @@ public sealed class DrawingTests
             DrawAction = context =>
             {
                 using (context.PushClip(new Rect(double.MaxValue, 0, 1, 1)))
-                    context.FillRectangle(new Rect(0, 0, 1, 1), new Color(1, 1, 1));
+                    context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
         var scene = new UIScene(node);
@@ -1392,7 +1391,7 @@ public sealed class DrawingTests
         var list = scene.CreateDrawCommandList();
 
         var builder = new DrawBuilder();
-        Assert.Throws<InvalidOperationException>(() => builder.Build(list, 100, 100, false));
+        Assert.Throws<InvalidOperationException>(() => builder.Build(list, 100, 100));
     }
 
     [Fact]
@@ -1427,13 +1426,13 @@ public sealed class DrawingTests
             DrawAction = context =>
                 context.FillRectangle(
                     new Rect(0, 0, 1, 1),
-                    new Color(red, 0, 0))
+                    Color.FromSrgbBytes(red, 0, 0))
         };
 
     private static void DrawUnitRectangle(DrawingContext context) =>
         context.FillRectangle(
             new Rect(0, 0, 1, 1),
-            new Color(1, 1, 1));
+            Color.FromSrgbBytes(1, 1, 1));
 
     private static void AssertBounds(Rect expected, Rect actual)
     {

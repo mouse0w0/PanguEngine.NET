@@ -1,6 +1,7 @@
 using System.Numerics;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
+using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.Registries;
 using PanguEngine.Tests.UI;
@@ -94,13 +95,13 @@ public sealed class HudManagerTests
                 {
                     using var clip = context.PushClip(new Rect(0, 0, 5, 5));
                     using var opacity = context.PushOpacity(0.25);
-                    context.FillRectangle(new Rect(1, 2, 4, 6), new Color(255, 0, 0));
+                    context.FillRectangle(new Rect(1, 2, 4, 6), Color.Red);
                 }
             });
             var scene = new GameUIScene(new DrawingNode
             {
                 DrawAction = context =>
-                    context.FillRectangle(new Rect(1, 2, 4, 6), new Color(0, 255, 0))
+                    context.FillRectangle(new Rect(1, 2, 4, 6), Color.Lime)
             }) { Scale = 0.5 };
             manager.Open(scene);
             manager.UpdateFrame(new Size(200, 100), 0);
@@ -108,7 +109,7 @@ public sealed class HudManagerTests
             var builder = new DrawBuilder();
 
             manager.AppendDrawCommands(commands);
-            builder.Build(commands, 200, 100, false);
+            builder.Build(commands, 200, 100);
 
             Assert.Equal(2, builder.RectangleCount);
             Assert.Equal(new Vertex(2, 4, 1, 0, 0, 0.25f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
@@ -127,7 +128,7 @@ public sealed class HudManagerTests
             manager.Close();
             commands.Clear();
             manager.AppendDrawCommands(commands);
-            builder.Build(commands, 200, 100, false);
+            builder.Build(commands, 200, 100);
 
             Assert.Single(commands.OfType<FillRectangleCommand>());
             Assert.Equal(1, builder.RectangleCount);
@@ -160,7 +161,7 @@ public sealed class HudManagerTests
             InitializeHud(manager, new DrawingNode
             {
                 DrawAction = context =>
-                    context.FillRectangle(new Rect(0, 0, 10, 10), new Color(255, 255, 255))
+                    context.FillRectangle(new Rect(0, 0, 10, 10), Color.White)
             });
             var expected = new InvalidOperationException("scene drawing failed");
             manager.Open(new GameUIScene(new DrawingNode
@@ -176,7 +177,7 @@ public sealed class HudManagerTests
             manager.Close();
             manager.AppendDrawCommands(commands);
             var builder = new DrawBuilder();
-            builder.Build(commands, 200, 100, false);
+            builder.Build(commands, 200, 100);
 
             Assert.Equal(1, builder.RectangleCount);
         }
@@ -206,7 +207,7 @@ public sealed class HudManagerTests
                     errors.Add(Record.Exception(() => manager.Open(new GameUIScene(new Panel()))));
                     errors.Add(Record.Exception(() => manager.AppendDrawCommands(commands)));
                     errors.Add(Record.Exception(() => manager.UpdateFrame(new Size(200, 100), 0)));
-                    context.FillRectangle(new Rect(0, 0, 10, 10), new Color(255, 0, 0));
+                    context.FillRectangle(new Rect(0, 0, 10, 10), Color.Red);
                 }
             };
             if (drawInHud)

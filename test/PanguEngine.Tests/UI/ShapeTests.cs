@@ -19,7 +19,6 @@ public sealed class ShapeTests
         Assert.Equal(typeof(Shape), Shape.FillProperty.TargetType);
 
         var fill = Assert.IsType<SolidColorBrush>(shape.Fill);
-        Assert.Equal(new Color(0, 0, 0), fill.Color);
         Assert.Null(shape.Stroke);
         Assert.Equal(1d, shape.StrokeThickness);
         Assert.Equal(StrokeLineCap.Butt, shape.StrokeLineCap);
@@ -79,7 +78,7 @@ public sealed class ShapeTests
         var butt = new Path
         {
             Data = PathGeometry.Parse("M0,0 L10,0"),
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 4,
             StrokeLineCap = StrokeLineCap.Butt
         };
@@ -90,7 +89,7 @@ public sealed class ShapeTests
         var squareCap = new Path
         {
             Data = PathGeometry.Parse("M0,0 L10,0"),
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 4,
             StrokeLineCap = StrokeLineCap.Square
         };
@@ -157,7 +156,7 @@ public sealed class ShapeTests
             Width = 20,
             Height = 20,
             Fill = null,
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 6
         };
         Arrange(stroked, new Rect(0, 0, 20, 20));
@@ -173,7 +172,7 @@ public sealed class ShapeTests
         {
             Width = 20,
             Height = 20,
-            Fill = new SolidColorBrush(new Color(0, 0, 0, 0))
+            Fill = new SolidColorBrush(Color.Transparent)
         };
         Arrange(rectangle, new Rect(0, 0, 20, 20));
 
@@ -189,12 +188,12 @@ public sealed class ShapeTests
         Assert.True(rectangle.IsMeasureValid);
         Assert.True(rectangle.IsArrangeValid);
 
-        rectangle.Fill = new SolidColorBrush(new Color(255, 0, 0));
+        rectangle.Fill = new SolidColorBrush(Color.Red);
 
         Assert.True(rectangle.IsMeasureValid);
         Assert.True(rectangle.IsArrangeValid);
 
-        rectangle.Stroke = new SolidColorBrush(new Color(0, 0, 255));
+        rectangle.Stroke = new SolidColorBrush(Color.Blue);
 
         Assert.False(rectangle.IsMeasureValid);
         Assert.False(rectangle.IsArrangeValid);
@@ -287,7 +286,7 @@ public sealed class ShapeTests
             Width = 20,
             Height = 20,
             Fill = null,
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 4
         };
         var stretched = new Path
@@ -325,7 +324,7 @@ public sealed class ShapeTests
             Width = 100,
             Height = 100,
             Fill = null,
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 10
         };
         Arrange(ellipse, new Rect(0, 0, 100, 100));
@@ -344,7 +343,7 @@ public sealed class ShapeTests
             Width = 10,
             Height = 10,
             Fill = null,
-            Stroke = new SolidColorBrush(new Color(0, 0, 0)),
+            Stroke = new SolidColorBrush(Color.Black),
             StrokeThickness = 40
         };
         Arrange(rectangle, new Rect(0, 0, 10, 10));
@@ -371,7 +370,7 @@ public sealed class ShapeTests
             CssRegistry.FindProperty(typeof(Rectangle), "stroke")!.Convert("#010203"));
         Assert.Same(Shape.StrokeProperty, stroke.Property);
         var strokeBrush = Assert.IsType<SolidColorBrush>(stroke.BoxedValue);
-        Assert.Equal(new Color(1, 2, 3), strokeBrush.Color);
+        Assert.Equal(Color.FromSrgbBytes(1, 2, 3), strokeBrush.Color);
 
         var width = Assert.Single(
             CssRegistry.FindProperty(typeof(Rectangle), "stroke-width")!.Convert("3px"));

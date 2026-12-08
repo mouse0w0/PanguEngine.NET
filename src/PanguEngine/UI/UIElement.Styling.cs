@@ -1,7 +1,7 @@
 using PanguEngine.Collections;
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 using PanguEngine.Windowing;
 

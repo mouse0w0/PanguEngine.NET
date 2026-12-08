@@ -1,9 +1,9 @@
 using System.Globalization;
-using PanguEngine.UI.Drawing;
+using PanguEngine.Graphics;
 
 namespace PanguEngine.UI.Styling;
 
-/// <summary>Converts supported absolute CSS colors into non-premultiplied sRGB colors.</summary>
+/// <summary>Converts supported absolute CSS colors into non-premultiplied linear colors.</summary>
 internal static class CssColorParser
 {
     /// <summary>Parses a trimmed standard named color, hexadecimal color, or RGB or HSL function.</summary>
@@ -34,14 +34,15 @@ internal static class CssColorParser
         reader.ReadSeparator(legacy);
         var third = reader.ReadComponent();
         reader.SkipWhitespace();
-        var alpha = (byte)255;
+        var alpha = 1f;
         if (!reader.IsAtEnd)
         {
             if (!reader.TryConsume(legacy ? ',' : '/'))
                 throw InvalidColor(value);
-            alpha = Color.QuantizeChannel(ReadAlpha(reader.ReadComponent(), value) * 255);
+            alpha = (float)ReadAlpha(reader.ReadComponent(), value);
             reader.SkipWhitespace();
         }
+
         if (!reader.IsAtEnd)
             throw InvalidColor(value);
 
@@ -56,14 +57,14 @@ internal static class CssColorParser
 
         if (legacy && (first.Unit != second.Unit || second.Unit != third.Unit))
             throw InvalidColor(value);
-        return new Color(ReadRgb(first, value), ReadRgb(second, value), ReadRgb(third, value), alpha);
+        return Color.FromSrgb(ReadRgb(first, value), ReadRgb(second, value), ReadRgb(third, value), alpha);
     }
 
-    /// <summary>Converts a numeric or percentage RGB component into a byte channel.</summary>
-    private static byte ReadRgb(Component component, string original) => component.Unit switch
+    /// <summary>Converts a numeric or percentage RGB component into a normalized sRGB channel.</summary>
+    private static float ReadRgb(Component component, string original) => component.Unit switch
     {
-        Unit.Number => Color.QuantizeChannel(component.Value),
-        Unit.Percent => Color.QuantizeChannel(Math.Clamp(component.Value, 0, 100) / 100 * 255),
+        Unit.Number => (float)(Math.Clamp(component.Value, 0, 255) / 255),
+        Unit.Percent => (float)(Math.Clamp(component.Value, 0, 100) / 100),
         _ => throw InvalidColor(original)
     };
 
@@ -100,7 +101,15 @@ internal static class CssColorParser
     private static FormatException InvalidColor(string value) => new($"Color '{value}' is not a supported CSS color.");
 
     /// <summary>Identifies the supported units of a color component.</summary>
-    private enum Unit { Number, Percent, Degrees, Radians, Gradians, Turns }
+    private enum Unit
+    {
+        Number,
+        Percent,
+        Degrees,
+        Radians,
+        Gradians,
+        Turns
+    }
 
     /// <summary>Represents a finite color component and its unit.</summary>
     private readonly record struct Component(double Value, Unit Unit);
@@ -130,6 +139,7 @@ internal static class CssColorParser
             }
             else if (!hasInteger)
                 throw InvalidColor(_original);
+
             if (TryConsume('e') || TryConsume('E'))
             {
                 if (!TryConsume('+'))

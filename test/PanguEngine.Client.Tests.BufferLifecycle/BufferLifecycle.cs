@@ -79,7 +79,7 @@ internal sealed class BufferLifecycleScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.008f, 0.01f, 0.016f, 1))
+                        Color.FromLinear(0.008f, 0.01f, 0.016f, 1))
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

@@ -15,7 +15,7 @@ public sealed class TextDrawingTests
         var context = CreateDrawingContext([]);
 
         Assert.Throws<ArgumentNullException>(() =>
-            context.DrawText(Point.Zero, null!, 16, new Color(255, 255, 255)));
+            context.DrawText(Point.Zero, null!, 16, Color.White));
     }
 
     [Fact]
@@ -26,9 +26,9 @@ public sealed class TextDrawingTests
         var context = CreateDrawingContext(commands);
 
         context.DrawText(Point.Zero, new TextLayout(0, 0, TextBounds.Empty, []), 16,
-            new Color(255, 255, 255));
+            Color.White);
         context.DrawText(Point.Zero, fonts.CreateLayout("A"), 16,
-            new Color(255, 255, 255, 0));
+            Color.FromSrgbBytes(255, 255, 255, 0));
 
         Assert.Empty(commands);
     }
@@ -44,7 +44,7 @@ public sealed class TextDrawingTests
         using (context.PushClip(new Rect(0, 0, 1, 1)))
         using (context.PushOpacity(0.25))
         {
-            context.DrawText(new Point(200, 300), layout, 18, new Color(10, 20, 30, 128));
+            context.DrawText(new Point(200, 300), layout, 18, Color.FromSrgbBytes(10, 20, 30, 128));
         }
 
         Assert.Collection(
@@ -61,7 +61,7 @@ public sealed class TextDrawingTests
                 Assert.Same(layout, text.Layout);
                 Assert.Equal(new Point(200, 300), text.Origin);
                 Assert.Equal(18, text.FontSize);
-                Assert.Equal(new Color(10, 20, 30, 128), text.Color);
+                Assert.Equal(Color.FromSrgbBytes(10, 20, 30, 128), text.Color);
             },
             command => Assert.IsType<PopCommand>(command),
             command => Assert.IsType<PopCommand>(command));
@@ -80,7 +80,7 @@ public sealed class TextDrawingTests
             new Point(7, 11),
             layout,
             10,
-            new Color(128, 64, 32, 128));
+            Color.FromSrgbBytes(128, 64, 32, 128));
         var builder = new DrawBuilder();
 
         builder.Build(
@@ -94,7 +94,6 @@ public sealed class TextDrawingTests
                 Pop),
             400,
             300,
-            true,
             glyphs: resources.Glyphs);
 
         var binding = Assert.IsType<GlyphRenderBinding>(
@@ -111,7 +110,10 @@ public sealed class TextDrawingTests
         Assert.Equal((binding.Region.Y + 0.5f) / binding.PageHeight, first.ClampMinV);
         Assert.Equal((binding.Region.X + binding.Region.Width - 0.5f) / binding.PageWidth, first.ClampMaxU);
         Assert.Equal((binding.Region.Y + binding.Region.Height - 0.5f) / binding.PageHeight, first.ClampMaxV);
-        Assert.Equal((float)(128 / 255.0 * 0.5), first.A);
+        Assert.Equal(command.Color.R, first.R);
+        Assert.Equal(command.Color.G, first.G);
+        Assert.Equal(command.Color.B, first.B);
+        Assert.Equal((float)(128 / 255f * 0.5), first.A);
         Assert.Equal(MaterialKind.TextMask, first.MaterialKind);
         Assert.Equal(binding.TextureIndex, first.TextureIndex);
         Assert.Single(builder.Batches.ToArray());
@@ -136,13 +138,13 @@ public sealed class TextDrawingTests
                        ? context.SetTranslate(new Point(30, 40))
                        : context.SetTransform(new Point(30, 40)))
             using (separateComponents ? context.SetScale(1) : default(DrawingScope))
-                context.DrawText(new Point(2, 3), layout, 10, new Color(255, 255, 255));
-            context.DrawText(new Point(2, 3), layout, 10, new Color(255, 255, 255));
+                context.DrawText(new Point(2, 3), layout, 10, Color.White);
+            context.DrawText(new Point(2, 3), layout, 10, Color.White);
         }
 
         context.Complete();
         var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList(commands), 100, 100, false, glyphs: resources.Glyphs);
+        builder.Build(new DrawCommandList(commands), 100, 100, glyphs: resources.Glyphs);
 
         var small = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 10));
         var large = Assert.IsType<GlyphRenderBinding>(resources.Glyphs!.Resolve(sourceRun.FontFace, glyph.GlyphId, 20));
@@ -171,10 +173,9 @@ public sealed class TextDrawingTests
 
         resources.Device.UploadHandle = new TestUploadHandle();
         builder.Build(
-            CommandList(new DrawTextCommand(Point.Zero, layout, 16, new Color(255, 255, 255))),
+            CommandList(new DrawTextCommand(Point.Zero, layout, 16, Color.White)),
             100,
             100,
-            false,
             glyphs: resources.Glyphs);
 
         Assert.Equal(6u, Assert.Single(builder.Batches.ToArray()).IndexCount);
@@ -198,11 +199,10 @@ public sealed class TextDrawingTests
         builder.Build(
             CommandList(
                 scope,
-                new DrawTextCommand(Point.Zero, layout, 16, new Color(255, 255, 255)),
+                new DrawTextCommand(Point.Zero, layout, 16, Color.White),
                 Pop),
             100,
             100,
-            false,
             glyphs: resources.Glyphs);
 
         Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
@@ -226,9 +226,9 @@ public sealed class TextDrawingTests
             CommandList(
                 Clip(new Rect(2.2, 0, 0.1, 10)),
                 new DrawTextCommand(new Point(2.1 - binding.Region.Width - binding.Left, binding.Top),
-                    layout, 16, new Color(255, 255, 255)),
+                    layout, 16, Color.White),
                 Pop),
-            100, 100, false,
+            100, 100,
             glyphs: resources.Glyphs);
 
         Assert.Equal(1, builder.RectangleCount);
@@ -255,18 +255,17 @@ public sealed class TextDrawingTests
             Point.Zero,
             layout,
             16,
-            new Color(255, 255, 255));
+            Color.White);
         var builder = new DrawBuilder();
 
         builder.Build(
             CommandList(
-                new FillRectangleCommand(new Rect(0, 0, 1, 1), new Color(255, 0, 0)),
+                new FillRectangleCommand(new Rect(0, 0, 1, 1), Color.Red),
                 text,
                 new DrawImageCommand(new Rect(0, 0, 1, 1), image, image.FullSourceRect,
                     ImageSamplingMode.Linear)),
             100,
             100,
-            false,
             resources.Images,
             resources.Glyphs);
 
@@ -304,8 +303,8 @@ public sealed class TextDrawingTests
                 new RoundedRectangle(bounds, new CornerRadius(radius))));
         var builder = new DrawBuilder();
         builder.Build(CommandList(clip,
-                new DrawTextCommand(new Point(-binding.Left, binding.Top), layout, 16, new Color(255, 255, 255)), Pop),
-            32, 32, false, glyphs: resources.Glyphs);
+                new DrawTextCommand(new Point(-binding.Left, binding.Top), layout, 16, Color.White), Pop),
+            32, 32, glyphs: resources.Glyphs);
         for (var i = 0; i < builder.VertexCount; i++)
         {
             var vertex = builder.Vertices[i];

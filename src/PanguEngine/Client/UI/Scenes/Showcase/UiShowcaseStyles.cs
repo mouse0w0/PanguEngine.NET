@@ -67,7 +67,7 @@ internal static class UiShowcaseStyles
             if (enabled)
             {
                 overridden.FontSize = 20;
-                overridden.Color = new Color(0x82, 0xD6, 0x9B);
+                overridden.Color = Color.FromSrgbBytes(0x82, 0xD6, 0x9B);
             }
             else
             {
@@ -131,22 +131,26 @@ internal static class UiShowcaseStyles
 
     private static UiShowcaseExample CreatePaletteExample()
     {
-        var palette = new[]
+        var palette = new (string Name, byte R, byte G, byte B)[]
         {
-            ("强调蓝", new Color(79, 141, 245)),
-            ("成功绿", new Color(63, 143, 79)),
-            ("提示黄", new Color(255, 180, 84)),
-            ("危险红", new Color(157, 73, 77)),
-            ("卡片背景", new Color(26, 32, 43)),
-            ("边框", new Color(47, 57, 73))
+            ("强调蓝", 79, 141, 245),
+            ("成功绿", 63, 143, 79),
+            ("提示黄", 255, 180, 84),
+            ("危险红", 157, 73, 77),
+            ("卡片背景", 26, 32, 43),
+            ("边框", 47, 57, 73)
         };
         return new UiShowcaseExample(
             "配色与表面",
             "统一强调色、语义色与深色表面层次。",
-            UiShowcaseWidgets.Samples(palette.Select(entry => UiShowcaseWidgets.Sample(entry.Item1,
+            UiShowcaseWidgets.Samples(palette.Select(entry => UiShowcaseWidgets.Sample(entry.Name,
                     UiShowcaseWidgets.Column(
-                        new Panel { Height = 36, Background = new SolidColorBrush(entry.Item2) },
-                        UiShowcaseWidgets.Caption($"#{entry.Item2.R:X2}{entry.Item2.G:X2}{entry.Item2.B:X2}"))))
+                        new Panel
+                        {
+                            Height = 36,
+                            Background = new SolidColorBrush(Color.FromSrgbBytes(entry.R, entry.G, entry.B))
+                        },
+                        UiShowcaseWidgets.Caption($"#{entry.R:X2}{entry.G:X2}{entry.B:X2}"))))
                 .ToArray()));
     }
 
@@ -193,18 +197,18 @@ internal static class UiShowcaseStyles
         {
             var horizontalEdge = y < 4 || y >= 12;
             var verticalEdge = x < 4 || x >= 12;
-            var color = (horizontalEdge, verticalEdge) switch
+            (byte R, byte G, byte B) color = (horizontalEdge, verticalEdge) switch
             {
-                (true, true) => new Color(79, 141, 245),
-                (true, false) => new Color(63, 143, 79),
-                (false, true) => new Color(139, 107, 191),
-                _ => new Color(26, 32, 43)
+                (true, true) => (79, 141, 245),
+                (true, false) => (63, 143, 79),
+                (false, true) => (139, 107, 191),
+                _ => (26, 32, 43)
             };
             var offset = (y * size + x) * 4;
             pixels[offset] = color.R;
             pixels[offset + 1] = color.G;
             pixels[offset + 2] = color.B;
-            pixels[offset + 3] = color.A;
+            pixels[offset + 3] = byte.MaxValue;
         }
 
         return Image.FromRgba(pixels, size, size);

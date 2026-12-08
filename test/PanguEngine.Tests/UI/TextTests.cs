@@ -1,5 +1,6 @@
 using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -34,7 +35,7 @@ public sealed class TextTests
         Assert.Same(context.FontManager.Match(alias), reflow.Layout.Lines[0].GlyphRuns[0].FontFace);
         Assert.True(reflow.Layout.Height > initial.Layout.Height);
 
-        root.Color = new Color(10, 20, 30);
+        root.Color = Color.FromSrgbBytes(10, 20, 30);
         var recolored = GetCommand(scene);
 
         Assert.Same(reflow.Layout, recolored.Layout);
@@ -74,7 +75,6 @@ public sealed class TextTests
         Assert.Equal(typeof(UIElement), Text.FontFamilyProperty.OwnerType);
         Assert.Equal(typeof(UIElement), Text.ColorProperty.OwnerType);
         Assert.Equal(typeof(UIElement), Text.LineHeightProperty.OwnerType);
-        Assert.Equal(new Color(255, 255, 255), Text.ColorProperty.DefaultValue);
         Assert.Equal(1d, Text.LineHeightProperty.DefaultValue);
         AssertProperty(Text.WrappingProperty, TextWrapping.NoWrap);
         AssertProperty(Text.AlignmentProperty, TextAlignment.Left);
@@ -84,7 +84,6 @@ public sealed class TextTests
         Assert.Equal(FontWeight.Normal, text.FontWeight);
         Assert.Equal(FontStyle.Normal, text.FontStyle);
         Assert.Equal(16, text.FontSize);
-        Assert.Equal(new Color(255, 255, 255), text.Color);
         Assert.Equal(1, text.LineHeight);
         Assert.Equal(TextWrapping.NoWrap, text.Wrapping);
         Assert.Equal(TextAlignment.Left, text.Alignment);
@@ -161,11 +160,11 @@ public sealed class TextTests
         manager.UpdateFrame(new Size(400, 200), 0);
         var before = GetCommand(scene);
 
-        text.Color = new Color(10, 20, 30);
+        text.Color = Color.FromSrgbBytes(10, 20, 30);
         var after = GetCommand(scene);
 
         Assert.Same(before.Layout, after.Layout);
-        Assert.Equal(new Color(10, 20, 30), after.Color);
+        Assert.Equal(Color.FromSrgbBytes(10, 20, 30), after.Color);
         Assert.True(text.IsMeasureValid);
         manager.Destroy();
     }

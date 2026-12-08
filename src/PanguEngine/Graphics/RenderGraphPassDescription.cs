@@ -9,7 +9,7 @@ public readonly record struct RenderGraphColorAttachment(RenderGraphTexture Text
     /// <summary>
     /// Gets the color used when clearing the attachment.
     /// </summary>
-    public ClearColor ClearColor { get; init; } = new(0, 0, 0, 1);
+    public Color ClearColor { get; init; } = Color.Black;
 
     /// <summary>
     /// Gets how existing attachment contents are treated.

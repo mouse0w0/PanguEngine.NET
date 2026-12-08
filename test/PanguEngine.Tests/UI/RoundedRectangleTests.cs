@@ -36,7 +36,7 @@ public sealed class RoundedRectangleTests
         builder.Build(new DrawCommandList([
                 new PushTransformCommand(new Point(2, 4), 1.5), .. commands, PopCommand.Instance
             ]),
-            128, 128, false);
+            128, 128);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(0, builder.CellCoverageEvaluations);
         AssertClipContainsShape(builder, new RoundedRectangle(new Rect(2, 4, 48, 48),
@@ -52,11 +52,10 @@ public sealed class RoundedRectangleTests
     public void RadiusChangesUpdateClipParameters()
     {
         var builder = new DrawBuilder();
-        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), new Color(255, 255, 255));
-        builder.Build(new DrawCommandList([Clip(new Rect(0, 0, 32, 32), 8), fill, PopCommand.Instance]), 64, 64, false);
+        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), Color.White);
+        builder.Build(new DrawCommandList([Clip(new Rect(0, 0, 32, 32), 8), fill, PopCommand.Instance]), 64, 64);
         AssertClipContainsShape(builder, new RoundedRectangle(new Rect(0, 0, 32, 32), new CornerRadius(8)));
-        builder.Build(new DrawCommandList([Clip(new Rect(0, 0, 32, 32), 16), fill, PopCommand.Instance]), 64, 64,
-            false);
+        builder.Build(new DrawCommandList([Clip(new Rect(0, 0, 32, 32), 16), fill, PopCommand.Instance]), 64, 64);
         AssertClipContainsShape(builder, new RoundedRectangle(new Rect(0, 0, 32, 32), new CornerRadius(16)));
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(0, builder.CellCoverageEvaluations);
@@ -70,9 +69,9 @@ public sealed class RoundedRectangleTests
         var commands = new List<DrawCommand>();
         new DrawingContext(commands).FillRoundedRectangle(
             new RoundedClipGeometry(new RoundedRectangle(new Rect(0, 0, size, size),
-                new CornerRadius(size / 2))), new SolidColorBrush(255, 255, 255));
+                new CornerRadius(size / 2))), new SolidColorBrush(Color.White));
         var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList(commands), 1200, 1200, false);
+        builder.Build(new DrawCommandList(commands), 1200, 1200);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(6, builder.IndexCount);
         Assert.Equal(0, builder.CellCoverageEvaluations);
@@ -97,6 +96,30 @@ public sealed class RoundedRectangleTests
         Assert.Equal(192 / 255f, data.Border.W);
         Assert.NotEqual(0u, data.OuterIndex);
         Assert.NotEqual(0u, data.InnerIndex);
+    }
+
+    [Fact]
+    public void AnalyticDecorationKeepsLinearRgbAndOnlyScalesAlpha()
+    {
+        var color = Color.FromLinear(0.25f, 0.002f, 0.75f, 0.4f);
+        var commands = Record(new TestRegion
+        {
+            Opacity = 0.5,
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(2),
+            Background = new SolidColorBrush(color),
+            BorderBrush = new SolidColorBrush(color)
+        }, 32);
+        var builder = new DrawBuilder();
+
+        builder.Build(new DrawCommandList([.. commands]), 64, 64);
+
+        var data = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
+        Assert.Equal(0.25f, data.Background.X);
+        Assert.Equal(0.002f, data.Background.Y);
+        Assert.Equal(0.75f, data.Border.Z);
+        Assert.Equal(0.2f, data.Background.W);
+        Assert.Equal(0.2f, data.Border.W);
     }
 
     [Fact]
@@ -215,7 +238,7 @@ public sealed class RoundedRectangleTests
             new Point(0, 0), new Point(8, 0),
             new Point(8, 8), new Point(0, 8)
         ], [0u, 1u, 2u, 0u, 2u, 3u]);
-        var fill = new DrawGeometryCommand(mesh, new Color(255, 255, 255));
+        var fill = new DrawGeometryCommand(mesh, Color.White);
         var once = Build(clip, fill, PopCommand.Instance);
         var twice = Build(clip, clip, fill, PopCommand.Instance, PopCommand.Instance);
         Assert.NotEmpty(once.Vertices.ToArray());
@@ -224,7 +247,7 @@ public sealed class RoundedRectangleTests
             Assert.Equal(SubmittedAlphaAt(once, x, y), SubmittedAlphaAt(twice, x, y), 6);
 
         var gpu = Build(clip, clip,
-            new FillRectangleCommand(new Rect(0, 0, 8, 8), new Color(255, 255, 255)),
+            new FillRectangleCommand(new Rect(0, 0, 8, 8), Color.White),
             PopCommand.Instance, PopCommand.Instance);
         Assert.Single(GetClips(gpu));
         AssertClipContainsShape(gpu, new RoundedRectangle(new Rect(0, 0, 8, 8), new CornerRadius(radius)));
@@ -239,7 +262,7 @@ public sealed class RoundedRectangleTests
         var inner = outer.Deflate(new Rect(2, 2, 8, 8));
         var builder = Build(
             new PushRoundedClipCommand(new RoundedClipGeometry(outer, inner)),
-            new FillRectangleCommand(outer.Bounds, new Color(255, 255, 255)),
+            new FillRectangleCommand(outer.Bounds, Color.White),
             PopCommand.Instance);
         AssertClipContainsShape(builder, inner, exclude: true);
         AssertClipContainsShape(builder, outer);
@@ -254,7 +277,7 @@ public sealed class RoundedRectangleTests
             new PushTransformCommand(new Point(10, 10), 1),
             Clip(new Rect(0, 0, 8, 8), 4),
             new SetTransformCommand(Point.Zero, 1),
-            new FillRectangleCommand(new Rect(0, 0, 32, 32), new Color(255, 255, 255)),
+            new FillRectangleCommand(new Rect(0, 0, 32, 32), Color.White),
             PopCommand.Instance, PopCommand.Instance, PopCommand.Instance);
         var clipIndex = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex].ClipIndex;
         AssertShape(builder.ClipData[(int)clipIndex],
@@ -286,9 +309,9 @@ public sealed class RoundedRectangleTests
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
             new PushRoundedClipCommand(new RoundedClipGeometry(inner, constraint: outer)),
-            new FillRectangleCommand(inner.Bounds, new Color(255, 255, 255)),
+            new FillRectangleCommand(inner.Bounds, Color.White),
             PopCommand.Instance
-        ]), 128, 128, false);
+        ]), 128, 128);
         AssertClipContainsShape(builder, outer);
         AssertClipContainsShape(builder, inner);
         Assert.Equal(4, builder.VertexCount);
@@ -303,7 +326,7 @@ public sealed class RoundedRectangleTests
         {
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(30),
-            Background = new SolidColorBrush(255, 0, 0),
+            Background = new SolidColorBrush(Color.Red),
             BorderBrush = new SolidColorBrush(0, 255, 0, 128)
         };
         var builder = Build(Record(region, 20));
@@ -320,13 +343,13 @@ public sealed class RoundedRectangleTests
         {
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(30),
-            Background = new SolidColorBrush(255, 0, 0)
+            Background = new SolidColorBrush(Color.Red)
         }, 20));
         Assert.Equal(0, exhausted.VertexCount);
         var border = Build(Record(new TestRegion
         {
             CornerRadius = new CornerRadius(8),
-            BorderBrush = new SolidColorBrush(255, 0, 0)
+            BorderBrush = new SolidColorBrush(Color.Red)
         }, 20));
         Assert.Equal(0, border.VertexCount);
     }
@@ -336,7 +359,7 @@ public sealed class RoundedRectangleTests
     {
         var outer = new TestRegion { CornerRadius = new CornerRadius(20) };
         var inner = new TestRegion { CornerRadius = new CornerRadius(10) };
-        var child = new TestRegion { Background = new SolidColorBrush(255, 255, 255) };
+        var child = new TestRegion { Background = new SolidColorBrush(Color.White) };
         outer.Add(inner);
         inner.Add(child);
         Assert.Equal(1f, SubmittedAlphaAt(Build(Record(outer, 40)), 0, 0));
@@ -355,7 +378,7 @@ public sealed class RoundedRectangleTests
     [Fact]
     public void DifferentRoundedAndRectangularClipsIntersectAndPopRestoresState()
     {
-        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), new Color(255, 255, 255));
+        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), Color.White);
         var builder = Build(Clip(new Rect(0, 0, 20, 20), 10),
             Clip(new Rect(10, 0, 20, 20), 10), new PushClipCommand(new Rect(0, 8, 32, 4)),
             fill, PopCommand.Instance, PopCommand.Instance, PopCommand.Instance);
@@ -378,17 +401,17 @@ public sealed class RoundedRectangleTests
             new Point(0, 0), new Point(20, 0),
             new Point(20, 20), new Point(0, 20)
         ], [0u, 1u, 2u, 0u, 2u, 3u]);
-        var command = new DrawGeometryCommand(mesh, new Color(255, 255, 255));
+        var command = new DrawGeometryCommand(mesh, Color.White);
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
             Clip(new Rect(0, 0, 20, 20), 2), command,
             PopCommand.Instance
-        ]), 64, 64, false);
+        ]), 64, 64);
         var smallRadius = SubmittedAlphaAt(builder, 1, 1);
         builder.Build(new DrawCommandList([
             Clip(new Rect(0, 0, 20, 20), 10), command,
             PopCommand.Instance
-        ]), 64, 64, false);
+        ]), 64, 64);
         Assert.True(smallRadius > SubmittedAlphaAt(builder, 1, 1));
         Assert.Equal(1f, SubmittedAlphaAt(builder, 10, 10));
         Assert.All(builder.Vertices.ToArray(), vertex => Assert.Equal(0u, vertex.DrawDataIndex));
@@ -401,11 +424,11 @@ public sealed class RoundedRectangleTests
         var shape = new Rectangle
         {
             RadiusX = 10, RadiusY = 10,
-            Stroke = new SolidColorBrush(255, 0, 0), StrokeThickness = 2
+            Stroke = new SolidColorBrush(Color.Red), StrokeThickness = 2
         };
         var initial = Build(Record(shape, 20));
         var initialData = initial.DrawData[(int)initial.Vertices[0].DrawDataIndex];
-        shape.Fill = new SolidColorBrush(0, 255, 0);
+        shape.Fill = new SolidColorBrush(Color.Lime);
         var recolored = Build(Record(shape, 20));
         var recoloredData = recolored.DrawData[(int)recolored.Vertices[0].DrawDataIndex];
         Assert.Equal(new Vector4(0, 1, 0, 1), recoloredData.Background);
@@ -431,7 +454,7 @@ public sealed class RoundedRectangleTests
             Stroke = new SolidColorBrush(79, 141, 245), StrokeThickness = 4
         }, size);
         var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList([.. commands]), 1200, 1200, false);
+        builder.Build(new DrawCommandList([.. commands]), 1200, 1200);
         var split = !filled && size == 1024;
         Assert.Equal(split ? 16 : 4, builder.VertexCount);
         Assert.Equal(split ? 24 : 6, builder.IndexCount);
@@ -477,7 +500,7 @@ public sealed class RoundedRectangleTests
         var commands = Record(new Rectangle
         {
             RadiusX = radiusX, RadiusY = radiusY, Fill = null,
-            Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = thickness,
+            Stroke = new SolidColorBrush(Color.White), StrokeThickness = thickness,
             StrokeLineJoin = StrokeLineJoin.Bevel
         }, 32);
         Assert.Equal(0, Build(commands).VertexCount);
@@ -516,7 +539,7 @@ public sealed class RoundedRectangleTests
         var commands = Record(new Rectangle
         {
             RadiusX = radiusX, RadiusY = radiusY, Fill = null,
-            Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = 4
+            Stroke = new SolidColorBrush(Color.White), StrokeThickness = 4
         }, 32);
         var builder = Build(commands);
         Assert.Equal(4, builder.VertexCount);
@@ -538,7 +561,7 @@ public sealed class RoundedRectangleTests
                 RadiusX = radiusX, RadiusY = radiusY, Fill = null,
                 Stroke = new SolidColorBrush(255, 255, 255, 128), StrokeThickness = 4, StrokeLineJoin = join
             }, 128)
-        ]), 160, 160, false);
+        ]), 160, 160);
         Assert.Equal(16, builder.VertexCount);
         Assert.Equal(24, builder.IndexCount);
         Assert.Single(builder.Batches.ToArray());
@@ -559,7 +582,7 @@ public sealed class RoundedRectangleTests
             .. Record(new Rectangle
             {
                 RadiusX = 12, RadiusY = 5, Fill = null,
-                Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = 4
+                Stroke = new SolidColorBrush(Color.White), StrokeThickness = 4
             }, 1024),
             PopCommand.Instance
         ]);
@@ -574,7 +597,7 @@ public sealed class RoundedRectangleTests
         var shape = new Rectangle
         {
             RadiusX = 8, RadiusY = 3, Fill = null,
-            Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = 32
+            Stroke = new SolidColorBrush(Color.White), StrokeThickness = 32
         };
         shape.Measure(new Size(32, 64));
         shape.Arrange(new Rect(0, 0, 32, 64));
@@ -593,8 +616,8 @@ public sealed class RoundedRectangleTests
     {
         var builder = Build(Record(new Rectangle
         {
-            RadiusX = 8, RadiusY = 3, Fill = filled ? new SolidColorBrush(255, 0, 0) : null,
-            Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = 0
+            RadiusX = 8, RadiusY = 3, Fill = filled ? new SolidColorBrush(Color.Red) : null,
+            Stroke = new SolidColorBrush(Color.White), StrokeThickness = 0
         }, 32));
         Assert.Equal(filled ? 4 : 0, builder.VertexCount);
         Assert.Equal(0, builder.CellCoverageEvaluations);
@@ -609,7 +632,7 @@ public sealed class RoundedRectangleTests
         var commands = Record(new Rectangle
         {
             RadiusX = 12, RadiusY = 5, Fill = null,
-            Stroke = new SolidColorBrush(255, 255, 255), StrokeThickness = 24, StrokeLineJoin = join
+            Stroke = new SolidColorBrush(Color.White), StrokeThickness = 24, StrokeLineJoin = join
         }, 32);
         var builder = Build(commands);
         var data = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
@@ -673,7 +696,7 @@ public sealed class RoundedRectangleTests
                 radius == 0 ? new PushClipCommand(new Rect(0, 0, 8, 8)) : Clip(new Rect(0, 0, 8, 8), radius),
                 new DrawImageCommand(new Rect(-2, 0, 8, 8), image, new Rect(1, 1, 2, 2), sampling),
                 PopCommand.Instance
-            ]), 64, 64, false,
+            ]), 64, 64,
             resources.Images);
         Assert.NotEmpty(builder.Vertices.ToArray());
         Assert.Equal(4, builder.VertexCount);
@@ -715,7 +738,7 @@ public sealed class RoundedRectangleTests
         }
 
         var textured = new DrawBuilder();
-        textured.Build(new DrawCommandList(commands), 64, 64, false,
+        textured.Build(new DrawCommandList(commands), 64, 64,
             resources.Images);
         Assert.InRange(textured.VertexCount, 4, 36);
         Assert.Equal(0, textured.CellCoverageEvaluations);
@@ -753,7 +776,7 @@ public sealed class RoundedRectangleTests
         using (context.PushClip(ancestor))
             context.FillRoundedRectangle(new RoundedClipGeometry(outer), brush);
         var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList(commands), 64, 64, false,
+        builder.Build(new DrawCommandList(commands), 64, 64,
             resources.Images);
 
         var x = horizontal ? 2 : 10;
@@ -814,11 +837,11 @@ public sealed class RoundedRectangleTests
             PopCommand.Instance
         ]);
         var builder = new DrawBuilder();
-        builder.Build(commands, 64, 64, false, resources.Images);
+        builder.Build(commands, 64, 64, resources.Images);
         Assert.Equal(8, builder.VertexCount);
         builder.Build(new DrawCommandList([
             new DrawImageCommand(new Rect(24, 0, 4, 4), image, image.FullSourceRect, ImageSamplingMode.Linear)
-        ]), 64, 64, false, resources.Images);
+        ]), 64, 64, resources.Images);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(24f, builder.Vertices[0].X);
         Assert.Equal(28f, builder.Vertices[2].X);
@@ -830,11 +853,11 @@ public sealed class RoundedRectangleTests
     public void RectangularAndRoundedClipsShareOneParameterBatch()
     {
         var builder = Build(new PushClipCommand(new Rect(4, 4, 56, 56)),
-            new FillRectangleCommand(new Rect(8, 8, 4, 4), new Color(255, 0, 0)),
+            new FillRectangleCommand(new Rect(8, 8, 4, 4), Color.Red),
             Clip(new Rect(16, 16, 16, 16), 8),
-            new FillRectangleCommand(new Rect(0, 0, 64, 64), new Color(0, 255, 0)), PopCommand.Instance,
+            new FillRectangleCommand(new Rect(0, 0, 64, 64), Color.Lime), PopCommand.Instance,
             Clip(new Rect(36, 16, 16, 16), 8),
-            new FillRectangleCommand(new Rect(0, 0, 64, 64), new Color(0, 0, 255)), PopCommand.Instance,
+            new FillRectangleCommand(new Rect(0, 0, 64, 64), Color.Blue), PopCommand.Instance,
             PopCommand.Instance);
         var batch = Assert.Single(builder.Batches.ToArray());
         Assert.Equal(new Scissor(0, 0, 64, 64), batch.Scissor);
@@ -855,7 +878,7 @@ public sealed class RoundedRectangleTests
     {
         var builder = Build(Clip(new Rect(0, 0, 32, 32), 8),
             new PushClipCommand(new Rect(12, 12, 4, 4)),
-            new FillRectangleCommand(new Rect(0, 0, 32, 32), new Color(255, 255, 255)),
+            new FillRectangleCommand(new Rect(0, 0, 32, 32), Color.White),
             PopCommand.Instance, PopCommand.Instance);
         Assert.Equal(new Scissor(0, 0, 64, 64), Assert.Single(builder.Batches.ToArray()).Scissor);
         Assert.Equal(4, builder.VertexCount);
@@ -877,7 +900,7 @@ public sealed class RoundedRectangleTests
                 new PushClipCommand(new Rect(12, 12, 4, 4)),
                 new DrawImageCommand(new Rect(0, 0, 32, 32), image, image.FullSourceRect, ImageSamplingMode.Linear),
                 PopCommand.Instance, PopCommand.Instance
-            ]), 64, 64, false,
+            ]), 64, 64,
             resources.Images);
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(12f, builder.Vertices[0].X);
@@ -905,10 +928,10 @@ public sealed class RoundedRectangleTests
             var builder = new DrawBuilder();
             builder.Build(new DrawCommandList([
                 new PushRoundedClipCommand(new RoundedClipGeometry(inner, constraint: outer)),
-                new FillRectangleCommand(inner.Bounds, new Color(32, 53, 83)), PopCommand.Instance,
+                new FillRectangleCommand(inner.Bounds, Color.FromSrgbBytes(32, 53, 83)), PopCommand.Instance,
                 new PushRoundedClipCommand(new RoundedClipGeometry(outer, inner)),
-                new FillRectangleCommand(outer.Bounds, new Color(79, 141, 245)), PopCommand.Instance
-            ]), 256, 1200, false);
+                new FillRectangleCommand(outer.Bounds, Color.FromSrgbBytes(79, 141, 245)), PopCommand.Instance
+            ]), 256, 1200);
             return builder;
         }
     }
@@ -939,7 +962,7 @@ public sealed class RoundedRectangleTests
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(2),
             BorderBrush = new SolidColorBrush(255, 255, 255, 128)
-        }, 128).ToList()), 160, 160, false);
+        }, 128).ToList()), 160, 160);
         Assert.Equal(16, builder.VertexCount);
         var draw = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
         Assert.Equal(128 / 255f, draw.Border.W);
@@ -957,7 +980,7 @@ public sealed class RoundedRectangleTests
     public void RectangularClipMatchesTheZeroRadiusGpuClip()
     {
         var bounds = new Rect(1.25, 2.5, 20.75, 21.25);
-        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), new Color(255, 255, 255));
+        var fill = new FillRectangleCommand(new Rect(0, 0, 32, 32), Color.White);
         var rectangle = Build(new PushClipCommand(bounds), fill, PopCommand.Instance);
         var rounded = Build(Clip(bounds, 0), fill, PopCommand.Instance);
         Assert.Equal(rounded.Vertices.ToArray().Select(vertex => (vertex.X, vertex.Y, vertex.A)),
@@ -975,12 +998,12 @@ public sealed class RoundedRectangleTests
         var builder = new DrawBuilder();
         builder.Build(new DrawCommandList([
             new PushClipCommand(new Rect(0, 0, 8, 8)),
-            new FillRectangleCommand(new Rect(0, 0, 8, 8), new Color(255, 0, 0)), PopCommand.Instance,
+            new FillRectangleCommand(new Rect(0, 0, 8, 8), Color.Red), PopCommand.Instance,
             Clip(new Rect(12, 0, 8, 8), 4),
             new DrawImageCommand(new Rect(12, 0, 8, 8), image, image.FullSourceRect, ImageSamplingMode.Linear),
             PopCommand.Instance,
-            new FillRectangleCommand(new Rect(24, 0, 4, 4), new Color(0, 255, 0))
-        ]), 64, 64, false, resources.Images);
+            new FillRectangleCommand(new Rect(24, 0, 4, 4), Color.Lime)
+        ]), 64, 64, resources.Images);
         var binding = Assert.IsType<TextureBinding>(resources.Images.Resolve(image));
         Assert.Equal(12, builder.VertexCount);
         Assert.Equal(18u, Assert.Single(builder.Batches.ToArray()).IndexCount);
@@ -1004,9 +1027,9 @@ public sealed class RoundedRectangleTests
             new Point(4, 4), new Point(0, 4)
         ], [0u, 1u, 2u, 0u, 2u, 3u]);
         var builder = Build(new PushClipCommand(new Rect(0.25, 0.25, 1.5, 1.5)),
-            new FillRectangleCommand(new Rect(0, 0, 4, 4), new Color(255, 0, 0)),
-            new DrawGeometryCommand(mesh, new Color(0, 255, 0)), PopCommand.Instance,
-            new FillRectangleCommand(new Rect(8, 8, 2, 2), new Color(0, 0, 255)));
+            new FillRectangleCommand(new Rect(0, 0, 4, 4), Color.Red),
+            new DrawGeometryCommand(mesh, Color.Lime), PopCommand.Instance,
+            new FillRectangleCommand(new Rect(8, 8, 2, 2), Color.Blue));
         Assert.NotEqual(0u, builder.Vertices[0].DrawDataIndex);
         Assert.Equal(1f, builder.Vertices[0].A);
         var geometry = builder.Vertices.ToArray().Where(vertex => vertex.G == 1).ToArray();
@@ -1038,7 +1061,7 @@ public sealed class RoundedRectangleTests
     private static DrawBuilder Build(params DrawCommand[] commands)
     {
         var builder = new DrawBuilder();
-        builder.Build(new DrawCommandList([.. commands]), 64, 64, false);
+        builder.Build(new DrawCommandList([.. commands]), 64, 64);
         return builder;
     }
 

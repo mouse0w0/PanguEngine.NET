@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -27,11 +28,12 @@ internal sealed class StatusMenu : GameUIScene, IStatusDisplay
             Margin = new Thickness(8),
             Padding = new Thickness(16)
         };
-        panel.Children.Add(new Text { Content = title, FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(
+            new Text { Content = title, FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(_status);
         Root = new Panel
         {
-            Background = new SolidColorBrush(0, 0, 0),
+            Background = new SolidColorBrush(Color.Black),
             Children = { panel }
         };
     }

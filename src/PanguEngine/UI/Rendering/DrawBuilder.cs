@@ -126,7 +126,6 @@ internal sealed partial class DrawBuilder
         DrawCommandList commands,
         uint framebufferWidth,
         uint framebufferHeight,
-        bool convertSrgbToLinear,
         ImageRenderResources? images = null,
         GlyphRenderResources? glyphs = null)
     {
@@ -209,13 +208,13 @@ internal sealed partial class DrawBuilder
                 switch (command)
                 {
                     case FillRoundedRectangleCommand roundedFill:
-                        AppendRoundedFill(roundedFill, state, scissor, convertSrgbToLinear);
+                        AppendRoundedFill(roundedFill, state, scissor);
                         break;
                     case DrawRoundedShapeCommand roundedShape:
-                        AppendRoundedShape(roundedShape, state, scissor, convertSrgbToLinear);
+                        AppendRoundedShape(roundedShape, state, scissor);
                         break;
                     case DrawRoundedDecorationCommand decoration:
-                        AppendRoundedDecoration(decoration, state, scissor, convertSrgbToLinear);
+                        AppendRoundedDecoration(decoration, state, scissor);
                         break;
                     case FillRectangleCommand rectangle:
                         AppendRectangle(
@@ -223,15 +222,13 @@ internal sealed partial class DrawBuilder
                             framebufferWidth,
                             framebufferHeight,
                             state,
-                            scissor,
-                            convertSrgbToLinear);
+                            scissor);
                         break;
                     case DrawGeometryCommand geometry:
                         AppendGeometryCommand(
                             geometry,
                             state,
-                            scissor,
-                            convertSrgbToLinear);
+                            scissor);
                         break;
                     case DrawImageCommand image:
                         if (!TryGetImageBounds(image.Bounds, state, scissor, out var imageBounds))
@@ -274,7 +271,7 @@ internal sealed partial class DrawBuilder
                     case DrawTextCommand text:
                         if (glyphs is null)
                             throw new NotSupportedException("Text drawing requires glyph rendering resources.");
-                        AppendText(text, glyphs, state, scissor, convertSrgbToLinear);
+                        AppendText(text, glyphs, state, scissor);
                         break;
                     default:
                         throw new NotSupportedException(
@@ -326,8 +323,7 @@ internal sealed partial class DrawBuilder
         uint framebufferWidth,
         uint framebufferHeight,
         DrawingState state,
-        Scissor scissor,
-        bool convertSrgbToLinear)
+        Scissor scissor)
     {
         if (!TryGetPhysicalBounds(command.Bounds, framebufferWidth, framebufferHeight, state, out var bounds) ||
             !Intersects(bounds, scissor))
@@ -336,18 +332,15 @@ internal sealed partial class DrawBuilder
         }
 
         var color = command.Color;
-        var r = ToColorChannel(color.R, convertSrgbToLinear);
-        var g = ToColorChannel(color.G, convertSrgbToLinear);
-        var b = ToColorChannel(color.B, convertSrgbToLinear);
-        var a = (float)(color.A / 255.0 * state.Opacity);
+        var a = (float)(color.A * state.Opacity);
         AppendGeometry(
             bounds,
             scissor,
             MaterialKind.Solid,
             0,
-            r,
-            g,
-            b,
+            color.R,
+            color.G,
+            color.B,
             a,
             0,
             0,
@@ -409,15 +402,11 @@ internal sealed partial class DrawBuilder
         DrawTextCommand command,
         GlyphRenderResources glyphs,
         DrawingState state,
-        Scissor scissor,
-        bool convertSrgbToLinear)
+        Scissor scissor)
     {
         var pixelSize = GlyphRasterization.GetPixelSize(command.FontSize, state.Scale);
         var color = command.Color;
-        var r = ToColorChannel(color.R, convertSrgbToLinear);
-        var g = ToColorChannel(color.G, convertSrgbToLinear);
-        var b = ToColorChannel(color.B, convertSrgbToLinear);
-        var a = (float)(color.A / 255.0 * state.Opacity);
+        var a = (float)(color.A * state.Opacity);
         foreach (var line in command.Layout.Lines)
         {
             foreach (var run in line.GlyphRuns)
@@ -457,9 +446,9 @@ internal sealed partial class DrawBuilder
                         scissor,
                         MaterialKind.TextMask,
                         binding.TextureIndex,
-                        r,
-                        g,
-                        b,
+                        color.R,
+                        color.G,
+                        color.B,
                         a,
                         (float)u0,
                         (float)v0,
@@ -477,11 +466,10 @@ internal sealed partial class DrawBuilder
     private void AppendGeometryCommand(
         DrawGeometryCommand command,
         DrawingState state,
-        Scissor scissor,
-        bool convertSrgbToLinear)
+        Scissor scissor)
     {
         var color = command.Color;
-        var baseAlpha = color.A / 255.0 * state.Opacity;
+        var baseAlpha = color.A * state.Opacity;
         if (baseAlpha <= 0)
             return;
 
@@ -502,9 +490,6 @@ internal sealed partial class DrawBuilder
         if (quads.Count == 0)
             return;
 
-        var r = ToColorChannel(color.R, convertSrgbToLinear);
-        var g = ToColorChannel(color.G, convertSrgbToLinear);
-        var b = ToColorChannel(color.B, convertSrgbToLinear);
         foreach (var quad in quads)
         {
             AppendQuadRaw(
@@ -516,9 +501,9 @@ internal sealed partial class DrawBuilder
                 scissor,
                 MaterialKind.Solid,
                 0,
-                r,
-                g,
-                b,
+                color.R,
+                color.G,
+                color.B,
                 (float)(baseAlpha * quad.Coverage),
                 0,
                 0,
@@ -781,16 +766,6 @@ internal sealed partial class DrawBuilder
         if (!double.IsFinite(value))
             throw new InvalidOperationException("UI drawing produced a non-finite coordinate or scale.");
         return value;
-    }
-
-    private static float ToColorChannel(byte value, bool convertSrgbToLinear)
-    {
-        var channel = value / 255f;
-        if (!convertSrgbToLinear)
-            return channel;
-        return channel <= 0.04045f
-            ? channel / 12.92f
-            : MathF.Pow((channel + 0.055f) / 1.055f, 2.4f);
     }
 
     private readonly record struct PhysicalBounds(

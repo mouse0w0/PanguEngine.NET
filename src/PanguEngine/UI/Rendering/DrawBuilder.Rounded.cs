@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
 
@@ -100,7 +101,7 @@ internal sealed partial class DrawBuilder
     }
 
     private void AppendRoundedFill(FillRoundedRectangleCommand command, DrawingState state,
-        Scissor scissor, bool convertSrgbToLinear)
+        Scissor scissor)
     {
         var clipped = PushClip(state, command.Geometry);
         var outer = clipped.ClipGeometry!.Outer.Bounds;
@@ -114,14 +115,14 @@ internal sealed partial class DrawBuilder
         var color = command.Color;
         AppendGeometry(physical,
             scissor, MaterialKind.Solid, 0,
-            ToColorChannel(color.R, convertSrgbToLinear),
-            ToColorChannel(color.G, convertSrgbToLinear),
-            ToColorChannel(color.B, convertSrgbToLinear),
-            (float)(color.A / 255.0 * state.Opacity), 0, 0, 0, 0, 0, 0);
+            color.R,
+            color.G,
+            color.B,
+            (float)(color.A * state.Opacity), 0, 0, 0, 0, 0, 0);
     }
 
     private void AppendRoundedDecoration(DrawRoundedDecorationCommand command, DrawingState state,
-        Scissor scissor, bool convertSrgbToLinear)
+        Scissor scissor)
     {
         var outer = TransformShape(command.Outer, state.Scale, state.X, state.Y);
         if (outer.Bounds.Width == 0 || outer.Bounds.Height == 0)
@@ -138,8 +139,8 @@ internal sealed partial class DrawBuilder
             return;
         var dataIndex = AddDrawData(new GpuDrawData(
             GetClipIndex(state.ClipGeometry, visible), AddClip(outer), hasInner ? AddClip(inner) : 0,
-            hasBackground ? ConvertColor(command.Background, state.Opacity, convertSrgbToLinear) : default,
-            hasBorder ? ConvertColor(command.Border, state.Opacity, convertSrgbToLinear) : default, decoration: 1));
+            hasBackground ? ConvertColor(command.Background, state.Opacity) : default,
+            hasBorder ? ConvertColor(command.Border, state.Opacity) : default, decoration: 1));
 
         if (!hasBackground && hasInner && TryGetSafeHole(inner, expanded, out var hole))
             AppendAnalyticRing(expanded, hole, scissor, dataIndex);
@@ -148,7 +149,7 @@ internal sealed partial class DrawBuilder
     }
 
     private void AppendRoundedShape(DrawRoundedShapeCommand command, DrawingState state,
-        Scissor scissor, bool convertSrgbToLinear)
+        Scissor scissor)
     {
         var centerline = TransformShape(command.Centerline, state.Scale, state.X, state.Y);
         var halfWidth = command.Thickness * state.Scale / 2;
@@ -167,8 +168,8 @@ internal sealed partial class DrawBuilder
         var dataIndex = AddDrawData(new GpuDrawData(
             GetClipIndex(state.ClipGeometry, visible), AddClip(centerline),
             innerIndex: BitConverter.SingleToUInt32Bits((float)halfWidth),
-            background: ConvertColor(command.Fill, state.Opacity, convertSrgbToLinear),
-            border: ConvertColor(command.Stroke, state.Opacity, convertSrgbToLinear), decoration: mode));
+            background: ConvertColor(command.Fill, state.Opacity),
+            border: ConvertColor(command.Stroke, state.Opacity), decoration: mode));
         if (command.Fill.A == 0 && TryGetSafeHole(centerline, expanded, out var hole, halfWidth + 1))
             AppendAnalyticRing(expanded, hole, scissor, dataIndex);
         else
@@ -197,9 +198,8 @@ internal sealed partial class DrawBuilder
             scissor, MaterialKind.Solid, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, drawDataIndex: dataIndex);
     }
 
-    private static Vector4 ConvertColor(Color color, double opacity, bool convertSrgbToLinear) => new(
-        ToColorChannel(color.R, convertSrgbToLinear), ToColorChannel(color.G, convertSrgbToLinear),
-        ToColorChannel(color.B, convertSrgbToLinear), (float)(color.A / 255.0 * opacity));
+    private static Vector4 ConvertColor(Color color, double opacity) => new(
+        color.R, color.G, color.B, (float)(color.A * opacity));
 
     private static bool TryGetSafeHole(RoundedRectangle inner, Rect outer, out Rect hole, double inset = 1)
     {

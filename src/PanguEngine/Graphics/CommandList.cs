@@ -24,7 +24,7 @@ public abstract class CommandList
     /// <param name="y">The rectangle y coordinate.</param>
     /// <param name="width">The rectangle width.</param>
     /// <param name="height">The rectangle height.</param>
-    public abstract void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+    public abstract void ClearColorAttachment(uint attachmentIndex, Color color,
         int x, int y, uint width, uint height);
 
     /// <summary>Clears a rectangle of the writable depth/stencil attachment within the active rendering operation.</summary>

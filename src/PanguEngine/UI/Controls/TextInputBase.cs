@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using PanguEngine.ComponentModel;
 using PanguEngine.Desktop;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Input;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Input;
 using PanguEngine.UI.Styling;
 
@@ -26,15 +26,15 @@ public abstract class TextInputBase : Control
 
     /// <summary>Identifies the <see cref="PlaceholderColor"/> property.</summary>
     public static readonly Property<Color> PlaceholderColorProperty = Property.Register<TextInputBase, Color>(
-        nameof(PlaceholderColor), new Color(139, 148, 160));
+        nameof(PlaceholderColor), Color.FromSrgbBytes(139, 148, 160));
 
     /// <summary>Identifies the <see cref="SelectionBackgroundColor"/> property.</summary>
     public static readonly Property<Color> SelectionBackgroundColorProperty = Property.Register<TextInputBase, Color>(
-        nameof(SelectionBackgroundColor), new Color(47, 100, 160));
+        nameof(SelectionBackgroundColor), Color.FromSrgbBytes(47, 100, 160));
 
     /// <summary>Identifies the <see cref="CaretColor"/> property.</summary>
     public static readonly Property<Color> CaretColorProperty = Property.Register<TextInputBase, Color>(
-        nameof(CaretColor), new Color(242, 244, 247));
+        nameof(CaretColor), Color.FromSrgbBytes(242, 244, 247));
 
     /// <summary>Identifies the <see cref="IsReadOnly"/> property.</summary>
     public static readonly Property<bool> IsReadOnlyProperty = Property.Register<TextInputBase, bool>(

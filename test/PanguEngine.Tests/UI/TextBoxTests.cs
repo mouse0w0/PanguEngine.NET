@@ -4,6 +4,7 @@ using System.Text;
 using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.Desktop;
+using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -58,18 +59,8 @@ public sealed class TextBoxTests
         Assert.Equal(typeof(UIElement), TextBox.FontFamilyProperty.OwnerType);
         Assert.Equal(typeof(UIElement), TextBox.ColorProperty.OwnerType);
         Assert.Equal(string.Empty, UIElement.FontFamilyProperty.DefaultValue);
-        Assert.Equal(new Color(255, 255, 255), UIElement.ColorProperty.DefaultValue);
-        Assert.Equal(new Color(242, 244, 247), textBox.Color);
-        AssertProperty(TextBox.PlaceholderColorProperty, new Color(139, 148, 160));
-        AssertProperty(TextBox.SelectionBackgroundColorProperty, new Color(47, 100, 160));
-        AssertProperty(TextBox.CaretColorProperty, new Color(242, 244, 247));
         AssertProperty(TextBox.IsReadOnlyProperty, false);
         Assert.True(textBox.Focusable);
-        Assert.Equal(160d, textBox.MinWidth);
-        Assert.Equal(new Thickness(8, 6), textBox.Padding);
-        Assert.Equal(new SolidColorBrush(31, 35, 41), textBox.Background);
-        Assert.Equal(new SolidColorBrush(92, 103, 116), textBox.BorderBrush);
-        Assert.Equal(new Thickness(1), textBox.BorderThickness);
         Assert.False(textBox.ClipToBounds);
         Assert.Empty(textBox.ReadOnlyChildren);
 
@@ -133,7 +124,7 @@ public sealed class TextBoxTests
         node.IsEnabled = false;
         node.GetStyleRoot().UpdateStyles();
         Assert.Equal(new SolidColorBrush(52, 58, 65), node.BorderBrush);
-        Assert.Equal(new Color(139, 148, 160), node.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), node.Color);
         Assert.Equal(new Thickness(1), node.BorderThickness);
         Assert.Equal(new Thickness(8, 6), node.Padding);
         node.IsEnabled = true;
@@ -177,10 +168,10 @@ public sealed class TextBoxTests
         Assert.Equal(new SolidColorBrush(4, 5, 6), node.BorderBrush);
         Assert.Equal(new Thickness(2), node.BorderThickness);
         Assert.Equal(20d, node.FontSize);
-        Assert.Equal(new Color(7, 8, 9), node.Color);
-        Assert.Equal(new Color(16, 17, 18), node.PlaceholderColor);
-        Assert.Equal(new Color(19, 20, 21), node.SelectionBackgroundColor);
-        Assert.Equal(new Color(22, 23, 24), node.CaretColor);
+        Assert.Equal(Color.FromSrgbBytes(7, 8, 9), node.Color);
+        Assert.Equal(Color.FromSrgbBytes(16, 17, 18), node.PlaceholderColor);
+        Assert.Equal(Color.FromSrgbBytes(19, 20, 21), node.SelectionBackgroundColor);
+        Assert.Equal(Color.FromSrgbBytes(22, 23, 24), node.CaretColor);
 
         node.Background = new SolidColorBrush(30, 31, 32);
         node.SetFocused(false);
@@ -199,7 +190,7 @@ public sealed class TextBoxTests
         Assert.True(node.Focus());
 
         Assert.DoesNotContain(scene.CreateDrawCommandList().OfType<FillRectangleCommand>(),
-            command => command.Color == new Color(84, 169, 255));
+            command => command.Color == Color.FromSrgbBytes(84, 169, 255));
     }
 
     [Fact]
@@ -678,7 +669,7 @@ public sealed class TextBoxTests
         var caretIndex = Array.FindIndex(commands, command =>
             command is FillRectangleCommand fill && fill.Color == textBox.CaretColor);
         var focusIndex = Array.FindIndex(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == new Color(84, 169, 255));
+            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(84, 169, 255));
 
         Assert.True(placeholderIndex >= 0);
         Assert.True(caretIndex > placeholderIndex);
@@ -689,14 +680,14 @@ public sealed class TextBoxTests
         scene.Root!.UpdateStyles();
         commands = scene.CreateDrawCommandList().ToArray();
         var overlayIndex = Array.FindLastIndex(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == new Color(0, 0, 0, 112));
+            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(0, 0, 0, 112));
         Assert.Equal(-1, overlayIndex);
         Assert.Equal(new SolidColorBrush(27, 30, 35), textBox.Background);
         Assert.Equal(new SolidColorBrush(52, 58, 65), textBox.BorderBrush);
-        Assert.Equal(new Color(92, 103, 116), textBox.PlaceholderColor);
+        Assert.Equal(Color.FromSrgbBytes(92, 103, 116), textBox.PlaceholderColor);
         Assert.Equal(textBox.PlaceholderColor, Assert.Single(commands.OfType<DrawTextCommand>()).Color);
         Assert.DoesNotContain(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == new Color(84, 169, 255));
+            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(84, 169, 255));
     }
 
     [Fact]

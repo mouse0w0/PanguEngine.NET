@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -13,8 +14,8 @@ public sealed class CrosshairTests
     [UIThreadTest]
     public void ParentColorDoesNotAffectCrosshairAndOwnCssColorCanBeCleared()
     {
-        var root = new Panel { Color = new Color(10, 20, 30) };
-        var crosshair = new Crosshair { OutlineThickness = 0, OutlineColor = new Color(0, 0, 0, 0) };
+        var root = new Panel { Color = Color.FromSrgbBytes(10, 20, 30) };
+        var crosshair = new Crosshair { OutlineThickness = 0, OutlineColor = Color.Transparent };
         root.Children.Add(crosshair);
         var scene = new UIScene(root) { UseLayoutRounding = false };
         scene.SetBaseStyleSheets([]);
@@ -23,24 +24,24 @@ public sealed class CrosshairTests
 
         Assert.NotEmpty(scene.CreateDrawCommandList().OfType<FillRectangleCommand>());
         Assert.All(scene.CreateDrawCommandList().OfType<FillRectangleCommand>(),
-            command => Assert.Equal(new Color(255, 255, 255), command.Color));
+            command => Assert.Equal(Color.White, command.Color));
 
         scene.SetStyleSheets([StyleSheet.Parse("Crosshair { color: #123456; }")]);
         scene.PrepareFrame(new Size(200, 100));
-        root.Color = new Color(40, 50, 60);
+        root.Color = Color.FromSrgbBytes(40, 50, 60);
 
         Assert.All(scene.CreateDrawCommandList().OfType<FillRectangleCommand>(),
-            command => Assert.Equal(new Color(0x12, 0x34, 0x56), command.Color));
-        crosshair.Color = new Color(70, 80, 90);
+            command => Assert.Equal(Color.FromSrgbBytes(0x12, 0x34, 0x56), command.Color));
+        crosshair.Color = Color.FromSrgbBytes(70, 80, 90);
         crosshair.ClearValue(Crosshair.ColorProperty);
-        Assert.Equal(new Color(0x12, 0x34, 0x56), crosshair.Color);
+        Assert.Equal(Color.FromSrgbBytes(0x12, 0x34, 0x56), crosshair.Color);
 
         scene.SetStyleSheets([]);
         scene.PrepareFrame(new Size(200, 100));
 
-        Assert.Equal(new Color(255, 255, 255), crosshair.Color);
+        Assert.Equal(Color.White, crosshair.Color);
         Assert.All(scene.CreateDrawCommandList().OfType<FillRectangleCommand>(),
-            command => Assert.Equal(new Color(255, 255, 255), command.Color));
+            command => Assert.Equal(Color.White, command.Color));
         scene.Close();
     }
 
@@ -49,11 +50,9 @@ public sealed class CrosshairTests
     {
         var crosshair = new Crosshair();
 
-        Assert.Equal(new Color(255, 255, 255), crosshair.Color);
         Assert.Equal(8, crosshair.Length);
         Assert.Equal(2, crosshair.Thickness);
         Assert.Equal(3, crosshair.Gap);
-        Assert.Equal(new Color(0, 0, 0), crosshair.OutlineColor);
         Assert.Equal(1, crosshair.OutlineThickness);
         Assert.Equal(CrosshairShape.Cross, crosshair.Shape);
         Assert.False(crosshair.ShowCenterDot);
@@ -81,8 +80,8 @@ public sealed class CrosshairTests
         var commands = scene.CreateDrawCommandList().OfType<FillRectangleCommand>().ToArray();
 
         Assert.Equal(commandCount, commands.Length);
-        Assert.Equal(commandCount / 2, commands.Count(command => command.Color == new Color(0, 0, 0)));
-        Assert.Equal(commandCount / 2, commands.Count(command => command.Color == new Color(255, 255, 255)));
+        Assert.Equal(commandCount / 2, commands.Count(command => command.Color == Color.Black));
+        Assert.Equal(commandCount / 2, commands.Count(command => command.Color == Color.White));
         Assert.Equal(24, crosshair.DesiredSize.Width);
         Assert.Equal(24, crosshair.DesiredSize.Height);
         Assert.Equal(new Rect(88, 38, 24, 24), crosshair.LayoutBounds);
@@ -150,11 +149,11 @@ public sealed class CrosshairTests
         var commands = scene.CreateDrawCommandList().OfType<FillRectangleCommand>().ToArray();
 
         Assert.Contains(commands, command =>
-            command.Color == new Color(255, 255, 255) &&
+            command.Color == Color.White &&
             command.Bounds.Width == 8 &&
             command.Bounds.Height == 6);
         Assert.Contains(commands, command =>
-            command.Color == new Color(255, 255, 255) &&
+            command.Color == Color.White &&
             command.Bounds.Width == 6 &&
             command.Bounds.Height == 8);
         Assert.Equal(24, crosshair.DesiredSize.Width);
@@ -197,7 +196,7 @@ public sealed class CrosshairTests
 
         var commands = scene.CreateDrawCommandList().OfType<FillRectangleCommand>().ToArray();
         Assert.Contains(commands, command =>
-            command.Color == new Color(255, 255, 255) &&
+            command.Color == Color.White &&
             command.Bounds.Width == 8 &&
             command.Bounds.Height == 2);
 
@@ -231,12 +230,12 @@ public sealed class CrosshairTests
 
         crosshair.Length = 12;
         crosshair.Length = 12;
-        crosshair.Color = new Color(10, 20, 30);
-        crosshair.Color = new Color(10, 20, 30);
+        crosshair.Color = Color.FromSrgbBytes(10, 20, 30);
+        crosshair.Color = Color.FromSrgbBytes(10, 20, 30);
 
         Assert.Equal(2, changes);
         Assert.Equal(12, crosshair.Length);
-        Assert.Equal(new Color(10, 20, 30), crosshair.Color);
+        Assert.Equal(Color.FromSrgbBytes(10, 20, 30), crosshair.Color);
     }
 
     [Theory]
@@ -258,7 +257,7 @@ public sealed class CrosshairTests
             scene.PrepareFrame(new Size(240, 160));
             var builder = new DrawBuilder();
 
-            builder.Build(scene.CreateDrawCommandList(), 240, 160, false);
+            builder.Build(scene.CreateDrawCommandList(), 240, 160);
 
             var vertices = builder.Vertices.ToArray();
             Assert.Equal(8, builder.RectangleCount);

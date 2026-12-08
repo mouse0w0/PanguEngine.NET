@@ -61,7 +61,7 @@ internal sealed class ClientRenderer
             [
                 new RenderGraphColorAttachment(_windowOutput)
                 {
-                    ClearColor = new ClearColor(0.008f, 0.01f, 0.016f, 1)
+                    ClearColor = Color.FromLinear(0.008f, 0.01f, 0.016f, 1)
                 }
             ],
             DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
@@ -150,6 +150,7 @@ internal sealed class ClientRenderer
                     out _worldRenderState);
                 _drawWorld = uploadFailure is null;
             }
+
             try
             {
                 _uiRenderer.PrepareDraw(frame, _uiCommands);

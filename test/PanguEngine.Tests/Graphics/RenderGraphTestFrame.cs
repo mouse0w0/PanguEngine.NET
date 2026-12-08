@@ -36,7 +36,7 @@ internal sealed class RenderGraphTestCommands : CommandList
         Renderings.Add(description);
     }
 
-    public override void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+    public override void ClearColorAttachment(uint attachmentIndex, Color color,
         int x, int y, uint width, uint height)
     {
         Events.Add("clear-color");

@@ -1,4 +1,5 @@
 using System.Globalization;
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -9,43 +10,43 @@ namespace PanguEngine.Tests.UI.Styling;
 public sealed class CssColorTests
 {
     [Theory]
-    [InlineData("#AbC8", 170, 187, 204, 136)]
-    [InlineData("rgb(255, 128, 0)", 255, 128, 0, 255)]
-    [InlineData("rgb(100%, 50%, 0%, 50%)", 255, 128, 0, 128)]
-    [InlineData("rgba(255, 128, 0)", 255, 128, 0, 255)]
-    [InlineData("rgba(255, 128, 0, .5)", 255, 128, 0, 128)]
-    [InlineData("RGB( +255 50% 0 / 5E-1 )", 255, 128, 0, 128)]
-    [InlineData("rgba(2.55e2 127.5 0/50%)", 255, 128, 0, 128)]
-    [InlineData("rgba(255 128 0)", 255, 128, 0, 255)]
-    [InlineData("rgb(1\t2\n3\r/\f.5)", 1, 2, 3, 128)]
-    [InlineData("rgb(300 -10 0 / 1.5)", 255, 0, 0, 255)]
-    [InlineData("rgb(120% -20% 0% / -20%)", 255, 0, 0, 0)]
-    [InlineData("rgb(1e308 0 0 / 1e308%)", 255, 0, 0, 255)]
-    [InlineData("rgb(.49 .5 .51 / .5)", 0, 1, 1, 128)]
-    public void ParsesHexAndRgbChannels(string text, byte r, byte g, byte b, byte a)
+    [InlineData("#AbC8", 170 / 255f, 187 / 255f, 204 / 255f, 136 / 255f)]
+    [InlineData("rgb(255, 128, 0)", 1, 128 / 255f, 0, 1)]
+    [InlineData("rgb(100%, 50%, 0%, 50%)", 1, .5f, 0, .5f)]
+    [InlineData("rgba(255, 128, 0)", 1, 128 / 255f, 0, 1)]
+    [InlineData("rgba(255, 128, 0, .5)", 1, 128 / 255f, 0, .5f)]
+    [InlineData("RGB( +255 50% 0 / 5E-1 )", 1, .5f, 0, .5f)]
+    [InlineData("rgba(2.55e2 127.5 0/50%)", 1, .5f, 0, .5f)]
+    [InlineData("rgba(255 128 0)", 1, 128 / 255f, 0, 1)]
+    [InlineData("rgb(1\t2\n3\r/\f.5)", 1 / 255f, 2 / 255f, 3 / 255f, .5f)]
+    [InlineData("rgb(300 -10 0 / 1.5)", 1, 0, 0, 1)]
+    [InlineData("rgb(120% -20% 0% / -20%)", 1, 0, 0, 0)]
+    [InlineData("rgb(1e308 0 0 / 1e308%)", 1, 0, 0, 1)]
+    [InlineData("rgb(.49 .5 .51 / .5)", (float)(.49 / 255), (float)(.5 / 255), (float)(.51 / 255), .5f)]
+    public void ParsesHexAndRgbChannels(string text, float r, float g, float b, float a)
     {
-        Assert.Equal(new Color(r, g, b, a), CssValueConverters.ParseColor(text));
+        Assert.Equal(Color.FromSrgb(r, g, b, a), CssValueConverters.ParseColor(text));
     }
 
     [Theory]
-    [InlineData("hsl(0 100% 50%)", 255, 0, 0, 255)]
-    [InlineData("hsl(60, 100%, 50%, 50%)", 255, 255, 0, 128)]
-    [InlineData("hsla(120, 100%, 50%)", 0, 255, 0, 255)]
-    [InlineData("hsla(180, 100%, 50%, .5)", 0, 255, 255, 128)]
-    [InlineData("hsla(300 100% 50% / 50%)", 255, 0, 255, 128)]
-    [InlineData("hsla(180 100% 50%)", 0, 255, 255, 255)]
-    [InlineData("HSL(390DEG 100% 50% / 50%)", 255, 128, 0, 128)]
-    [InlineData("hsl(186deg 100% 50%)", 0, 230, 255, 255)]
-    [InlineData("hsl(200grad 100% 50%)", 0, 255, 255, 255)]
-    [InlineData("hsl(3.141592653589793rad 100% 50%)", 0, 255, 255, 255)]
-    [InlineData("hsl(.5turn 100% 50%)", 0, 255, 255, 255)]
-    [InlineData("hsl(1e308turn 100% 50%)", 255, 0, 0, 255)]
-    [InlineData("hsl(-1e308grad 0% 50%)", 128, 128, 128, 255)]
-    [InlineData("hsl(30 120% -10%)", 0, 0, 0, 255)]
-    [InlineData("hsl(30 -20% 120% / 120%)", 255, 255, 255, 255)]
-    public void ParsesHslSyntaxAndUnits(string text, byte r, byte g, byte b, byte a)
+    [InlineData("hsl(0 100% 50%)", 1, 0, 0, 1)]
+    [InlineData("hsl(60, 100%, 50%, 50%)", 1, 1, 0, .5f)]
+    [InlineData("hsla(120, 100%, 50%)", 0, 1, 0, 1)]
+    [InlineData("hsla(180, 100%, 50%, .5)", 0, 1, 1, .5f)]
+    [InlineData("hsla(300 100% 50% / 50%)", 1, 0, 1, .5f)]
+    [InlineData("hsla(180 100% 50%)", 0, 1, 1, 1)]
+    [InlineData("HSL(390DEG 100% 50% / 50%)", 1, .5f, 0, .5f)]
+    [InlineData("hsl(186deg 100% 50%)", 0, .9f, 1, 1)]
+    [InlineData("hsl(200grad 100% 50%)", 0, 1, 1, 1)]
+    [InlineData("hsl(3.141592653589793rad 100% 50%)", 0, 1, 1, 1)]
+    [InlineData("hsl(.5turn 100% 50%)", 0, 1, 1, 1)]
+    [InlineData("hsl(1e308turn 100% 50%)", 1, 0, 0, 1)]
+    [InlineData("hsl(-1e308grad 0% 50%)", .5f, .5f, .5f, 1)]
+    [InlineData("hsl(30 120% -10%)", 0, 0, 0, 1)]
+    [InlineData("hsl(30 -20% 120% / 120%)", 1, 1, 1, 1)]
+    public void ParsesHslSyntaxAndUnits(string text, float r, float g, float b, float a)
     {
-        Assert.Equal(new Color(r, g, b, a), CssValueConverters.ParseColor(text));
+        Assert.Equal(Color.FromSrgb(r, g, b, a), CssValueConverters.ParseColor(text));
     }
 
     [Fact]
@@ -128,7 +129,7 @@ public sealed class CssColorTests
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
 
-            Assert.Equal(new Color(128, 0, 0, 128), CssValueConverters.ParseColor("rgb(1.275e2 0 0 / .5)"));
+            Assert.Equal(Color.FromSrgb(.5f, 0, 0, .5f), CssValueConverters.ParseColor("rgb(1.275e2 0 0 / .5)"));
             Assert.Throws<FormatException>(() => CssValueConverters.ParseNumber("1e2"));
         }
         finally
@@ -153,8 +154,8 @@ public sealed class CssColorTests
                      }
                      """);
 
-        Assert.Equal(new Color(51, 102, 153, 136), panel.Color);
-        var expected = new SolidColorBrush(255, 128, 0, 128);
+        Assert.Equal(Color.FromSrgbBytes(51, 102, 153, 136), panel.Color);
+        var expected = new SolidColorBrush(Color.FromSrgb(1, .5f, 0, .5f));
         Assert.Equal(expected, Assert.IsType<SolidColorBrush>(panel.Background));
         Assert.Equal(expected, Assert.IsType<SolidColorBrush>(panel.BorderBrush));
     }

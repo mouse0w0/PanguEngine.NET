@@ -18,7 +18,7 @@ public sealed class DrawBuilderTests
         builder.Build(CommandList(
                 Transform(Point.Zero, 2),
                 new DrawTextureCommand(new Rect(0, 0, 48, 48), source, ImageSamplingMode.Nearest), Pop),
-            200, 200, false);
+            200, 200);
 
         Assert.Equal(96, source.RequestedWidth);
         Assert.Equal(64f / 1024, builder.Vertices[0].U);
@@ -37,7 +37,7 @@ public sealed class DrawBuilderTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.Build(CommandList(
                 new DrawTextureCommand(new Rect(0, 0, 64, 64), source, ImageSamplingMode.Nearest)),
-            100, 100, false));
+            100, 100));
         Assert.Equal(0, builder.IndexCount);
         Assert.Empty(builder.Vertices.ToArray());
     }
@@ -48,10 +48,10 @@ public sealed class DrawBuilderTests
         var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(64, 128, 32, 32)));
         var builder = new DrawBuilder();
         builder.Build(CommandList(
-                Fill(new Rect(0, 0, 10, 10), new Color(255, 0, 0)),
+                Fill(new Rect(0, 0, 10, 10), Color.Red),
                 new DrawTextureCommand(new Rect(10, 0, 10, 10), source, ImageSamplingMode.Nearest),
-                Fill(new Rect(20, 0, 10, 10), new Color(0, 255, 0))),
-            100, 100, false);
+                Fill(new Rect(20, 0, 10, 10), Color.Lime)),
+            100, 100);
 
         var batch = Assert.Single(builder.Batches.ToArray());
         Assert.Equal(0u, batch.FirstIndex);
@@ -67,7 +67,7 @@ public sealed class DrawBuilderTests
         var builder = new DrawBuilder();
         builder.Build(CommandList(Opacity(0),
                 new DrawTextureCommand(new Rect(0, 0, 64, 64), source, ImageSamplingMode.Nearest), Pop),
-            100, 100, false);
+            100, 100);
 
         Assert.Equal(0, source.RequestedWidth);
         Assert.Equal(0, builder.IndexCount);
@@ -90,7 +90,7 @@ public sealed class DrawBuilderTests
                 new PushRoundedClipCommand(new RoundedClipGeometry(
                     new RoundedRectangle(new Rect(0, 0, 128, 128), new CornerRadius(64)))),
                 new DrawTextureCommand(new Rect(x, y, width, height), source, ImageSamplingMode.Nearest), Pop),
-            128, 128, false);
+            128, 128);
 
         Assert.Equal(visible ? width : 0, source.RequestedWidth);
         Assert.Equal(visible, builder.IndexCount > 0);
@@ -107,7 +107,7 @@ public sealed class DrawBuilderTests
                 new PushRoundedClipCommand(new RoundedClipGeometry(new RoundedRectangle(
                     new Rect(0, 0, 100, 100), new CornerRadius(100, 0, 100, 0)))),
                 new DrawTextureCommand(new Rect(x, y, 30, 30), source, ImageSamplingMode.Nearest), Pop),
-            100, 100, false);
+            100, 100);
 
         Assert.Equal(30, source.RequestedWidth);
         Assert.True(builder.IndexCount > 0);
@@ -127,7 +127,7 @@ public sealed class DrawBuilderTests
                     constraint: constraint ? rounded : null)),
                 new PushRoundedClipCommand(new RoundedClipGeometry(square)),
                 new DrawTextureCommand(new Rect(0, 0, 8, 8), source, ImageSamplingMode.Nearest), Pop, Pop),
-            128, 128, false);
+            128, 128);
 
         Assert.Equal(0, source.RequestedWidth);
         Assert.Equal(0, builder.IndexCount);
@@ -143,7 +143,7 @@ public sealed class DrawBuilderTests
                 new PushRoundedClipCommand(new RoundedClipGeometry(outer,
                     outer.Deflate(new Rect(8, 8, 112, 112)))),
                 new DrawTextureCommand(new Rect(56, 56, 16, 16), source, ImageSamplingMode.Nearest), Pop),
-            128, 128, false);
+            128, 128);
 
         Assert.Equal(0, source.RequestedWidth);
         Assert.Equal(0, builder.IndexCount);
@@ -197,26 +197,24 @@ public sealed class DrawBuilderTests
     {
         var builder = new DrawBuilder();
         builder.Build(
-            CommandList(Fill(new Rect(1, 2, 3, 4), new Color(255, 255, 255))),
+            CommandList(Fill(new Rect(1, 2, 3, 4), Color.White)),
             100,
-            100,
-            false);
+            100);
 
         var overflow = CommandList(
             Transform(new Point(double.MaxValue, 0), 1),
             Transform(new Point(double.MaxValue, 0), 1),
-            Fill(new Rect(0, 0, 1, 1), new Color(255, 255, 255)));
+            Fill(new Rect(0, 0, 1, 1), Color.White));
 
-        Assert.Throws<InvalidOperationException>(() => builder.Build(overflow, 100, 100, false));
+        Assert.Throws<InvalidOperationException>(() => builder.Build(overflow, 100, 100));
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Indices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
 
         builder.Build(
-            CommandList(Fill(new Rect(1, 2, 3, 4), new Color(255, 255, 255))),
+            CommandList(Fill(new Rect(1, 2, 3, 4), Color.White)),
             100,
-            100,
-            false);
+            100);
         Assert.Single(builder.Batches.ToArray());
     }
 
@@ -227,9 +225,9 @@ public sealed class DrawBuilderTests
         var commands = CommandList(
             Transform(Point.Zero, 1e-200),
             Transform(Point.Zero, 1e-200),
-            Fill(new Rect(0, 0, 1, 1), new Color(255, 255, 255)));
+            Fill(new Rect(0, 0, 1, 1), Color.White));
 
-        Assert.Throws<InvalidOperationException>(() => builder.Build(commands, 100, 100, false));
+        Assert.Throws<InvalidOperationException>(() => builder.Build(commands, 100, 100));
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
     }
@@ -238,9 +236,9 @@ public sealed class DrawBuilderTests
     public void ZeroFramebufferProducesAnEmptyResult()
     {
         var builder = new DrawBuilder();
-        var commands = CommandList(Fill(new Rect(1, 2, 3, 4), new Color(1, 2, 3)));
+        var commands = CommandList(Fill(new Rect(1, 2, 3, 4), Color.FromSrgbBytes(1, 2, 3)));
 
-        builder.Build(commands, 0, 100, false);
+        builder.Build(commands, 0, 100);
 
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Indices.ToArray());
@@ -255,11 +253,10 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Transform(Point.Zero, 1.5),
-                Fill(new Rect(-2, 4, 12, 20), new Color(255, 0, 0)),
+                Fill(new Rect(-2, 4, 12, 20), Color.Red),
                 Pop),
             12,
-            20,
-            false);
+            20);
 
         Assert.Equal(
             [
@@ -279,12 +276,11 @@ public sealed class DrawBuilderTests
             CommandList(
                 Transform(new Point(10, 0), 2),
                 Transform(new Point(1, 2), 3),
-                Fill(new Rect(1, 1, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(1, 1, 1, 1), Color.White),
                 Pop,
                 Pop),
             200,
-            200,
-            false);
+            200);
 
         Assert.Equal(new Vertex(18, 10, 1, 1, 1, 1), builder.Vertices[0]);
         Assert.Equal(new Vertex(24, 16, 1, 1, 1, 1), builder.Vertices[2]);
@@ -293,15 +289,15 @@ public sealed class DrawBuilderTests
     [Fact]
     public void ReusedBuilderUsesEachStreamStateIndependently()
     {
-        var command = Fill(new Rect(1, 2, 3, 4), new Color(255, 255, 255));
+        var command = Fill(new Rect(1, 2, 3, 4), Color.White);
         var first = CommandList(Transform(Point.Zero, 2), command, Pop);
         var second = CommandList(Transform(Point.Zero, 0.5), command, Pop);
         var builder = new DrawBuilder();
 
-        builder.Build(first, 100, 100, false);
+        builder.Build(first, 100, 100);
         Assert.Equal(new Vertex(2, 4, 1, 1, 1, 1), builder.Vertices[0]);
 
-        builder.Build(second, 100, 100, false);
+        builder.Build(second, 100, 100);
         Assert.Equal(new Vertex(0.5f, 1, 1, 1, 1, 1), builder.Vertices[0]);
     }
 
@@ -310,10 +306,9 @@ public sealed class DrawBuilderTests
     {
         var builder = new DrawBuilder();
         builder.Build(
-            CommandList(Fill(new Rect(20, 20, 5, 5), new Color(255, 255, 255))),
+            CommandList(Fill(new Rect(20, 20, 5, 5), Color.White)),
             10,
-            10,
-            false);
+            10);
 
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Indices.ToArray());
@@ -327,11 +322,10 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Transform(Point.Zero, 1e6),
-                Fill(new Rect(0, 0, 1e6, 1), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 1e6, 1), Color.White),
                 Pop),
             64,
-            48,
-            false);
+            48);
 
         Assert.All(builder.Vertices.ToArray(), vertex =>
         {
@@ -350,12 +344,11 @@ public sealed class DrawBuilderTests
             CommandList(
                 Transform(Point.Zero, 1.5),
                 Clip(new Rect(1.2, 2.2, 3.1, 4.1)),
-                Fill(new Rect(0, 0, 20, 20), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 20, 20), Color.White),
                 Pop,
                 Pop),
             100,
-            100,
-            false);
+            100);
 
         var batch = Assert.Single(builder.Batches.ToArray());
         Assert.Equal(new Scissor(0, 0, 100, 100), batch.Scissor);
@@ -378,11 +371,10 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(new Rect(5.5, 0, 0, 10)),
-                Fill(new Rect(0, 0, 20, 20), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 20, 20), Color.White),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
@@ -393,10 +385,9 @@ public sealed class DrawBuilderTests
     {
         var builder = new DrawBuilder();
         builder.Build(
-            CommandList(Fill(new Rect(0, 0, 5, 5), new Color(255, 255, 255))),
+            CommandList(Fill(new Rect(0, 0, 5, 5), Color.White)),
             80,
-            60,
-            false);
+            60);
 
         Assert.Equal(new Scissor(0, 0, 80, 60), Assert.Single(builder.Batches.ToArray()).Scissor);
     }
@@ -408,14 +399,13 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(new Rect(20, 20, 5, 5)),
-                Fill(new Rect(0, 0, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 1, 1), Color.White),
                 Pop,
                 Clip(new Rect(1, 0, 1, 1)),
-                Fill(new Rect(0, 0, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 1, 1), Color.White),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
@@ -430,13 +420,12 @@ public sealed class DrawBuilderTests
                 Clip(new Rect(0, 0, 10, 10)),
                 Transform(new Point(5, 5), 1),
                 Clip(new Rect(0, 0, 10, 10)),
-                Fill(new Rect(0, 0, 20, 20), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 20, 20), Color.White),
                 Pop,
                 Pop,
                 Pop),
             100,
-            100,
-            false);
+            100);
 
         Assert.Equal(new Scissor(0, 0, 100, 100), Assert.Single(builder.Batches.ToArray()).Scissor);
         Assert.Equal(5f, builder.Vertices[0].X);
@@ -460,13 +449,12 @@ public sealed class DrawBuilderTests
                 Transform(Point.Zero, 2),
                 Clip(new Rect(0, 0, 5, 5)),
                 Transform(new Point(2, 2), 1),
-                Fill(new Rect(0, 0, 5, 5), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 5, 5), Color.White),
                 Pop,
                 Pop,
                 Pop),
             100,
-            100,
-            false);
+            100);
 
         Assert.Equal(new Scissor(0, 0, 100, 100), Assert.Single(builder.Batches.ToArray()).Scissor);
         Assert.Equal(4f, builder.Vertices[0].X);
@@ -484,11 +472,10 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(new Rect(-1, -1, 3, 3)),
-                Fill(new Rect(0, 0, 5, 5), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 5, 5), Color.White),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         Assert.Equal(new Scissor(0, 0, 10, 10), Assert.Single(builder.Batches.ToArray()).Scissor);
         Assert.Equal(2f, builder.Vertices[2].X);
@@ -496,45 +483,22 @@ public sealed class DrawBuilderTests
     }
 
     [Fact]
-    public void UnormColorRemainsNormalizedAndAlphaUsesDoubleIntermediate()
-    {
-        var builder = new DrawBuilder();
-        builder.Build(
-            CommandList(
-                Opacity(0.25),
-                Fill(new Rect(0, 0, 1, 1), new Color(128, 64, 32, 128)),
-                Pop),
-            10,
-            10,
-            false);
-
-        var vertex = builder.Vertices[0];
-        Assert.Equal(128 / 255f, vertex.R);
-        Assert.Equal(64 / 255f, vertex.G);
-        Assert.Equal(32 / 255f, vertex.B);
-        Assert.Equal((float)(128 / 255.0 * 0.25), vertex.A);
-    }
-
-    [Fact]
-    public void SrgbTargetConvertsRgbToLinearWithoutPremultiplying()
+    public void BuildKeepsLinearColorAndOnlyScalesAlpha()
     {
         var builder = new DrawBuilder();
         builder.Build(
             CommandList(
                 Opacity(0.5),
-                Fill(new Rect(0, 0, 1, 1), new Color(128, 255, 10, 64)),
+                Fill(new Rect(0, 0, 1, 1), Color.FromLinear(0.25f, 0.5f, 0.75f, 0.4f)),
                 Pop),
             10,
-            10,
-            true);
+            10);
 
         var vertex = builder.Vertices[0];
-        const float channel = 128 / 255f;
-        var expectedRed = MathF.Pow((channel + 0.055f) / 1.055f, 2.4f);
-        Assert.Equal(expectedRed, vertex.R);
-        Assert.Equal(1, vertex.G);
-        Assert.Equal(10 / 255f / 12.92f, vertex.B);
-        Assert.Equal((float)(64 / 255.0 * 0.5), vertex.A);
+        Assert.Equal(0.25f, vertex.R);
+        Assert.Equal(0.5f, vertex.G);
+        Assert.Equal(0.75f, vertex.B);
+        Assert.Equal(0.2f, vertex.A);
     }
 
     [Fact]
@@ -544,16 +508,15 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Opacity(0.5),
-                Fill(new Rect(0, 0, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(0, 0, 1, 1), Color.White),
                 Opacity(0.5),
-                Fill(new Rect(1, 0, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(1, 0, 1, 1), Color.White),
                 Pop,
-                Fill(new Rect(2, 0, 1, 1), new Color(255, 255, 255)),
+                Fill(new Rect(2, 0, 1, 1), Color.White),
                 Pop,
-                Fill(new Rect(3, 0, 1, 1), new Color(255, 255, 255))),
+                Fill(new Rect(3, 0, 1, 1), Color.White)),
             10,
-            10,
-            false);
+            10);
 
         Assert.Equal(
             [0.5f, 0.25f, 0.5f, 1f],
@@ -568,15 +531,14 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Transform(Point.Zero, 1),
-                Fill(new Rect(0, 0, 1, 1), new Color(1, 0, 0)),
+                Fill(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 0, 0)),
                 Transform(new Point(2, 0), 1),
-                Fill(new Rect(0, 0, 1, 1), new Color(2, 0, 0)),
+                Fill(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(2, 0, 0)),
                 Pop,
-                Fill(new Rect(0, 0, 1, 1), new Color(3, 0, 0)),
+                Fill(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(3, 0, 0)),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         Assert.Equal(18u, Assert.Single(builder.Batches.ToArray()).IndexCount);
     }
@@ -590,20 +552,20 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(firstClip),
-                Fill(new Rect(0, 0, 2, 2), new Color(1, 0, 0)),
-                Fill(new Rect(2, 0, 2, 2), new Color(2, 0, 0)),
+                Fill(new Rect(0, 0, 2, 2), Color.FromSrgbBytes(1, 0, 0)),
+                Fill(new Rect(2, 0, 2, 2), Color.FromSrgbBytes(2, 0, 0)),
                 Pop,
                 Clip(secondClip),
-                Fill(new Rect(20, 0, 2, 2), new Color(3, 0, 0)),
+                Fill(new Rect(20, 0, 2, 2), Color.FromSrgbBytes(3, 0, 0)),
                 Pop,
                 Clip(firstClip),
-                Fill(new Rect(4, 0, 2, 2), new Color(4, 0, 0)),
+                Fill(new Rect(4, 0, 2, 2), Color.FromSrgbBytes(4, 0, 0)),
                 Pop),
             100,
-            100,
-            false);
+            100);
 
-        Assert.Equal(new[] { 1 / 255f, 2 / 255f, 3 / 255f, 4 / 255f }
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }
+                .Select(value => Color.FromSrgbBytes(value, 0, 0).R)
                 .SelectMany(color => Enumerable.Repeat(color, 6)),
             builder.Indices.ToArray().Select(index => builder.Vertices[(int)index].R));
         Assert.Equal(
@@ -619,13 +581,12 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(clip),
-                Fill(new Rect(0, 0, 2, 2), new Color(1, 0, 0)),
-                Fill(new Rect(50, 50, 2, 2), new Color(2, 0, 0)),
-                Fill(new Rect(2, 0, 2, 2), new Color(3, 0, 0)),
+                Fill(new Rect(0, 0, 2, 2), Color.FromSrgbBytes(1, 0, 0)),
+                Fill(new Rect(50, 50, 2, 2), Color.FromSrgbBytes(2, 0, 0)),
+                Fill(new Rect(2, 0, 2, 2), Color.FromSrgbBytes(3, 0, 0)),
                 Pop),
             20,
-            20,
-            false);
+            20);
 
         Assert.Equal(12u, Assert.Single(builder.Batches.ToArray()).IndexCount);
     }
@@ -639,10 +600,10 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(
                 Clip(new Rect(2.2, 0, 0.1, 10)),
-                Fill(new Rect(2.05, 0, 0.05, 1), new Color(255, 255, 255)),
+                Fill(new Rect(2.05, 0, 0.05, 1), Color.White),
                 Image(new Rect(2.05, 0, 0.05, 1), image, image.FullSourceRect, ImageSamplingMode.Linear),
                 Pop),
-            100, 100, false,
+            100, 100,
             resources.Images);
 
         Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
@@ -659,12 +620,12 @@ public sealed class DrawBuilderTests
                 Clip(new Rect(10, 10, 5, 5)),
                 Transform(new Point(1, 1), 2),
                 Clip(new Rect(0, 0, 20, 20)),
-                Fill(new Rect(0, 0, 20, 20), new Color(255, 0, 0)),
+                Fill(new Rect(0, 0, 20, 20), Color.Red),
                 Pop, Pop, Pop,
-                Fill(new Rect(0, 0, 20, 20), new Color(0, 255, 0)),
+                Fill(new Rect(0, 0, 20, 20), Color.Lime),
                 Pop,
-                Fill(new Rect(0, 0, 20, 20), new Color(0, 0, 255))),
-            100, 100, false);
+                Fill(new Rect(0, 0, 20, 20), Color.Blue)),
+            100, 100);
 
         Assert.Equal(2, builder.RectangleCount);
         Assert.Equal(new Vertex(1, 1, 0, 1, 0, 1, drawDataIndex: builder.Vertices[0].DrawDataIndex),
@@ -687,17 +648,17 @@ public sealed class DrawBuilderTests
         var builder = new DrawBuilder();
         var commands = CommandList(
             Transform(new Point(5, 6), 2),
-            Fill(new Rect(0, 0, 2, 2), new Color(255, 255, 255)),
+            Fill(new Rect(0, 0, 2, 2), Color.White),
             Image(new Rect(0, 0, 2, 2), image, image.FullSourceRect, ImageSamplingMode.Linear),
             Pop);
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            builder.Build(commands, 100, 100, false, resources.Images)));
+            builder.Build(commands, 100, 100, resources.Images)));
         Assert.Empty(builder.Vertices.ToArray());
         Assert.Empty(builder.Indices.ToArray());
         Assert.Empty(builder.Batches.ToArray());
 
-        builder.Build(CommandList(Fill(new Rect(1, 2, 3, 4), new Color(255, 255, 255))), 100, 100, false);
+        builder.Build(CommandList(Fill(new Rect(1, 2, 3, 4), Color.White)), 100, 100);
         Assert.Equal(new Vertex(1, 2, 1, 1, 1, 1), builder.Vertices[0]);
     }
 
@@ -719,7 +680,6 @@ public sealed class DrawBuilderTests
                 Pop),
             64,
             64,
-            false,
             resources.Images);
 
         var first = builder.Vertices[0];
@@ -753,7 +713,6 @@ public sealed class DrawBuilderTests
                 Pop),
             10,
             10,
-            false,
             resources.Images);
 
         Assert.DoesNotContain(resources.Device.Uploads, upload => upload.Region is not null);
@@ -774,7 +733,7 @@ public sealed class DrawBuilderTests
 
         builder.Build(
             CommandList(Image(new Rect(x, y, 8, 8), image, new Rect(1, 1, 2, 2), ImageSamplingMode.Linear)),
-            8, 8, false, resources.Images);
+            8, 8, resources.Images);
 
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal((binding.Region.X + sourceLeft) / binding.TextureWidth, builder.Vertices[0].U);
@@ -805,7 +764,7 @@ public sealed class DrawBuilderTests
         builder.Build(
             CommandList(Image(new Rect(origin, 0, double.MaxValue, 8), image, image.FullSourceRect,
                 ImageSamplingMode.Linear)),
-            8, 8, false, resources.Images);
+            8, 8, resources.Images);
 
         Assert.Equal(4, builder.VertexCount);
         Assert.Equal(0f, builder.Vertices[0].X);
@@ -837,7 +796,6 @@ public sealed class DrawBuilderTests
                     ImageSamplingMode.Linear)),
             10,
             10,
-            false,
             resources.Images);
 
         var first = builder.Vertices[0];
@@ -857,12 +815,11 @@ public sealed class DrawBuilderTests
 
         builder.Build(
             CommandList(
-                Fill(new Rect(0, 0, 1, 1), new Color(1, 0, 0)),
+                Fill(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 0, 0)),
                 Image(new Rect(1, 0, 1, 1), image, image.FullSourceRect, ImageSamplingMode.Linear),
-                Fill(new Rect(2, 0, 1, 1), new Color(0, 1, 0))),
+                Fill(new Rect(2, 0, 1, 1), Color.FromSrgbBytes(0, 1, 0))),
             10,
             10,
-            false,
             resources.Images);
 
         Assert.Equal(12u, Assert.Single(builder.Batches.ToArray()).IndexCount);
@@ -884,7 +841,6 @@ public sealed class DrawBuilderTests
                 Image(new Rect(3, 0, 1, 1), secondImage, secondImage.FullSourceRect, ImageSamplingMode.Linear)),
             10,
             10,
-            false,
             resources.Images);
 
         var first = Assert.IsType<TextureBinding>(resources.Images.Resolve(firstImage));

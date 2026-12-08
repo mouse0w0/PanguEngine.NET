@@ -11,37 +11,13 @@ namespace PanguEngine.Tests.UI;
 public sealed class RegionTests
 {
     [Fact]
-    public void ColorConstructorsPreserveChannels()
-    {
-        var opaque = new Color(1, 2, 3);
-        var translucent = new Color(4, 5, 6, 7);
-
-        Assert.Equal((byte)1, opaque.R);
-        Assert.Equal((byte)2, opaque.G);
-        Assert.Equal((byte)3, opaque.B);
-        Assert.Equal(byte.MaxValue, opaque.A);
-        Assert.Equal((byte)4, translucent.R);
-        Assert.Equal((byte)5, translucent.G);
-        Assert.Equal((byte)6, translucent.B);
-        Assert.Equal((byte)7, translucent.A);
-    }
-
-    [Fact]
-    public void DefaultColorIsTransparentBlackAndColorsUseValueEquality()
-    {
-        Assert.Equal(new Color(0, 0, 0, 0), default);
-        Assert.Equal(new Color(10, 20, 30, 40), new Color(10, 20, 30, 40));
-        Assert.NotEqual(new Color(10, 20, 30, 40), new Color(10, 20, 30, 41));
-    }
-
-    [Fact]
     public void SolidColorBrushStoresColorAndUsesValueEquality()
     {
         var first = new SolidColorBrush(10, 20, 30, 40);
         var equivalent = new SolidColorBrush(10, 20, 30, 40);
         var different = new SolidColorBrush(10, 20, 30, 41);
 
-        Assert.Equal(new Color(10, 20, 30, 40), first.Color);
+        Assert.Equal(Color.FromSrgbBytes(10, 20, 30, 40), first.Color);
         Assert.True(first.Equals(equivalent));
         Assert.True(first.Equals((object)equivalent));
         Assert.Equal(first.GetHashCode(), equivalent.GetHashCode());

@@ -1,4 +1,5 @@
 using System.Globalization;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -28,21 +29,23 @@ public static class CssValueConverters
         ["progress"] = CursorShape.WaitArrow
     };
 
-    private static readonly Dictionary<string, HorizontalAlignment> HorizontalAlignmentMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["left"] = HorizontalAlignment.Left,
-        ["center"] = HorizontalAlignment.Center,
-        ["right"] = HorizontalAlignment.Right,
-        ["stretch"] = HorizontalAlignment.Stretch
-    };
+    private static readonly Dictionary<string, HorizontalAlignment> HorizontalAlignmentMap =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["left"] = HorizontalAlignment.Left,
+            ["center"] = HorizontalAlignment.Center,
+            ["right"] = HorizontalAlignment.Right,
+            ["stretch"] = HorizontalAlignment.Stretch
+        };
 
-    private static readonly Dictionary<string, VerticalAlignment> VerticalAlignmentMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["top"] = VerticalAlignment.Top,
-        ["center"] = VerticalAlignment.Center,
-        ["bottom"] = VerticalAlignment.Bottom,
-        ["stretch"] = VerticalAlignment.Stretch
-    };
+    private static readonly Dictionary<string, VerticalAlignment> VerticalAlignmentMap =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["top"] = VerticalAlignment.Top,
+            ["center"] = VerticalAlignment.Center,
+            ["bottom"] = VerticalAlignment.Bottom,
+            ["stretch"] = VerticalAlignment.Stretch
+        };
 
     private static readonly Dictionary<string, Visibility> VisibilityMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -86,11 +89,12 @@ public static class CssValueConverters
         ["uniformtofill"] = ImageStretch.UniformToFill
     };
 
-    private static readonly Dictionary<string, ImageSamplingMode> ImageSamplingModeMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["nearest"] = ImageSamplingMode.Nearest,
-        ["linear"] = ImageSamplingMode.Linear
-    };
+    private static readonly Dictionary<string, ImageSamplingMode> ImageSamplingModeMap =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["nearest"] = ImageSamplingMode.Nearest,
+            ["linear"] = ImageSamplingMode.Linear
+        };
 
     /// <summary>Converts a trimmed CSS value into a finite logical length, accepting an optional px suffix.</summary>
     /// <param name="value">The trimmed CSS value.</param>
@@ -206,7 +210,8 @@ public static class CssValueConverters
     /// <param name="value">The trimmed CSS value.</param>
     /// <returns>The parsed enumeration member.</returns>
     /// <exception cref="FormatException">Thrown when the value is not a recognized member.</exception>
-    public static HorizontalAlignment ParseHorizontalAlignment(string value) => ParseEnum(value, HorizontalAlignmentMap);
+    public static HorizontalAlignment ParseHorizontalAlignment(string value) =>
+        ParseEnum(value, HorizontalAlignmentMap);
 
     /// <summary>Converts a trimmed CSS value into a vertical alignment.</summary>
     /// <param name="value">The trimmed CSS value.</param>

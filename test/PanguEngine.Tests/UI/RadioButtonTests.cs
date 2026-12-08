@@ -1,4 +1,5 @@
 using PanguEngine.Client.UI;
+using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -300,7 +301,7 @@ public sealed class RadioButtonTests
         button.GetStyleRoot().UpdateStyles();
         Assert.Equal(new SolidColorBrush(52, 58, 65), ring.Stroke);
         Assert.Equal(new SolidColorBrush(110, 120, 132), dot.Fill);
-        Assert.Equal(new Color(139, 148, 160), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
     }
 
     [Fact]

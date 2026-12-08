@@ -227,7 +227,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
     }
 
     /// <inheritdoc/>
-    public override void ClearColorAttachment(uint attachmentIndex, ClearColor color,
+    public override void ClearColorAttachment(uint attachmentIndex, Color color,
         int x, int y, uint width, uint height)
     {
         var rectangle = GetClearRectangle(x, y, width, height);

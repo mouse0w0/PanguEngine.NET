@@ -17,7 +17,7 @@ public readonly record struct ColorAttachmentDescription
     /// <param name="attachment">The color attachment texture view.</param>
     /// <param name="clearColor">The clear color.</param>
     [SetsRequiredMembers]
-    public ColorAttachmentDescription(TextureView attachment, ClearColor clearColor)
+    public ColorAttachmentDescription(TextureView attachment, Color clearColor)
     {
         Attachment = attachment;
         ClearColor = clearColor;
@@ -31,7 +31,7 @@ public readonly record struct ColorAttachmentDescription
     /// <summary>
     /// The clear color.
     /// </summary>
-    public required ClearColor ClearColor { get; init; }
+    public required Color ClearColor { get; init; }
 
     /// <summary>
     /// The color attachment load operation.

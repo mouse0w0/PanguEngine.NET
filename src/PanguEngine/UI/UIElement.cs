@@ -1,7 +1,7 @@
 using PanguEngine.Collections;
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
-using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.UI;
 
@@ -79,7 +79,7 @@ public abstract partial class UIElement : StyledObject
     /// <summary>Identifies the inherited <see cref="Color"/> property.</summary>
     public static readonly Property<Color> ColorProperty =
         Property.Register<UIElement, Color>(
-            nameof(Color), new Color(255, 255, 255),
+            nameof(Color), Color.White,
             inherits: true);
 
     /// <summary>

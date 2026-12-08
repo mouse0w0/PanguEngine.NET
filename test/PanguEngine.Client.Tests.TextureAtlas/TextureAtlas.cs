@@ -85,7 +85,7 @@ internal sealed class TextureAtlasScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.025f, 0.025f, 0.035f, 1))
+                        Color.FromLinear(0.025f, 0.025f, 0.035f, 1))
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

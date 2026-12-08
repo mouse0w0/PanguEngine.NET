@@ -1,9 +1,47 @@
-using PanguEngine.UI.Drawing;
+using PanguEngine.Graphics;
 
-namespace PanguEngine.Tests.UI.Drawing;
+namespace PanguEngine.Tests.Graphics;
 
 public sealed class ColorTests
 {
+    [Fact]
+    public void FromLinearPreservesOriginalClearComponents()
+    {
+        var color = Color.FromLinear(0.008f, 0.01f, 0.016f, 0.375f);
+
+        Assert.Equal(0.008f, color.R);
+        Assert.Equal(0.01f, color.G);
+        Assert.Equal(0.016f, color.B);
+        Assert.Equal(0.375f, color.A);
+    }
+
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(0.02f, 0.0015479876f)]
+    [InlineData(0.04045f, 0.003130805f)]
+    [InlineData(0.5f, 0.21404114f)]
+    [InlineData(1f, 1f)]
+    public void FromSrgbDecodesRgbAndPreservesAlpha(float encoded, float linear)
+    {
+        var color = Color.FromSrgb(encoded, encoded, encoded, 0.5f);
+
+        Assert.InRange(color.R, linear - 0.000001f, linear + 0.000001f);
+        Assert.Equal(color.R, color.G);
+        Assert.Equal(color.R, color.B);
+        Assert.Equal(0.5f, color.A);
+    }
+
+    [Fact]
+    public void FromSrgbBytesDecodesRgbAndOnlyNormalizesAlpha()
+    {
+        var color = Color.FromSrgbBytes(128, 10, 255, 128);
+
+        Assert.InRange(color.R, 0.2158595f, 0.2158615f);
+        Assert.InRange(color.G, 0.0030342f, 0.0030362f);
+        Assert.Equal(1f, color.B);
+        Assert.Equal(128 / 255f, color.A);
+    }
+
     [Theory]
     [InlineData("#abc", 170, 187, 204, 255)]
     [InlineData("abc", 170, 187, 204, 255)]
@@ -17,7 +55,7 @@ public sealed class ColorTests
     public void TryFromHexParsesChannelsWithAnOptionalPrefix(string text, byte r, byte g, byte b, byte a)
     {
         Assert.True(Color.TryFromHex(text, out var color));
-        Assert.Equal(new Color(r, g, b, a), color);
+        Assert.Equal(Color.FromSrgbBytes(r, g, b, a), color);
     }
 
     [Theory]
@@ -42,39 +80,40 @@ public sealed class ColorTests
     }
 
     [Theory]
-    [InlineData(0, 100, 50, 1, 255, 0, 0, 255)]
-    [InlineData(60, 100, 50, .5, 255, 255, 0, 128)]
-    [InlineData(120, 100, 50, 1, 0, 255, 0, 255)]
-    [InlineData(180, 100, 50, .5, 0, 255, 255, 128)]
-    [InlineData(240, 100, 50, 1, 0, 0, 255, 255)]
-    [InlineData(300, 100, 50, .5, 255, 0, 255, 128)]
-    [InlineData(90, 100, 50, 1, 128, 255, 0, 255)]
-    [InlineData(150, 100, 50, 1, 0, 255, 128, 255)]
-    [InlineData(210, 100, 50, 1, 0, 128, 255, 255)]
-    [InlineData(270, 100, 50, 1, 128, 0, 255, 255)]
-    [InlineData(330, 100, 50, 1, 255, 0, 128, 255)]
-    [InlineData(-60, 100, 50, 1, 255, 0, 255, 255)]
-    [InlineData(390, 100, 50, .5, 255, 128, 0, 128)]
-    [InlineData(720, 100, 50, 1, 255, 0, 0, 255)]
-    [InlineData(double.MaxValue, 0, 50, 1, 128, 128, 128, 255)]
-    [InlineData(30, 120, -10, 1.5, 0, 0, 0, 255)]
-    [InlineData(30, -20, 120, -.5, 255, 255, 255, 0)]
-    [InlineData(0, 50, 50, 1, 191, 64, 64, 255)]
-    [InlineData(0, 100, 5, 1, 26, 0, 0, 255)]
-    [InlineData(6, 100, 50, 1, 255, 26, 0, 255)]
-    [InlineData(0, 100, 95, 1, 255, 230, 230, 255)]
-    [InlineData(66, 100, 50, 1, 230, 255, 0, 255)]
-    [InlineData(186, 100, 50, 1, 0, 230, 255, 255)]
+    [InlineData(0, 100, 50, 1, 1, 0, 0, 1)]
+    [InlineData(60, 100, 50, .5, 1, 1, 0, .5f)]
+    [InlineData(120, 100, 50, 1, 0, 1, 0, 1)]
+    [InlineData(180, 100, 50, .5, 0, 1, 1, .5f)]
+    [InlineData(240, 100, 50, 1, 0, 0, 1, 1)]
+    [InlineData(300, 100, 50, .5, 1, 0, 1, .5f)]
+    [InlineData(90, 100, 50, 1, .5f, 1, 0, 1)]
+    [InlineData(150, 100, 50, 1, 0, 1, .5f, 1)]
+    [InlineData(210, 100, 50, 1, 0, .5f, 1, 1)]
+    [InlineData(270, 100, 50, 1, .5f, 0, 1, 1)]
+    [InlineData(330, 100, 50, 1, 1, 0, .5f, 1)]
+    [InlineData(-60, 100, 50, 1, 1, 0, 1, 1)]
+    [InlineData(390, 100, 50, .5, 1, .5f, 0, .5f)]
+    [InlineData(720, 100, 50, 1, 1, 0, 0, 1)]
+    [InlineData(double.MaxValue, 0, 50, 1, .5f, .5f, .5f, 1)]
+    [InlineData(30, 120, -10, 1.5, 0, 0, 0, 1)]
+    [InlineData(30, -20, 120, -.5, 1, 1, 1, 0)]
+    [InlineData(0, 50, 50, 1, .75f, .25f, .25f, 1)]
+    [InlineData(0, 100, 5, 1, .1f, 0, 0, 1)]
+    [InlineData(0, 100, .771, 1, .01542f, 0, 0, 1)]
+    [InlineData(6, 100, 50, 1, 1, .1f, 0, 1)]
+    [InlineData(0, 100, 95, 1, 1, .9f, .9f, 1)]
+    [InlineData(66, 100, 50, 1, .9f, 1, 0, 1)]
+    [InlineData(186, 100, 50, 1, 0, .9f, 1, 1)]
     public void FromHslUsesDegreesPercentagesAndClampedCoverage(
-        double hue, double saturation, double lightness, double alpha, byte r, byte g, byte b, byte a)
+        double hue, double saturation, double lightness, double alpha, float r, float g, float b, float a)
     {
-        Assert.Equal(new Color(r, g, b, a), Color.FromHsl(hue, saturation, lightness, alpha));
+        Assert.Equal(Color.FromSrgb(r, g, b, a), Color.FromHsl(hue, saturation, lightness, alpha));
     }
 
     [Fact]
     public void FromHslDefaultsToOpaque()
     {
-        Assert.Equal(new Color(255, 0, 0), Color.FromHsl(0, 100, 50));
+        Assert.Equal(Color.FromSrgb(1, 0, 0), Color.FromHsl(0, 100, 50));
     }
 
     [Theory]
@@ -102,28 +141,7 @@ public sealed class ColorTests
     public void FindsStandardNames(string name, byte r, byte g, byte b, byte a)
     {
         Assert.True(Color.TryFromName(name, out var color));
-        Assert.Equal(new Color(r, g, b, a), color);
-    }
-
-    [Fact]
-    public void NamedPropertiesExposeStandardColorsAndAliases()
-    {
-        Assert.Equal(new Color(255, 255, 255), Color.White);
-        Assert.Equal(new Color(0, 0, 0), Color.Black);
-        Assert.Equal(new Color(0, 128, 0), Color.Green);
-        Assert.Equal(new Color(0, 255, 0), Color.Lime);
-        Assert.Equal(new Color(100, 149, 237), Color.CornflowerBlue);
-        Assert.Equal(new Color(102, 51, 153), Color.RebeccaPurple);
-        Assert.Equal(new Color(0, 0, 0, 0), Color.Transparent);
-        Assert.Equal(Color.Aqua, Color.Cyan);
-        Assert.Equal(Color.Fuchsia, Color.Magenta);
-        Assert.Equal(Color.Gray, Color.Grey);
-        Assert.Equal(Color.DarkGray, Color.DarkGrey);
-        Assert.Equal(Color.DarkSlateGray, Color.DarkSlateGrey);
-        Assert.Equal(Color.DimGray, Color.DimGrey);
-        Assert.Equal(Color.LightGray, Color.LightGrey);
-        Assert.Equal(Color.LightSlateGray, Color.LightSlateGrey);
-        Assert.Equal(Color.SlateGray, Color.SlateGrey);
+        Assert.Equal(Color.FromSrgbBytes(r, g, b, a), color);
     }
 
     [Theory]

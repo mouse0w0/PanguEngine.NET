@@ -1,4 +1,5 @@
 using PanguEngine.Client.UI;
+using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -639,7 +640,7 @@ public sealed class ToggleSwitchTests
             Assert.Equal(new SolidColorBrush(17, 34, 51), control.Background);
             var thumb = FindThumb(control);
             Assert.Equal(new Thickness(5), thumb.Padding);
-            Assert.Equal(new SolidColorBrush(119, 136, 153), thumb.Background);
+            Assert.Equal(new SolidColorBrush(Color.LightSlateGray), thumb.Background);
 
             control.IsOn = true;
             manager.UpdateFrame(new Size(120, 80), 0);

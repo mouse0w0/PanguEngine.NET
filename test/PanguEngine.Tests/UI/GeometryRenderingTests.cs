@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
@@ -91,11 +92,10 @@ public sealed class GeometryRenderingTests
         builder.Build(
             CommandList(
                 Transform(new Point(0.5, 0.5), 1),
-                Geometry(mesh, new Color(255, 255, 255)),
+                Geometry(mesh, Color.White),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         var vertices = builder.Vertices.ToArray();
         Assert.NotEmpty(vertices);
@@ -111,6 +111,7 @@ public sealed class GeometryRenderingTests
     [Fact]
     public void BuilderMultipliesCoverageColorAndOpacity()
     {
+        var color = Color.FromSrgbBytes(128, 64, 32, 200);
         var mesh = new TriangleMesh(
             [new Point(0, 0), new Point(1, 0), new Point(0, 1)],
             [0u, 1u, 2u]);
@@ -119,16 +120,15 @@ public sealed class GeometryRenderingTests
         builder.Build(
             CommandList(
                 Opacity(0.5),
-                Geometry(mesh, new Color(128, 64, 32, 200)),
+                Geometry(mesh, color),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         var vertex = builder.Vertices[0];
-        Assert.Equal(128 / 255f, vertex.R);
-        Assert.Equal(64 / 255f, vertex.G);
-        Assert.Equal(32 / 255f, vertex.B);
+        Assert.Equal(color.R, vertex.R);
+        Assert.Equal(color.G, vertex.G);
+        Assert.Equal(color.B, vertex.B);
         Assert.Equal(200 / 255.0 * 0.5 * 0.5, vertex.A, 6);
         Assert.Equal(MaterialKind.Solid, vertex.MaterialKind);
     }
@@ -144,11 +144,10 @@ public sealed class GeometryRenderingTests
         builder.Build(
             CommandList(
                 Transform(new Point(1, 1), 2),
-                Geometry(mesh, new Color(255, 255, 255)),
+                Geometry(mesh, Color.White),
                 Pop),
             10,
-            10,
-            false);
+            10);
 
         var vertices = builder.Vertices.ToArray();
         Assert.Equal(1f, vertices.Min(vertex => vertex.X));
@@ -169,12 +168,12 @@ public sealed class GeometryRenderingTests
         var commands = new List<DrawCommand>();
         var context = new DrawingContext(commands);
 
-        context.DrawGeometry(TriangleMesh.Empty, new Color(1, 2, 3));
-        context.DrawGeometry(mesh, new Color(1, 2, 3, 0));
+        context.DrawGeometry(TriangleMesh.Empty, Color.FromSrgbBytes(1, 2, 3));
+        context.DrawGeometry(mesh, Color.FromSrgbBytes(1, 2, 3, 0));
 
         Assert.Empty(commands);
 
-        context.DrawGeometry(mesh, new Color(1, 2, 3));
+        context.DrawGeometry(mesh, Color.FromSrgbBytes(1, 2, 3));
 
         Assert.Single(commands.OfType<DrawGeometryCommand>());
     }
@@ -234,8 +233,10 @@ public sealed class GeometryRenderingTests
     public void VerticalStripsPreserveCoverageWithoutFillingGaps()
     {
         var mesh = new TriangleMesh(
-            [new Point(0.25, 0), new Point(1.25, 0), new Point(1.25, 64), new Point(0.25, 64),
-             new Point(0.25, 66), new Point(1.25, 66), new Point(1.25, 68), new Point(0.25, 68)],
+            [
+                new Point(0.25, 0), new Point(1.25, 0), new Point(1.25, 64), new Point(0.25, 64),
+                new Point(0.25, 66), new Point(1.25, 66), new Point(1.25, 68), new Point(0.25, 68)
+            ],
             [0u, 1u, 2u, 0u, 2u, 3u, 4u, 5u, 6u, 4u, 6u, 7u]);
         var quads = new GeometryRasterizer().Rasterize(mesh, 1, 0, 0, new Scissor(0, 0, 4, 70));
         for (var y = 0; y < 70; y++)
@@ -266,8 +267,10 @@ public sealed class GeometryRenderingTests
     public void OverlappingSpansAndPartialCellsAreClampedBeforeDrawing()
     {
         var mesh = new TriangleMesh(
-            [new Point(0, 0), new Point(20, 0), new Point(20, 10), new Point(0, 10),
-             new Point(0.5, 0.5), new Point(20.5, 0.5), new Point(20.5, 10.5), new Point(0.5, 10.5)],
+            [
+                new Point(0, 0), new Point(20, 0), new Point(20, 10), new Point(0, 10),
+                new Point(0.5, 0.5), new Point(20.5, 0.5), new Point(20.5, 10.5), new Point(0.5, 10.5)
+            ],
             [0u, 1u, 2u, 0u, 2u, 3u, 4u, 5u, 6u, 4u, 6u, 7u]);
         var quads = new GeometryRasterizer().Rasterize(mesh, 1, 0, 0, new Scissor(0, 0, 24, 16));
         Assert.All(quads, quad => Assert.InRange(quad.Coverage, 0f, 1f));
@@ -280,9 +283,11 @@ public sealed class GeometryRenderingTests
     public void RowSpansMatchPolygonIntersectionArea(double scale, double translateX, double translateY)
     {
         var mesh = new TriangleMesh(
-            [new Point(-4, 2), new Point(5, -3), new Point(12, 8),
-             new Point(0.5, 0.25), new Point(7, 11), new Point(11, 1),
-             new Point(2, 4), new Point(6, 4), new Point(10, 4)],
+            [
+                new Point(-4, 2), new Point(5, -3), new Point(12, 8),
+                new Point(0.5, 0.25), new Point(7, 11), new Point(11, 1),
+                new Point(2, 4), new Point(6, 4), new Point(10, 4)
+            ],
             [0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u]);
         var quads = new GeometryRasterizer().Rasterize(mesh, scale, translateX, translateY,
             new Scissor(0, 0, 12, 12));
@@ -298,6 +303,7 @@ public sealed class GeometryRenderingTests
                     var point = mesh.Vertices[mesh.Indices[i + j]];
                     triangle[j] = new Point(point.X * scale + translateX, point.Y * scale + translateY);
                 }
+
                 var polygon = ConvexClip.IntersectPolygon(triangle, ConvexClip.Rectangle(new Rect(x, y, 1, 1)));
                 var twiceArea = 0d;
                 for (var j = 0; j < polygon.Length; j++)
@@ -306,10 +312,12 @@ public sealed class GeometryRenderingTests
                     var b = polygon[(j + 1) % polygon.Length];
                     twiceArea += (a.X - x) * (b.Y - y) - (b.X - x) * (a.Y - y);
                 }
+
                 area += Math.Abs(twiceArea) / 2;
             }
+
             var actual = quads.Where(quad => x >= quad.X && x < quad.X + quad.Width &&
-                y >= quad.Y && y < quad.Y + quad.Height).Sum(quad => quad.Coverage);
+                                             y >= quad.Y && y < quad.Y + quad.Height).Sum(quad => quad.Coverage);
             Assert.InRange(Math.Abs(Math.Min(1, area) - actual), 0d, 1e-7);
         }
     }
@@ -319,7 +327,7 @@ public sealed class GeometryRenderingTests
 
     private static float CoverageAt(IEnumerable<CoverageQuad> quads, int x, int y) =>
         quads.Where(quad => x >= quad.X && x < quad.X + quad.Width &&
-            y >= quad.Y && y < quad.Y + quad.Height).Sum(quad => quad.Coverage);
+                            y >= quad.Y && y < quad.Y + quad.Height).Sum(quad => quad.Coverage);
 
     private static PushTransformCommand Transform(Point translation, double scale = 1) =>
         new(translation, scale);

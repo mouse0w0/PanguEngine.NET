@@ -1,13 +1,13 @@
-namespace PanguEngine.UI.Drawing;
+namespace PanguEngine.Graphics;
 
 public readonly partial record struct Color
 {
-    /// <summary>Creates a non-premultiplied sRGB color from HSL and alpha coverage.</summary>
+    /// <summary>Creates a linear color from sRGB HSL and alpha coverage.</summary>
     /// <param name="hueDegrees">The finite hue in degrees, wrapped around a full turn.</param>
     /// <param name="saturationPercent">The finite saturation, clamped to the range from zero to one hundred.</param>
     /// <param name="lightnessPercent">The finite lightness, clamped to the range from zero to one hundred.</param>
     /// <param name="alpha">The finite alpha coverage, clamped to the range from zero to one.</param>
-    /// <returns>The color with byte channels rounded to the nearest integer, with midpoint values rounded upward.</returns>
+    /// <returns>The linear color with the specified HSL appearance and alpha coverage.</returns>
     /// <exception cref="ArgumentOutOfRangeException">An argument is not finite.</exception>
     public static Color FromHsl(double hueDegrees, double saturationPercent, double lightnessPercent, double alpha = 1)
     {
@@ -27,13 +27,13 @@ public readonly partial record struct Color
             hue,
             Math.Clamp(saturationPercent, 0, 100),
             Math.Clamp(lightnessPercent, 0, 100),
-            QuantizeChannel(Math.Clamp(alpha, 0, 1) * 255));
+            (float)Math.Clamp(alpha, 0, 1));
     }
 
-    /// <summary>Creates an sRGB color from a normalized hue in degrees, bounded S/L percentages, and a byte alpha.</summary>
-    internal static Color FromNormalizedHsl(double hue, double saturation, double lightness, byte alpha)
+    /// <summary>Creates a linear color from a normalized hue in degrees, bounded sRGB S/L percentages, and alpha coverage.</summary>
+    internal static Color FromNormalizedHsl(double hue, double saturation, double lightness, float alpha)
     {
-        var chroma = 2 * Math.Min(lightness, 100 - lightness) * saturation / 100;
+        var chroma = 2 * Math.Min(lightness, 100 - lightness) * (saturation / 100);
         var sector = hue % 120;
         var secondary = chroma * (sector <= 60 ? sector : 120 - sector) / 60;
         var offset = lightness - chroma / 2;
@@ -46,14 +46,10 @@ public readonly partial record struct Color
             < 300 => (secondary, 0d, chroma),
             _ => (chroma, 0d, secondary)
         };
-        return new Color(
-            QuantizeChannel((red + offset) / 100 * 255),
-            QuantizeChannel((green + offset) / 100 * 255),
-            QuantizeChannel((blue + offset) / 100 * 255),
+        return FromSrgb(
+            (float)((red + offset) / 100),
+            (float)((green + offset) / 100),
+            (float)((blue + offset) / 100),
             alpha);
     }
-
-    /// <summary>Rounds a finite byte channel to the nearest clamped integer, with midpoint values rounded upward.</summary>
-    internal static byte QuantizeChannel(double channel) =>
-        (byte)Math.Round(Math.Clamp(channel, 0, 255), MidpointRounding.AwayFromZero);
 }

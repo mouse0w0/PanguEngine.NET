@@ -1,5 +1,6 @@
 using System.Text;
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -83,7 +84,7 @@ public sealed class StyleParserTests
         Assert.Equal("menu.css", sheet.SourceName);
 
         var setters = rule.Bind(new Button().GetType());
-        Assert.Equal(new Color(0x11, 0x22, 0x33, 0xcc),
+        Assert.Equal(Color.FromSrgbBytes(0x11, 0x22, 0x33, 0xcc),
             Assert.IsType<SolidColorBrush>(setters[0].Setter.BoxedValue).Color);
         Assert.Equal(0.8, (double)setters[1].Setter.BoxedValue!);
     }
@@ -465,16 +466,17 @@ public sealed class StyleParserTests
     public void ParsesBuiltInColorAndBrushValues()
     {
         var text = new Text();
-        Assert.Equal(new Color(0xaa, 0xbb, 0xcc), ParsedValue<Color>(text, "Text { color: #aabbcc; }"));
-        Assert.Equal(new Color(0xaa, 0xbb, 0xcc, 0xdd), ParsedValue<Color>(text, "Text { color: #aabbccdd; }"));
-        Assert.Equal(new Color(0, 0, 0, 0), ParsedValue<Color>(text, "Text { color: transparent; }"));
+        Assert.Equal(Color.FromSrgbBytes(0xaa, 0xbb, 0xcc), ParsedValue<Color>(text, "Text { color: #aabbcc; }"));
+        Assert.Equal(Color.FromSrgbBytes(0xaa, 0xbb, 0xcc, 0xdd),
+            ParsedValue<Color>(text, "Text { color: #aabbccdd; }"));
+        Assert.Equal(Color.Transparent, ParsedValue<Color>(text, "Text { color: transparent; }"));
 
         var region = new Panel();
         var brush = ParsedValue<Brush>(region, "Region { background: #112233; }");
-        Assert.Equal(new Color(0x11, 0x22, 0x33), Assert.IsType<SolidColorBrush>(brush).Color);
+        Assert.Equal(Color.FromSrgbBytes(0x11, 0x22, 0x33), Assert.IsType<SolidColorBrush>(brush).Color);
 
         var transparent = ParsedValue<Brush>(region, "Region { background: transparent; }");
-        Assert.Equal(new Color(0, 0, 0, 0), Assert.IsType<SolidColorBrush>(transparent).Color);
+        Assert.Equal(Color.Transparent, Assert.IsType<SolidColorBrush>(transparent).Color);
     }
 
     [Fact]

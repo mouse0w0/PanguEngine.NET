@@ -1,4 +1,5 @@
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 
@@ -13,7 +14,7 @@ public sealed class Crosshair : UIElement
     public new static readonly Property<Color> ColorProperty =
         Property.Register<Crosshair, Color>(
             nameof(Color),
-            new Color(255, 255, 255));
+            Color.White);
 
     /// <summary>Identifies the <see cref="Length"/> property.</summary>
     public static readonly Property<double> LengthProperty =
@@ -46,7 +47,7 @@ public sealed class Crosshair : UIElement
     public static readonly Property<Color> OutlineColorProperty =
         Property.Register<Crosshair, Color>(
             nameof(OutlineColor),
-            new Color(0, 0, 0));
+            Color.Black);
 
     /// <summary>Identifies the <see cref="OutlineThickness"/> property.</summary>
     public static readonly Property<double> OutlineThicknessProperty =

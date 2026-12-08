@@ -14,7 +14,7 @@ internal sealed class MultiWindowScene : IClientTestScene
     public void Initialize(Window window)
     {
         _primaryPresenter = window.Presenter;
-        window.Render += (_, _) => Draw(_primaryPresenter, new ClearColor(0.08f, 0.02f, 0.02f, 1));
+        window.Render += (_, _) => Draw(_primaryPresenter, Color.FromLinear(0.08f, 0.02f, 0.02f, 1));
 
         var secondary = ClientTestApp.Current.WindowManager.CreateWindow(new WindowOptions
         {
@@ -25,14 +25,14 @@ internal sealed class MultiWindowScene : IClientTestScene
         secondary.CenterOnScreen();
         secondary.Show();
         _secondaryPresenter = secondary.Presenter;
-        secondary.Render += (_, _) => Draw(_secondaryPresenter, new ClearColor(0.02f, 0.08f, 0.02f, 1));
+        secondary.Render += (_, _) => Draw(_secondaryPresenter, Color.FromLinear(0.02f, 0.08f, 0.02f, 1));
     }
 
     public void Destroy()
     {
     }
 
-    private static void Draw(Presenter presenter, ClearColor clearColor)
+    private static void Draw(Presenter presenter, Color clearColor)
     {
         if (!presenter.TryBeginFrame(out var frame))
             return;

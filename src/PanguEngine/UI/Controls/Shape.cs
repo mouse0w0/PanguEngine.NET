@@ -1,4 +1,5 @@
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
 
@@ -19,7 +20,7 @@ public abstract partial class Shape : UIElement
     public static readonly Property<Brush?> FillProperty =
         Property.Register<Shape, Brush?>(
             nameof(Fill),
-            new SolidColorBrush(new Color(0, 0, 0)),
+            new SolidColorBrush(Color.Black),
             validate: IsShapeBrushSupported,
             validationMessage: "Shape Fill must be a solid color brush or null.");
 

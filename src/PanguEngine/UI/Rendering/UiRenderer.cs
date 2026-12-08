@@ -9,7 +9,6 @@ namespace PanguEngine.UI.Rendering;
 internal sealed class UiRenderer
 {
     private readonly GraphicsDevice _device;
-    private readonly bool _convertSrgbToLinear;
     private readonly DrawBuilder _builder = new();
     private readonly FrameResources[] _frameResources;
     private readonly TextureTable _textureTable;
@@ -32,7 +31,6 @@ internal sealed class UiRenderer
         ArgumentOutOfRangeException.ThrowIfZero(frameSlotCount);
 
         _device = device;
-        _convertSrgbToLinear = colorFormat is TextureFormat.R8G8B8A8Srgb or TextureFormat.B8G8R8A8Srgb;
         _frameResources = new FrameResources[checked((int)frameSlotCount)];
         for (var index = 0; index < _frameResources.Length; index++)
             _frameResources[index] = new FrameResources();
@@ -70,7 +68,6 @@ internal sealed class UiRenderer
             commands,
             frame.Width,
             frame.Height,
-            _convertSrgbToLinear,
             _images,
             _glyphs);
         if (_builder.IndexCount == 0)

@@ -1,4 +1,4 @@
-namespace PanguEngine.UI.Drawing;
+namespace PanguEngine.Graphics;
 
 public readonly partial record struct Color
 {
@@ -23,7 +23,7 @@ public readonly partial record struct Color
 
         if (hex.Length is 3 or 4)
         {
-            color = new Color(
+            color = FromSrgbBytes(
                 (byte)(HexValue(hex[0]) * 17),
                 (byte)(HexValue(hex[1]) * 17),
                 (byte)(HexValue(hex[2]) * 17),
@@ -31,10 +31,11 @@ public readonly partial record struct Color
         }
         else
         {
-            color = new Color(
+            color = FromSrgbBytes(
                 ReadHexByte(hex, 0), ReadHexByte(hex, 2), ReadHexByte(hex, 4),
                 hex.Length == 8 ? ReadHexByte(hex, 6) : (byte)255);
         }
+
         return true;
     }
 

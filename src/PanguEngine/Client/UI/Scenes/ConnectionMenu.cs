@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Network;
 using PanguEngine.Server;
@@ -40,7 +41,8 @@ internal sealed class ConnectionMenu : GameUIScene
             Margin = new Thickness(8),
             Padding = new Thickness(16)
         };
-        panel.Children.Add(new Text { Content = "连接服务器", FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new Text
+            { Content = "连接服务器", FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(new Text { Content = "服务器地址" });
         panel.Children.Add(_address);
         panel.Children.Add(new Text { Content = "用户名" });
@@ -49,7 +51,7 @@ internal sealed class ConnectionMenu : GameUIScene
         panel.Children.Add(buttons);
         Root = new Panel
         {
-            Background = new SolidColorBrush(0, 0, 0),
+            Background = new SolidColorBrush(Color.Black),
             Children = { panel }
         };
     }
@@ -67,6 +69,7 @@ internal sealed class ConnectionMenu : GameUIScene
             _error.Content = error.Message;
             return;
         }
+
         _error.Content = string.Empty;
         _engine.BeginGame(_username.Text, address);
     }

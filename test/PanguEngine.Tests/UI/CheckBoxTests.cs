@@ -1,8 +1,8 @@
 using PanguEngine.Client.UI;
+using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 using Container = PanguEngine.UI.Container;
 
@@ -296,7 +296,7 @@ public sealed class CheckBoxTests
         box.UpdateStyles();
         var text = AutomaticText(box);
         Assert.Equal(23, text.FontSize);
-        Assert.Equal(new Color(18, 52, 86), text.Color);
+        Assert.Equal(Color.FromSrgbBytes(18, 52, 86), text.Color);
         Assert.All(text.GetStyleValueSources(Text.FontSizeProperty),
             source => Assert.False(source.IsMaskedByLocalValue));
     }

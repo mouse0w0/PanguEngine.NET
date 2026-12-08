@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Numerics;
+using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Rendering;
@@ -25,7 +26,7 @@ public sealed class DrawCommandListTests
         }, 2, new Point(3, 4));
         var builder = new DrawBuilder();
 
-        builder.Build(scene.CreateDrawCommandList(), 100, 100, false);
+        builder.Build(scene.CreateDrawCommandList(), 100, 100);
 
         Assert.Equal(4, builder.RectangleCount);
         Assert.Equal(new Vertex(20, 30, 1, 1, 1, 1), builder.Vertices[0]);
@@ -58,7 +59,7 @@ public sealed class DrawCommandListTests
         }, 2, new Point(3, 4));
         var builder = new DrawBuilder();
 
-        builder.Build(scene.CreateDrawCommandList(), 100, 100, false);
+        builder.Build(scene.CreateDrawCommandList(), 100, 100);
 
         Assert.Equal(5, builder.RectangleCount);
         Assert.Equal(new Vertex(8, 12, 1, 1, 1, 1), builder.Vertices[0]);
@@ -90,7 +91,7 @@ public sealed class DrawCommandListTests
         }, 2, new Point(3, 4));
         var builder = new DrawBuilder();
 
-        builder.Build(scene.CreateDrawCommandList(), 100, 100, false);
+        builder.Build(scene.CreateDrawCommandList(), 100, 100);
 
         Assert.Equal(3, builder.RectangleCount);
         Assert.Equal(new Vertex(23, 36, 1, 1, 1, 1), builder.Vertices[0]);
@@ -120,7 +121,7 @@ public sealed class DrawCommandListTests
         commands.Append(CreateScene(DrawRectangle, 0.5));
         var builder = new DrawBuilder();
 
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
 
         Assert.Equal(4, builder.RectangleCount);
         Assert.Equal(new Vertex(0, 0, 1, 1, 1, 1), builder.Vertices[0]);
@@ -163,7 +164,7 @@ public sealed class DrawCommandListTests
         }, 2, new Point(5, 5));
         var builder = new DrawBuilder();
 
-        builder.Build(scene.CreateDrawCommandList(), 100, 100, false);
+        builder.Build(scene.CreateDrawCommandList(), 100, 100);
 
         Assert.Equal(5, builder.RectangleCount);
         Assert.Equal(new Vertex(20, 20, 1, 1, 1, 0.25f), builder.Vertices[0]);
@@ -189,16 +190,16 @@ public sealed class DrawCommandListTests
         {
             using var clip = context.PushClip(new Rect(0, 0, 5, 5));
             using var opacity = context.PushOpacity(0.25);
-            context.FillRectangle(new Rect(1, 2, 4, 6), new Color(255, 0, 0));
+            context.FillRectangle(new Rect(1, 2, 4, 6), Color.Red);
         }, 2, new Point(3, 4));
         var second = CreateScene(context =>
-            context.FillRectangle(new Rect(1, 2, 4, 6), new Color(0, 255, 0)), 0.5, new Point(20, 30));
+            context.FillRectangle(new Rect(1, 2, 4, 6), Color.Lime), 0.5, new Point(20, 30));
         var commands = new DrawCommandList();
 
         commands.Append(first);
         commands.Append(second);
         var builder = new DrawBuilder();
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
 
         Assert.Equal(2, builder.RectangleCount);
         Assert.Equal(new Vertex(8, 12, 1, 0, 0, 0.25f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
@@ -219,14 +220,14 @@ public sealed class DrawCommandListTests
     {
         var commands = new DrawCommandList();
         commands.Append(CreateScene(context =>
-            context.FillRectangle(new Rect(1, 1, 2, 2), new Color(255, 0, 0)), 2));
+            context.FillRectangle(new Rect(1, 1, 2, 2), Color.Red), 2));
         commands.Append(CreateScene(context =>
-            context.FillRectangle(new Rect(1, 1, 2, 2), new Color(0, 255, 0)), 0.5));
+            context.FillRectangle(new Rect(1, 1, 2, 2), Color.Lime), 0.5));
         commands.Append(CreateScene(context =>
-            context.FillRectangle(new Rect(1, 1, 2, 2), new Color(0, 0, 255))));
+            context.FillRectangle(new Rect(1, 1, 2, 2), Color.Blue)));
 
         var builder = new DrawBuilder();
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
 
         Assert.Equal(18u, Assert.Single(builder.Batches.ToArray()).IndexCount);
         Assert.Equal(new Vertex(2, 2, 1, 0, 0, 1), builder.Vertices[0]);
@@ -246,7 +247,7 @@ public sealed class DrawCommandListTests
         var before = scene.CreateDrawCommandList();
         var savedCommands = before.ToArray();
         var builder = new DrawBuilder();
-        builder.Build(before, 100, 100, false);
+        builder.Build(before, 100, 100);
         var vertices = builder.Vertices.ToArray();
 
         translation = new Point(10, 20);
@@ -255,9 +256,9 @@ public sealed class DrawCommandListTests
         Arrange(scene.Root, Point.Zero);
         var after = scene.CreateDrawCommandList();
 
-        builder.Build(after, 100, 100, false);
+        builder.Build(after, 100, 100);
         Assert.Equal(new Vertex(30, 60, 1, 1, 1, 0.5f), builder.Vertices[0]);
-        builder.Build(before, 100, 100, false);
+        builder.Build(before, 100, 100);
         Assert.Equal(savedCommands, before.ToArray());
         Assert.Equal(vertices, builder.Vertices.ToArray());
         Assert.Equal(new Vertex(3, 4.5f, 1, 1, 1, 1), vertices[0]);
@@ -273,11 +274,11 @@ public sealed class DrawCommandListTests
         var builder = new DrawBuilder();
         commands.Append(firstScene);
         var firstCommand = Assert.Single(commands.OfType<FillRectangleCommand>());
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
         Assert.Equal(4f, builder.Vertices[2].X);
 
         commands.Append(secondScene);
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
         Assert.Equal(2, builder.RectangleCount);
         Assert.Equal(4f, builder.Vertices[2].X);
         Assert.Equal(1f, builder.Vertices[6].X);
@@ -286,7 +287,7 @@ public sealed class DrawCommandListTests
         Assert.Empty(sameList);
         Assert.Equal(new Rect(0, 0, 2, 2), firstCommand.Bounds);
         commands.Append(secondScene);
-        builder.Build(sameList, 100, 100, false);
+        builder.Build(sameList, 100, 100);
         Assert.Equal(1, builder.RectangleCount);
         Assert.Equal(1f, builder.Vertices[2].X);
     }
@@ -317,7 +318,7 @@ public sealed class DrawCommandListTests
         Assert.IsType<DrawingNode>(failing.Root).DrawAction = DrawRectangle;
         commands.Append(failing);
         var builder = new DrawBuilder();
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
         Assert.Equal(1, builder.RectangleCount);
         Assert.Equal(new Vertex(6, 6, 1, 1, 1, 1), builder.Vertices[2]);
     }
@@ -389,7 +390,7 @@ public sealed class DrawCommandListTests
         commands.Append(other);
 
         var builder = new DrawBuilder();
-        builder.Build(commands, 100, 100, false);
+        builder.Build(commands, 100, 100);
         Assert.Equal(1, otherCalls);
         Assert.Equal(new Vertex(5, 6, 1, 1, 1, 1), builder.Vertices[0]);
         Assert.Equal(new Vertex(0, 0, 1, 1, 1, 1), builder.Vertices[4]);
@@ -513,7 +514,7 @@ public sealed class DrawCommandListTests
             DrawRectangle(context);
         });
         var builder = new DrawBuilder();
-        builder.Build(scene.CreateDrawCommandList(), 100, 100, false);
+        builder.Build(scene.CreateDrawCommandList(), 100, 100);
 
         Assert.Equal(new Vertex(12, 22, 1, 1, 1, 0.5f, drawDataIndex: builder.Vertices[0].DrawDataIndex),
             builder.Vertices[0]);
@@ -548,7 +549,7 @@ public sealed class DrawCommandListTests
     }
 
     private static void DrawRectangle(DrawingContext context) =>
-        context.FillRectangle(new Rect(0, 0, 2, 2), new Color(255, 255, 255));
+        context.FillRectangle(new Rect(0, 0, 2, 2), Color.White);
 
     private sealed class DrawingNode : UIElement
     {

@@ -1,3 +1,4 @@
+using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -10,9 +11,9 @@ namespace PanguEngine.Client.UI.Scenes.Showcase;
 /// </summary>
 internal static class UiShowcaseGrid
 {
-    private static readonly Color Blue = new(47, 91, 122);
-    private static readonly Color Green = new(47, 91, 58);
-    private static readonly Color Purple = new(74, 59, 107);
+    private static readonly Color Blue = Color.FromSrgbBytes(47, 91, 122);
+    private static readonly Color Green = Color.FromSrgbBytes(47, 91, 58);
+    private static readonly Color Purple = Color.FromSrgbBytes(74, 59, 107);
 
     /// <summary>
     /// Creates a grid layout example containing sizing, spans, spacing and limits.

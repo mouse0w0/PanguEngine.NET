@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
+using PanguEngine.Graphics;
 using PanguEngine.Registries;
 using PanguEngine.Threading;
 using PanguEngine.UI;
@@ -1356,7 +1357,10 @@ public sealed class UIManagerTests
                     manager.UpdateFrame(new Size(100, 100), 0.25, TimeSpan.FromSeconds(10)));
 
             Assert.Same(failure, actual);
-            Assert.Equal(fixedUpdate ? new[] { "first-fixed" } : ["hud-post", "scene-post", "hud-ticker", "scene-ticker", "first-frame"], events);
+            Assert.Equal(
+                fixedUpdate
+                    ? new[] { "first-fixed" }
+                    : ["hud-post", "scene-post", "hud-ticker", "scene-ticker", "first-frame"], events);
             Assert.False(manager.Hud.Scene.IsUpdating);
             Assert.False(scene.IsUpdating);
             Assert.False(hudRoot.IsMeasureValid);
@@ -1469,7 +1473,7 @@ public sealed class UIManagerTests
     }
 
     private static void DrawRectangle(DrawingContext context) =>
-        context.FillRectangle(new Rect(0, 0, 10, 10), new Color(255, 255, 255));
+        context.FillRectangle(new Rect(0, 0, 10, 10), Color.White);
 
     private static void CaptureNestedOperationErrors(
         UIManager manager,

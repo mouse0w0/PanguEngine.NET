@@ -94,7 +94,7 @@ internal sealed class UniformBufferScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.01f, 0.012f, 0.018f, 1))
+                        Color.FromLinear(0.01f, 0.012f, 0.018f, 1))
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

@@ -83,7 +83,7 @@ internal sealed class IndexedQuadScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.01f, 0.01f, 0.015f, 1))
+                        Color.FromLinear(0.01f, 0.01f, 0.015f, 1))
                 ]
             });
             commands.SetGraphicsPipeline(_pipeline);

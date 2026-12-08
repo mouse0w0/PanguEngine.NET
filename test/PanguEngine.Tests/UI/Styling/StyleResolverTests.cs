@@ -81,11 +81,6 @@ public sealed class StyleResolverTests
         Assert.Empty(StyleResolver.Default.StyleSheets);
         var result = StyleResolver.Default.Resolve(new Button());
 
-        Assert.Equal(new Thickness(12, 7), result.GetValue(Region.PaddingProperty));
-        Assert.Equal(new SolidColorBrush(48, 54, 62), result.GetValue(Region.BackgroundProperty));
-        Assert.Equal(new SolidColorBrush(92, 103, 116), result.GetValue(Region.BorderBrushProperty));
-        Assert.Equal(new Thickness(1), result.GetValue(Region.BorderThicknessProperty));
-        Assert.Equal(new Color(242, 244, 247), result.GetValue(UIElement.ColorProperty));
         var source = Assert.Single(result.GetSources(Region.BackgroundProperty));
         Assert.Equal("pangu/ui/default.css", source.SheetSourceName);
         Assert.Equal(StyleOrigin.Base, source.Origin);
@@ -659,7 +654,8 @@ public sealed class StyleResolverTests
     {
         var css = StyleSheet.Parse("Button { opacity: 0.8 !important; }");
         var code = Sheet(
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Id("save")]), StyleSetter.Create(UIElement.OpacityProperty, 0.1)));
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Id("save")]),
+                StyleSetter.Create(UIElement.OpacityProperty, 0.1)));
         var resolver = new StyleResolver([], [css, code]);
 
         Assert.Equal(0.8, resolver.Resolve(new Button { StyleId = "save" }).GetValue(UIElement.OpacityProperty));

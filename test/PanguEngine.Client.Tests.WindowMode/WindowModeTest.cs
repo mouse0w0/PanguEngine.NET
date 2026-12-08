@@ -53,7 +53,7 @@ internal sealed class WindowModeScene : IClientTestScene
                 [
                     new ColorAttachmentDescription(
                         frame.ColorOutput,
-                        new ClearColor(0.02f, 0.04f, 0.08f, 1))
+                        Color.FromLinear(0.02f, 0.04f, 0.08f, 1))
                 ]
             });
             commands.EndRendering();

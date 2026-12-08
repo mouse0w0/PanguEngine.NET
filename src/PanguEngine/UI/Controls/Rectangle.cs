@@ -1,4 +1,5 @@
 using PanguEngine.ComponentModel;
+using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
 using PanguEngine.UI.Styling;
@@ -96,6 +97,7 @@ public sealed class Rectangle : Shape
                 DrawAnalyticFill(context, color);
             return true;
         }
+
         if (width <= thickness || height <= thickness)
             return false;
         var bounds = new Rect(thickness / 2, thickness / 2, width - thickness, height - thickness);
@@ -136,6 +138,7 @@ public sealed class Rectangle : Shape
             points = new RoundedRectangle(new Rect(inset, inset, geometryWidth, geometryHeight),
                 radius, radius, radius, radius).GetContour(key.Scale);
         }
+
         var contours = new[] { new FlattenedContour(points, true) };
         return ComposeGeometry(
             contours,

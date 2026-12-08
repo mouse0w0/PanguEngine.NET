@@ -1,11 +1,10 @@
+using System.Diagnostics;
 using PanguEngine.Audio;
-using PanguEngine.Client.Tests;
 using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.Registries;
 using PanguEngine.Windowing;
 using Silk.NET.Maths;
-using System.Diagnostics;
 
 namespace PanguEngine.Client.Tests.Audio;
 
@@ -81,6 +80,7 @@ internal sealed class AudioScene : IClientTestScene
                         new Vector3D<double>(0, 0, -4),
                         looping: true);
                 }
+
                 break;
             case Key.P:
                 if (_loopingInstance is { } looping && looping.IsPlaying)
@@ -107,6 +107,7 @@ internal sealed class AudioScene : IClientTestScene
                 {
                     audio.PauseCategories(BuiltinSoundCategories.SoundEffects, BuiltinSoundCategories.Ambient);
                 }
+
                 break;
             case Key.Up:
                 audio.SetCategoryVolume(
@@ -146,7 +147,7 @@ internal sealed class AudioScene : IClientTestScene
                 Height = frame.Height,
                 ColorAttachments =
                 [
-                    new ColorAttachmentDescription(frame.ColorOutput, new ClearColor(0.03f, 0.03f, 0.03f, 1))
+                    new ColorAttachmentDescription(frame.ColorOutput, Color.FromLinear(0.03f, 0.03f, 0.03f, 1))
                 ]
             });
             commands.EndRendering();
