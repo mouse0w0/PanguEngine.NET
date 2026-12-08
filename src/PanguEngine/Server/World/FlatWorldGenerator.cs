@@ -30,7 +30,7 @@ internal static class FlatWorldGenerator
                                 <= DirtLayerTop => BuiltinBlocks.Dirt.DefaultState,
                                 _ => BuiltinBlocks.Grass.DefaultState
                             };
-                            world.SetBlock(new BlockPos(originX + localX, y, originZ + localZ), state);
+                            world.Chunks.SetBlock(new BlockPos(originX + localX, y, originZ + localZ), state);
                         }
                     }
                 }

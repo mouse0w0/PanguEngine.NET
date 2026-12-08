@@ -14,6 +14,37 @@ namespace PanguEngine.Tests.Server;
 public sealed class ServerGameTests
 {
     [Fact]
+    public void DirectWorldEditsAreIncludedInTheCurrentTickOnly()
+    {
+        var game = new ServerGame();
+        var position = new BlockPos(8, 22, 22);
+        Assert.Empty(game.FinishTick(advance: false).Changes);
+
+        game.BeginTick();
+        game.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(position, BuiltinBlocks.Air.DefaultState);
+
+        var changes = game.FinishTick(advance: false).Changes;
+        Assert.Equal(2, changes.Count);
+        Assert.Equal(position, changes[0].Position);
+        Assert.Same(BuiltinBlocks.Stone.DefaultState, changes[0].State);
+        Assert.Equal(position, changes[1].Position);
+        Assert.Same(BuiltinBlocks.Air.DefaultState, changes[1].State);
+
+        game.World.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
+        var laterChanges = game.FinishTick(advance: false).Changes;
+        Assert.Equal(3, laterChanges.Count);
+        Assert.Same(BuiltinBlocks.Dirt.DefaultState, laterChanges[2].State);
+        Assert.Equal(2, changes.Count);
+
+        game.BeginTick();
+        Assert.Empty(game.FinishTick(advance: false).Changes);
+        Assert.Equal(2, changes.Count);
+        Assert.Equal(3, laterChanges.Count);
+        game.Destroy();
+    }
+
+    [Fact]
     public void LatestInputAdvancesMovementOnlyOnce()
     {
         var (game, player, initial, connection) = CreateGame();

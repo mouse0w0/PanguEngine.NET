@@ -5,6 +5,7 @@ using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
+using static PanguEngine.Network.Packets.Clientbound.WorldUpdatePacket;
 
 namespace PanguEngine.Server.World;
 
@@ -12,6 +13,7 @@ namespace PanguEngine.Server.World;
 public sealed class ServerWorld : IReadOnlyBlockAccessor
 {
     private readonly IReadOnlyCollection<Player> _players;
+    private readonly List<BlockChange> _changes = [];
 
     internal ServerWorld(IReadOnlyCollection<Player> players)
     {
@@ -26,7 +28,20 @@ public sealed class ServerWorld : IReadOnlyBlockAccessor
     /// <summary>Gets the authoritative block state at a world position.</summary>
     public BlockState GetBlock(BlockPos position) => Chunks.GetBlock(position);
 
-    internal void SetBlock(BlockPos position, BlockState state) => Chunks.SetBlock(position, state);
+    /// <summary>Sets a block state in the authoritative world and records it for player updates.</summary>
+    /// <param name="position">The position to change.</param>
+    /// <param name="state">The block state to set.</param>
+    public void SetBlock(BlockPos position, BlockState state)
+    {
+        Chunks.SetBlock(position, state);
+        _changes.Add(new BlockChange(position, state));
+    }
+
+    /// <summary>Starts collecting block changes for the next server tick.</summary>
+    internal void BeginTick() => _changes.Clear();
+
+    /// <summary>Captures the current tick's block changes in write order.</summary>
+    internal BlockChange[] CaptureBlockChanges() => _changes.ToArray();
 
     /// <summary>Requests a spatial sound for online players within the event's broadcast distance.</summary>
     /// <param name="sound">The registered sound event.</param>

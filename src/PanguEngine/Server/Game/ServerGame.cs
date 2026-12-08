@@ -8,7 +8,6 @@ using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
-using static PanguEngine.Network.Packets.Clientbound.WorldUpdatePacket;
 
 namespace PanguEngine.Server.Game;
 
@@ -18,7 +17,6 @@ public sealed class ServerGame
     internal const double StepSeconds = 1d / 20;
     private readonly PlayerFreeFlightUpdater _movement = new();
     private readonly Dictionary<uint, PlayerEntity> _players = [];
-    private List<BlockChange> _changes = [];
 
     internal ServerGame()
     {
@@ -63,7 +61,7 @@ public sealed class ServerGame
             yield return ChunkDataPacket.Capture(chunk);
     }
 
-    internal void BeginTick() => _changes = [];
+    internal void BeginTick() => World.BeginTick();
 
     internal void Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)
     {
@@ -79,7 +77,7 @@ public sealed class ServerGame
     {
         if (advance)
             Advance();
-        return new WorldUpdatePacket(Tick, CapturePlayers(), _changes);
+        return new WorldUpdatePacket(Tick, CapturePlayers(), World.CaptureBlockChanges());
     }
 
     internal void ClearInput()
@@ -113,7 +111,6 @@ public sealed class ServerGame
             ? BuiltinBlocks.Air.DefaultState
             : BuiltinBlocks.Stone.DefaultState;
         World.SetBlock(position, state);
-        _changes.Add(new BlockChange(position, state));
         World.PlaySoundAt(packet.Operation == BlockOperation.Break
             ? BuiltinSoundEvents.BlockBreak
             : BuiltinSoundEvents.BlockPlace, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
