@@ -21,7 +21,7 @@ public sealed class BakedBlockAppearanceTests
             {
                 [block.DefaultState] = [new BakedBlockAppearanceEntry(off, 1)],
                 [onState] = [new BakedBlockAppearanceEntry(on, 1)]
-            });
+            }, BlockRenderType.Opaque);
 
         Assert.Same(off, appearance.Get(block.DefaultState, default));
         Assert.Same(on, appearance.Get(onState, default));
@@ -93,6 +93,6 @@ public sealed class BakedBlockAppearanceTests
             new Dictionary<BlockState, IReadOnlyList<BakedBlockAppearanceEntry>>
             {
                 [block.DefaultState] = entries
-            });
+            }, BlockRenderType.Opaque);
     }
 }

@@ -59,6 +59,11 @@ internal sealed class BlockModelManager
 
     internal TextureAtlas<ResourceKey> Atlas => GetSnapshot().Atlas;
 
+    internal BlockRenderType GetRenderType(BlockState state) =>
+        GetSnapshot().Appearances.TryGetValue(state.Block, out var appearance)
+            ? appearance.RenderType
+            : BlockRenderType.Opaque;
+
     internal BakedBlockModel Get(BlockState state, BlockPos position)
     {
         var snapshot = GetSnapshot();
@@ -148,7 +153,8 @@ internal sealed class BlockModelManager
                 textureKeys.UnionWith(localTextureKeys);
                 resolvedAppearances.Add(
                     entry.Value,
-                    new ResolvedBlockAppearance(entry.Key, appearanceKey, variants));
+                    new ResolvedBlockAppearance(entry.Key, appearanceKey, variants,
+                        unresolvedAppearance.RenderType ?? BlockRenderType.Opaque));
             }
             catch (Exception exception) when (IsRecoverableModelException(exception))
             {
@@ -243,7 +249,7 @@ internal sealed class BlockModelManager
 
                 appearances.Add(
                     block,
-                    new BakedBlockAppearance(resolved.BlockKey, variants));
+                    new BakedBlockAppearance(resolved.BlockKey, variants, resolved.RenderType));
             }
             catch (Exception exception) when (IsRecoverableBakeException(exception))
             {
@@ -256,7 +262,7 @@ internal sealed class BlockModelManager
                     block,
                     new BakedBlockAppearance(
                         resolved.BlockKey,
-                        CreateMissingBakedVariants(block, bakedMissingModel)));
+                        CreateMissingBakedVariants(block, bakedMissingModel), BlockRenderType.Opaque));
             }
         }
 
@@ -325,7 +331,8 @@ internal sealed class BlockModelManager
             appearanceKey,
             block.StateDefinition.States.ToDictionary(
                 state => state,
-                _ => candidates));
+                _ => candidates),
+            BlockRenderType.Opaque);
     }
 
     private static Dictionary<BlockState, IReadOnlyList<BakedBlockAppearanceEntry>>
@@ -390,7 +397,8 @@ internal sealed class BlockModelManager
         {
             ParentReference = null,
             Models = models,
-            Variants = definition.Variants ?? parent?.Variants
+            Variants = definition.Variants ?? parent?.Variants,
+            RenderType = definition.RenderType ?? parent?.RenderType
         };
         appearanceCache.Add(appearanceKey, appearance);
         return appearance;

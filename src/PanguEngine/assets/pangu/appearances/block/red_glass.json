@@ -1,0 +1,8 @@
+{
+  "render_type": "translucent",
+  "variants": {
+    "": {
+      "model": "pangu:block/red_glass"
+    }
+  }
+}

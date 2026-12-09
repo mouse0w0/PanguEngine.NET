@@ -104,6 +104,18 @@ public sealed class ChunkMeshArenaTests : IDisposable
     }
 
     [Fact]
+    public void InPlaceUploadReplacesLayerBoundaryWithoutRetainingOldRange()
+    {
+        var device = new TestGraphicsDevice(16);
+        var arena = new ChunkMeshArena(device, 16, 16);
+        var allocation = arena.Allocate(CreateMesh(8, 12, 6));
+
+        arena.UploadInPlace(allocation, CreateMesh(8, 12, 0));
+        Assert.Equal(0u, allocation.OpaqueIndexCount);
+        Assert.Equal(12u, allocation.TranslucentIndexCount);
+    }
+
+    [Fact]
     public void ReleasingLastRegularAllocationDestroysPage()
     {
         var device = new TestGraphicsDevice(16);
@@ -123,7 +135,7 @@ public sealed class ChunkMeshArenaTests : IDisposable
         var arena = new ChunkMeshArena(device, 8, 8);
         using var mesh = new ChunkMesh(
             ArrayPool<ChunkVertex>.Shared.Rent(16), 3,
-            ArrayPool<uint>.Shared.Rent(16), 3);
+            ArrayPool<uint>.Shared.Rent(16), 3, 3);
 
         var allocation = arena.Allocate(mesh);
 
@@ -138,11 +150,12 @@ public sealed class ChunkMeshArenaTests : IDisposable
             mesh.Dispose();
     }
 
-    private ChunkMesh CreateMesh(int vertexCount, int indexCount)
+    private ChunkMesh CreateMesh(int vertexCount, int indexCount, int? opaqueIndexCount = null)
     {
         var mesh = new ChunkMesh(
             vertexCount == 0 ? [] : ArrayPool<ChunkVertex>.Shared.Rent(vertexCount), vertexCount,
-            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount);
+            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount,
+            opaqueIndexCount ?? indexCount);
         _meshes.Add(mesh);
         return mesh;
     }

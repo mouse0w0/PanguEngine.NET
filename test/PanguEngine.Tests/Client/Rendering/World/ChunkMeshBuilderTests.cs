@@ -245,6 +245,46 @@ public sealed class ChunkMeshBuilderTests
         Assert.Equal(firstIndices, firstMesh.Indices.ToArray());
     }
 
+    [Theory]
+    [InlineData(false, true, 60)]
+    [InlineData(true, true, 72)]
+    [InlineData(false, false, 66)]
+    public void BuildGlassNeighborsPreservesRequiredSurfaces(bool differentColor, bool glassNeighbor, int indexCount)
+    {
+        var world = new ClientWorld();
+        var first = new BlockPos(32, 32, 32);
+        world.SetBlock(first, BuiltinBlocks.RedGlass.DefaultState);
+        var neighbor = glassNeighbor
+            ? differentColor ? BuiltinBlocks.GreenGlass : BuiltinBlocks.RedGlass
+            : BuiltinBlocks.Stone;
+        world.SetBlock(new BlockPos(33, 32, 32), neighbor.DefaultState);
+
+        using var mesh = BuildMesh(CreateModels(), world, first.ToChunkPos());
+
+        Assert.Equal(indexCount, mesh.IndexCount);
+        Assert.Equal(glassNeighbor ? 0 : 36, mesh.OpaqueIndexCount);
+        Assert.Equal(indexCount - mesh.OpaqueIndexCount, mesh.TranslucentIndexCount);
+    }
+
+    [Fact]
+    public void BuildInterleavedLayersPutsOpaqueIndicesBeforeTranslucentIndices()
+    {
+        var world = new ClientWorld();
+        world.SetBlock(new BlockPos(32, 32, 32), BuiltinBlocks.RedGlass.DefaultState);
+        world.SetBlock(new BlockPos(34, 32, 32), BuiltinBlocks.Stone.DefaultState);
+        world.SetBlock(new BlockPos(36, 32, 32), BuiltinBlocks.GreenGlass.DefaultState);
+
+        using var mesh = BuildMesh(CreateModels(), world, new ChunkPos(2, 2, 2));
+
+        Assert.Equal(36, mesh.OpaqueIndexCount);
+        Assert.Equal(72, mesh.TranslucentIndexCount);
+        var vertices = mesh.Vertices.ToArray();
+        Assert.All(mesh.Indices[..mesh.OpaqueIndexCount].ToArray(), index =>
+            Assert.InRange(vertices[index].X, 2f, 3f));
+        Assert.All(mesh.Indices[mesh.OpaqueIndexCount..].ToArray(), index =>
+            Assert.True(vertices[index].X <= 1f || vertices[index].X >= 4f));
+    }
+
     private static BlockModelManager CreateModels()
     {
         using var directory = TestDirectory.Create();
@@ -273,6 +313,18 @@ public sealed class ChunkMeshBuilderTests
         using var resources = new ResourceManager([new DirectoryResourceSource(directory.Path)]);
         var registry = new Registry<Block>(RegistryKeys.Block);
         registry.Register(ResourceKey.Create("pangu", "stone"), BuiltinBlocks.Stone);
+        foreach (var (name, block) in new[]
+                 {
+                     ("red_glass", BuiltinBlocks.RedGlass),
+                     ("green_glass", BuiltinBlocks.GreenGlass)
+                 })
+        {
+            registry.Register(ResourceKey.Create("pangu", name), block);
+            TestDirectory.WriteResource(directory, $"pangu/appearances/block/{name}.json", """
+                { "render_type": "translucent", "variants": { "": { "model": "pangu:block/stone" } } }
+                """);
+        }
+
         var models = new BlockModelManager(resources, registry, 4096u, NullLogger.Instance);
         models.Load();
         return models;

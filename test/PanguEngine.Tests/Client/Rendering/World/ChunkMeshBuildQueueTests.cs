@@ -4,6 +4,7 @@ using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.World;
 using PanguEngine.Registries;
 using PanguEngine.Resources;
+using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 
@@ -43,6 +44,7 @@ public sealed class ChunkMeshBuildQueueTests
                 Assert.True(queue.TryReserveTaskSlot());
                 Assert.True(queue.TryEnqueueReserved(new ChunkMeshBuildTask(snapshot, 1)));
             }
+
             ChunkMeshBuildResult? result = null;
 
             var received = SpinWait.SpinUntil(
@@ -76,6 +78,7 @@ public sealed class ChunkMeshBuildQueueTests
                 Assert.True(queue.TryReserveTaskSlot());
                 Assert.True(queue.TryEnqueueReserved(new ChunkMeshBuildTask(snapshot, 1)));
             }
+
             ChunkMeshBuildResult? result = null;
 
             var received = SpinWait.SpinUntil(
@@ -128,7 +131,8 @@ public sealed class ChunkMeshBuildQueueTests
         Assert.True(queue.TryEnqueueReserved(new ChunkMeshBuildTask(second, 2)));
         ChunkMeshBuildResult? secondResult = null;
         Assert.True(SpinWait.SpinUntil(() => queue.TryReadResult(out secondResult), TimeSpan.FromSeconds(5)));
-        Assert.IsType<InvalidOperationException>(Assert.IsType<ChunkMeshBuildResult>(secondResult).Exception?.SourceException);
+        Assert.IsType<InvalidOperationException>(Assert.IsType<ChunkMeshBuildResult>(secondResult).Exception
+            ?.SourceException);
     }
 
     [Fact]
@@ -158,14 +162,17 @@ public sealed class ChunkMeshBuildQueueTests
         {
             resume.Set();
         }
+
         ChunkMeshBuildResult? result = null;
         Assert.True(SpinWait.SpinUntil(() => queue.TryReadResult(out result), TimeSpan.FromSeconds(5)));
-        Assert.IsType<InvalidOperationException>(Assert.IsType<ChunkMeshBuildResult>(result).Exception?.SourceException);
+        Assert.IsType<InvalidOperationException>(Assert.IsType<ChunkMeshBuildResult>(result).Exception
+            ?.SourceException);
     }
 
     private sealed class BlockingOccluder(ManualResetEventSlim entered, ManualResetEventSlim resume) : Block
     {
-        public override bool CanOccludeFace(BlockState state, PanguEngine.World.Direction direction)
+        public override bool CanOccludeFace(
+            BlockState state, BlockState neighbor, Direction direction)
         {
             entered.Set();
             if (!resume.Wait(TimeSpan.FromSeconds(5)))

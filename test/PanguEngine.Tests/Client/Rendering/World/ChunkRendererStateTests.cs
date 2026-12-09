@@ -244,7 +244,7 @@ public sealed class ChunkRendererStateTests : IDisposable
     {
         var mesh = new ChunkMesh(
             vertexCount == 0 ? [] : ArrayPool<ChunkVertex>.Shared.Rent(vertexCount), vertexCount,
-            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount);
+            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount, indexCount);
         _meshes.Add(mesh);
         return mesh;
     }

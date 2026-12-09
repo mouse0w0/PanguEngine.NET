@@ -12,13 +12,17 @@ internal sealed class BakedBlockAppearance
 
     internal BakedBlockAppearance(
         ResourceKey blockKey,
-        IReadOnlyDictionary<BlockState, IReadOnlyList<BakedBlockAppearanceEntry>> variants)
+        IReadOnlyDictionary<BlockState, IReadOnlyList<BakedBlockAppearanceEntry>> variants,
+        BlockRenderType renderType)
     {
         _salt = CreateSalt(blockKey);
+        RenderType = renderType;
         _variants = new Dictionary<BlockState, WeightedVariant>(variants.Count);
         foreach (var (state, entries) in variants)
             _variants.Add(state, new WeightedVariant(entries));
     }
+
+    internal BlockRenderType RenderType { get; }
 
     internal BakedBlockModel Get(BlockState state, BlockPos position) =>
         _variants[state].Get(_salt, position);

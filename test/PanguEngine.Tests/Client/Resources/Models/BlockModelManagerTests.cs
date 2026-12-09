@@ -21,6 +21,50 @@ public sealed class BlockModelManagerTests
         Direction.North,
         Direction.South);
 
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("\"render_type\":\"opaque\",", false)]
+    public void RenderTypeIsInheritedAndCanBeOverridden(string childRenderType, bool translucent)
+    {
+        using var directory = TestDirectory.Create();
+        TestDirectory.WriteResource(directory, "test/appearances/block/base.json", """
+            { "render_type": "translucent", "variants": { "": { "model": "test:block/empty" } } }
+            """);
+        TestDirectory.WriteResource(directory, "test/appearances/block/glass.json",
+            "{" + childRenderType + "\"parent\":\"block/base\"}");
+        TestDirectory.WriteResource(directory, "test/models/block/empty.json", """{"elements":[]}""");
+        using var resources = new ResourceManager([new DirectoryResourceSource(directory.Path)]);
+        var registry = new Registry<Block>(RegistryKeys.Block);
+        var block = new Block();
+        registry.Register(ResourceKey.Create("test", "glass"), block);
+        var manager = new BlockModelManager(resources, registry, 4096u, NullLogger.Instance);
+
+        manager.Load();
+
+        Assert.Equal(translucent ? BlockRenderType.Translucent : BlockRenderType.Opaque,
+            manager.GetRenderType(block.DefaultState));
+    }
+
+    [Theory]
+    [InlineData("\"unknown\"", "")]
+    [InlineData("null", ",\"parent\":\"\"")]
+    public void InvalidParentRenderTypeFailsAppearanceLoad(string value, string otherFields)
+    {
+        using var directory = TestDirectory.Create();
+        TestDirectory.WriteResource(directory, "test/appearances/block/base.json",
+            "{\"render_type\":" + value + otherFields + "}");
+        TestDirectory.WriteResource(directory, "test/appearances/block/glass.json", """{"parent":"block/base"}""");
+        using var resources = new ResourceManager([new DirectoryResourceSource(directory.Path)]);
+        var registry = new Registry<Block>(RegistryKeys.Block);
+        var block = new Block();
+        registry.Register(ResourceKey.Create("test", "glass"), block);
+        var manager = new BlockModelManager(resources, registry, 4096u, NullLogger.Instance);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => manager.Load());
+
+        Assert.Contains("test:block/base", exception.Message);
+    }
+
     [Fact]
     public void MissingAppearanceUsesMissingCube()
     {

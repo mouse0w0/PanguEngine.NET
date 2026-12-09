@@ -34,5 +34,9 @@ public static class BuiltinItems
         registry.Register(ResourceKey.Create("pangu", "stone"), Stone);
         registry.Register(ResourceKey.Create("pangu", "grass"), Grass);
         registry.Register(ResourceKey.Create("pangu", "dirt"), Dirt);
+        registry.Register(ResourceKey.Create("pangu", "red_glass"), new BlockItem(BuiltinBlocks.RedGlass));
+        registry.Register(ResourceKey.Create("pangu", "green_glass"), new BlockItem(BuiltinBlocks.GreenGlass));
+        registry.Register(ResourceKey.Create("pangu", "blue_glass"), new BlockItem(BuiltinBlocks.BlueGlass));
+        registry.Register(ResourceKey.Create("pangu", "yellow_glass"), new BlockItem(BuiltinBlocks.YellowGlass));
     }
 }

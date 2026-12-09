@@ -32,9 +32,10 @@ public class Block
     /// Gets whether the specified face of <paramref name="state"/> can occlude an adjacent block face.
     /// </summary>
     /// <param name="state">The block state being evaluated.</param>
-    /// <param name="direction">The direction of the face to inspect.</param>
+    /// <param name="neighbor">The adjacent state whose touching face may be occluded.</param>
+    /// <param name="direction">The direction from this block to the neighbor.</param>
     /// <returns>Whether the face can occlude an adjacent block face.</returns>
-    public virtual bool CanOccludeFace(BlockState state, Direction direction) => true;
+    public virtual bool CanOccludeFace(BlockState state, BlockState neighbor, Direction direction) => true;
 
     /// <summary>
     /// Gets the selection shape for a block state at a world position.

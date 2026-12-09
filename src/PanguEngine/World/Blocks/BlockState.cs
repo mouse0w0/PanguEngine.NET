@@ -87,10 +87,11 @@ public sealed class BlockState
     /// <summary>
     /// Gets whether the specified face can occlude an adjacent block face.
     /// </summary>
-    /// <param name="direction">The direction of the face to inspect.</param>
+    /// <param name="neighbor">The adjacent state whose touching face may be occluded.</param>
+    /// <param name="direction">The direction from this state to the neighbor.</param>
     /// <returns>Whether the face can occlude an adjacent block face.</returns>
-    public bool CanOccludeFace(Direction direction) =>
-        Block.CanOccludeFace(this, direction);
+    public bool CanOccludeFace(BlockState neighbor, Direction direction) =>
+        Block.CanOccludeFace(this, neighbor, direction);
 
     /// <summary>
     /// Gets the selection shape for this state at a world position.

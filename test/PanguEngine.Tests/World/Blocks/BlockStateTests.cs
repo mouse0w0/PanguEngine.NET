@@ -379,12 +379,13 @@ public sealed class BlockStateTests
     [Fact]
     public void OccludingBlockPassesStateToCanOccludeFace()
     {
+        var neighbor = new Block().DefaultState;
         var block = new OcclusionAwareBlock(Powered);
         var stateOn = block.DefaultState.With(Powered, true);
         var stateOff = block.DefaultState; // powered=false
 
-        Assert.True(stateOn.CanOccludeFace(Direction.North));
-        Assert.False(stateOff.CanOccludeFace(Direction.North));
+        Assert.True(stateOn.CanOccludeFace(neighbor, Direction.North));
+        Assert.False(stateOff.CanOccludeFace(neighbor, Direction.North));
     }
 
     // --- Existing chunk round-trip ---
@@ -438,7 +439,7 @@ public sealed class BlockStateTests
         {
         }
 
-        public override bool CanOccludeFace(BlockState state, Direction direction) =>
+        public override bool CanOccludeFace(BlockState state, BlockState neighbor, Direction direction) =>
             state.Get((BlockProperty<bool>)StateDefinition.Properties[0]);
     }
 }

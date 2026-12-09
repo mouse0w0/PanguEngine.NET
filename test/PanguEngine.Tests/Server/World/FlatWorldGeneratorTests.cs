@@ -15,6 +15,7 @@ public sealed class FlatWorldGeneratorTests
 
         var positions = world.Chunks.EnumerateChunks()
             .Select(chunk => chunk.Position)
+            .Where(position => position.Y == 0)
             .ToHashSet();
         Assert.Equal(81, positions.Count);
         for (var z = -4; z <= 4; z++)
@@ -22,6 +23,7 @@ public sealed class FlatWorldGeneratorTests
             for (var x = -4; x <= 4; x++)
                 Assert.Contains(new ChunkPos(x, 0, z), positions);
         }
+
         world.Destroy();
     }
 

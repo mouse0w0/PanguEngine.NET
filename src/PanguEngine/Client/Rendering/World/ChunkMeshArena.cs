@@ -121,6 +121,7 @@ internal sealed class ChunkMeshArena
             firstIndex,
             indexCapacity,
             checked((uint)mesh.IndexCount),
+            checked((uint)mesh.OpaqueIndexCount),
             vertexUpload,
             indexUpload);
     }
@@ -219,6 +220,7 @@ internal sealed class ChunkMeshArenaAllocation(
     uint firstIndex,
     uint indexCapacity,
     uint indexCount,
+    uint opaqueIndexCount,
     UploadHandle vertexUpload,
     UploadHandle indexUpload)
 {
@@ -233,6 +235,10 @@ internal sealed class ChunkMeshArenaAllocation(
     internal uint IndexCapacity { get; } = indexCapacity;
 
     internal uint IndexCount { get; private set; } = indexCount;
+
+    internal uint OpaqueIndexCount { get; private set; } = opaqueIndexCount;
+
+    internal uint TranslucentIndexCount => IndexCount - OpaqueIndexCount;
 
     internal UploadHandle VertexUpload { get; private set; } = vertexUpload;
 
@@ -250,6 +256,7 @@ internal sealed class ChunkMeshArenaAllocation(
         UploadHandle newIndexUpload)
     {
         IndexCount = checked((uint)mesh.IndexCount);
+        OpaqueIndexCount = checked((uint)mesh.OpaqueIndexCount);
         VertexUpload = newVertexUpload;
         IndexUpload = newIndexUpload;
     }

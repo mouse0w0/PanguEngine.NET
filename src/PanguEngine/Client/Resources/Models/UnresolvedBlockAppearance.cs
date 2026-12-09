@@ -18,4 +18,5 @@ internal sealed record UnresolvedBlockAppearance(
     ResourceKey SourceKey,
     string? ParentReference,
     IReadOnlyDictionary<string, BlockModelValue> Models,
-    IReadOnlyDictionary<string, IReadOnlyList<UnresolvedBlockAppearanceEntry>>? Variants);
+    IReadOnlyDictionary<string, IReadOnlyList<UnresolvedBlockAppearanceEntry>>? Variants,
+    BlockRenderType? RenderType);

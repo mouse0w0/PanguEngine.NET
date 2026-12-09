@@ -104,6 +104,8 @@ internal sealed class ChunkRenderer
             DepthStencilAttachmentFormat = depthStencilFormat
         });
 
+        Transparency = new OitRenderer(device, colorFormat, depthStencilFormat, _vertexShader,
+            cameraLayout, _atlasDescriptorLayout, _chunkStorageLayout, maxFramesInFlight);
         _arena = new ChunkMeshArena(device);
         _frameResources = new ChunkFrameResource[checked((int)maxFramesInFlight)];
         for (var frameIndex = 0; frameIndex < _frameResources.Length; frameIndex++)
@@ -119,6 +121,8 @@ internal sealed class ChunkRenderer
         _world.BlockChanged += OnBlockChanged;
         _world.ChunkChanged += OnChunkChanged;
     }
+
+    internal OitRenderer Transparency { get; }
 
     internal List<UploadHandle> UpdateMeshes(Vector3D<double> cameraPosition)
     {
@@ -208,9 +212,8 @@ internal sealed class ChunkRenderer
     {
         _textureTable.Publish(_atlasSlot);
         var frame = _frameResources[checked((int)frameSlot)];
-        frame.Candidates.Clear();
-        frame.Commands.Clear();
-        frame.Ranges.Clear();
+        frame.OpaqueDraws.Candidates.Clear();
+        frame.TranslucentDraws.Candidates.Clear();
 
         var requiredStorageCapacity = 1u;
         foreach (var mesh in _meshes.Values)
@@ -239,18 +242,32 @@ internal sealed class ChunkRenderer
                 continue;
 
             var allocation = mesh.Allocation;
-            frame.Candidates.Add(new ChunkDrawCandidate(
-                allocation.Page,
-                allocation.IndexCount,
-                allocation.FirstIndex,
-                checked((int)allocation.VertexOffset),
-                mesh.InstanceSlot));
+            if (allocation.OpaqueIndexCount > 0)
+                frame.OpaqueDraws.Candidates.Add(new ChunkDrawCandidate(
+                    allocation.Page,
+                    allocation.OpaqueIndexCount,
+                    allocation.FirstIndex,
+                    checked((int)allocation.VertexOffset),
+                    mesh.InstanceSlot));
+            if (allocation.TranslucentIndexCount > 0)
+                frame.TranslucentDraws.Candidates.Add(new ChunkDrawCandidate(
+                    allocation.Page,
+                    allocation.TranslucentIndexCount,
+                    checked(allocation.FirstIndex + allocation.OpaqueIndexCount),
+                    checked((int)allocation.VertexOffset),
+                    mesh.InstanceSlot));
         }
 
-        frame.DrawBuilder.Build(frame.Candidates, frame.Commands, frame.Ranges);
-        EnsureIndirectCapacity(frame, checked((uint)Math.Max(frame.Commands.Count, 1)));
-        if (frame.Commands.Count > 0)
-            frame.IndirectBuffer.Write(CollectionsMarshal.AsSpan(frame.Commands));
+        PrepareIndirectDraws(frame.OpaqueDraws);
+        PrepareIndirectDraws(frame.TranslucentDraws);
+    }
+
+    private void PrepareIndirectDraws(ChunkFrameDrawList draws)
+    {
+        draws.DrawBuilder.Build(draws.Candidates, draws.Commands, draws.Ranges);
+        EnsureIndirectCapacity(draws, checked((uint)Math.Max(draws.Commands.Count, 1)));
+        if (draws.Commands.Count > 0)
+            draws.IndirectBuffer.Write(CollectionsMarshal.AsSpan(draws.Commands));
     }
 
     internal void Draw(
@@ -260,14 +277,35 @@ internal sealed class ChunkRenderer
     {
         var frame = _frameResources[checked((int)frameSlot)];
         commandList.SetGraphicsPipeline(_pipeline);
+        BindChunkData(commandList, cameraDescriptorSet, frame);
+        DrawRanges(commandList, frame.OpaqueDraws);
+    }
+
+    internal void DrawTranslucent(
+        CommandList commandList,
+        DescriptorSet cameraDescriptorSet,
+        uint frameSlot)
+    {
+        var frame = _frameResources[checked((int)frameSlot)];
+        commandList.SetGraphicsPipeline(Transparency.CollectionPipeline);
+        BindChunkData(commandList, cameraDescriptorSet, frame);
+        DrawRanges(commandList, frame.TranslucentDraws);
+    }
+
+    private void BindChunkData(CommandList commandList, DescriptorSet cameraDescriptorSet, ChunkFrameResource frame)
+    {
         commandList.SetDescriptorSet(0, cameraDescriptorSet);
         commandList.SetDescriptorSet(1, _atlasDescriptorSet);
         commandList.SetDescriptorSet(2, frame.StorageDescriptorSet);
-        foreach (var range in frame.Ranges)
+    }
+
+    private static void DrawRanges(CommandList commandList, ChunkFrameDrawList draws)
+    {
+        foreach (var range in draws.Ranges)
         {
             commandList.SetVertexBuffer(0, range.Page.VertexBuffer);
             commandList.SetIndexBuffer(range.Page.IndexBuffer, IndexFormat.UInt32);
-            commandList.DrawIndexedIndirect(frame.IndirectBuffer, range.DrawCount, range.Offset);
+            commandList.DrawIndexedIndirect(draws.IndirectBuffer, range.DrawCount, range.Offset);
         }
     }
 
@@ -282,9 +320,11 @@ internal sealed class ChunkRenderer
         {
             frame.StorageDescriptorSet.Destroy();
             frame.StorageBuffer.Destroy();
-            frame.IndirectBuffer.Destroy();
+            frame.OpaqueDraws.IndirectBuffer.Destroy();
+            frame.TranslucentDraws.IndirectBuffer.Destroy();
         }
 
+        Transparency.Destroy();
         _arena.Destroy();
         _chunkStorageLayout.Destroy();
 
@@ -356,7 +396,12 @@ internal sealed class ChunkRenderer
                 IndexedIndirectDrawArguments.SizeInBytes,
                 BufferUsage.Indirect,
                 MemoryUsage.CpuToGpu));
-            return new ChunkFrameResource(storageBuffer, storageDescriptorSet!, indirectBuffer!);
+            var translucentIndirectBuffer = _device.CreateBuffer(new BufferDescription(
+                IndexedIndirectDrawArguments.SizeInBytes,
+                BufferUsage.Indirect,
+                MemoryUsage.CpuToGpu));
+            return new ChunkFrameResource(storageBuffer, storageDescriptorSet!,
+                new ChunkFrameDrawList(indirectBuffer!), new ChunkFrameDrawList(translucentIndirectBuffer));
         }
         catch
         {
@@ -399,19 +444,19 @@ internal sealed class ChunkRenderer
         oldBuffer.Destroy();
     }
 
-    private void EnsureIndirectCapacity(ChunkFrameResource frame, uint requiredCapacity)
+    private void EnsureIndirectCapacity(ChunkFrameDrawList draws, uint requiredCapacity)
     {
-        if (frame.IndirectCapacity >= requiredCapacity)
+        if (draws.IndirectCapacity >= requiredCapacity)
             return;
 
-        var newCapacity = GrowCapacity(frame.IndirectCapacity, requiredCapacity);
+        var newCapacity = GrowCapacity(draws.IndirectCapacity, requiredCapacity);
         var newBuffer = _device.CreateBuffer(new BufferDescription(
             checked((ulong)newCapacity * IndexedIndirectDrawArguments.SizeInBytes),
             BufferUsage.Indirect,
             MemoryUsage.CpuToGpu));
-        var oldBuffer = frame.IndirectBuffer;
-        frame.IndirectBuffer = newBuffer;
-        frame.IndirectCapacity = newCapacity;
+        var oldBuffer = draws.IndirectBuffer;
+        draws.IndirectBuffer = newBuffer;
+        draws.IndirectCapacity = newCapacity;
         oldBuffer.Destroy();
     }
 
@@ -476,11 +521,13 @@ internal sealed class ChunkRenderer
         internal ChunkFrameResource(
             GraphicsBuffer storageBuffer,
             DescriptorSet storageDescriptorSet,
-            GraphicsBuffer indirectBuffer)
+            ChunkFrameDrawList opaqueDraws,
+            ChunkFrameDrawList translucentDraws)
         {
             StorageBuffer = storageBuffer;
             StorageDescriptorSet = storageDescriptorSet;
-            IndirectBuffer = indirectBuffer;
+            OpaqueDraws = opaqueDraws;
+            TranslucentDraws = translucentDraws;
         }
 
         internal GraphicsBuffer StorageBuffer { get; set; }
@@ -489,7 +536,14 @@ internal sealed class ChunkRenderer
 
         internal uint StorageCapacity { get; set; } = 1;
 
-        internal GraphicsBuffer IndirectBuffer { get; set; }
+        internal ChunkFrameDrawList OpaqueDraws { get; }
+
+        internal ChunkFrameDrawList TranslucentDraws { get; }
+    }
+
+    private sealed class ChunkFrameDrawList(GraphicsBuffer indirectBuffer)
+    {
+        internal GraphicsBuffer IndirectBuffer { get; set; } = indirectBuffer;
 
         internal uint IndirectCapacity { get; set; } = 1;
 

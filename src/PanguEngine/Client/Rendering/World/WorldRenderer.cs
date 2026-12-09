@@ -103,6 +103,14 @@ internal sealed class WorldRenderer
             _worldDescriptorLayout, world, frameSlotCount);
     }
 
+    internal OitRenderer Transparency => _chunkRenderer.Transparency;
+
+    internal void DrawTranslucent(CommandList commandList, uint frameSlot)
+    {
+        var descriptorSet = _worldDescriptorSets[checked((int)frameSlot)];
+        _chunkRenderer.DrawTranslucent(commandList, descriptorSet, frameSlot);
+    }
+
     internal void PrepareFrame(Camera camera, double worldAlpha)
     {
         _worldAlpha = worldAlpha;

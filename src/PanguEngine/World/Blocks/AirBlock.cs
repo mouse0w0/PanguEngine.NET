@@ -11,7 +11,7 @@ public sealed class AirBlock : Block
     public override bool IsAir => true;
 
     /// <inheritdoc/>
-    public override bool CanOccludeFace(BlockState state, Direction direction) => false;
+    public override bool CanOccludeFace(BlockState state, BlockState neighbor, Direction direction) => false;
 
     /// <inheritdoc/>
     public override IBlockShape GetSelectionShape(

@@ -36,5 +36,34 @@ internal static class FlatWorldGenerator
                 }
             }
         }
+
+        GenerateGlassDisplay(world);
+    }
+
+    private static void GenerateGlassDisplay(ServerWorld world)
+    {
+        Block[] colors =
+            [BuiltinBlocks.RedGlass, BuiltinBlocks.GreenGlass, BuiltinBlocks.BlueGlass, BuiltinBlocks.YellowGlass];
+        for (var color = 0; color < colors.Length; color++)
+        {
+            for (var x = 0; x < 3; x++)
+            {
+                for (var y = 16; y < 20; y++)
+                    world.Chunks.SetBlock(new BlockPos(2 + color * 3 + x, y, 15), colors[color].DefaultState);
+            }
+        }
+
+        for (var x = 14; x <= 17; x++)
+        for (var y = 16; y < 19; y++)
+            world.Chunks.SetBlock(new BlockPos(x, y, 12), BuiltinBlocks.RedGlass.DefaultState);
+
+        for (var layer = 0; layer < colors.Length; layer++)
+        for (var x = 6; x <= 10; x++)
+        for (var y = 16; y < 20; y++)
+            world.Chunks.SetBlock(new BlockPos(x, y, 10 - layer * 2), colors[layer].DefaultState);
+
+        for (var x = 2; x <= 17; x++)
+        for (var y = 16; y < 20; y++)
+            world.Chunks.SetBlock(new BlockPos(x, y, 1), BuiltinBlocks.Stone.DefaultState);
     }
 }

@@ -5,7 +5,12 @@ namespace PanguEngine.Client.Rendering.World;
 /// <summary>
 /// Owns rented mesh buffers until they are returned once after consumption.
 /// </summary>
-internal sealed class ChunkMesh(ChunkVertex[] vertices, int vertexCount, uint[] indices, int indexCount)
+internal sealed class ChunkMesh(
+    ChunkVertex[] vertices,
+    int vertexCount,
+    uint[] indices,
+    int indexCount,
+    int opaqueIndexCount)
     : IDisposable
 {
     public ReadOnlySpan<ChunkVertex> Vertices => vertices.AsSpan(0, VertexCount);
@@ -15,6 +20,10 @@ internal sealed class ChunkMesh(ChunkVertex[] vertices, int vertexCount, uint[] 
     public int VertexCount { get; } = vertexCount;
 
     public int IndexCount { get; } = indexCount;
+
+    public int OpaqueIndexCount { get; } = opaqueIndexCount;
+
+    public int TranslucentIndexCount => IndexCount - OpaqueIndexCount;
 
     public bool IsEmpty => VertexCount == 0;
 

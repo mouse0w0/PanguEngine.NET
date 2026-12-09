@@ -7,6 +7,8 @@ internal sealed class JsonBlockAppearance
 {
     [JsonPropertyName("parent")] public string? Parent { get; init; }
 
+    [JsonPropertyName("render_type")] public JsonElement RenderType { get; init; }
+
     [JsonPropertyName("models")] public Dictionary<string, string?>? Models { get; init; }
 
     [JsonPropertyName("variants")] public JsonElement Variants { get; init; }

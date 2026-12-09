@@ -40,6 +40,8 @@ internal sealed class JsonBlockAppearanceLoader
                 $"Failed to parse block appearance '{appearanceKey}'.", exception);
         }
 
+        var renderType = ParseRenderType(definition.RenderType, appearanceKey);
+
         if (definition.Parent is not null && definition.Parent.Length == 0)
             throw new InvalidDataException(
                 $"Block appearance '{appearanceKey}' parent reference must be a non-empty string.");
@@ -58,7 +60,25 @@ internal sealed class JsonBlockAppearanceLoader
             appearanceKey,
             definition.Parent,
             ParseModels(definition.Models, appearanceKey),
-            variants);
+            variants,
+            renderType);
+    }
+
+    private static BlockRenderType? ParseRenderType(JsonElement value, ResourceKey appearanceKey)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+            return null;
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            switch (value.GetString())
+            {
+                case "opaque": return BlockRenderType.Opaque;
+                case "translucent": return BlockRenderType.Translucent;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Block appearance '{appearanceKey}' render_type must be 'opaque' or 'translucent'.");
     }
 
     internal IReadOnlyDictionary<BlockState, IReadOnlyList<UnresolvedBlockAppearanceEntry>>
