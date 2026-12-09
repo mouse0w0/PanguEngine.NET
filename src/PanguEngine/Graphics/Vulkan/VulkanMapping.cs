@@ -19,6 +19,8 @@ internal static class VulkanMapping
             TextureFormat.B8G8R8A8Unorm => Format.B8G8R8A8Unorm,
             TextureFormat.B8G8R8A8Srgb => Format.B8G8R8A8Srgb,
             TextureFormat.R8Unorm => Format.R8Unorm,
+            TextureFormat.R16Float => Format.R16Sfloat,
+            TextureFormat.R16G16B16A16Float => Format.R16G16B16A16Sfloat,
             TextureFormat.Depth32Float => Format.D32Sfloat,
             TextureFormat.Depth24UnormStencil8 => Format.D24UnormS8Uint,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
@@ -35,6 +37,8 @@ internal static class VulkanMapping
             Format.B8G8R8A8Unorm => TextureFormat.B8G8R8A8Unorm,
             Format.B8G8R8A8Srgb => TextureFormat.B8G8R8A8Srgb,
             Format.R8Unorm => TextureFormat.R8Unorm,
+            Format.R16Sfloat => TextureFormat.R16Float,
+            Format.R16G16B16A16Sfloat => TextureFormat.R16G16B16A16Float,
             Format.D32Sfloat => TextureFormat.Depth32Float,
             Format.D24UnormS8Uint => TextureFormat.Depth24UnormStencil8,
             _ => throw new NotSupportedException($"Vulkan texture format '{format}' is not supported.")
@@ -50,6 +54,8 @@ internal static class VulkanMapping
             TextureFormat.B8G8R8A8Unorm => 4,
             TextureFormat.B8G8R8A8Srgb => 4,
             TextureFormat.R8Unorm => 1,
+            TextureFormat.R16Float => 2,
+            TextureFormat.R16G16B16A16Float => 8,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
         };
     }
@@ -79,6 +85,8 @@ internal static class VulkanMapping
             TextureFormat.B8G8R8A8Unorm => ImageAspectFlags.ColorBit,
             TextureFormat.B8G8R8A8Srgb => ImageAspectFlags.ColorBit,
             TextureFormat.R8Unorm => ImageAspectFlags.ColorBit,
+            TextureFormat.R16Float => ImageAspectFlags.ColorBit,
+            TextureFormat.R16G16B16A16Float => ImageAspectFlags.ColorBit,
             TextureFormat.Depth32Float => ImageAspectFlags.DepthBit,
             TextureFormat.Depth24UnormStencil8 => ImageAspectFlags.DepthBit | ImageAspectFlags.StencilBit,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
@@ -216,6 +224,32 @@ internal static class VulkanMapping
             _ => throw new ArgumentOutOfRangeException(nameof(frontFace), "Unsupported front face.")
         };
     }
+
+    internal static PipelineColorBlendAttachmentState ToVulkanColorBlendAttachment(ColorBlendDescription description)
+    {
+        return new PipelineColorBlendAttachmentState
+        {
+            ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit |
+                             ColorComponentFlags.BBit | ColorComponentFlags.ABit,
+            BlendEnable = description.Enabled,
+            SrcColorBlendFactor = ToVulkanColorBlendFactor(description.SourceColorFactor),
+            DstColorBlendFactor = ToVulkanColorBlendFactor(description.DestinationColorFactor),
+            ColorBlendOp = BlendOp.Add,
+            SrcAlphaBlendFactor = ToVulkanColorBlendFactor(description.SourceAlphaFactor),
+            DstAlphaBlendFactor = ToVulkanColorBlendFactor(description.DestinationAlphaFactor),
+            AlphaBlendOp = BlendOp.Add
+        };
+    }
+
+    private static BlendFactor ToVulkanColorBlendFactor(ColorBlendFactor factor) => factor switch
+    {
+        ColorBlendFactor.Zero => BlendFactor.Zero,
+        ColorBlendFactor.One => BlendFactor.One,
+        ColorBlendFactor.SourceAlpha => BlendFactor.SrcAlpha,
+        ColorBlendFactor.OneMinusSourceAlpha => BlendFactor.OneMinusSrcAlpha,
+        ColorBlendFactor.OneMinusSourceColor => BlendFactor.OneMinusSrcColor,
+        _ => throw new ArgumentOutOfRangeException(nameof(factor))
+    };
 
     internal static CompareOp ToVulkanCompareOp(CompareOperation operation)
     {

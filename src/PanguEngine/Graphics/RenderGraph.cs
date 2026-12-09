@@ -58,10 +58,14 @@ public sealed class RenderGraph : GraphicsResource
     /// </summary>
     /// <param name="description">The pass's declared texture uses.</param>
     /// <param name="draw">The drawing callback, which must obey those declarations.</param>
-    public void AddPass(in RenderGraphPassDescription description, Action<RenderGraphContext> draw)
+    /// <param name="prepare">An optional callback recorded before rendering begins for this pass.</param>
+    public void AddPass(
+        in RenderGraphPassDescription description,
+        Action<RenderGraphContext> draw,
+        Action<RenderGraphContext>? prepare = null)
     {
         ThrowIfDestroyed();
-        _passes.Add(new Pass(description, draw));
+        _passes.Add(new Pass(description, draw, prepare));
         _compiled = false;
     }
 
@@ -168,6 +172,7 @@ public sealed class RenderGraph : GraphicsResource
             var rendering = ResolveRendering(pass, frame.FrameSlot);
             _context.Width = rendering.Width;
             _context.Height = rendering.Height;
+            pass.Prepare?.Invoke(_context);
             commands.BeginRendering(rendering);
             pass.Draw(_context);
             commands.EndRendering();
@@ -298,9 +303,13 @@ public sealed class RenderGraph : GraphicsResource
         Stencil = 4
     }
 
-    private sealed class Pass(RenderGraphPassDescription description, Action<RenderGraphContext> draw)
+    private sealed class Pass(
+        RenderGraphPassDescription description,
+        Action<RenderGraphContext> draw,
+        Action<RenderGraphContext>? prepare)
     {
         internal RenderGraphPassDescription Description { get; } = description;
+        internal Action<RenderGraphContext>? Prepare { get; } = prepare;
         internal Action<RenderGraphContext> Draw { get; } = draw;
 
         internal ColorAttachmentDescription[] ColorAttachments { get; } =

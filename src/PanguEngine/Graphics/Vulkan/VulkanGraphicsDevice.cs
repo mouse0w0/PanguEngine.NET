@@ -417,6 +417,10 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
                 nameof(description));
 
         var colorFormats = description.ColorAttachmentFormats;
+        if (description.ColorAttachmentBlends.Length != 0 &&
+            description.ColorAttachmentBlends.Length != colorFormats.Length)
+            throw new ArgumentException("Color blend states must match the color attachment count.",
+                nameof(description));
         if (colorFormats.Length == 0 && description.DepthStencilAttachmentFormat == TextureFormat.Undefined)
             throw new InvalidOperationException(
                 "At least one color or depth/stencil attachment format must be specified.");

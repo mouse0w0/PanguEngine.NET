@@ -29,13 +29,17 @@ public sealed class RenderGraphTests
             Name = "Consumer",
             SampledTextures = [color],
             ColorAttachments = [new RenderGraphColorAttachment(window)]
-        }, _ => commands.Events.Add("consumer"));
+        }, _ => commands.Events.Add("consumer"), prepare: context =>
+        {
+            Assert.Same(commands.SampledTextures[^1], context.GetTexture(color));
+            commands.Events.Add("prepare");
+        });
         graph.SetFinalUsage(window, RenderGraphOutputUsage.Present);
         graph.BindTexture(window, output);
 
         graph.Execute(new RenderGraphTestFrame(0, output, commands));
 
-        Assert.Equal(["begin", "producer", "end", "sample", "begin", "consumer", "end", "present"],
+        Assert.Equal(["begin", "producer", "end", "sample", "prepare", "begin", "consumer", "end", "present"],
             commands.Events);
         var produced = commands.Renderings[0].ColorAttachments[0].Attachment;
         Assert.Same(produced, Assert.Single(commands.SampledTextures));

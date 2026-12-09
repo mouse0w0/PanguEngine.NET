@@ -599,11 +599,24 @@ public static unsafe class VulkanContext
                swapChainAdequate &&
                features2.Features.MultiDrawIndirect &&
                features2.Features.DrawIndirectFirstInstance &&
+               features2.Features.IndependentBlend &&
+               SupportsBlendableSampledColorFormat(device, Format.R16Sfloat) &&
+               SupportsBlendableSampledColorFormat(device, Format.R16G16B16A16Sfloat) &&
                vulkan12Features.ShaderSampledImageArrayNonUniformIndexing &&
                properties.Limits.MaxPerStageDescriptorSampledImages >= 256 &&
                properties.Limits.MaxDescriptorSetSampledImages >= 256 &&
                properties.Limits.MaxPerStageDescriptorSamplers >= 3 &&
                properties.Limits.MaxDescriptorSetSamplers >= 3;
+    }
+
+    private static bool SupportsBlendableSampledColorFormat(PhysicalDevice device, Format format)
+    {
+        FormatProperties2 properties = new() { SType = StructureType.FormatProperties2 };
+        Vk.GetPhysicalDeviceFormatProperties2(device, format, &properties);
+        const FormatFeatureFlags required = FormatFeatureFlags.ColorAttachmentBit |
+                                            FormatFeatureFlags.ColorAttachmentBlendBit |
+                                            FormatFeatureFlags.SampledImageBit;
+        return (properties.FormatProperties.OptimalTilingFeatures & required) == required;
     }
 
     private static bool CheckDeviceExtensionsSupport(PhysicalDevice device)
@@ -737,7 +750,8 @@ public static unsafe class VulkanContext
         {
             SamplerAnisotropy = SamplerAnisotropySupported,
             MultiDrawIndirect = true,
-            DrawIndirectFirstInstance = true
+            DrawIndirectFirstInstance = true,
+            IndependentBlend = true
         };
 
         PhysicalDeviceVulkan12Features vulkan12Features = new()

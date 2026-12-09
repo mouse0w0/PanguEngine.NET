@@ -210,12 +210,14 @@ internal sealed unsafe class VulkanGraphicsPipeline : GraphicsPipeline
         };
 
         var colorAttachmentFormats = description.ColorAttachmentFormats;
+        var attachmentBlends = description.ColorAttachmentBlends;
         var vkColorFormats = stackalloc Format[colorAttachmentFormats.Length];
         var colorBlendAttachments = stackalloc PipelineColorBlendAttachmentState[colorAttachmentFormats.Length];
         for (var i = 0; i < colorAttachmentFormats.Length; i++)
         {
             vkColorFormats[i] = VulkanMapping.ToVulkanFormat(colorAttachmentFormats[i]);
-            colorBlendAttachments[i] = CreateColorBlendAttachment(description.ColorBlend);
+            var blend = attachmentBlends.Length == 0 ? default : attachmentBlends[i];
+            colorBlendAttachments[i] = VulkanMapping.ToVulkanColorBlendAttachment(blend);
         }
 
         PipelineColorBlendStateCreateInfo colorBlending = new()
@@ -320,27 +322,6 @@ internal sealed unsafe class VulkanGraphicsPipeline : GraphicsPipeline
 
             Pipeline = pipeline;
         }
-    }
-
-    private static PipelineColorBlendAttachmentState CreateColorBlendAttachment(ColorBlendDescription description)
-    {
-        PipelineColorBlendAttachmentState result = new()
-        {
-            ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit |
-                             ColorComponentFlags.ABit,
-            BlendEnable = description.AlphaBlend
-        };
-
-        if (!description.AlphaBlend)
-            return result;
-
-        result.SrcColorBlendFactor = BlendFactor.SrcAlpha;
-        result.DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha;
-        result.ColorBlendOp = BlendOp.Add;
-        result.SrcAlphaBlendFactor = BlendFactor.One;
-        result.DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha;
-        result.AlphaBlendOp = BlendOp.Add;
-        return result;
     }
 
     private static StencilOpState CreateDisabledStencilOpState()

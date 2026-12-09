@@ -45,9 +45,11 @@ public readonly record struct GraphicsPipelineDescription
     public RasterizerDescription Rasterizer { get; init; } = default;
 
     /// <summary>
-    /// The color blend state.
+    /// Gets blend states in color attachment order. An empty array disables blending on all attachments;
+    /// otherwise, the array must have one state per color attachment.
+    /// The supplied array must remain unchanged after pipeline creation.
     /// </summary>
-    public ColorBlendDescription ColorBlend { get; init; } = default;
+    public ColorBlendDescription[] ColorAttachmentBlends { get; init; } = [];
 
     /// <summary>
     /// Whether viewport state is dynamic.

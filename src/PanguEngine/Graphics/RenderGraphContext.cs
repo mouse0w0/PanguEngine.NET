@@ -2,7 +2,8 @@ namespace PanguEngine.Graphics;
 
 /// <summary>
 /// Provides resources and dimensions for the currently executing pass.
-/// The context and resolved views must not be retained beyond execution.
+/// The context must not be retained beyond execution. Resolved views are borrowed and may be replaced
+/// by later executions. Cached views must be resolved and checked again before reuse.
 /// </summary>
 public sealed class RenderGraphContext
 {

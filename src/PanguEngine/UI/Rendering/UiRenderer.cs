@@ -166,7 +166,7 @@ internal sealed class UiRenderer
                 PushConstantRanges =
                     [new PushConstantRangeDescription(ShaderStageFlags.Vertex, 0, Projection.SizeInBytes)],
                 Rasterizer = new RasterizerDescription { CullMode = CullMode.None },
-                ColorBlend = new ColorBlendDescription { AlphaBlend = true },
+                ColorAttachmentBlends = [ColorBlendDescription.Alpha],
                 DepthStencil =
                     new DepthStencilDescription(false, false, CompareOperation.Always, false, default, default),
                 DepthStencilAttachmentFormat = depthStencilFormat

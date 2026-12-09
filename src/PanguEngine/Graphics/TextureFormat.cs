@@ -43,5 +43,11 @@ public enum TextureFormat
     /// <summary>
     /// One 24-bit unsigned normalized depth component and one 8-bit stencil component.
     /// </summary>
-    Depth24UnormStencil8
+    Depth24UnormStencil8,
+
+    /// <summary>One 16-bit floating-point channel.</summary>
+    R16Float,
+
+    /// <summary>Four 16-bit floating-point channels in RGBA order.</summary>
+    R16G16B16A16Float
 }
