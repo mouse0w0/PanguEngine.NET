@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using PanguEngine.Serialization;
 
 namespace PanguEngine.Registries;
 
@@ -7,6 +8,10 @@ namespace PanguEngine.Registries;
 /// </summary>
 public sealed record ResourceKey
 {
+    /// <summary>Encodes a resource key without resolving it against a registry.</summary>
+    public static Codec<ResourceKey> Codec { get; } = Codecs.Convert<ResourceKey, string>(
+        Codecs.String, static value => value.ToString(), Parse);
+
     /// <summary>The namespace portion of the key.</summary>
     public string Namespace { get; }
 

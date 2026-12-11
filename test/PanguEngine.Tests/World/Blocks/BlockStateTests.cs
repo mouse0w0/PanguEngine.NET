@@ -1,3 +1,4 @@
+using PanguEngine.Serialization;
 using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -42,6 +43,28 @@ public sealed class BlockStateTests
         Assert.Equal(1, definition.GetPropertyIndex("level"));
         Assert.Equal(-1, definition.GetPropertyIndex("Powered"));
         Assert.Equal(-1, definition.GetPropertyIndex("missing"));
+    }
+
+    [Fact]
+    public void StateCodecReturnsTheRegisteredFlyweightInBothFormats()
+    {
+        var state = TestRegistryBootstrap.StatefulBlock.StateDefinition.States[^1];
+        var json = JsonDataSerializer.Serialize(BlockState.Codec, state);
+        var binary = MessagePackDataSerializer.Serialize(BlockState.Codec, state);
+
+        Assert.Same(state, JsonDataSerializer.Deserialize(BlockState.Codec, json));
+        Assert.Same(state, MessagePackDataSerializer.Deserialize(BlockState.Codec, binary));
+        Assert.Same(state, JsonDataSerializer.Deserialize(BlockState.Codec,
+            """{"properties":{"level":"2","powered":"true"},"block":"test:stateful_block"}"""));
+    }
+
+    [Fact]
+    public void StateCodecRejectsDuplicatePropertyNames()
+    {
+        var error = Assert.Throws<DataFormatException>(() => JsonDataSerializer.Deserialize(BlockState.Codec,
+            """{"block":"test:stateful_block","properties":{"level":"1","level":"1"}}"""));
+
+        Assert.Equal("$[\"properties\"][\"level\"]", error.Path);
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using PanguEngine.Serialization;
+
 namespace PanguEngine.World.Chunking;
 
 /// <summary>
@@ -8,6 +10,13 @@ namespace PanguEngine.World.Chunking;
 /// <param name="Z">The chunk Z coordinate.</param>
 public readonly record struct ChunkPos(int X, int Y, int Z)
 {
+    /// <summary>Encodes a chunk position in chunk space.</summary>
+    public static Codec<ChunkPos> Codec { get; } = Codecs.Record<ChunkPos>()
+        .RequiredField("x", Codecs.Int32, static position => position.X)
+        .RequiredField("y", Codecs.Int32, static position => position.Y)
+        .RequiredField("z", Codecs.Int32, static position => position.Z)
+        .Build(static (x, y, z) => new ChunkPos(x, y, z));
+
     /// <summary>
     /// Offsets this chunk position by the specified component values.
     /// </summary>

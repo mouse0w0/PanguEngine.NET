@@ -1,3 +1,4 @@
+using PanguEngine.Serialization;
 using PanguEngine.World.Chunking;
 
 namespace PanguEngine.World.Blocks;
@@ -10,6 +11,9 @@ namespace PanguEngine.World.Blocks;
 public sealed class BlockState
 {
     private readonly int _stateIndex;
+
+    /// <summary>The codec that reads and writes canonical block states by registered key and properties.</summary>
+    public static Codec<BlockState> Codec { get; } = new BlockStateCodec();
 
     internal BlockState(Block block, int stateIndex)
     {

@@ -1,3 +1,4 @@
+using PanguEngine.Serialization;
 using PanguEngine.World.Blocks;
 
 namespace PanguEngine.World.Chunking;
@@ -36,6 +37,12 @@ public sealed class Chunk
 
     /// <summary>The number of block states stored in one chunk.</summary>
     public const int Volume = SizeX * SizeY * SizeZ;
+
+    /// <summary>The codec that reads and writes standalone chunks.</summary>
+    public static Codec<Chunk> Codec => ChunkCodec.Instance;
+
+    /// <summary>The codec that reads and writes chunks with a data version.</summary>
+    public static VersionedCodec<Chunk> VersionedCodec => ChunkCodec.Versioned;
 
     private BlockStateStorage _blocks;
 
