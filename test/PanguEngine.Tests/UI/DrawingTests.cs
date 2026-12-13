@@ -1,11 +1,11 @@
 using System.Numerics;
-using System.Runtime.ExceptionServices;
 using PanguEngine.Client.UI;
 using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Rendering;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
 
@@ -1460,30 +1460,6 @@ public sealed class DrawingTests
     {
         node.Measure(new Size(bounds.Width, bounds.Height));
         node.Arrange(bounds);
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-
-        return result;
     }
 
     private sealed class DrawingNode : UIElement

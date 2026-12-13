@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Runtime.ExceptionServices;
 using PanguEngine.ComponentModel;
 using PanguEngine.UI;
+using static PanguEngine.Tests.UI.TestThread;
 using Container = PanguEngine.UI.Container;
 using PropertyChangedEventArgs = System.ComponentModel.PropertyChangedEventArgs;
 
@@ -911,30 +911,6 @@ public sealed class UIElementLayoutTests
     {
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-
-        return result;
     }
 
     private sealed class TestNode : UIElement

@@ -1,9 +1,9 @@
-using System.Runtime.ExceptionServices;
 using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
 
@@ -673,30 +673,6 @@ public sealed class UIElementInputStateTests
         Canvas.SetTop(child, y);
         parent.Children.Add(child);
         return child;
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-
-        return result;
     }
 
     private sealed class TestControl : Control

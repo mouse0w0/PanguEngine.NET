@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Graphics;
@@ -7,6 +6,7 @@ using PanguEngine.Threading;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
+using static PanguEngine.Tests.UI.TestThread;
 using CursorShape = PanguEngine.Windowing.CursorShape;
 
 namespace PanguEngine.Tests.UI;
@@ -1494,30 +1494,6 @@ public sealed class UIManagerTests
         manager.InitializeHud(definitions);
         manager.IsGameActive = true;
         return key;
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-
-        return result;
     }
 
     private sealed class TestNode : UIElement

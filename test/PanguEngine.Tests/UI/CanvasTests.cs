@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Runtime.ExceptionServices;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
 
@@ -449,29 +449,5 @@ public sealed class CanvasTests
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Position)));
             }
         }
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-
-        return result;
     }
 }

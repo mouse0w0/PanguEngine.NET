@@ -1,9 +1,9 @@
 using System.ComponentModel;
-using System.Runtime.ExceptionServices;
 using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
 
@@ -711,28 +711,6 @@ public sealed class RegionTests
     {
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
-    }
-
-    private static T RunOnBackgroundThread<T>(Func<T> action)
-    {
-        T result = default!;
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                result = action();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-        thread.Start();
-        thread.Join();
-        if (error is not null)
-            ExceptionDispatchInfo.Capture(error).Throw();
-        return result;
     }
 
     private sealed class TestRegion : Region
