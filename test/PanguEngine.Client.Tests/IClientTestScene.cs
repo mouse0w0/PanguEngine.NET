@@ -28,7 +28,7 @@ public interface IClientTestScene
     /// Initializes resources owned by the scene and subscribes to the window's render event.
     /// </summary>
     /// <param name="window">The primary window used by the test application.</param>
-    void Initialize(Window window);
+    void Initialize(PlatformWindow window);
 
     /// <summary>
     /// Destroys resources owned by the scene.

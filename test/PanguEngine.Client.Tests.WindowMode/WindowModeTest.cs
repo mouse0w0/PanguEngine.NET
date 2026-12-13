@@ -24,7 +24,7 @@ internal sealed class WindowModeScene : IClientTestScene
     public string Name => "WindowMode Test (F11 to cycle)";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         window.KeyDown += OnKeyDown;
@@ -66,7 +66,7 @@ internal sealed class WindowModeScene : IClientTestScene
         }
     }
 
-    private void OnKeyDown(Window window, KeyEventArgs e)
+    private void OnKeyDown(PlatformWindow window, KeyEventArgs e)
     {
         if (e.Key != Key.F11 || e.Action != KeyAction.Press)
             return;

@@ -45,7 +45,7 @@ internal sealed class UniformBufferScene : IClientTestScene
     public string Name => "UniformBuffer";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

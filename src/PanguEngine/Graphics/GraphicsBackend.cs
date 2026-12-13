@@ -20,12 +20,12 @@ public abstract class GraphicsBackend
     /// <summary>
     /// Gets the window manager created by the backend.
     /// </summary>
-    public abstract WindowManager WindowManager { get; }
+    public abstract PlatformWindowManager WindowManager { get; }
 
     /// <summary>
     /// Gets the primary window created by the backend.
     /// </summary>
-    public abstract Window PrimaryWindow { get; }
+    public abstract PlatformWindow PrimaryWindow { get; }
 
     /// <summary>
     /// Gets whether the backend has been destroyed.

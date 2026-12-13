@@ -32,7 +32,7 @@ internal sealed class AudioScene : IClientTestScene
         BuiltinRegistries.SoundEvent.Register(ResourceKey.Parse("audiotest:test"), TestEvent);
     }
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         window.KeyDown += OnKeyDown;
@@ -44,7 +44,7 @@ internal sealed class AudioScene : IClientTestScene
         _loopingInstance?.Stop();
     }
 
-    private void OnKeyDown(Window window, KeyEventArgs args)
+    private void OnKeyDown(PlatformWindow window, KeyEventArgs args)
     {
         if (args.Action != KeyAction.Press)
             return;

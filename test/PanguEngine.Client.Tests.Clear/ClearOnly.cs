@@ -25,7 +25,7 @@ internal sealed class ClearOnlyScene : IClientTestScene
     public string Name => "ClearOnly";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         window.Render += (_, _) => DrawFrame();

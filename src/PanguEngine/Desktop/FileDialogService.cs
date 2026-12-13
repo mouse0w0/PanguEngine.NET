@@ -166,7 +166,7 @@ public abstract class FileDialogService
         };
     }
 
-    private void EnsureAvailable(Window? owner)
+    private void EnsureAvailable(PlatformWindow? owner)
     {
         ObjectDisposedException.ThrowIf(_destroyed, this);
         EnsureMainThread();

@@ -39,7 +39,7 @@ internal sealed class UiBatchScene : IClientTestScene
 
     public string Name => "UI Batch";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         TextServices.Initialize();

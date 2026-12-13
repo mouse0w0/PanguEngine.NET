@@ -19,10 +19,10 @@ internal sealed unsafe class VulkanBackend : GraphicsBackend
     public override DisplayManager DisplayManager { get; }
 
     /// <inheritdoc/>
-    public override WindowManager WindowManager => _windowManager;
+    public override PlatformWindowManager WindowManager => _windowManager;
 
     /// <inheritdoc/>
-    public override Window PrimaryWindow { get; }
+    public override PlatformWindow PrimaryWindow { get; }
 
     /// <inheritdoc/>
     // ReSharper disable once ConvertToAutoPropertyWithPrivateSetter
@@ -33,7 +33,7 @@ internal sealed unsafe class VulkanBackend : GraphicsBackend
     /// </summary>
     /// <param name="primaryWindowOptions">The options used to create the primary window.</param>
     /// <param name="validationChecks">The Vulkan validation check groups requested during startup.</param>
-    internal VulkanBackend(WindowOptions primaryWindowOptions, VulkanValidationChecks validationChecks)
+    internal VulkanBackend(PlatformWindowOptions primaryWindowOptions, VulkanValidationChecks validationChecks)
     {
         VulkanContext.BindRenderThread();
 

@@ -11,7 +11,7 @@ namespace PanguEngine.Client.Input;
 /// </summary>
 public sealed class InputManager
 {
-    private readonly Window _window;
+    private readonly PlatformWindow _platformWindow;
     private readonly UIManager _uiManager;
     private readonly InputRouter _router;
     private IDisposable? _sceneActivation;
@@ -33,11 +33,11 @@ public sealed class InputManager
     /// <param name="uiManager">The client UI manager.</param>
     /// <param name="bindings">The runtime input bindings.</param>
     public InputManager(
-        Window window,
+        PlatformWindow window,
         UIManager uiManager,
         InputBindingMap bindings)
     {
-        _window = window;
+        _platformWindow = window;
         _uiManager = uiManager;
         Bindings = bindings;
         _router = new InputRouter(bindings);
@@ -65,14 +65,14 @@ public sealed class InputManager
             throw new InvalidOperationException("The client input manager has already started.");
 
         _router.FreezeHandlers();
-        _window.KeyDown += OnKeyDown;
-        _window.KeyUp += OnKeyUp;
-        _window.TextInput += OnTextInput;
-        _window.MouseMove += OnMouseMove;
-        _window.MouseDown += OnMouseDown;
-        _window.MouseUp += OnMouseUp;
-        _window.Scroll += OnScroll;
-        _window.FocusChanged += OnFocusChanged;
+        _platformWindow.KeyDown += OnKeyDown;
+        _platformWindow.KeyUp += OnKeyUp;
+        _platformWindow.TextInput += OnTextInput;
+        _platformWindow.MouseMove += OnMouseMove;
+        _platformWindow.MouseDown += OnMouseDown;
+        _platformWindow.MouseUp += OnMouseUp;
+        _platformWindow.Scroll += OnScroll;
+        _platformWindow.FocusChanged += OnFocusChanged;
         _uiManager.CurrentSceneChanged += OnCurrentSceneChanged;
         _uiManager.PointerCursorChanged += OnPointerCursorChanged;
         _started = true;
@@ -129,13 +129,13 @@ public sealed class InputManager
     public bool TryCapturePointer()
     {
         VerifyNotDestroyed();
-        if (_destroying || _suspendCount > 0 || !_window.IsFocused)
+        if (_destroying || _suspendCount > 0 || !_platformWindow.IsFocused)
             return false;
         if (IsPointerCaptured)
             return true;
 
         IsPointerCaptured = true;
-        _window.CursorState = CursorState.Disabled;
+        _platformWindow.CursorState = CursorState.Disabled;
         if (_hasPointerPosition)
         {
             _mouseBaseline = _pointerPosition;
@@ -180,14 +180,14 @@ public sealed class InputManager
             _sceneActivation = null;
             if (_started)
             {
-                _window.KeyDown -= OnKeyDown;
-                _window.KeyUp -= OnKeyUp;
-                _window.TextInput -= OnTextInput;
-                _window.MouseMove -= OnMouseMove;
-                _window.MouseDown -= OnMouseDown;
-                _window.MouseUp -= OnMouseUp;
-                _window.Scroll -= OnScroll;
-                _window.FocusChanged -= OnFocusChanged;
+                _platformWindow.KeyDown -= OnKeyDown;
+                _platformWindow.KeyUp -= OnKeyUp;
+                _platformWindow.TextInput -= OnTextInput;
+                _platformWindow.MouseMove -= OnMouseMove;
+                _platformWindow.MouseDown -= OnMouseDown;
+                _platformWindow.MouseUp -= OnMouseUp;
+                _platformWindow.Scroll -= OnScroll;
+                _platformWindow.FocusChanged -= OnFocusChanged;
                 _uiManager.CurrentSceneChanged -= OnCurrentSceneChanged;
                 _uiManager.PointerCursorChanged -= OnPointerCursorChanged;
             }
@@ -199,7 +199,7 @@ public sealed class InputManager
         }
     }
 
-    private void OnKeyDown(Window window, KeyEventArgs args)
+    private void OnKeyDown(PlatformWindow window, KeyEventArgs args)
     {
         var source = InputSource.FromKey(args.Key);
         _router.BeginInputEvent();
@@ -211,7 +211,7 @@ public sealed class InputManager
         _router.EndInputEvent();
     }
 
-    private void OnKeyUp(Window window, KeyEventArgs args)
+    private void OnKeyUp(PlatformWindow window, KeyEventArgs args)
     {
         var source = InputSource.FromKey(args.Key);
         _router.BeginInputEvent();
@@ -222,13 +222,13 @@ public sealed class InputManager
         _router.EndInputEvent();
     }
 
-    private void OnTextInput(Window window, string text)
+    private void OnTextInput(PlatformWindow window, string text)
     {
         if (_uiManager.CurrentScene is not null)
             _uiManager.ProcessTextInput(text);
     }
 
-    private void OnMouseMove(Window window, MouseMoveEventArgs args)
+    private void OnMouseMove(PlatformWindow window, MouseMoveEventArgs args)
     {
         _router.BeginInputEvent();
         var position = new Vector2D<float>(args.X, args.Y);
@@ -245,15 +245,15 @@ public sealed class InputManager
         _router.RouteSample(
             InputSource.MouseMove,
             new Vector2D<double>(delta.X, delta.Y),
-            _window.KeyModifiers,
+            _platformWindow.KeyModifiers,
             handled || topologyVersion != _uiTopologyVersion);
         _router.EndInputEvent();
     }
 
-    private void OnMouseDown(Window window, MouseClickEventArgs args)
+    private void OnMouseDown(PlatformWindow window, MouseClickEventArgs args)
     {
         var source = InputSource.FromMouseButton(args.Button);
-        var modifiers = _window.KeyModifiers;
+        var modifiers = _platformWindow.KeyModifiers;
         _router.BeginInputEvent();
         _pointerPosition = new Vector2D<float>(args.X, args.Y);
         _hasPointerPosition = true;
@@ -267,10 +267,10 @@ public sealed class InputManager
         _router.EndInputEvent();
     }
 
-    private void OnMouseUp(Window window, MouseClickEventArgs args)
+    private void OnMouseUp(PlatformWindow window, MouseClickEventArgs args)
     {
         var source = InputSource.FromMouseButton(args.Button);
-        var modifiers = _window.KeyModifiers;
+        var modifiers = _platformWindow.KeyModifiers;
         _router.BeginInputEvent();
         _pointerPosition = new Vector2D<float>(args.X, args.Y);
         _hasPointerPosition = true;
@@ -283,12 +283,12 @@ public sealed class InputManager
         _router.EndInputEvent();
     }
 
-    private void OnScroll(Window window, ScrollEventArgs args)
+    private void OnScroll(PlatformWindow window, ScrollEventArgs args)
     {
         _router.BeginInputEvent();
         var topologyVersion = _uiTopologyVersion;
-        var mousePosition = _window.MousePosition;
-        var modifiers = _window.KeyModifiers;
+        var mousePosition = _platformWindow.MousePosition;
+        var modifiers = _platformWindow.KeyModifiers;
         var handled = TryRoutePointer(
             mousePosition.X,
             mousePosition.Y,
@@ -301,7 +301,7 @@ public sealed class InputManager
         _router.EndInputEvent();
     }
 
-    private void OnFocusChanged(Window window, bool focused)
+    private void OnFocusChanged(PlatformWindow window, bool focused)
     {
         if (!focused)
         {
@@ -351,17 +351,17 @@ public sealed class InputManager
 
     private void ApplyPointerCursor()
     {
-        _window.CursorShape = _started && !_destroying && !_destroyed && _window.IsFocused
+        _platformWindow.CursorShape = _started && !_destroying && !_destroyed && _platformWindow.IsFocused
             ? _uiManager.PointerCursor
             : CursorShape.Arrow;
     }
 
     private void SynchronizePointerCursorPosition()
     {
-        if (!_started || _destroying || _destroyed || !_window.IsFocused)
+        if (!_started || _destroying || _destroyed || !_platformWindow.IsFocused)
             return;
 
-        var position = _window.MousePosition;
+        var position = _platformWindow.MousePosition;
         if (TryGetFramebufferPosition(position.X, position.Y, out var framebufferPosition))
             _uiManager.SynchronizePointerPosition(framebufferPosition);
     }
@@ -382,8 +382,8 @@ public sealed class InputManager
 
     private bool TryGetFramebufferPosition(float x, float y, out Point position)
     {
-        var windowSize = _window.Size;
-        var framebufferSize = _window.FramebufferSize;
+        var windowSize = _platformWindow.Size;
+        var framebufferSize = _platformWindow.FramebufferSize;
         if (windowSize.X <= 0 || windowSize.Y <= 0
                               || framebufferSize.X <= 0 || framebufferSize.Y <= 0)
         {
@@ -414,7 +414,7 @@ public sealed class InputManager
 
         var restore = _restorePointerCapture;
         _restorePointerCapture = false;
-        if (restore && _window.IsFocused)
+        if (restore && _platformWindow.IsFocused)
             _ = TryCapturePointer();
     }
 
@@ -423,7 +423,7 @@ public sealed class InputManager
         var wasCaptured = IsPointerCaptured;
         IsPointerCaptured = false;
         _hasMouseBaseline = false;
-        _window.CursorState = CursorState.Normal;
+        _platformWindow.CursorState = CursorState.Normal;
         ApplyPointerCursor();
         if (wasCaptured)
             SynchronizePointerCursorPosition();

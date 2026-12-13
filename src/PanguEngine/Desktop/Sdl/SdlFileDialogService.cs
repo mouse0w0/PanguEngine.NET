@@ -74,14 +74,15 @@ internal sealed class SdlFileDialogService : FileDialogService
             foreach (var request in _pending)
             {
                 request.Completion.TrySetException(
-                    new ObjectDisposedException(nameof(FileDialogService), "The file dialog service is shutting down."));
+                    new ObjectDisposedException(nameof(FileDialogService),
+                        "The file dialog service is shutting down."));
             }
         }
     }
 
     private Task<string[]> ShowAsync(
         SDL_FileDialogType type,
-        Window? owner,
+        PlatformWindow? owner,
         string? title,
         string? initialLocation,
         bool allowMany,
@@ -294,7 +295,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             string.IsNullOrEmpty(error) ? $"{operation} failed." : $"{operation} failed: {error}");
     }
 
-    private static nint GetOwnerHandle(Window? owner)
+    private static nint GetOwnerHandle(PlatformWindow? owner)
     {
         if (owner is null)
             return 0;
@@ -327,13 +328,13 @@ internal sealed class SdlFileDialogService : FileDialogService
         return Array.AsReadOnly(paths);
     }
 
-    private sealed class PendingRequest(Window? owner)
+    private sealed class PendingRequest(PlatformWindow? owner)
     {
         internal TaskCompletionSource<string[]> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Keeps the owner window alive until the native dialog reports back.</summary>
-        internal Window? Owner { get; } = owner;
+        internal PlatformWindow? Owner { get; } = owner;
     }
 
     private sealed unsafe class NativeRequestState(SdlFileDialogService service, PendingRequest pending)

@@ -40,7 +40,7 @@ internal sealed class TextureMipUploadScene : IClientTestScene
 
     public string Name => "TextureMipUpload";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

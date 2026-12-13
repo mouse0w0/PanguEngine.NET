@@ -2,7 +2,6 @@ using PanguEngine.Input;
 using PanguEngine.Windowing;
 using SDL;
 using Silk.NET.Maths;
-using Window = PanguEngine.Windowing.Window;
 using WindowState = PanguEngine.Windowing.WindowState;
 
 namespace PanguEngine.Graphics.Vulkan;
@@ -11,49 +10,49 @@ namespace PanguEngine.Graphics.Vulkan;
 public sealed partial class VulkanWindow
 {
     /// <inheritdoc/>
-    public override event Action<Window, ResizeEventArgs>? Resize;
+    public override event Action<PlatformWindow, ResizeEventArgs>? Resize;
 
     /// <inheritdoc/>
-    public override event Action<Window, FramebufferResizeEventArgs>? FramebufferResize;
+    public override event Action<PlatformWindow, FramebufferResizeEventArgs>? FramebufferResize;
 
     /// <inheritdoc/>
-    public override event Action<Window, Vector2D<int>>? Move;
+    public override event Action<PlatformWindow, Vector2D<int>>? Move;
 
     /// <inheritdoc/>
-    public override event Action<Window, WindowState>? StateChanged;
+    public override event Action<PlatformWindow, WindowState>? StateChanged;
 
     /// <inheritdoc/>
-    public override event Action<Window, FileDropEventArgs>? FileDrop;
+    public override event Action<PlatformWindow, FileDropEventArgs>? FileDrop;
 
     /// <inheritdoc/>
-    public override event Action<Window, bool>? FocusChanged;
+    public override event Action<PlatformWindow, bool>? FocusChanged;
 
     /// <inheritdoc/>
-    public override event Action<Window, KeyEventArgs>? KeyDown;
+    public override event Action<PlatformWindow, KeyEventArgs>? KeyDown;
 
     /// <inheritdoc/>
-    public override event Action<Window, KeyEventArgs>? KeyUp;
+    public override event Action<PlatformWindow, KeyEventArgs>? KeyUp;
 
     /// <inheritdoc/>
-    public override event Action<Window, MouseMoveEventArgs>? MouseMove;
+    public override event Action<PlatformWindow, MouseMoveEventArgs>? MouseMove;
 
     /// <inheritdoc/>
-    public override event Action<Window, MouseClickEventArgs>? MouseDown;
+    public override event Action<PlatformWindow, MouseClickEventArgs>? MouseDown;
 
     /// <inheritdoc/>
-    public override event Action<Window, MouseClickEventArgs>? MouseUp;
+    public override event Action<PlatformWindow, MouseClickEventArgs>? MouseUp;
 
     /// <inheritdoc/>
-    public override event Action<Window, ScrollEventArgs>? Scroll;
+    public override event Action<PlatformWindow, ScrollEventArgs>? Scroll;
 
     /// <inheritdoc/>
-    public override event Action<Window, string>? TextInput;
+    public override event Action<PlatformWindow, string>? TextInput;
 
     /// <inheritdoc/>
-    public override event Action<Window, double>? PreRender;
+    public override event Action<PlatformWindow, double>? PreRender;
 
     /// <inheritdoc/>
-    public override event Action<Window, double>? Render;
+    public override event Action<PlatformWindow, double>? Render;
 
     internal void HandleEvent(in SDL_Event @event)
     {
@@ -138,6 +137,7 @@ public sealed partial class VulkanWindow
                     scrollX = -scrollX;
                     scrollY = -scrollY;
                 }
+
                 Scroll?.Invoke(this, new ScrollEventArgs(scrollX, scrollY));
                 break;
             default:

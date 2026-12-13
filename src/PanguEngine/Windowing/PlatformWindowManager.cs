@@ -5,37 +5,37 @@ namespace PanguEngine.Windowing;
 /// <summary>
 /// Creates and manages engine windows.
 /// </summary>
-public abstract class WindowManager
+public abstract class PlatformWindowManager
 {
-    private sealed class WindowEntry(Window window)
+    private sealed class WindowEntry(PlatformWindow window)
     {
-        internal WeakReference<Window> Reference { get; } = new(window);
+        internal WeakReference<PlatformWindow> Reference { get; } = new(window);
         internal double LastRenderTime { get; set; }
     }
 
     private readonly Func<double> _getTime;
     private readonly List<WindowEntry> _windows = [];
-    private readonly List<Window> _visibleWindows = [];
-    private readonly List<Window> _dueWindows = [];
+    private readonly List<PlatformWindow> _visibleWindows = [];
+    private readonly List<PlatformWindow> _dueWindows = [];
     private double _renderTime;
     private bool _destroyed;
 
-    protected WindowManager()
+    protected PlatformWindowManager()
         : this(GetCurrentTime)
     {
     }
 
-    protected WindowManager(Func<double> getTime)
+    protected PlatformWindowManager(Func<double> getTime)
     {
         _getTime = getTime ?? throw new ArgumentNullException(nameof(getTime));
         VisibleWindows = _visibleWindows.AsReadOnly();
     }
 
     /// <summary>The currently visible windows held by the manager.</summary>
-    public IReadOnlyList<Window> VisibleWindows { get; }
+    public IReadOnlyList<PlatformWindow> VisibleWindows { get; }
 
     /// <summary>Creates a non-primary window.</summary>
-    public Window CreateWindow(WindowOptions options)
+    public PlatformWindow CreateWindow(PlatformWindowOptions options)
     {
         ThrowIfDestroyed();
         var window = CreateWindowCore(options);
@@ -46,7 +46,7 @@ public abstract class WindowManager
         return window;
     }
 
-    protected abstract Window CreateWindowCore(WindowOptions options);
+    protected abstract PlatformWindow CreateWindowCore(PlatformWindowOptions options);
 
     /// <summary>Processes platform events for all windows.</summary>
     public void DoEvents()
@@ -124,7 +124,7 @@ public abstract class WindowManager
 
     protected abstract void DestroyCore();
 
-    protected void AddWindow(Window window)
+    protected void AddWindow(PlatformWindow window)
     {
         _windows.Add(new WindowEntry(window));
         window.VisibilityChanged += OnWindowVisibilityChanged;
@@ -132,7 +132,7 @@ public abstract class WindowManager
             AddVisibleWindow(window);
     }
 
-    private void OnWindowVisibilityChanged(Window window, bool isVisible)
+    private void OnWindowVisibilityChanged(PlatformWindow window, bool isVisible)
     {
         if (isVisible)
             AddVisibleWindow(window);
@@ -167,17 +167,17 @@ public abstract class WindowManager
         }
     }
 
-    private void AddVisibleWindow(Window window)
+    private void AddVisibleWindow(PlatformWindow window)
     {
         if (!_visibleWindows.Contains(window))
             _visibleWindows.Add(window);
     }
 
-    private void RemoveVisibleWindow(Window window) => _visibleWindows.Remove(window);
+    private void RemoveVisibleWindow(PlatformWindow window) => _visibleWindows.Remove(window);
 
-    private List<Window> GetWindowsSnapshot()
+    private List<PlatformWindow> GetWindowsSnapshot()
     {
-        var windows = new List<Window>(_windows.Count);
+        var windows = new List<PlatformWindow>(_windows.Count);
         foreach (var entry in _windows)
         {
             if (entry.Reference.TryGetTarget(out var window) && !window.IsDestroyed)
@@ -187,7 +187,7 @@ public abstract class WindowManager
         return windows;
     }
 
-    private WindowEntry? FindEntry(Window window)
+    private WindowEntry? FindEntry(PlatformWindow window)
     {
         foreach (var entry in _windows)
         {

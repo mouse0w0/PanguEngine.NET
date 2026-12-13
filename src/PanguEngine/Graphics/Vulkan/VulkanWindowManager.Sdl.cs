@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using PanguEngine.Windowing;
 using SDL;
+using Silk.NET.Maths;
 using Silk.NET.Vulkan;
 
 namespace PanguEngine.Graphics.Vulkan;
@@ -13,7 +14,7 @@ internal sealed unsafe partial class VulkanWindowManager
     private readonly Dictionary<CursorShape, nint> _cursors = [];
     private bool _quitRequested;
 
-    internal SDL_Window* CreateNativeWindow(WindowOptions options)
+    internal SDL_Window* CreateNativeWindow(PlatformWindowOptions options)
     {
         VulkanContext.EnsureRenderThread();
 
@@ -157,6 +158,7 @@ internal sealed unsafe partial class VulkanWindowManager
             if (nativeWindow != 0)
                 SDL3.SDL_DestroyWindow((SDL_Window*)nativeWindow);
         }
+
         _nativeWindows.Clear();
         _eventWindows.Clear();
         _quitRequested = false;
@@ -166,10 +168,11 @@ internal sealed unsafe partial class VulkanWindowManager
             if (cursor != 0)
                 SDL3.SDL_DestroyCursor((SDL_Cursor*)cursor);
         }
+
         _cursors.Clear();
     }
 
-    internal static void SetWindowPosition(SDL_Window* window, Silk.NET.Maths.Vector2D<int> position)
+    internal static void SetWindowPosition(SDL_Window* window, Vector2D<int> position)
     {
         VulkanContext.EnsureRenderThread();
         if (!SDL3.SDL_SetWindowPosition(window, position.X, position.Y))
@@ -195,12 +198,13 @@ internal sealed unsafe partial class VulkanWindowManager
             var desktopMode = SDL3.SDL_GetDesktopDisplayMode(displayId);
             if (desktopMode is null)
                 throw CreateSdlException("SDL desktop video mode query");
-            resolution = new Silk.NET.Maths.Vector2D<int>(desktopMode->w, desktopMode->h);
+            resolution = new Vector2D<int>(desktopMode->w, desktopMode->h);
         }
 
         var refreshRate = mode.RefreshRate ?? 0;
         SDL_DisplayMode closest = default;
-        if (!SDL3.SDL_GetClosestFullscreenDisplayMode(displayId, resolution.Value.X, resolution.Value.Y, refreshRate, true,
+        if (!SDL3.SDL_GetClosestFullscreenDisplayMode(displayId, resolution.Value.X, resolution.Value.Y, refreshRate,
+                true,
                 &closest))
             throw CreateSdlException("SDL fullscreen video mode query");
         if (!SDL3.SDL_SetWindowFullscreenMode(window, &closest))
@@ -212,39 +216,39 @@ internal sealed unsafe partial class VulkanWindowManager
         id = @event.Type switch
         {
             SDL_EventType.SDL_EVENT_WINDOW_SHOWN or
-            SDL_EventType.SDL_EVENT_WINDOW_HIDDEN or
-            SDL_EventType.SDL_EVENT_WINDOW_EXPOSED or
-            SDL_EventType.SDL_EVENT_WINDOW_MOVED or
-            SDL_EventType.SDL_EVENT_WINDOW_RESIZED or
-            SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_METAL_VIEW_RESIZED or
-            SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED or
-            SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED or
-            SDL_EventType.SDL_EVENT_WINDOW_RESTORED or
-            SDL_EventType.SDL_EVENT_WINDOW_MOUSE_ENTER or
-            SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE or
-            SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED or
-            SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST or
-            SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED or
-            SDL_EventType.SDL_EVENT_WINDOW_HIT_TEST or
-            SDL_EventType.SDL_EVENT_WINDOW_ICCPROF_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED or
-            SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN or
-            SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN or
-            SDL_EventType.SDL_EVENT_WINDOW_DESTROYED or
-            SDL_EventType.SDL_EVENT_WINDOW_HDR_STATE_CHANGED or
-            SDL_EventType.SDL_EVENT_WINDOW_SETTINGS_CHANGED => @event.window.windowID,
+                SDL_EventType.SDL_EVENT_WINDOW_HIDDEN or
+                SDL_EventType.SDL_EVENT_WINDOW_EXPOSED or
+                SDL_EventType.SDL_EVENT_WINDOW_MOVED or
+                SDL_EventType.SDL_EVENT_WINDOW_RESIZED or
+                SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_METAL_VIEW_RESIZED or
+                SDL_EventType.SDL_EVENT_WINDOW_MINIMIZED or
+                SDL_EventType.SDL_EVENT_WINDOW_MAXIMIZED or
+                SDL_EventType.SDL_EVENT_WINDOW_RESTORED or
+                SDL_EventType.SDL_EVENT_WINDOW_MOUSE_ENTER or
+                SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE or
+                SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED or
+                SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST or
+                SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED or
+                SDL_EventType.SDL_EVENT_WINDOW_HIT_TEST or
+                SDL_EventType.SDL_EVENT_WINDOW_ICCPROF_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_OCCLUDED or
+                SDL_EventType.SDL_EVENT_WINDOW_ENTER_FULLSCREEN or
+                SDL_EventType.SDL_EVENT_WINDOW_LEAVE_FULLSCREEN or
+                SDL_EventType.SDL_EVENT_WINDOW_DESTROYED or
+                SDL_EventType.SDL_EVENT_WINDOW_HDR_STATE_CHANGED or
+                SDL_EventType.SDL_EVENT_WINDOW_SETTINGS_CHANGED => @event.window.windowID,
             SDL_EventType.SDL_EVENT_KEY_DOWN or
-            SDL_EventType.SDL_EVENT_KEY_UP => @event.key.windowID,
+                SDL_EventType.SDL_EVENT_KEY_UP => @event.key.windowID,
             SDL_EventType.SDL_EVENT_TEXT_EDITING or
-            SDL_EventType.SDL_EVENT_TEXT_INPUT or
-            SDL_EventType.SDL_EVENT_TEXT_EDITING_CANDIDATES => @event.text.windowID,
+                SDL_EventType.SDL_EVENT_TEXT_INPUT or
+                SDL_EventType.SDL_EVENT_TEXT_EDITING_CANDIDATES => @event.text.windowID,
             SDL_EventType.SDL_EVENT_MOUSE_MOTION => @event.motion.windowID,
             SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN or
-            SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP => @event.button.windowID,
+                SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP => @event.button.windowID,
             SDL_EventType.SDL_EVENT_MOUSE_WHEEL => @event.wheel.windowID,
             _ => default
         };

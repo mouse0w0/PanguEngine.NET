@@ -5,7 +5,6 @@ using PanguEngine.Registries;
 using PanguEngine.Windowing;
 using SDL;
 using Silk.NET.Maths;
-using Window = PanguEngine.Windowing.Window;
 
 namespace PanguEngine.Client.Tests;
 
@@ -26,12 +25,12 @@ public sealed class ClientTestApp
     /// <summary>
     /// Gets the primary window.
     /// </summary>
-    public Window Window { get; private set; } = null!;
+    public PlatformWindow Window { get; private set; } = null!;
 
     /// <summary>
     /// Gets the window manager.
     /// </summary>
-    public WindowManager WindowManager { get; private set; } = null!;
+    public PlatformWindowManager WindowManager { get; private set; } = null!;
 
     /// <summary>
     /// Gets the graphics device.
@@ -87,7 +86,7 @@ public sealed class ClientTestApp
             throw new InvalidOperationException($"SDL video initialization failed: {SDL3.SDL_GetError()}");
 
         _graphicsBackend = new VulkanBackend(
-            new WindowOptions
+            new PlatformWindowOptions
             {
                 Size = new Vector2D<int>(800, 600),
                 Title = _scene.Name

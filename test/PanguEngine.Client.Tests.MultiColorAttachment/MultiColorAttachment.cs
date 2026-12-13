@@ -35,7 +35,7 @@ internal sealed class MultiColorAttachmentScene : IClientTestScene
 
     public string Name => "MultiColorAttachment";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         var frameSlotCount = checked((int)_presenter.MaxFramesInFlight);

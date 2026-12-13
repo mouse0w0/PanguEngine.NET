@@ -40,7 +40,7 @@ internal sealed class TextureCubeMapUploadScene : IClientTestScene
 
     public string Name => "TextureCubeMapUpload";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

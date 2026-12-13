@@ -28,7 +28,7 @@ internal sealed class TriangleScene : IClientTestScene
     public string Name => "Triangle";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
 

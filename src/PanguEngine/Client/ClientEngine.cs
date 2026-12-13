@@ -21,7 +21,6 @@ using PanguEngine.UI;
 using PanguEngine.Windowing;
 using SDL;
 using Silk.NET.Maths;
-using Window = PanguEngine.Windowing.Window;
 
 namespace PanguEngine.Client;
 
@@ -50,12 +49,12 @@ public sealed class ClientEngine
     /// <summary>
     /// The primary window.
     /// </summary>
-    public Window PrimaryWindow => GraphicsBackend.PrimaryWindow;
+    public PlatformWindow PrimaryWindow => GraphicsBackend.PrimaryWindow;
 
     /// <summary>
     /// The window manager.
     /// </summary>
-    public WindowManager WindowManager => GraphicsBackend.WindowManager;
+    public PlatformWindowManager WindowManager => GraphicsBackend.WindowManager;
 
     /// <summary>
     /// The graphics device.
@@ -213,7 +212,7 @@ public sealed class ClientEngine
 
         var windowMode = _launchOptions.WindowMode;
         GraphicsBackend = new VulkanBackend(
-            new WindowOptions
+            new PlatformWindowOptions
             {
                 Size = _launchOptions.WindowSize ?? new Vector2D<int>(800, 600),
                 Title = _launchOptions.WindowTitle ?? "PanguEngine",

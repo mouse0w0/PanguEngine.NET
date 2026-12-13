@@ -1,15 +1,14 @@
-using Silk.NET.Vulkan;
 using PanguEngine.Desktop.Sdl;
 using PanguEngine.Windowing;
 using SDL;
-using Window = PanguEngine.Windowing.Window;
+using Silk.NET.Vulkan;
 
 namespace PanguEngine.Graphics.Vulkan;
 
 /// <summary>
 /// Manages a Vulkan swapchain surface and its associated rendering resources bound to a window.
 /// </summary>
-public sealed unsafe partial class VulkanWindow : Window, ISdlWindow
+public sealed unsafe partial class VulkanWindow : PlatformWindow, ISdlWindow
 {
     private readonly VulkanWindowManager _windowManager;
     private readonly SdlWindowEventState _eventState = new();
@@ -42,7 +41,7 @@ public sealed unsafe partial class VulkanWindow : Window, ISdlWindow
         SDL_Window* window,
         SurfaceKHR surface,
         bool isPrimary,
-        WindowOptions options)
+        PlatformWindowOptions options)
     {
         _windowManager = windowManager;
         VulkanContext.EnsureRenderThread();
@@ -114,5 +113,4 @@ public sealed unsafe partial class VulkanWindow : Window, ISdlWindow
         VulkanContext.KhrSurface.DestroySurface(VulkanContext.VkInstance, Surface, null);
         Surface = default;
     }
-
 }

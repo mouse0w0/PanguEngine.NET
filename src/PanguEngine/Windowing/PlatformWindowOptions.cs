@@ -5,7 +5,7 @@ namespace PanguEngine.Windowing;
 /// <summary>
 /// Describes engine-level options used to create a window.
 /// </summary>
-public record struct WindowOptions
+public record struct PlatformWindowOptions
 {
     /// <summary>The window title.</summary>
     public string Title { get; set; } = "";
@@ -41,7 +41,7 @@ public record struct WindowOptions
     public WindowIcon[] Icons { get; set; } = [];
 
     /// <summary>Initializes a new instance with default values.</summary>
-    public WindowOptions()
+    public PlatformWindowOptions()
     {
     }
 }

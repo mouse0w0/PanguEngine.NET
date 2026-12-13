@@ -37,7 +37,7 @@ internal sealed class TextureAtlasScene : IClientTestScene
 
     public string Name => "TextureAtlas";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         var atlas = CreateAtlas();

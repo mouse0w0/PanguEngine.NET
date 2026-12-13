@@ -39,7 +39,7 @@ internal sealed class BufferUploadScene : IClientTestScene
     public string Name => "BufferUpload";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

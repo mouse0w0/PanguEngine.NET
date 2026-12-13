@@ -1,31 +1,30 @@
 using PanguEngine.Windowing;
-using EngineWindow = PanguEngine.Windowing.Window;
 
 namespace PanguEngine.Tests.Windowing;
 
-internal sealed class TestWindowManager : WindowManager
+internal sealed class TestWindowManager : PlatformWindowManager
 {
-    private readonly Func<WindowOptions, EngineWindow> _createWindow;
+    private readonly Func<PlatformWindowOptions, PlatformWindow> _createWindow;
     private readonly Action? _pumpEvents;
 
     internal TestWindowManager(
-        EngineWindow primaryWindow,
-        Func<WindowOptions, EngineWindow> createWindow)
+        PlatformWindow primaryWindow,
+        Func<PlatformWindowOptions, PlatformWindow> createWindow)
         : this(primaryWindow, createWindow, static () => 0, null)
     {
     }
 
     internal TestWindowManager(
-        EngineWindow primaryWindow,
-        Func<WindowOptions, EngineWindow> createWindow,
+        PlatformWindow primaryWindow,
+        Func<PlatformWindowOptions, PlatformWindow> createWindow,
         Func<double> getTime)
         : this(primaryWindow, createWindow, getTime, null)
     {
     }
 
     internal TestWindowManager(
-        EngineWindow primaryWindow,
-        Func<WindowOptions, EngineWindow> createWindow,
+        PlatformWindow primaryWindow,
+        Func<PlatformWindowOptions, PlatformWindow> createWindow,
         Func<double> getTime,
         Action? pumpEvents)
         : base(getTime)
@@ -38,7 +37,7 @@ internal sealed class TestWindowManager : WindowManager
         AddWindow(primaryWindow);
     }
 
-    protected override EngineWindow CreateWindowCore(WindowOptions options) => _createWindow(options);
+    protected override PlatformWindow CreateWindowCore(PlatformWindowOptions options) => _createWindow(options);
 
     protected override void PumpEventsCore() => _pumpEvents?.Invoke();
 

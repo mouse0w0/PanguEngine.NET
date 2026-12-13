@@ -34,7 +34,7 @@ internal sealed class BufferLifecycleScene : IClientTestScene
     public string Name => "BufferLifecycle";
 
     /// <inheritdoc/>
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateShaders();

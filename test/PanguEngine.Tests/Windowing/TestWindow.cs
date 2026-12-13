@@ -2,12 +2,11 @@ using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.Windowing;
 using Silk.NET.Maths;
-using EngineWindow = PanguEngine.Windowing.Window;
 
 namespace PanguEngine.Tests.Windowing;
 
 #pragma warning disable CS0067
-internal sealed class TestWindow(bool isPrimary = false) : EngineWindow
+internal sealed class TestWindow(bool isPrimary = false) : PlatformWindow
 {
     private bool _isDestroyed;
     private bool _isFocused = true;
@@ -27,6 +26,7 @@ internal sealed class TestWindow(bool isPrimary = false) : EngineWindow
     public override WindowState WindowState { get; set; } = WindowState.Normal;
     public override DisplayMonitor? Monitor => null;
     public override VideoMode VideoMode => VideoMode.Default;
+
     public override bool IsVisible
     {
         get => _isVisible;
@@ -38,6 +38,7 @@ internal sealed class TestWindow(bool isPrimary = false) : EngineWindow
             RaiseVisibilityChanged(value);
         }
     }
+
     public override WindowBorder WindowBorder { get; set; } = WindowBorder.Resizable;
     public override double FramesPerSecond { get; set; }
     public override bool VSync { get; set; }
@@ -51,41 +52,64 @@ internal sealed class TestWindow(bool isPrimary = false) : EngineWindow
     public override IReadOnlyList<Key> SupportedKeys => [];
     public override IReadOnlyList<MouseButton> SupportedMouseButtons => [];
 
-    public override event Action<EngineWindow, ResizeEventArgs>? Resize;
-    public override event Action<EngineWindow, FramebufferResizeEventArgs>? FramebufferResize;
-    public override event Action<EngineWindow, Vector2D<int>>? Move;
-    public override event Action<EngineWindow, WindowState>? StateChanged;
-    public override event Action<EngineWindow, FileDropEventArgs>? FileDrop;
-    public override event Action<EngineWindow, bool>? FocusChanged;
-    public override event Action<EngineWindow, KeyEventArgs>? KeyDown;
-    public override event Action<EngineWindow, KeyEventArgs>? KeyUp;
-    public override event Action<EngineWindow, MouseMoveEventArgs>? MouseMove;
-    public override event Action<EngineWindow, MouseClickEventArgs>? MouseDown;
-    public override event Action<EngineWindow, MouseClickEventArgs>? MouseUp;
-    public override event Action<EngineWindow, ScrollEventArgs>? Scroll;
-    public override event Action<EngineWindow, string>? TextInput;
-    public override event Action<EngineWindow, double>? PreRender;
-    public override event Action<EngineWindow, double>? Render;
+    public override event Action<PlatformWindow, ResizeEventArgs>? Resize;
+    public override event Action<PlatformWindow, FramebufferResizeEventArgs>? FramebufferResize;
+    public override event Action<PlatformWindow, Vector2D<int>>? Move;
+    public override event Action<PlatformWindow, WindowState>? StateChanged;
+    public override event Action<PlatformWindow, FileDropEventArgs>? FileDrop;
+    public override event Action<PlatformWindow, bool>? FocusChanged;
+    public override event Action<PlatformWindow, KeyEventArgs>? KeyDown;
+    public override event Action<PlatformWindow, KeyEventArgs>? KeyUp;
+    public override event Action<PlatformWindow, MouseMoveEventArgs>? MouseMove;
+    public override event Action<PlatformWindow, MouseClickEventArgs>? MouseDown;
+    public override event Action<PlatformWindow, MouseClickEventArgs>? MouseUp;
+    public override event Action<PlatformWindow, ScrollEventArgs>? Scroll;
+    public override event Action<PlatformWindow, string>? TextInput;
+    public override event Action<PlatformWindow, double>? PreRender;
+    public override event Action<PlatformWindow, double>? Render;
 
     public override void Show() => IsVisible = true;
     public override void Hide() => IsVisible = false;
-    public override void CenterOnScreen() { }
-    public override void Focus() { }
+
+    public override void CenterOnScreen()
+    {
+    }
+
+    public override void Focus()
+    {
+    }
+
     public override Vector2D<int> PointToClient(Vector2D<int> point) => point;
     public override Vector2D<int> PointToScreen(Vector2D<int> point) => point;
     public override Vector2D<int> PointToFramebuffer(Vector2D<int> point) => point;
     public override bool IsKeyPressed(Key key) => false;
     public override bool IsMouseButtonPressed(MouseButton button) => false;
-    public override void BeginTextInput() { }
-    public override void EndTextInput() { }
-    public override void SetWindowIcon(WindowIcon icon) { }
-    public override void SetWindowIcons(WindowIcon[] icons) { }
-    public override void SetDefaultIcon() { }
+
+    public override void BeginTextInput()
+    {
+    }
+
+    public override void EndTextInput()
+    {
+    }
+
+    public override void SetWindowIcon(WindowIcon icon)
+    {
+    }
+
+    public override void SetWindowIcons(WindowIcon[] icons)
+    {
+    }
+
+    public override void SetDefaultIcon()
+    {
+    }
 
     internal void Destroy()
     {
         _isDestroyed = true;
     }
+
     internal override void DoPreRender(double alpha) => PreRender?.Invoke(this, alpha);
     internal override void DoRender(double alpha) => Render?.Invoke(this, alpha);
 

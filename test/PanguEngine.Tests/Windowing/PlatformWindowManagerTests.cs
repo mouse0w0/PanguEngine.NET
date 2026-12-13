@@ -3,7 +3,7 @@ using PanguEngine.Windowing;
 
 namespace PanguEngine.Tests.Windowing;
 
-public sealed class WindowManagerTests
+public sealed class PlatformWindowManagerTests
 {
     [Fact]
     public void WindowPhasesUseOneDueSnapshot()
@@ -208,7 +208,7 @@ public sealed class WindowManagerTests
         var primary = new TestWindow(true) { FramesPerSecond = 2 };
         var manager = new TestWindowManager(primary, _ => new TestWindow(), () => now);
         var renderCount = 0;
-        Action<Window, double> hide = (window, _) => window.IsVisible = false;
+        Action<PlatformWindow, double> hide = (window, _) => window.IsVisible = false;
         primary.PreRender += hide;
         primary.Render += (_, _) => renderCount++;
 
@@ -334,6 +334,7 @@ public sealed class WindowManagerTests
             manager.DoEvents();
             manager.PreRenderWindows(0);
         }
+
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0L, allocated);
@@ -347,7 +348,7 @@ public sealed class WindowManagerTests
         var first = (TestWindow)manager.CreateWindow(default);
         var second = (TestWindow)manager.CreateWindow(default);
         var survivor = manager.CreateWindow(default);
-        var rendered = new List<Window>();
+        var rendered = new List<PlatformWindow>();
         primary.Render += (window, _) => rendered.Add(window);
         first.Render += (window, _) => rendered.Add(window);
         second.Render += (window, _) => rendered.Add(window);
@@ -356,22 +357,22 @@ public sealed class WindowManagerTests
         second.Destroy();
 
         manager.DoEvents();
-        Assert.Equal<Window>([primary, survivor], manager.VisibleWindows);
+        Assert.Equal<PlatformWindow>([primary, survivor], manager.VisibleWindows);
 
         manager.PreRenderWindows(0);
         manager.RenderWindows(0);
 
-        Assert.Equal<Window>([primary, survivor], rendered);
+        Assert.Equal<PlatformWindow>([primary, survivor], rendered);
 
         first.Hide();
         first.Show();
         second.Hide();
         second.Show();
 
-        Assert.Equal<Window>([primary, survivor], manager.VisibleWindows);
+        Assert.Equal<PlatformWindow>([primary, survivor], manager.VisibleWindows);
     }
 
-    private static WindowManager CreateManager(
+    private static PlatformWindowManager CreateManager(
         TestWindow primary,
         TestWindow secondary,
         bool addSecondary = true)
@@ -399,22 +400,22 @@ public sealed class WindowManagerTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference<Window> CreateVisibleWindow(WindowManager manager)
+    private static WeakReference<PlatformWindow> CreateVisibleWindow(PlatformWindowManager manager)
     {
         var window = manager.CreateWindow(default);
-        return new WeakReference<Window>(window);
+        return new WeakReference<PlatformWindow>(window);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference<Window> CreateHiddenWindow(WindowManager manager)
+    private static WeakReference<PlatformWindow> CreateHiddenWindow(PlatformWindowManager manager)
     {
         var window = manager.CreateWindow(default);
         window.Hide();
-        return new WeakReference<Window>(window);
+        return new WeakReference<PlatformWindow>(window);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AssertWindowIsAliveAndHide(WeakReference<Window> weakWindow)
+    private static void AssertWindowIsAliveAndHide(WeakReference<PlatformWindow> weakWindow)
     {
         Assert.True(weakWindow.TryGetTarget(out var window));
         window!.Hide();

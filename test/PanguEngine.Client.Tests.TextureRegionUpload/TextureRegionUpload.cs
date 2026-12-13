@@ -40,7 +40,7 @@ internal sealed class TextureRegionUploadScene : IClientTestScene
 
     public string Name => "TextureRegionUpload";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

@@ -33,7 +33,7 @@ internal sealed class RenderGraphScene : IClientTestScene
 
     public string Name => "RenderGraph";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         var device = ClientTestApp.Current.Device;

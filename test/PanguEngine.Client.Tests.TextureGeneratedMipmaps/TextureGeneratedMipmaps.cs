@@ -41,7 +41,7 @@ internal sealed class TextureGeneratedMipmapsScene : IClientTestScene
 
     public string Name => "TextureGeneratedMipmaps";
 
-    public void Initialize(Window window)
+    public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
         CreateVertexBuffer();

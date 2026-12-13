@@ -5,7 +5,7 @@ using Silk.NET.Vulkan;
 
 namespace PanguEngine.Graphics.Vulkan;
 
-internal sealed unsafe partial class VulkanWindowManager : WindowManager
+internal sealed unsafe partial class VulkanWindowManager : PlatformWindowManager
 {
     private readonly List<WeakReference<VulkanWindow>> _lifetimeWindows = [];
     private readonly ConcurrentQueue<VulkanWindow> _finalizedWindows = new();
@@ -15,14 +15,14 @@ internal sealed unsafe partial class VulkanWindowManager : WindowManager
     internal VulkanWindow CreatePrimaryWindow(
         SDL_Window* nativeWindow,
         SurfaceKHR surface,
-        WindowOptions options)
+        PlatformWindowOptions options)
     {
         var window = CreateVulkanWindow(nativeWindow, surface, true, options);
         AddWindow(window);
         return window;
     }
 
-    protected override Window CreateWindowCore(WindowOptions options)
+    protected override PlatformWindow CreateWindowCore(PlatformWindowOptions options)
     {
         var nativeWindow = CreateNativeWindow(options);
         var surface = CreateVulkanSurface(nativeWindow);
@@ -76,7 +76,7 @@ internal sealed unsafe partial class VulkanWindowManager : WindowManager
         SDL_Window* nativeWindow,
         SurfaceKHR surface,
         bool isPrimary,
-        WindowOptions options)
+        PlatformWindowOptions options)
     {
         var window = new VulkanWindow(this, nativeWindow, surface, isPrimary, options);
         if (options.Icons.Length > 0)

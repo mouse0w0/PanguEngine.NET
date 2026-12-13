@@ -17,7 +17,7 @@ public sealed class FileDialogOptions
     /// <summary>
     /// Gets the window that should own the dialog, when supported by the platform.
     /// </summary>
-    public Window? Owner { get; init; }
+    public PlatformWindow? Owner { get; init; }
 
     /// <summary>
     /// Gets the requested dialog title, when supported by the platform.

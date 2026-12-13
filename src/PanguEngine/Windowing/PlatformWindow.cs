@@ -7,7 +7,7 @@ namespace PanguEngine.Windowing;
 /// <summary>
 /// Abstract base class for platform windows, providing properties and events for window management, input, and rendering.
 /// </summary>
-public abstract class Window
+public abstract class PlatformWindow
 {
     /// <summary>Whether the window has been destroyed.</summary>
     public abstract bool IsDestroyed { get; }
@@ -82,52 +82,52 @@ public abstract class Window
     public abstract IReadOnlyList<MouseButton> SupportedMouseButtons { get; }
 
     /// <summary>Raised when the window or framebuffer is resized.</summary>
-    public abstract event Action<Window, ResizeEventArgs>? Resize;
+    public abstract event Action<PlatformWindow, ResizeEventArgs>? Resize;
 
     /// <summary>Raised when the framebuffer size changes.</summary>
-    public abstract event Action<Window, FramebufferResizeEventArgs>? FramebufferResize;
+    public abstract event Action<PlatformWindow, FramebufferResizeEventArgs>? FramebufferResize;
 
     /// <summary>Raised when the window position changes.</summary>
-    public abstract event Action<Window, Vector2D<int>>? Move;
+    public abstract event Action<PlatformWindow, Vector2D<int>>? Move;
 
     /// <summary>Raised when the window state changes.</summary>
-    public abstract event Action<Window, WindowState>? StateChanged;
+    public abstract event Action<PlatformWindow, WindowState>? StateChanged;
 
     /// <summary>Raised after the window visibility changes.</summary>
-    public event Action<Window, bool>? VisibilityChanged;
+    public event Action<PlatformWindow, bool>? VisibilityChanged;
 
     /// <summary>Raised when files are dropped onto the window.</summary>
-    public abstract event Action<Window, FileDropEventArgs>? FileDrop;
+    public abstract event Action<PlatformWindow, FileDropEventArgs>? FileDrop;
 
     /// <summary>Raised when the window gains or loses focus.</summary>
-    public abstract event Action<Window, bool>? FocusChanged;
+    public abstract event Action<PlatformWindow, bool>? FocusChanged;
 
     /// <summary>Raised when a key is pressed.</summary>
-    public abstract event Action<Window, KeyEventArgs>? KeyDown;
+    public abstract event Action<PlatformWindow, KeyEventArgs>? KeyDown;
 
     /// <summary>Raised when a key is released.</summary>
-    public abstract event Action<Window, KeyEventArgs>? KeyUp;
+    public abstract event Action<PlatformWindow, KeyEventArgs>? KeyUp;
 
     /// <summary>Raised when the mouse cursor moves.</summary>
-    public abstract event Action<Window, MouseMoveEventArgs>? MouseMove;
+    public abstract event Action<PlatformWindow, MouseMoveEventArgs>? MouseMove;
 
     /// <summary>Raised when a mouse button is pressed.</summary>
-    public abstract event Action<Window, MouseClickEventArgs>? MouseDown;
+    public abstract event Action<PlatformWindow, MouseClickEventArgs>? MouseDown;
 
     /// <summary>Raised when a mouse button is released.</summary>
-    public abstract event Action<Window, MouseClickEventArgs>? MouseUp;
+    public abstract event Action<PlatformWindow, MouseClickEventArgs>? MouseUp;
 
     /// <summary>Raised when the mouse wheel is scrolled.</summary>
-    public abstract event Action<Window, ScrollEventArgs>? Scroll;
+    public abstract event Action<PlatformWindow, ScrollEventArgs>? Scroll;
 
     /// <summary>Raised when committed text is entered.</summary>
-    public abstract event Action<Window, string>? TextInput;
+    public abstract event Action<PlatformWindow, string>? TextInput;
 
     /// <summary>Raised during frame preparation before any due window is rendered.</summary>
-    public abstract event Action<Window, double>? PreRender;
+    public abstract event Action<PlatformWindow, double>? PreRender;
 
     /// <summary>Raised each frame for rendering with the interpolation factor since the last fixed update.</summary>
-    public abstract event Action<Window, double>? Render;
+    public abstract event Action<PlatformWindow, double>? Render;
 
     /// <summary>Shows the window.</summary>
     public abstract void Show();

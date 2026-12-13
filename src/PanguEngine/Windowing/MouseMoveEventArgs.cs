@@ -1,7 +1,7 @@
 namespace PanguEngine.Windowing;
 
 /// <summary>
-/// Provides data for the <see cref="Window.MouseMove"/> event.
+/// Provides data for the <see cref="PlatformWindow.MouseMove"/> event.
 /// </summary>
 /// <param name="X">The cursor X position.</param>
 /// <param name="Y">The cursor Y position.</param>
