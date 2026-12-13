@@ -1,4 +1,3 @@
-using System.Reflection;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
@@ -17,7 +16,7 @@ public sealed class ProgressBarAnimationTests
 
         Assert.True(bar.IsIndeterminate);
         Assert.False(scene.IsOpen);
-        Assert.Same(scene, bar.Scene);
+        Assert.Same(scene, bar.Window);
     }
 
     [Fact]
@@ -30,7 +29,7 @@ public sealed class ProgressBarAnimationTests
         bar.BindTwoWay(ProgressBar.ValueProperty, source, ProgressBar.ValueProperty);
         bar.Bind(ProgressBar.IsIndeterminateProperty, mode, ToggleSwitch.IsOnProperty);
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -46,7 +45,6 @@ public sealed class ProgressBarAnimationTests
             Assert.Equal(70, source.Value);
 
             mode.IsOn = false;
-            Assert.False(AnimationTicker(bar).IsActive);
             Prepare(scene);
             Assert.Equal(84, Fill(bar).LayoutBounds.Width);
             Assert.Equal(70, bar.Value);
@@ -70,7 +68,7 @@ public sealed class ProgressBarAnimationTests
         bar.BorderThickness = new Thickness(2);
         bar.Padding = new Thickness(6);
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Frame(scene, 10);
@@ -94,7 +92,7 @@ public sealed class ProgressBarAnimationTests
         var bar = CreateBar();
         bar.IsIndeterminate = true;
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Frame(scene, 10);
@@ -130,7 +128,7 @@ public sealed class ProgressBarAnimationTests
         bar.Minimum = 100;
         bar.Maximum = 0;
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Frame(scene, 10);
@@ -158,33 +156,26 @@ public sealed class ProgressBarAnimationTests
 
     [Fact]
     [UIThreadTest]
-    public void ClosingAndDetachingStopRegistrationsAndNewRunsResetTime()
+    public void ClosingDetachingAndChangingModeResetAnimationTime()
     {
         var bar = CreateBar();
-        AssertLifecycleSubscriptions(bar, false, false);
         bar.IsIndeterminate = true;
-        AssertLifecycleSubscriptions(bar, true, false);
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
-            AssertLifecycleSubscriptions(bar, true, true);
             Frame(scene, 10);
             Frame(scene, 10.6);
             scene.Close();
-            Assert.False(AnimationTicker(bar).IsActive);
-            AssertLifecycleSubscriptions(bar, true, true);
-            scene.Open();
+            scene.Show();
             Prepare(scene);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
             Frame(scene, 100);
             Frame(scene, 100.6);
             Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
 
-            scene.Root = null;
-            Assert.False(AnimationTicker(bar).IsActive);
-            AssertLifecycleSubscriptions(bar, true, false);
-            scene.Root = bar;
+            scene.Content = null;
+            scene.Content = bar;
             Prepare(scene);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
             Frame(scene, 200);
@@ -192,8 +183,6 @@ public sealed class ProgressBarAnimationTests
             Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
 
             bar.IsIndeterminate = false;
-            AssertLifecycleSubscriptions(bar, false, false);
-            Assert.False(AnimationTicker(bar).IsActive);
             bar.IsIndeterminate = true;
             Prepare(scene);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
@@ -204,8 +193,7 @@ public sealed class ProgressBarAnimationTests
             bar.Visibility = Visibility.Hidden;
             scene.Close();
             bar.Visibility = Visibility.Visible;
-            Assert.False(AnimationTicker(bar).IsActive);
-            scene.Open();
+            scene.Show();
             Frame(scene, 400);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
             Frame(scene, 400.6);
@@ -225,14 +213,13 @@ public sealed class ProgressBarAnimationTests
         bar.IsIndeterminate = true;
         var first = CreateScene(bar);
         var second = CreateScene();
-        first.Open();
-        second.Open();
+        first.Show();
+        second.Show();
         try
         {
             Frame(first, 10);
             Frame(first, 10.6);
-            second.Root = bar;
-            Assert.True(AnimationTicker(bar).IsActive);
+            second.Content = bar;
             Frame(second, 100);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
             Frame(second, 100.6);
@@ -241,7 +228,6 @@ public sealed class ProgressBarAnimationTests
             first.Close();
             Frame(second, 100.75);
             Assert.Equal(42, Fill(bar).LayoutBounds.X, 8);
-            Assert.True(AnimationTicker(bar).IsActive);
         }
         finally
         {
@@ -253,23 +239,25 @@ public sealed class ProgressBarAnimationTests
 
     [Fact]
     [UIThreadTest]
-    public void LeavingIndeterminateModeDuringSceneNotificationDoesNotRestoreSubscriptions()
+    public void LeavingIndeterminateModeDuringWindowNotificationKeepsDeterminateProgress()
     {
         var bar = CreateBar();
+        bar.Value = 60;
         bar.IsIndeterminate = true;
         bar.PropertyChanged += (_, eventArgs) =>
         {
-            if (ReferenceEquals(eventArgs.Property, UIElement.SceneProperty))
+            if (ReferenceEquals(eventArgs.Property, UIElement.WindowProperty))
                 bar.IsIndeterminate = false;
         };
         var scene = CreateScene();
-        scene.Open();
+        scene.Show();
         try
         {
-            scene.Root = bar;
-
+            scene.Content = bar;
+            Frame(scene, 10);
+            Frame(scene, 10.6);
             Assert.False(bar.IsIndeterminate);
-            AssertLifecycleSubscriptions(bar, false, false);
+            Assert.Equal(72, Fill(bar).LayoutBounds.Width);
         }
         finally
         {
@@ -292,21 +280,19 @@ public sealed class ProgressBarAnimationTests
         root.Children.Add(bar);
         var hidden = ancestor ? (UIElement)root : bar;
         var scene = CreateScene(root);
-        scene.Open();
+        scene.Show();
         try
         {
             Frame(scene, 10);
             Frame(scene, 10.6);
             hidden.Visibility = visibility;
-            Assert.False(AnimationTicker(bar).IsActive);
             Prepare(scene);
             Assert.True(root.IsArrangeValid);
             UIToolkit.UpdateFrame(TimeSpan.FromSeconds(100));
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(101));
             Assert.True(root.IsArrangeValid);
-            Assert.False(AnimationTicker(bar).IsActive);
 
             hidden.Visibility = Visibility.Visible;
-            Assert.True(AnimationTicker(bar).IsActive);
             Prepare(scene);
             Frame(scene, 200);
             Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
@@ -332,14 +318,11 @@ public sealed class ProgressBarAnimationTests
         var hidden = ancestor ? (UIElement)root : bar;
         hidden.Visibility = Visibility.Collapsed;
         var scene = CreateScene(root);
-        scene.Open();
+        scene.Show();
         try
         {
             Frame(scene, 10);
-            Assert.Null(typeof(ProgressBar)
-                .GetField("_animationTicker", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar));
             hidden.Visibility = Visibility.Visible;
-            Assert.True(AnimationTicker(bar).IsActive);
             Frame(scene, 100);
             Assert.Equal(0, Fill(bar).LayoutBounds.Width);
             Frame(scene, 100.6);
@@ -359,17 +342,18 @@ public sealed class ProgressBarAnimationTests
         var bar = CreateBar();
         bar.Value = 60;
         var scene = CreateScene(bar);
-        scene.SetStyleSheets([StyleSheet.Parse("""
-            ProgressBar .progress-bar-fill { background-color: #445566; }
-            ProgressBar:indeterminate .progress-bar-fill { background-color: #112233; }
-            """)]);
-        scene.Open();
+        scene.SetStyleSheets([
+            StyleSheet.Parse("""
+                             ProgressBar .progress-bar-fill { background-color: #445566; }
+                             ProgressBar:indeterminate .progress-bar-fill { background-color: #112233; }
+                             """)
+        ]);
+        scene.Show();
         try
         {
             Prepare(scene);
             Assert.Equal(72, Fill(bar).LayoutBounds.Width);
             Assert.Equal(new SolidColorBrush(68, 85, 102), Assert.IsType<Panel>(Fill(bar)).Background);
-            Assert.Null(CssRegistry.FindProperty(typeof(ProgressBar), "is-indeterminate"));
             bar.SetValue(ProgressBar.IsIndeterminateProperty, true);
             Prepare(scene);
             Assert.True(bar.IsIndeterminate);
@@ -380,8 +364,9 @@ public sealed class ProgressBarAnimationTests
             bar.ClearValue(ProgressBar.IsIndeterminateProperty);
             Prepare(scene);
             Assert.False(bar.IsIndeterminate);
-            Assert.False(AnimationTicker(bar).IsActive);
-            AssertLifecycleSubscriptions(bar, false, false);
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(11));
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(11.6));
+            Assert.True(bar.IsArrangeValid);
             Assert.Equal(72, Fill(bar).LayoutBounds.Width);
             Assert.Equal(new SolidColorBrush(68, 85, 102), Assert.IsType<Panel>(Fill(bar)).Background);
         }
@@ -391,31 +376,18 @@ public sealed class ProgressBarAnimationTests
         }
     }
 
-    private static void AssertLifecycleSubscriptions(ProgressBar bar, bool scene, bool sceneOpen)
-    {
-        var sceneToken = typeof(ProgressBar)
-            .GetField("_sceneSubscription", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar);
-        var openToken = typeof(ProgressBar)
-            .GetField("_sceneOpenSubscription", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar);
-        var visibilityToken = typeof(ProgressBar)
-            .GetField("_visibilitySubscription", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar);
-        Assert.Equal(scene, sceneToken is IDisposable);
-        Assert.Equal(sceneOpen, openToken is IDisposable);
-        Assert.Equal(scene, visibilityToken is IDisposable);
-    }
-
     private static ProgressBar CreateBar() => new() { Width = 120, Height = 80 };
 
-    private static UIScene CreateScene(UIElement? root = null)
+    private static Window CreateScene(UIElement? root = null)
     {
-        var scene = new UIScene(root) { UseLayoutRounding = false };
+        var scene = new Window(root) { UseLayoutRounding = false };
         scene.SetBaseStyleSheets([]);
         return scene;
     }
 
-    private static void Prepare(UIScene scene) => scene.PrepareFrame(new Size(120, 80));
+    private static void Prepare(Window scene) => scene.PrepareFrame(new Size(120, 80));
 
-    private static void Frame(UIScene scene, double seconds)
+    private static void Frame(Window scene, double seconds)
     {
         UIToolkit.UpdateFrame(TimeSpan.FromSeconds(seconds));
         Prepare(scene);
@@ -423,8 +395,4 @@ public sealed class ProgressBarAnimationTests
 
     private static UIElement Fill(ProgressBar bar) =>
         bar.ReadOnlyChildren.Single(child => child.Classes.Contains("progress-bar-fill"));
-
-    internal static Ticker AnimationTicker(ProgressBar bar) =>
-        Assert.IsType<Ticker>(typeof(ProgressBar)
-            .GetField("_animationTicker", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bar));
 }

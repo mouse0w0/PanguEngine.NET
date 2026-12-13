@@ -61,18 +61,19 @@ public sealed class ToggleButtonTests
         button.Click += (_, _) => observed.Add(button.IsChecked);
         Assert.True(button.Focus());
 
-        manager.ProcessKeyDown(key, KeyModifiers.None);
-        manager.ProcessKeyDown(key, KeyModifiers.None, isRepeat: true);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(key, KeyModifiers.None, false);
+        windows.ProcessKeyDown(key, KeyModifiers.None, isRepeat: true);
         Assert.Equal(key == Key.Enter, button.IsChecked);
         Assert.Equal(key == Key.Enter ? 1 : 0, observed.Count);
         if (key == Key.Space)
             Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
-        manager.ProcessKeyUp(key, KeyModifiers.None);
-        manager.ProcessKeyUp(key, KeyModifiers.None);
+        windows.ProcessKeyUp(key, KeyModifiers.None, false);
+        windows.ProcessKeyUp(key, KeyModifiers.None, false);
 
         Assert.Equal(new[] { true }, observed);
-        manager.ProcessKeyDown(key, KeyModifiers.None);
-        manager.ProcessKeyUp(key, KeyModifiers.None);
+        windows.ProcessKeyDown(key, KeyModifiers.None, false);
+        windows.ProcessKeyUp(key, KeyModifiers.None, false);
         Assert.Equal(new[] { true, false }, observed);
         manager.Close();
     }
@@ -86,8 +87,8 @@ public sealed class ToggleButtonTests
 
         Click(manager, MouseButton.Right);
         Click(manager, MouseButton.Middle);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(90, 90), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(90, 90), MouseButton.Left, KeyModifiers.None);
 
         Assert.False(button.IsChecked);
         Assert.Equal(0, clicks);
@@ -104,13 +105,13 @@ public sealed class ToggleButtonTests
         var clicks = 0;
         button.Click += (_, _) => clicks++;
         Assert.True(button.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
         if (disable)
             button.IsEnabled = false;
         else
-            manager.CurrentScene!.ClearFocus();
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+            manager.CurrentMenu!.ClearFocus();
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         if (disable)
             Click(manager);
 
@@ -260,15 +261,15 @@ public sealed class ToggleButtonTests
         var button = new ToggleButton { Width = 80, Height = 32 };
         root.Children.Add(button);
         var manager = new UIManager();
-        manager.Open(new GameUIScene(root));
+        manager.Open(new GameMenu(root));
         manager.UpdateFrame(new Size(100, 100), 0);
         return (manager, button);
     }
 
     private static void Click(UIManager manager, MouseButton button = MouseButton.Left)
     {
-        manager.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None);
     }
 
     private sealed class BooleanModel : ObservableObject

@@ -6,7 +6,7 @@ namespace PanguEngine.UI;
 /// <remarks>
 /// The toolkit supplies the same absolute monotonic time to all tickers in a UI frame.
 /// Consumers manage their time baselines and decide when to start, stop, or resume their tasks.
-/// Scene and element lifecycle changes do not stop a ticker. Active registrations retain their callbacks.
+/// Window and element lifecycle changes do not stop a ticker. Active registrations retain their callbacks.
 /// Callback exceptions propagate immediately. Tickers must not be reused after toolkit shutdown.
 /// </remarks>
 public sealed class Ticker

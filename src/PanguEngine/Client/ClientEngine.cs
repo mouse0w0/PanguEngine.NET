@@ -275,7 +275,7 @@ public sealed class ClientEngine
             args => Game?.HandleCapturePointer(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);
         Input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, HandleToggleDebugInfo);
-        Ui.CurrentSceneChanged += OnCurrentSceneChanged;
+        Ui.CurrentMenuChanged += OnCurrentMenuChanged;
         Engine.ModManager.RunClientSetup();
         BlockModelManager = new BlockModelManager(
             Engine.ResourceManager,
@@ -331,7 +331,7 @@ public sealed class ClientEngine
             Thread.Sleep(1);
         }
 
-        Ui.CurrentSceneChanged -= OnCurrentSceneChanged;
+        Ui.CurrentMenuChanged -= OnCurrentMenuChanged;
         Ui.Destroy();
         Input.Destroy();
         Renderer.Destroy();
@@ -393,10 +393,10 @@ public sealed class ClientEngine
             Ui.Open(new MainMenu(this));
     }
 
-    private void OnCurrentSceneChanged(GameUIScene? oldScene, GameUIScene? newScene)
+    private void OnCurrentMenuChanged(GameMenu? oldMenu, GameMenu? newMenu)
     {
         if (Game is { IsPlaying: true, IntegratedServer: { } server })
-            server.IsPaused = newScene?.PausesGame == true;
+            server.IsPaused = newMenu?.PausesGame == true;
     }
 
     private InputHandling HandleTogglePause(InputActionEvent args)
@@ -404,14 +404,14 @@ public sealed class ClientEngine
         if (args.Phase != InputActionPhase.Started)
             return InputHandling.Pass;
 
-        switch (Ui.CurrentScene)
+        switch (Ui.CurrentMenu)
         {
             case MainMenu:
                 return InputHandling.Handled;
             case ConnectionMenu connection:
                 connection.Return();
                 return InputHandling.Handled;
-            case UIShowcaseScene showcase:
+            case UIShowcaseMenu showcase:
                 showcase.Return();
                 return InputHandling.Handled;
             case StatusMenu:
@@ -421,13 +421,13 @@ public sealed class ClientEngine
                 return InputHandling.Handled;
         }
 
-        if (Ui.CurrentScene is null && Game is { IsPlaying: true })
+        if (Ui.CurrentMenu is null && Game is { IsPlaying: true })
         {
             Ui.Open(new PauseMenu());
             return InputHandling.Handled;
         }
 
-        if (Ui.CurrentScene?.CloseOnEscape == true)
+        if (Ui.CurrentMenu?.CloseOnEscape == true)
         {
             Ui.Close();
             return InputHandling.Handled;
@@ -438,7 +438,7 @@ public sealed class ClientEngine
 
     private InputHandling HandleToggleDebugInfo(InputActionEvent args)
     {
-        if (args.Phase != InputActionPhase.Started || Game is not { IsPlaying: true } || Ui.CurrentScene is not null)
+        if (args.Phase != InputActionPhase.Started || Game is not { IsPlaying: true } || Ui.CurrentMenu is not null)
             return InputHandling.Pass;
 
         ((DebugInfoHud)Ui.Hud.Get(ResourceKey.Create("pangu", "debug_info"))).Toggle();

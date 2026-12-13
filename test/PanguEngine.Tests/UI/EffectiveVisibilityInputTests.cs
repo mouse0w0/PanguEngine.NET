@@ -13,7 +13,7 @@ public sealed class EffectiveVisibilityInputTests
         var root = new Panel();
         var child = new Panel { Focusable = true };
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var lostFocusCalls = 0;
         var effectiveCalls = 0;
         child.LostFocus += (_, _) =>
@@ -28,11 +28,11 @@ public sealed class EffectiveVisibilityInputTests
             if (!args.NewValue)
             {
                 Assert.Equal(1, lostFocusCalls);
-                Assert.Null(scene.FocusedNode);
+                Assert.Null(scene.FocusedElement);
                 root.Visibility = Visibility.Visible;
             }
         });
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
@@ -60,7 +60,7 @@ public sealed class EffectiveVisibilityInputTests
         var root = new Panel();
         var child = new Panel { Focusable = true };
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var lostFocusCalls = 0;
         var effectiveCalls = 0;
         child.LostFocus += (_, _) =>
@@ -72,7 +72,7 @@ public sealed class EffectiveVisibilityInputTests
         };
         using var subscription = root.Subscribe(UIElement.IsEffectivelyVisibleProperty,
             (_, _) => effectiveCalls++);
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
@@ -83,7 +83,7 @@ public sealed class EffectiveVisibilityInputTests
             Assert.Equal(0, effectiveCalls);
             Assert.True(child.IsEffectivelyVisible);
             Assert.False(child.IsFocused);
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
         }
         finally
         {

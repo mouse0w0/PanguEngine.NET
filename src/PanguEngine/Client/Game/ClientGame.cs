@@ -161,10 +161,10 @@ public sealed class ClientGame
         _input.StateInvalidated += SubmitCurrentInput;
         _engine.Ui.IsGameActive = true;
 
-        if (status is not null && ReferenceEquals(_engine.Ui.CurrentScene, status))
+        if (status is not null && ReferenceEquals(_engine.Ui.CurrentMenu, status))
             _engine.Ui.Close();
         if (IsPlaying && IntegratedServer is { } server)
-            server.IsPaused = _engine.Ui.CurrentScene?.PausesGame == true;
+            server.IsPaused = _engine.Ui.CurrentMenu?.PausesGame == true;
     }
 
     /// <summary>Replaces the current world and establishes its player and camera.</summary>

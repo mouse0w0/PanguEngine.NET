@@ -1,11 +1,13 @@
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Graphics;
+using PanguEngine.Input;
 using PanguEngine.Registries;
 using PanguEngine.Threading;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
+using PanguEngine.UI.Rendering;
 using static PanguEngine.Tests.UI.TestThread;
 using CursorShape = PanguEngine.Windowing.CursorShape;
 
@@ -19,22 +21,22 @@ public sealed class UIManagerTests
     public void PointerCursorFollowsOnlyTheCurrentSceneAcrossItsLifecycle()
     {
         var manager = new UIManager();
-        var first = new GameUIScene(new Panel { Cursor = CursorShape.Hand });
-        var second = new GameUIScene(new Panel { Cursor = CursorShape.Crosshair });
+        var first = new GameMenu(new Panel { Cursor = CursorShape.Hand });
+        var second = new GameMenu(new Panel { Cursor = CursorShape.Crosshair });
         var notifications = 0;
         CursorShape? sceneChangeCursor = null;
-        manager.CurrentSceneChanged += (_, _) => sceneChangeCursor = manager.PointerCursor;
-        manager.PointerCursorChanged += (sender, _) =>
+        manager.CurrentMenuChanged += (_, _) => sceneChangeCursor = manager.Windows.PointerCursor;
+        manager.Windows.PointerCursorChanged += (sender, _) =>
         {
-            Assert.Same(manager, sender);
+            Assert.Same(manager.Windows, sender);
             notifications++;
         };
         manager.Open(first);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.SynchronizePointerPosition(new Point(5, 5));
-        Assert.Equal(CursorShape.Hand, manager.PointerCursor);
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
+        Assert.Equal(CursorShape.Hand, manager.Windows.PointerCursor);
         var beforeEqualUpdate = notifications;
-        manager.SynchronizePointerPosition(new Point(6, 5));
+        manager.Windows.SynchronizePointerPosition(new Point(6, 5));
         Assert.Equal(beforeEqualUpdate, notifications);
 
         var beforeSceneSwitch = notifications;
@@ -43,13 +45,17 @@ public sealed class UIManagerTests
         Assert.Equal(beforeSceneSwitch, notifications);
         Assert.Equal(CursorShape.Arrow, sceneChangeCursor);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.SynchronizePointerPosition(new Point(5, 5));
-        Assert.Equal(CursorShape.Crosshair, manager.PointerCursor);
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
+        Assert.Equal(CursorShape.Crosshair, manager.Windows.PointerCursor);
+        first.FillSurface = false;
+        first.Position = new Point(50, 50);
+        first.Size = new Size(40, 40);
+        first.Show();
+        manager.UpdateFrame(new Size(100, 100), 0);
         var beforeOldSceneChanges = notifications;
-        first.Open();
-        first.PrepareFrame(new Size(100, 100));
         first.ProcessPointerMoved(new Point(5, 5));
-        Assert.Equal(CursorShape.Crosshair, manager.PointerCursor);
+        Assert.Equal(CursorShape.Hand, first.PointerCursor);
+        Assert.Equal(CursorShape.Crosshair, manager.Windows.PointerCursor);
         Assert.Equal(beforeOldSceneChanges, notifications);
         first.Close();
 
@@ -57,20 +63,19 @@ public sealed class UIManagerTests
         sceneChangeCursor = null;
         manager.Close();
         Assert.Equal(beforeClose, notifications);
-        Assert.Equal(CursorShape.Arrow, manager.PointerCursor);
+        Assert.Equal(CursorShape.Arrow, manager.Windows.PointerCursor);
         Assert.Equal(CursorShape.Arrow, sceneChangeCursor);
         manager.Open(second);
-        manager.UpdateFrame(new Size(100, 100), 0);
         var beforeReopenedHover = notifications;
-        manager.SynchronizePointerPosition(new Point(5, 5));
-        Assert.Equal(CursorShape.Crosshair, manager.PointerCursor);
+        manager.UpdateFrame(new Size(100, 100), 0);
+        Assert.Equal(CursorShape.Crosshair, manager.Windows.PointerCursor);
         Assert.True(notifications > beforeReopenedHover);
         var beforeDestroy = notifications;
         sceneChangeCursor = null;
         manager.Destroy();
-        manager.SynchronizePointerPosition(new Point(5, 5));
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
         Assert.Equal(beforeDestroy, notifications);
-        Assert.Equal(CursorShape.Arrow, manager.PointerCursor);
+        Assert.Equal(CursorShape.Arrow, manager.Windows.PointerCursor);
         Assert.Equal(CursorShape.Arrow, sceneChangeCursor);
     }
 
@@ -79,54 +84,1374 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var firstRoot = new Panel { Cursor = CursorShape.Hand };
-        var first = new GameUIScene(firstRoot);
-        var second = new GameUIScene(new Panel { Cursor = CursorShape.Crosshair });
+        var first = new GameMenu(firstRoot);
+        var second = new GameMenu(new Panel { Cursor = CursorShape.Crosshair });
         manager.Open(first);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.SynchronizePointerPosition(new Point(5, 5));
-        manager.PointerCursorChanged += (_, _) =>
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
+        manager.Windows.PointerCursorChanged += (_, _) =>
         {
-            if (ReferenceEquals(manager.CurrentScene, first))
+            if (ReferenceEquals(manager.CurrentMenu, first))
                 manager.Open(second);
         };
 
         firstRoot.Cursor = CursorShape.Wait;
 
-        Assert.Same(second, manager.CurrentScene);
+        Assert.Same(second, manager.CurrentMenu);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.SynchronizePointerPosition(new Point(5, 5));
-        Assert.Equal(CursorShape.Crosshair, manager.PointerCursor);
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
+        Assert.Equal(CursorShape.Crosshair, manager.Windows.PointerCursor);
         manager.Destroy();
     }
 
     [Fact]
-    public void ManagerStartsWithoutScene()
+    public void WindowMeasuresContentAndPublishesActualBoundsSeparatelyFromRequests()
+    {
+        var ui = new UIManager();
+        var content = new Panel { Width = 24, Height = 12 };
+        var window = new Window(content);
+        var changes = new List<Rect>();
+        using var subscription = window.Subscribe(Window.BoundsProperty, (_, args) => changes.Add(args.NewValue));
+        Assert.True(Window.BoundsProperty.IsReadOnly);
+        window.Show();
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(0, 0, 24, 12), Assert.Single(changes));
+        Assert.Null(window.Size);
+        Assert.Null(window.Position);
+
+        window.Position = new Point(10.2, 15.2);
+        window.Size = new Size(50.2, 30.2);
+        Assert.Single(changes);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(10, 15, 51, 31), window.Bounds);
+        Assert.Equal(new Point(10.2, 15.2), window.Position);
+        Assert.Equal(new Size(50.2, 30.2), window.Size);
+        content.Width = 36;
+        window.ClearValue(Window.SizeProperty);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(10, 15, 36, 12), window.Bounds);
+        window.Position = null;
+        window.Content = null;
+        window.Size = new Size(30, 10);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(0, 0, 30, 10), window.Bounds);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void FillSurfaceFollowsTheViewportAndRestoresRequestedGeometryWithoutChangingFocus()
+    {
+        var ui = new UIManager();
+        var content = new TestNode();
+        var tool = new Window(content) { Position = new Point(10, 15), Size = new Size(50, 30) };
+        var changes = new List<bool>();
+        using var subscription = tool.Subscribe(Window.FillSurfaceProperty, (_, args) => changes.Add(args.NewValue));
+        tool.Show();
+        var active = new Window();
+        active.Show();
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(10, 15, 50, 30), tool.Bounds);
+
+        tool.FillSurface = true;
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(ui.Surface.Bounds, tool.Bounds);
+        Assert.Equal(new Size(200, 120), content.LastMeasureConstraint);
+        Assert.Equal(new Point(10, 15), tool.Position);
+        Assert.Equal(new Size(50, 30), tool.Size);
+        tool.Position = new Point(6, 8);
+        ui.Surface.Scale = 2;
+        ui.UpdateFrame(new Size(301, 181), 0);
+        Assert.Equal(new Rect(0, 0, 150.5, 90.5), tool.Bounds);
+        Assert.Equal(tool.Bounds.Size, content.LastArrangeSize);
+        Assert.Null(ui.Windows.BackgroundWindow);
+        Assert.Same(active, ui.Windows.FocusedWindow);
+
+        tool.FillSurface = false;
+        ui.UpdateFrame(new Size(301, 181), 0);
+        Assert.Equal(new Rect(6, 8, 50, 30), tool.Bounds);
+        Assert.Equal([true, false], changes);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void PopupPositionOverridesAnchorAndKeepsRequestedGeometryAcrossSurfaceChanges()
+    {
+        var ui = new UIManager();
+        var anchor = new Panel();
+        var owner = new Window(anchor) { Position = new Point(10, 20), Size = new Size(40, 20) };
+        owner.Show();
+        var popup = new Popup
+        {
+            Content = new Panel { Width = 16, Height = 12 },
+            Position = new Point(80, 60),
+            Size = new Size(50, 30)
+        };
+        popup.Show(anchor, new Point(3, 4));
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Rect(50, 50, 50, 30), popup.Bounds);
+        ui.UpdateFrame(new Size(40, 20), 0);
+        Assert.Equal(new Rect(0, 0, 40, 20), popup.Bounds);
+        Assert.Equal(new Point(80, 60), popup.Position);
+        Assert.Equal(new Size(50, 30), popup.Size);
+        owner.Position = new Point(30, 40);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(80, 60, 50, 30), popup.Bounds);
+        popup.FillSurface = true;
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(ui.Surface.Bounds, popup.Bounds);
+        popup.FillSurface = false;
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(80, 60, 50, 30), popup.Bounds);
+        popup.Position = null;
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(33, 44, 50, 30), popup.Bounds);
+        popup.Size = null;
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(33, 44, 16, 12), popup.Bounds);
+        popup.Close();
+        popup.Show(anchor);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Rect(30, 60, 16, 12), popup.Bounds);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void WindowInstanceUsesTheAttachedSurfaceUntilClosedAndCanReopen()
     {
         var manager = new UIManager();
+        try
+        {
+            var editor = new Button();
+            var window = new Window(editor) { Position = new Point(2, 4), Size = new Size(30, 20) };
+            var surfaces = new List<Surface?>();
+            var visibility = new List<bool>();
+            using var observeSurface =
+                window.Subscribe(Window.SurfaceProperty, (_, args) => surfaces.Add(args.NewValue));
+            using var observeVisibility =
+                window.Subscribe(Window.IsVisibleProperty, (_, args) => visibility.Add(args.NewValue));
 
-        Assert.Null(manager.CurrentScene);
-        Assert.NotNull(manager.Hud);
+            window.Show();
+            Assert.Same(manager.Surface, window.Surface);
+            Assert.Same(window, UIToolkit.WindowManager.FocusedWindow);
+            Assert.True(editor.Focus());
+            window.Hide();
+            Assert.True(window.IsOpen);
+            Assert.Same(manager.Surface, window.Surface);
+            Assert.Null(manager.Windows.FocusedWindow);
+            Assert.False(editor.IsFocused);
+            window.Show();
+            Assert.True(editor.IsFocused);
+            window.Close();
+            Assert.Null(window.Surface);
+            Assert.Same(window, editor.Window);
+            window.Show();
+            Assert.Null(window.FocusedElement);
+            Assert.Equal([manager.Surface, null, manager.Surface], surfaces);
+            Assert.Equal([true, false, true, false, true], visibility);
+        }
+        finally
+        {
+            manager.Destroy();
+        }
+    }
+
+    [Fact]
+    public void ToolPopupRemainsFocusedWhenTheMainMenuChanges()
+    {
+        var manager = new UIManager();
+        try
+        {
+            var first = new GameMenu();
+            manager.Open(first);
+            var anchor = new Button();
+            var tool = new Window(anchor);
+            tool.Show();
+            Assert.True(anchor.Focus());
+            var option = new Button();
+            var popup = new Popup { Content = option };
+            manager.Windows.OpenPopup(popup, anchor, option);
+            var second = new GameMenu();
+            manager.Open(second);
+
+            Assert.False(first.IsOpen);
+            Assert.Same(second, manager.CurrentMenu);
+            Assert.Same(popup, manager.Windows.FocusedWindow);
+            Assert.Same(option, popup.FocusedElement);
+            Assert.Same(tool.Surface, popup.Surface);
+            popup.Close();
+            Assert.True(anchor.IsFocused);
+            tool.Close();
+            Assert.Same(second, manager.Windows.FocusedWindow);
+        }
+        finally
+        {
+            manager.Destroy();
+        }
+    }
+
+    [Fact]
+    public void MenuPresentationIsIndependentOfGameUpdatesAndBackgroundRegistration()
+    {
+        var ui = new UIManager();
+        try
+        {
+            var current = new GameMenu();
+            var bounds = new Rect(8, 6, 32, 20);
+            var updates = 0;
+            var candidate = new RecordingScene(new Panel())
+            {
+                Position = new Point(bounds.X, bounds.Y), Size = bounds.Size,
+                FrameAction = _ => updates++
+            };
+            ui.Open(current);
+            candidate.Show();
+            ui.UpdateFrame(new Size(200, 100), 0);
+            Assert.Same(current, ui.CurrentMenu);
+            Assert.Same(current, UIToolkit.WindowManager.BackgroundWindow);
+            Assert.Equal(ui.Surface.Bounds, current.Bounds);
+            Assert.Same(candidate, ui.Windows.FocusedWindow);
+            Assert.Equal(ui.Surface.Bounds, candidate.Bounds);
+            candidate.FillSurface = false;
+            ui.UpdateFrame(new Size(200, 100), 0);
+            Assert.Equal(bounds, candidate.Bounds);
+            Assert.Equal(0, updates);
+            Assert.True(ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false));
+            candidate.Hide();
+            Assert.Same(current, ui.Windows.FocusedWindow);
+            candidate.Close();
+
+            ui.Open(candidate);
+            Assert.Same(candidate, ui.CurrentMenu);
+            ui.UpdateFrame(new Size(200, 100), 0);
+            Assert.Equal(bounds, candidate.Bounds);
+            Assert.Equal(1, updates);
+            candidate.FillSurface = true;
+            ui.Surface.Scale = 2;
+            ui.UpdateFrame(new Size(300, 180), 0);
+            Assert.Equal(new Rect(0, 0, 150, 90), candidate.Bounds);
+            Assert.Equal(2, updates);
+            Assert.False(ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false));
+            candidate.Close();
+            Assert.Null(ui.CurrentMenu);
+            Assert.Null(ui.Windows.BackgroundWindow);
+            Assert.True(ui.Windows.Hosts(ui.Surface));
+            ui.UpdateFrame(new Size(320, 200), 0);
+            Assert.Equal(new Size(320, 200), ui.Surface.OutputSize);
+        }
+        finally
+        {
+            ui.Destroy();
+        }
+    }
+
+    [Fact]
+    public void BackgroundRetainsItsOwnBoundsAndActivatingItDoesNotCoverRegularWindows()
+    {
+        var windows = UIToolkit.WindowManager;
+        var surface = windows.CreateSurface();
+        surface.Resize(new Size(200, 100));
+        var bounds = new Rect(10, 10, 100, 60);
+        var background = new Window(new Panel()) { Position = new Point(bounds.X, bounds.Y), Size = bounds.Size };
+        var tool = new Window(new Button()) { Position = new Point(20, 20), Size = new Size(40, 30) };
+        var child = new Window();
+        try
+        {
+            windows.SetBackgroundWindow(background);
+            child.Show(background);
+            tool.Show();
+            background.Activate();
+            windows.PrepareFrame();
+            Assert.Equal(bounds, background.Bounds);
+            Assert.Same(background, windows.FocusedWindow);
+            var point = new Point(25, 25);
+            windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+            Assert.Same(tool, windows.FocusedWindow);
+
+            var outside = new Point(150, 80);
+            windows.ProcessPointerPressed(outside, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(outside, MouseButton.Left, KeyModifiers.None);
+            Assert.Null(windows.FocusedWindow);
+            tool.Activate();
+
+            windows.SetBackgroundWindow(new Window());
+            Assert.False(background.IsOpen);
+            Assert.False(child.IsOpen);
+            Assert.Same(tool, windows.FocusedWindow);
+            tool.Close();
+            Assert.Same(windows.BackgroundWindow, windows.FocusedWindow);
+            windows.SetBackgroundWindow(null);
+            Assert.Null(windows.FocusedWindow);
+        }
+        finally
+        {
+            windows.DetachSurface();
+        }
+    }
+
+    [Fact]
+    public void OwnedWindowsKeepTheirVisibilityIntentAndCloseFromTheLeaves()
+    {
+        var ui = new UIManager();
+        var owner = new Window();
+        var child = new Window();
+        var anchor = new Button();
+        var detail = new Window(anchor);
+        var hidden = new Window();
+        var popup = new Popup { Content = new Button() };
+        var changes = new List<Window?>();
+        Assert.True(Window.OwnerProperty.IsReadOnly);
+        using var observe = child.Subscribe(Window.OwnerProperty, (_, args) =>
+        {
+            Assert.Same(args.NewValue, child.Owner);
+            Assert.Same(args.NewValue?.Surface, child.Surface);
+            Assert.Equal(args.NewValue is not null, owner.OwnedWindows.Contains(child));
+            changes.Add(args.NewValue);
+        });
+        ui.Windows.Show(owner);
+        child.Show(owner);
+        detail.Show(child);
+        hidden.Show(owner);
+        hidden.Hide();
+        ui.Windows.OpenPopup(popup, anchor);
+        Assert.Same(detail, popup.Owner);
+        Assert.Same(anchor, popup.Anchor);
+        Assert.Same(popup, Assert.Single(detail.OwnedWindows));
+        Assert.Same(ui.Surface, detail.Surface);
+
+        owner.Hide();
+        Assert.False(popup.IsOpen);
+        Assert.Null(popup.Owner);
+        Assert.Null(popup.Anchor);
+        Assert.Empty(detail.OwnedWindows);
+        Assert.True(detail.IsOpen);
+        Assert.False(detail.IsVisible);
+        Assert.False(child.IsVisible);
+        Assert.Null(ui.Windows.FocusedWindow);
+        owner.Show();
+        Assert.True(child.IsVisible);
+        Assert.True(detail.IsVisible);
+        Assert.False(hidden.IsVisible);
+        Assert.False(popup.IsOpen);
+        owner.Hide();
+        detail.Hide();
+        owner.Show();
+        Assert.False(detail.IsVisible);
+
+        var closed = new List<Window>();
+        foreach (var window in new[] { owner, child, detail })
+        {
+            window.Subscribe(Window.IsOpenProperty, (_, args) =>
+            {
+                if (!args.NewValue)
+                    closed.Add(window);
+            });
+        }
+
+        owner.Close();
+        Assert.Equal([detail, child, owner], closed);
+        Assert.Equal([owner, null], changes);
+        Assert.Empty(owner.OwnedWindows);
+        Assert.Empty(child.OwnedWindows);
+        Assert.False(hidden.IsOpen);
+        Assert.Null(detail.Surface);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void OwnerCannotCoverChildOrBeReplacedWhileChildIsOpen()
+    {
+        var ui = new UIManager();
+        var owner = new Window(new Button()) { Size = new Size(80, 80) };
+        var child = new Window(new Button()) { Position = new Point(20, 20), Size = new Size(60, 60) };
+        var other = new Window();
+        ui.Windows.Show(owner);
+        child.Show(owner);
+        ui.Windows.Show(other);
+        Assert.Throws<InvalidOperationException>(() => child.Show(other));
+        Assert.Same(owner, child.Owner);
+        owner.Activate();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        ui.Windows.ProcessPointerPressed(new Point(30, 30), MouseButton.Left, KeyModifiers.None);
+        ui.Windows.ProcessPointerReleased(new Point(30, 30), MouseButton.Left, KeyModifiers.None);
+        Assert.Same(child, ui.Windows.FocusedWindow);
+        other.Activate();
+        child.Activate();
+        child.Close();
+        Assert.Same(owner, ui.Windows.FocusedWindow);
+        child.Show(other);
+        Assert.Same(other, child.Owner);
+        Assert.Empty(owner.OwnedWindows);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void TopMostChangesDrawingAndHoverWithoutTakingKeyboardFocus()
+    {
+        var ui = new UIManager();
+        var draws = new List<string>();
+        var size = new Size(60, 40);
+        var pin = new TestNode { DrawAction = _ => draws.Add("pin") };
+        var editor = new TestNode { Focusable = true, DrawAction = _ => draws.Add("editor") };
+        var tool = new Window(pin) { Size = size };
+        var active = new Window(editor) { Size = size };
+        var changes = new List<bool>();
+        using var subscription = tool.Subscribe(Window.TopMostProperty, (_, args) => changes.Add(args.NewValue));
+        Assert.False(tool.TopMost);
+        tool.Show();
+        active.Show();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        Assert.True(editor.Focus());
+        ui.Windows.ProcessPointerMoved(new Point(10, 10));
+        Assert.True(editor.IsHovered);
+
+        tool.TopMost = true;
+        tool.TopMost = true;
+        Assert.True(pin.IsHovered);
+        Assert.False(editor.IsHovered);
+        Assert.True(editor.IsFocused);
+        active.Activate();
+        ui.AppendDrawCommands(new DrawCommandList());
+        Assert.Equal(["editor", "pin"], draws);
+
+        tool.TopMost = false;
+        Assert.True(editor.IsHovered);
+        Assert.True(editor.IsFocused);
+        Assert.Equal([true, false], changes);
+        draws.Clear();
+        ui.AppendDrawCommands(new DrawCommandList());
+        Assert.Equal(["pin", "editor"], draws);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void TopMostBranchesKeepOwnerOrderAndLocalSettingsAcrossActivationAndReopening()
+    {
+        var ui = new UIManager();
+        var size = new Size(60, 40);
+        var owner = new Window(new Button()) { Size = size, TopMost = true };
+        var child = new Window(new Button()) { Size = size };
+        var peer = new Window(new Button()) { Size = size, TopMost = true };
+        var regular = new Window(new Button()) { Size = size };
+        owner.Show();
+        child.Show(owner);
+        peer.Show();
+        regular.Show();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        var temporary = new Window();
+        temporary.Show();
+        temporary.Close();
+        Assert.Same(peer, ui.Windows.FocusedWindow);
+        regular.Activate();
+        ClickAndExpect(peer);
+        owner.Activate();
+        regular.Activate();
+        ClickAndExpect(child);
+        Assert.False(child.TopMost);
+
+        child.TopMost = true;
+        owner.TopMost = false;
+        regular.Activate();
+        regular.Close();
+        Assert.Same(child, ui.Windows.FocusedWindow);
+        child.TopMost = false;
+        ClickAndExpect(peer);
+        peer.Hide();
+        Assert.Same(child, ui.Windows.FocusedWindow);
+        owner.TopMost = true;
+        child.Close();
+        child.Show();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        ClickAndExpect(owner);
+        ui.Destroy();
+
+        void ClickAndExpect(Window expected)
+        {
+            var point = new Point(10, 10);
+            ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            ui.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+            Assert.Same(expected, ui.Windows.FocusedWindow);
+        }
+    }
+
+    [Fact]
+    public void MenuSwitchClosesOwnedWindowsAndPreservesIndependentTools()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        var independent = new Window();
+        var child = new Window();
+        ui.Open(menu);
+        child.Show(menu);
+        ui.Windows.Show(independent);
+        ui.Open(new GameMenu());
+        Assert.False(child.IsOpen);
+        Assert.Null(child.Owner);
+        Assert.True(independent.IsOpen);
+        Assert.Same(independent, ui.Windows.FocusedWindow);
+        Assert.Throws<InvalidOperationException>(() => child.Show(menu));
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void HudCannotHostAnInteractivePopup()
+    {
+        var manager = new UIManager();
+        var hud = manager.Hud.Window;
+        var popup = new Popup { Content = new Button() };
+        Assert.Throws<InvalidOperationException>(() => manager.Windows.OpenPopup(popup, hud.Content!));
+        Assert.Null(manager.Windows.FocusedWindow);
+        Assert.False(popup.IsOpen);
         manager.Destroy();
     }
 
     [Fact]
-    public void CurrentSceneOperationsKeepHudMounted()
+    public void PopupUsesTheAnchorsWindowAtEachOpening()
+    {
+        var ui = new UIManager();
+        var anchor = new Button();
+        var popup = new Popup { Content = new Button() };
+        Assert.Throws<InvalidOperationException>(() => popup.Show(anchor));
+
+        var source = new Panel { Children = { anchor } };
+        var tool = new Window(source) { Position = new Point(20, 10), Size = new Size(80, 60) };
+        var target = new Panel();
+        var menu = new GameMenu(target);
+        ui.Open(menu);
+        tool.Show();
+        var position = new Point(5, 15);
+        popup.Show(anchor, position, popup.Content);
+        Assert.Same(tool, popup.Owner);
+        Assert.Same(anchor, popup.Anchor);
+        Assert.Equal(position, popup.AnchorPosition);
+        Assert.Same(popup.Content, popup.FocusedElement);
+
+        target.Children.Add(anchor);
+        ui.UpdateFrame(new Size(200, 100), 0);
+        Assert.False(popup.IsOpen);
+        Assert.Null(popup.Owner);
+        Assert.Null(popup.Anchor);
+        Assert.Null(popup.AnchorPosition);
+        Assert.Empty(tool.OwnedWindows);
+
+        popup.Show(anchor);
+        Assert.Same(menu, popup.Owner);
+        Assert.Same(popup, Assert.Single(menu.OwnedWindows));
+        Assert.Null(popup.AnchorPosition);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void PopupFollowsScrolledOwnerBeyondTheScrollViewport()
     {
         var manager = new UIManager();
-        var hudRoot = new TestNode();
+        var trigger = new Button { Width = 30, Height = 20 };
+        var content = new Canvas { Width = 50, Height = 100 };
+        Canvas.SetTop(trigger, 20);
+        content.Children.Add(trigger);
+        var viewport = new ScrollView
+        {
+            Width = 50,
+            Height = 40,
+            BorderThickness = Thickness.Zero,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = content
+        };
+        var page = new Canvas();
+        page.Children.Add(viewport);
+        var option = new Button { Width = 40, Height = 20 };
+        var popup = new Popup { Content = option };
+        var selections = 0;
+        option.Click += (_, _) => selections++;
+        var scene = new GameMenu(page);
+        trigger.Click += (_, _) => popup.Show(trigger);
+        manager.Open(scene);
+        manager.UpdateFrame(new Size(100, 100), 0);
+        viewport.ScrollTo(0, 10);
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        manager.Windows.ProcessPointerPressed(new Point(10, 15), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(10, 15), MouseButton.Left, KeyModifiers.None);
+        Assert.True(popup.IsOpen);
+        manager.UpdateFrame(new Size(100, 100), 0);
+        viewport.ScrollTo(0, 0);
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        manager.Windows.ProcessPointerPressed(new Point(10, 55), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(10, 55), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(1, selections);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void ClickOnRoundedPopupEdgeDismissesWithoutActivatingPageButton()
+    {
+        var manager = new UIManager();
+        var button = new Button();
+        var pageClicks = 0;
+        button.Click += (_, _) => pageClicks++;
+        var popup = new Popup
+        {
+            Content = new Button { Width = 20, Height = 20 }
+        };
+        manager.Surface.Scale = 2;
+        manager.Open(new GameMenu(button));
+        manager.Windows.OpenPopup(popup, button, new Point(5.125, 10));
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        var position = new Point(50, 30);
+        Assert.True(manager.Windows.ProcessPointerPressed(position, MouseButton.Left, KeyModifiers.None));
+        manager.Windows.ProcessPointerReleased(position, MouseButton.Left, KeyModifiers.None);
+
+        Assert.False(popup.IsOpen);
+        Assert.Equal(0, pageClicks);
+
+        manager.Windows.ProcessPointerPressed(position, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(position, MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(1, pageClicks);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void PopupScrollViewCanScrollAfterBeingConstrainedByWindowEdge()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        var view = new ScrollView { Width = 40, Content = new Panel { Height = 80 } };
+        var popup = new Popup { Content = view };
+        manager.Open(new GameMenu(owner));
+        manager.Windows.OpenPopup(popup, owner, new Point(0, 50));
+
+        manager.UpdateFrame(new Size(100, 100), 0);
+        view.ScrollTo(0, 20);
+
+        Assert.True(view.Offset.Y > 0);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void PopupCommandsInWrappedRowsRemainClickable()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        var content = new WrapPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new Button { Width = 40, Height = 20 });
+        var second = new Button { Width = 40, Height = 20 };
+        content.Children.Add(second);
+        var activations = 0;
+        second.Click += (_, _) => activations++;
+        var popup = new Popup { Content = content };
+        manager.Open(new GameMenu(owner));
+        manager.Windows.OpenPopup(popup, owner, new Point(50, 80));
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        manager.Windows.ProcessPointerPressed(new Point(55, 65), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(55, 65), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(1, activations);
+        manager.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PopupStaysAboveAnOverlappingWindowShownAfterItOpens(bool topMost)
+    {
+        var manager = new UIManager();
+        var owner = new TestNode { DrawAction = DrawRectangle };
+        var overlay = new TestNode
+        {
+            Width = 20,
+            Height = 20,
+            DrawAction = context => context.FillRectangle(new Rect(0, 0, 10, 10), Color.Black)
+        };
+        var popup = new Popup { Content = overlay };
+        var toolContent = new TestNode
+        {
+            Width = 20,
+            Height = 20,
+            DrawAction = context => context.FillRectangle(new Rect(0, 0, 10, 10), Color.Red)
+        };
+        var tool = new Window(toolContent) { Size = new Size(20, 20), TopMost = topMost };
+        var pointerEvents = new List<string>();
+        toolContent.PointerPressed += (_, _) => pointerEvents.Add("tool press");
+        toolContent.PointerReleased += (_, _) => pointerEvents.Add("tool release");
+        overlay.PointerPressed += (_, _) => pointerEvents.Add("popup press");
+        overlay.PointerReleased += (_, _) => pointerEvents.Add("popup release");
+        manager.Open(new GameMenu(owner));
+        manager.Windows.OpenPopup(popup, owner, Point.Zero);
+        manager.Windows.Show(tool);
+        tool.TopMost = !topMost;
+        tool.TopMost = topMost;
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        var commands = new DrawCommandList();
+        manager.AppendDrawCommands(commands);
+
+        Assert.Collection(commands.OfType<FillRectangleCommand>(),
+            page => Assert.Equal(Color.White, page.Color),
+            toolFill => Assert.Equal(Color.Red, toolFill.Color),
+            popupFill => Assert.Equal(Color.Black, popupFill.Color));
+
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(["popup press", "popup release"], pointerEvents);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void RegularWindowDrawingUsesItsScaledAndClippedOutputRectangle()
+    {
+        var manager = new UIManager();
+        var content = new TestNode
+        {
+            DrawAction = context => context.FillRectangle(new Rect(0, 0, 20, 20), Color.White)
+        };
+        var window = new Window(content) { Position = new Point(10, 8), Size = new Size(12, 10) };
+        manager.Surface.Scale = 1.5;
+        manager.Open(new GameMenu(new TestNode()));
+        manager.Windows.Show(window);
+        manager.UpdateFrame(new Size(96, 72), 0);
+        var commands = new DrawCommandList();
+        manager.AppendDrawCommands(commands);
+        var builder = new DrawBuilder();
+
+        builder.Build(commands, 96, 72);
+
+        Assert.Equal(15f, builder.Vertices[0].X);
+        Assert.Equal(12f, builder.Vertices[0].Y);
+        Assert.Equal(33f, builder.Vertices[2].X);
+        Assert.Equal(27f, builder.Vertices[2].Y);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void RemovingPopupOwnerDuringHoverClosesPopupAndLeavesThePageDrawable()
+    {
+        var manager = new UIManager();
+        var owner = new Button { Height = 20, VerticalAlignment = VerticalAlignment.Top };
+        var focusTarget = new TestNode { Focusable = true };
+        var pageDraws = 0;
+        focusTarget.DrawAction = _ => pageDraws++;
+        var page = new Panel();
+        page.Children.Add(focusTarget);
+        page.Children.Add(owner);
+        manager.Open(new GameMenu(page));
+        Assert.True(focusTarget.Focus());
+        focusTarget.GotFocus += (_, _) => focusTarget.Width = 30;
+        var option = new Button { Width = 25, Height = 25 };
+        option.PointerEntered += (_, _) => page.Children.Remove(owner);
+        var popup = new Popup { Content = option };
+        manager.Windows.OpenPopup(popup, owner);
+        manager.Windows.SynchronizePointerPosition(new Point(5, 25));
+
+        manager.UpdateFrame(new Size(100, 100), 0);
+        manager.AppendDrawCommands(new DrawCommandList());
+
+        Assert.False(popup.IsOpen);
+        Assert.True(focusTarget.IsFocused);
+        Assert.Equal(1, pageDraws);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void OpeningPopupDuringPressStateChangeDoesNotRefocusThePage()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        var page = new GameMenu(owner);
+        manager.Open(page);
+        manager.UpdateFrame(new Size(100, 100), 0);
+        var option = new Button();
+        var popup = new Popup { Content = option };
+        using var subscription = owner.Subscribe(Control.IsPressedProperty, (_, args) =>
+        {
+            if (args.NewValue)
+                manager.Windows.OpenPopup(popup, owner, option);
+        });
+
+        manager.Windows.ProcessPointerPressed(new Point(10, 10), MouseButton.Left, KeyModifiers.None);
+
+        Assert.True(option.IsFocused);
+        Assert.Null(page.FocusedElement);
+        Assert.False(owner.IsPressed);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void PopupRechecksInitialFocusAfterTheOwnerLosesFocus()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        manager.Open(new GameMenu(owner));
+        Assert.True(owner.Focus());
+        var option = new Button();
+        var popup = new Popup { Content = option };
+        owner.LostFocus += (_, _) => popup.Content = new Panel();
+
+        Assert.Throws<InvalidOperationException>(() => manager.Windows.OpenPopup(popup, owner, option));
+
+        Assert.False(popup.IsOpen);
+        Assert.Null(option.Window);
+        Assert.Same(manager.CurrentMenu, manager.Windows.FocusedWindow);
+        Assert.True(owner.IsFocused);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void ChangingContentClosesTheOwnedPopupWithoutClosingTheWindow()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        manager.Open(new GameMenu(owner));
+        var menu = manager.CurrentMenu!;
+        var popup = new Popup { Content = new Button() };
+        manager.Windows.OpenPopup(popup, owner);
+        var replacement = new Button();
+        menu.Content = replacement;
+
+        Assert.False(popup.IsOpen);
+        Assert.Null(owner.Window);
+        Assert.Same(menu, replacement.Window);
+        Assert.Same(menu, manager.Windows.FocusedWindow);
+        Assert.True(menu.IsOpen);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void PopupReflowsAgainstTheSurfaceWhenItsScaleChanges()
+    {
+        var manager = new UIManager();
+        var owner = new Button();
+        var popup = new Popup { Content = new Panel { Width = 20, Height = 20 } };
+        manager.Open(new GameMenu(owner) { UseLayoutRounding = false });
+        manager.Windows.OpenPopup(popup, owner, new Point(40, 40));
+        manager.UpdateFrame(new Size(100, 100), 0);
+        Assert.Equal(new Rect(40, 40, 20, 20), popup.Bounds);
+
+        manager.Surface.Scale = 2;
+        manager.UpdateFrame(new Size(100, 100), 0);
+        Assert.Same(manager.Surface, popup.Surface);
+        Assert.Equal(new Rect(0, 0, 50, 50), manager.Surface.Bounds);
+        Assert.Equal(new Rect(20, 20, 20, 20), popup.Bounds);
+        Assert.Equal(new Point(40, 40), popup.AnchorPosition);
+        Assert.False(popup.UseLayoutRounding);
+        popup.Close();
+        Assert.True(popup.UseLayoutRounding);
+        manager.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingPopupRestoresOriginalFocusOnlyAfterTheLastPopupCloses(bool removeOriginalFocus)
+    {
+        var manager = new UIManager();
+        var button = new Button();
+        var anchor = new Button();
+        var root = new Panel();
+        root.Children.Add(button);
+        root.Children.Add(anchor);
+        var page = new GameMenu(root);
+        manager.Open(page);
+        Assert.True(button.Focus());
+        var firstOption = new Button();
+        var first = new Popup { Content = firstOption };
+        var nextOption = new Button();
+        var next = new Popup { Content = nextOption };
+        var focusRestorations = 0;
+        button.GotFocus += (_, _) => focusRestorations++;
+
+        manager.Windows.OpenPopup(first, anchor, firstOption);
+        Assert.Same(firstOption, first.FocusedElement);
+        Assert.Null(page.FocusedElement);
+
+        manager.Windows.OpenPopup(next, anchor, nextOption);
+        Assert.False(first.IsOpen);
+        Assert.Same(nextOption, next.FocusedElement);
+        Assert.Equal(0, focusRestorations);
+
+        if (removeOriginalFocus)
+            root.Children.Remove(button);
+
+        Assert.True(manager.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+
+        Assert.False(next.IsOpen);
+        Assert.Same(removeOriginalFocus ? null : button, page.FocusedElement);
+        Assert.Equal(removeOriginalFocus ? 0 : 1, focusRestorations);
+        Assert.False(anchor.IsFocused);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void NestedPopupReplacementKeepsAncestorsAndEscapeRestoresFocusOneLevelAtATime()
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var menu = new GameMenu(trigger);
+        ui.Open(menu);
+        Assert.True(trigger.Focus());
+        var item = new Button();
+        var root = new Popup { Content = item };
+        var subItem = new Button();
+        var child = new Popup { Content = subItem };
+        var leaf = new Popup { Content = new Button() };
+        root.Show(trigger, item);
+        child.Show(item, subItem);
+        leaf.Show(subItem);
+        Assert.Same(menu, root.Owner);
+        Assert.Same(child, leaf.Owner);
+        Assert.Same(root, child.Owner);
+        Assert.Same(ui.Surface, leaf.Surface);
+        Assert.Throws<InvalidOperationException>(() => new Window().Show(root));
+        Assert.Throws<InvalidOperationException>(() => { _ = new Window().ShowModal(root); });
+        Assert.Same(leaf, ui.Windows.FocusedWindow);
+
+        var replacement = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(replacement, item, replacement.Content);
+        Assert.False(leaf.IsOpen);
+        Assert.False(child.IsOpen);
+        Assert.Same(replacement, Assert.Single(root.OwnedWindows));
+        Assert.True(replacement.Content!.IsFocused);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.False(replacement.IsOpen);
+        Assert.True(item.IsFocused);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.False(root.IsOpen);
+        Assert.True(trigger.IsFocused);
+        ui.Destroy();
+    }
+
+    [Theory]
+    [InlineData(10, 50)]
+    [InlineData(110, 80)]
+    public void SubmenuFlipsAtTheEdgeAndParentReceivesTheFirstClick(int x, int expectedX)
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var menu = new GameMenu(trigger);
+        ui.Open(menu);
+        var parentItem = new Panel { Width = 40, Height = 30 };
+        var parent = new Popup { Content = parentItem };
+        var child = new Popup { Content = new Panel { Width = 30, Height = 20 } };
+        ui.Windows.OpenPopup(parent, trigger, new Point(x, 10));
+        ui.Windows.OpenPopup(child, parentItem);
+        var tool = new Window(new Panel()) { Size = new Size(160, 100) };
+        ui.Windows.Show(tool);
+        ui.UpdateFrame(new Size(160, 100), 0);
+        Assert.Equal(new Rect(expectedX, 10, 30, 20), child.Bounds);
+        var childClicks = 0;
+        child.Content!.PointerClicked += (_, _) => childClicks++;
+        var childPoint = new Point(expectedX + 5, 15);
+        ui.Windows.ProcessPointerPressed(childPoint, MouseButton.Left, KeyModifiers.None);
+        ui.Windows.ProcessPointerReleased(childPoint, MouseButton.Left, KeyModifiers.None);
+        Assert.Equal(1, childClicks);
+        Assert.Same(child, ui.Windows.FocusedWindow);
+
+        var clicks = 0;
+        var next = new Popup { Content = new Button() };
+        parentItem.PointerClicked += (_, _) =>
+        {
+            Assert.False(child.IsOpen);
+            clicks++;
+            ui.Windows.OpenPopup(next, parentItem);
+        };
+        var point = new Point(x + 5, 15);
+        Assert.True(ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None));
+        ui.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        Assert.Equal(1, clicks);
+        Assert.Same(next, ui.Windows.FocusedWindow);
+        Assert.Same(parent, next.Owner);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void OutsideWheelAndPressCannotPassThroughThePopupChain()
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var menu = new GameMenu(trigger);
+        ui.Open(menu);
+        Assert.True(trigger.Focus());
+        var item = new Panel { Width = 40, Height = 30 };
+        var root = new Popup { Content = item };
+        var child = new Popup { Content = new Panel { Width = 20, Height = 20 } };
+        ui.Windows.OpenPopup(root, trigger, Point.Zero);
+        ui.Windows.OpenPopup(child, item);
+        ui.UpdateFrame(new Size(160, 100), 0);
+        var events = 0;
+        trigger.PointerWheel += (_, _) => events++;
+        trigger.PointerPressed += (_, _) => events++;
+        var outside = new Point(125, 80);
+        Assert.True(ui.Windows.ProcessPointerWheel(outside, 0, 1, KeyModifiers.None));
+        Assert.True(child.IsOpen);
+        Assert.True(ui.Windows.ProcessPointerPressed(outside, MouseButton.Left, KeyModifiers.None));
+        ui.Windows.ProcessPointerReleased(outside, MouseButton.Left, KeyModifiers.None);
+        Assert.False(root.IsOpen);
+        Assert.False(child.IsOpen);
+        Assert.Equal(0, events);
+        Assert.True(trigger.IsFocused);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void InvalidatingAnAncestorAnchorClosesItsWholePopupBranch()
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var menu = new GameMenu(trigger);
+        ui.Open(menu);
+        var item = new Button();
+        var root = new Popup { Content = item };
+        var child = new Popup { Content = new Button() };
+        var leaf = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(root, trigger);
+        ui.Windows.OpenPopup(child, item);
+        ui.Windows.OpenPopup(leaf, child.Content!);
+        item.IsEnabled = false;
+        ui.UpdateFrame(new Size(160, 100), 0);
+        Assert.False(leaf.IsOpen);
+        Assert.False(child.IsOpen);
+        Assert.Same(root, ui.Windows.FocusedWindow);
+        item.IsEnabled = true;
+        ui.Windows.OpenPopup(child, item);
+        menu.Content = new Button();
+        Assert.False(root.IsOpen);
+        Assert.False(child.IsOpen);
+        Assert.Same(menu, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("hide")]
+    [InlineData("modal")]
+    [InlineData("focus-loss")]
+    public void DismissingNestedPopupsNeverLeavesAnOrphanedRoot(string operation)
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var owner = new Window(trigger);
+        ui.Windows.Show(owner);
+        var root = new Popup { Content = new Button() };
+        var child = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(root, trigger);
+        ui.Windows.OpenPopup(child, root.Content!);
+        switch (operation)
+        {
+            case "replace":
+                var next = new Popup();
+                ui.Windows.OpenPopup(next, trigger);
+                Assert.Same(next, ui.Windows.FocusedWindow);
+                break;
+            case "hide":
+                owner.Hide();
+                owner.Show();
+                Assert.Same(owner, ui.Windows.FocusedWindow);
+                break;
+            case "modal":
+                var dialog = new Window();
+                _ = dialog.ShowModal(owner);
+                Assert.Same(dialog, ui.Windows.FocusedWindow);
+                break;
+            case "focus-loss":
+                ui.Windows.ProcessFocusChanged(false);
+                ui.Windows.ProcessFocusChanged(true);
+                Assert.Same(owner, ui.Windows.FocusedWindow);
+                break;
+        }
+
+        Assert.False(root.IsOpen);
+        Assert.False(child.IsOpen);
+        Assert.Null(child.Owner);
+        Assert.Empty(root.OwnedWindows);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void ClosingThePopupParentRestoresFocusToTheNextWindow()
+    {
+        var manager = new UIManager();
+        var editor = new Button();
+        var fallback = new Window(editor);
+        var anchor = new Button();
+        var parent = new Window(anchor);
+        var popup = new Popup { Content = new Button() };
+        manager.Windows.Show(fallback);
+        Assert.True(editor.Focus());
+        manager.Windows.Show(parent);
+        manager.Windows.OpenPopup(popup, anchor);
+
+        manager.Windows.Close(parent);
+
+        Assert.False(parent.IsOpen);
+        Assert.False(popup.IsOpen);
+        Assert.Same(fallback, manager.Windows.FocusedWindow);
+        Assert.True(editor.IsFocused);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void SwitchingMenusClosesOnlyTheOldMenuAndItsPopup()
+    {
+        var manager = new UIManager();
+        var button = new Button();
+        var page = new GameMenu(button);
+        manager.Open(page);
+        Assert.True(button.Focus());
+        var popup = new Popup { Content = new Button() };
+        manager.Windows.OpenPopup(popup, button);
+        var restoredOldFocus = false;
+        button.GotFocus += (_, _) => restoredOldFocus = true;
+
+        var next = new GameMenu(new Panel());
+        var surface = page.Surface;
+        manager.Open(next);
+
+        Assert.Same(next, manager.CurrentMenu);
+        Assert.Same(surface, next.Surface);
+        Assert.False(page.IsOpen);
+        Assert.False(popup.IsOpen);
+        Assert.Null(popup.Surface);
+        Assert.False(restoredOldFocus);
+        next.Close();
+        Assert.Null(manager.CurrentMenu);
+        Assert.Null(next.Surface);
+        Assert.Same(next, next.Content!.Window);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void ClickingAnExposedWindowBringsItsLocalContentToTheFront()
+    {
+        var manager = new UIManager();
+        var panel = new Canvas();
+        var leftButton = new Button { Width = 35, Height = 20 };
+        Canvas.SetLeft(leftButton, 5);
+        Canvas.SetTop(leftButton, 5);
+        panel.Children.Add(leftButton);
+        var rightButton = new Button();
+        var left = new Window(panel) { Position = new Point(30, 20), Size = new Size(60, 40) };
+        var right = new Window(rightButton) { Position = new Point(45, 20), Size = new Size(60, 40) };
+        var clicks = 0;
+        leftButton.Click += (_, _) => clicks++;
+        manager.Open(new GameMenu(new Panel()));
+        manager.Windows.Show(left);
+        manager.Windows.Show(right);
+        manager.UpdateFrame(new Size(120, 100), 0);
+        Assert.True(rightButton.Focus());
+
+        manager.Windows.ProcessPointerPressed(new Point(40, 30), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(40, 30), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(50, 30), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(50, 30), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(2, clicks);
+        Assert.Same(left, manager.Windows.FocusedWindow);
+        Assert.True(leftButton.IsFocused);
+        Assert.False(rightButton.IsFocused);
+
+        manager.Windows.Hide(left);
+
+        Assert.Same(right, manager.Windows.FocusedWindow);
+        Assert.True(rightButton.IsFocused);
+        Assert.True(left.IsOpen);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void RegularWindowKeepsItsContentAndFocusAcrossMenuChanges()
+    {
+        var manager = new UIManager();
+        var editor = new Button();
+        var window = new Window(editor) { Position = new Point(20, 20), Size = new Size(60, 40) };
+        manager.Open(new GameMenu(new Panel()));
+        manager.Windows.Show(window);
+        Assert.True(editor.Focus());
+
+        manager.Open(new GameMenu(new Panel()));
+        manager.Close();
+
+        Assert.Same(window, manager.Windows.FocusedWindow);
+        Assert.Same(window, editor.Window);
+        Assert.Same(editor, window.FocusedElement);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void WindowObserversSeeFocusMoveWhenTheActiveWindowIsHidden()
+    {
+        var manager = new UIManager();
+        var first = new Window(new Panel());
+        var second = new Window(new Panel());
+        manager.Windows.Show(first);
+        manager.Windows.Show(second);
+        var firstFocus = new List<bool>();
+        var secondFocus = new List<bool>();
+        using var observeFirst = first.Subscribe(Window.IsFocusedProperty, (_, args) => firstFocus.Add(args.NewValue));
+        using var observeSecond =
+            second.Subscribe(Window.IsFocusedProperty, (_, args) => secondFocus.Add(args.NewValue));
+
+        manager.Windows.Hide(second);
+
+        Assert.Equal([true], firstFocus);
+        Assert.Equal([false], secondFocus);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void PopupFromRegularWindowReceivesClicksBeyondItsParentWindow()
+    {
+        var manager = new UIManager();
+        var trigger = new Button();
+        var parent = new Window(trigger) { Position = new Point(30, 40), Size = new Size(40, 30) };
+        var option = new Button { Width = 30, Height = 20 };
+        var popup = new Popup { Content = option };
+        manager.Open(new GameMenu(new Panel()));
+        manager.Windows.Show(parent);
+        manager.UpdateFrame(new Size(120, 100), 0);
+        Assert.True(trigger.Focus());
+        var selections = 0;
+        option.Click += (_, _) =>
+        {
+            selections++;
+            manager.Windows.Close(popup);
+        };
+        manager.Windows.OpenPopup(popup, trigger, new Point(5, 30));
+        manager.UpdateFrame(new Size(120, 100), 0);
+
+        manager.Windows.ProcessPointerPressed(new Point(45, 80), MouseButton.Left, KeyModifiers.None);
+        Assert.True(popup.IsOpen);
+        manager.Windows.ProcessPointerReleased(new Point(45, 80), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(1, selections);
+        Assert.False(popup.IsOpen);
+        Assert.Same(parent, manager.Windows.FocusedWindow);
+        Assert.True(trigger.IsFocused);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void ClosingAnInactiveWindowDoesNotTakeFocusBackFromTheGame()
+    {
+        var manager = new UIManager();
+        var first = new Window(new Panel()) { Position = new Point(10, 10), Size = new Size(30, 30) };
+        var second = new Window(new Panel()) { Position = new Point(20, 20), Size = new Size(30, 30) };
+        manager.Windows.Show(first);
+        manager.Windows.Show(second);
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        Assert.True(manager.Windows.ProcessPointerPressed(new Point(80, 80), MouseButton.Left, KeyModifiers.None));
+        manager.Windows.ProcessPointerReleased(new Point(80, 80), MouseButton.Left, KeyModifiers.None);
+        Assert.Null(manager.Windows.FocusedWindow);
+
+        manager.Windows.Close(first);
+
+        Assert.True(second.IsVisible);
+        Assert.Null(manager.Windows.FocusedWindow);
+        manager.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReleasingOnAClippedOrCoveredButtonEndsThePressWithoutClicking(bool covered)
+    {
+        var manager = new UIManager();
+        var button = new Button();
+        var clicks = 0;
+        var releases = 0;
+        button.Click += (_, _) => clicks++;
+        button.PointerReleased += (_, _) => releases++;
+        var window = new Window(button) { Position = new Point(80, 20), Size = new Size(40, 30) };
+        manager.Open(new GameMenu(new Panel()));
+        manager.Windows.Show(window);
+        if (covered)
+            new Window { TopMost = true, Position = new Point(100, 20), Size = new Size(20, 30) }.Show();
+        manager.UpdateFrame(new Size(covered ? 120 : 100, 100), 0);
+
+        manager.Windows.ProcessPointerPressed(new Point(90, 30), MouseButton.Left, KeyModifiers.None);
+        Assert.True(button.IsPressed);
+        manager.Windows.ProcessPointerReleased(new Point(105, 30), MouseButton.Left, KeyModifiers.None);
+
+        Assert.Equal(1, releases);
+        Assert.False(button.IsPressed);
+        Assert.Equal(0, clicks);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void MovingAWindowFromAHoverCallbackClearsHoverBeforeDrawing()
+    {
+        var manager = new UIManager();
+        var node = new Panel { Cursor = CursorShape.Hand };
+        var window = new Window(node) { Position = new Point(10, 10), Size = new Size(20, 20) };
+        node.PointerEntered += (_, _) => window.Position = new Point(50, 50);
+        manager.Open(new GameMenu(new Panel()));
+        manager.Windows.Show(window);
+        manager.Windows.SynchronizePointerPosition(new Point(15, 15));
+
+        manager.UpdateFrame(new Size(100, 100), 0);
+
+        Assert.False(node.IsHovered);
+        Assert.Equal(CursorShape.Arrow, manager.Windows.PointerCursor);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void HoverScaleChangeRelayoutsTheHudBeforeDrawing()
+    {
+        var manager = new UIManager();
+        var draws = 0;
+        var hud = new TestNode { DrawAction = _ => draws++ };
+        InitializeHud(manager, hud);
+        var root = new Panel();
+        root.PointerEntered += (_, _) => manager.Surface.Scale = 2;
+        manager.Open(new GameMenu(root));
+        manager.Windows.SynchronizePointerPosition(new Point(5, 5));
+
+        manager.UpdateFrame(new Size(200, 100), 0);
+        manager.AppendDrawCommands(new DrawCommandList());
+
+        Assert.Equal(new Size(100, 50), hud.LastArrangeSize);
+        Assert.Equal(1, draws);
+        manager.Destroy();
+    }
+
+    [Fact]
+    public void MenuOperationsKeepHudMounted()
+    {
+        var manager = new UIManager();
+        var draws = new List<string>();
+        var hudRoot = new TestNode { DrawAction = _ => draws.Add("hud") };
         var key = InitializeHud(manager, hudRoot);
-        var scene = new GameUIScene(new TestNode());
+        var scene = new GameMenu(new TestNode { DrawAction = _ => draws.Add("menu") });
+        var tool = new Window(new TestNode { DrawAction = _ => draws.Add("tool") })
+        {
+            Position = new Point(4, 4), Size = new Size(40, 20)
+        };
 
         manager.Open(scene);
+        manager.Windows.Show(tool);
         manager.UpdateFrame(new Size(200, 100), 0);
+        manager.AppendDrawCommands(new DrawCommandList());
+        Assert.Equal(["hud", "menu", "tool"], draws);
 
         var hud = manager.Hud.Get(key);
         Assert.Same(hudRoot, hud.Root);
-        Assert.Same(manager.Hud.Scene.Root, hudRoot.Parent);
-        Assert.Same(manager.Hud.Scene, hudRoot.Scene);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(manager.Hud.Window.Content, hudRoot.Parent);
+        Assert.Same(manager.Hud.Window, hudRoot.Window);
+        Assert.Same(scene, manager.CurrentMenu);
 
-        manager.Close();
+        draws.Clear();
+        scene.Close();
+        manager.UpdateFrame(new Size(200, 100), 0);
+        manager.AppendDrawCommands(new DrawCommandList());
+        Assert.Equal(["hud", "tool"], draws);
+        Assert.Same(tool, manager.Windows.FocusedWindow);
         manager.Destroy();
     }
 
@@ -144,35 +1469,29 @@ public sealed class UIManagerTests
     }
 
     [Fact]
-    public void PlainGameUISceneCanBeOpenedWithoutSubclassing()
-    {
-        var manager = new UIManager();
-        var root = new TestNode();
-        var scene = new GameUIScene(root);
-
-        manager.Open(scene);
-
-        Assert.Same(scene, manager.CurrentScene);
-        Assert.Same(scene, root.Scene);
-    }
-
-    [Fact]
     public void OpenPublishesCurrentSceneAfterOpened()
     {
         var manager = new UIManager();
+        manager.UpdateFrame(new Size(200, 100), 0);
         var root = new TestNode();
-        GameUIScene? openingCurrent = null;
-        GameUIScene? openedCurrent = null;
+        GameMenu? openingCurrent = null;
+        GameMenu? openedCurrent = null;
         var scene = new RecordingScene(root);
-        scene.Opening = () => openingCurrent = manager.CurrentScene;
-        scene.Opened = () => openedCurrent = manager.CurrentScene;
+        scene.Opening = () =>
+        {
+            openingCurrent = manager.CurrentMenu;
+            Assert.Equal(manager.Surface.Bounds, scene.Bounds);
+            manager.Surface.Scale = 2;
+        };
+        scene.Opened = () => openedCurrent = manager.CurrentMenu;
 
         manager.Open(scene);
 
         Assert.Null(openingCurrent);
         Assert.Null(openedCurrent);
-        Assert.Same(scene, manager.CurrentScene);
-        Assert.Same(scene, root.Scene);
+        Assert.Same(scene, manager.CurrentMenu);
+        Assert.Equal(new Rect(0, 0, 100, 50), scene.Bounds);
+        Assert.Same(scene, root.Window);
     }
 
     [Fact]
@@ -180,19 +1499,19 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode();
-        GameUIScene? closingCurrent = null;
-        GameUIScene? closedCurrent = null;
+        GameMenu? closingCurrent = null;
+        GameMenu? closedCurrent = null;
         var scene = new RecordingScene(root);
-        scene.Closing = () => closingCurrent = manager.CurrentScene;
-        scene.Closed = () => closedCurrent = manager.CurrentScene;
+        scene.Closing = () => closingCurrent = manager.CurrentMenu;
+        scene.Closed = () => closedCurrent = manager.CurrentMenu;
         manager.Open(scene);
 
         manager.Close();
 
         Assert.Null(closingCurrent);
         Assert.Null(closedCurrent);
-        Assert.Null(manager.CurrentScene);
-        Assert.Same(scene, root.Scene);
+        Assert.Null(manager.CurrentMenu);
+        Assert.Same(scene, root.Window);
     }
 
     [Fact]
@@ -213,9 +1532,9 @@ public sealed class UIManagerTests
         manager.Open(newScene);
 
         Assert.Equal(["old-closing", "old-closed", "new-opening", "new-opened"], events);
-        Assert.Same(oldScene, oldRoot.Scene);
-        Assert.Same(newScene, newRoot.Scene);
-        Assert.Same(newScene, manager.CurrentScene);
+        Assert.Same(oldScene, oldRoot.Window);
+        Assert.Same(newScene, newRoot.Window);
+        Assert.Same(newScene, manager.CurrentMenu);
 
         void Record(string name)
         {
@@ -238,59 +1557,41 @@ public sealed class UIManagerTests
 
         Assert.Equal(1, openedCalls);
         Assert.Equal(0, closingCalls);
-        Assert.Same(scene, manager.CurrentScene);
-    }
-
-    [Fact]
-    public void ClosedSceneCanBeOpenedAgain()
-    {
-        var manager = new UIManager();
-        var openedCalls = 0;
-        var scene = new RecordingScene(new TestNode());
-        scene.Opened = () => openedCalls++;
-
-        manager.Open(scene);
-        manager.Close();
-        manager.Open(scene);
-
-        Assert.Equal(2, openedCalls);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
     }
 
     [Fact]
     public void OpenRejectsAlreadyOpenSceneWithoutReplacingCurrentScene()
     {
         var manager = new UIManager();
-        var current = new GameUIScene(new TestNode());
+        var current = new GameMenu(new TestNode());
         manager.Open(current);
-        var unavailable = new GameUIScene(new TestNode());
-        unavailable.Open();
+        var unavailable = new GameMenu(new TestNode());
+        unavailable.Show();
 
         Assert.Throws<ArgumentNullException>(() => manager.Open(null!));
         Assert.Throws<InvalidOperationException>(() => manager.Open(unavailable));
 
-        Assert.Same(current, manager.CurrentScene);
+        Assert.Same(current, manager.CurrentMenu);
         unavailable.Close();
         manager.Close();
     }
 
     [Fact]
-    public void BoundSceneCanBeOpenedByAnotherManagerAfterItCloses()
+    public void MenuCanBeReopenedAfterThePreviousHostDetaches()
     {
         var first = new UIManager();
-        var second = new UIManager();
-        var scene = new GameUIScene(new TestNode());
+        var scene = new GameMenu(new TestNode());
         first.Open(scene);
 
-        Assert.Throws<InvalidOperationException>(() => second.Open(scene));
-        Assert.Same(scene, first.CurrentScene);
-        Assert.Null(second.CurrentScene);
-
-        first.Close();
+        first.Destroy();
+        var second = new UIManager();
         second.Open(scene);
 
-        Assert.Same(scene, second.CurrentScene);
-        second.Close();
+        Assert.Null(first.CurrentMenu);
+        Assert.Same(second.Surface, scene.Surface);
+        Assert.Same(scene, second.CurrentMenu);
+        second.Destroy();
     }
 
     [Fact]
@@ -328,17 +1629,17 @@ public sealed class UIManagerTests
         var first = new RecordingScene(new TestNode());
         var second = new RecordingScene(new TestNode());
         var third = new RecordingScene(new TestNode());
-        var notifications = new List<(GameUIScene? Old, GameUIScene? New)>();
-        manager.CurrentSceneChanged += (oldScene, newScene) => notifications.Add((oldScene, newScene));
-        GameUIScene? currentDuringCallback = null;
+        var notifications = new List<(GameMenu? Old, GameMenu? New)>();
+        manager.CurrentMenuChanged += (oldScene, newScene) => notifications.Add((oldScene, newScene));
+        GameMenu? currentDuringCallback = null;
         Action callback = () =>
         {
-            currentDuringCallback = manager.CurrentScene;
+            currentDuringCallback = manager.CurrentMenu;
             manager.Open(second);
             manager.Close();
             manager.Close();
             manager.Open(third);
-            Assert.Same(currentDuringCallback, manager.CurrentScene);
+            Assert.Same(currentDuringCallback, manager.CurrentMenu);
         };
 
         switch (hook)
@@ -362,13 +1663,13 @@ public sealed class UIManagerTests
             manager.Close();
 
         Assert.Null(currentDuringCallback);
-        Assert.Same(third, manager.CurrentScene);
+        Assert.Same(third, manager.CurrentMenu);
         var expected = hook is "closing" or "closed"
-            ? new (GameUIScene? Old, GameUIScene? New)[]
+            ? new (GameMenu? Old, GameMenu? New)[]
             {
                 (null, first), (first, null), (null, second), (second, null), (null, third)
             }
-            : new (GameUIScene? Old, GameUIScene? New)[]
+            : new (GameMenu? Old, GameMenu? New)[]
             {
                 (null, first), (first, second), (second, null), (null, third)
             };
@@ -380,12 +1681,12 @@ public sealed class UIManagerTests
     public void NotificationSubscribersObserveEachTransitionNewScene()
     {
         var manager = new UIManager();
-        var first = new GameUIScene(new TestNode());
-        var second = new GameUIScene(new TestNode());
-        var third = new GameUIScene(new TestNode());
-        var events = new List<(string Subscriber, GameUIScene? New)>();
+        var first = new GameMenu(new TestNode());
+        var second = new GameMenu(new TestNode());
+        var third = new GameMenu(new TestNode());
+        var events = new List<(string Subscriber, GameMenu? New)>();
         var queued = false;
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             events.Add(("first", newScene));
             if (!queued && ReferenceEquals(newScene, first))
@@ -398,16 +1699,16 @@ public sealed class UIManagerTests
                 manager.Open(third);
             }
         };
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             events.Add(("second", newScene));
-            Assert.Same(manager.CurrentScene, newScene);
+            Assert.Same(manager.CurrentMenu, newScene);
         };
 
         manager.Open(first);
         manager.Close();
 
-        var expected = new (string Subscriber, GameUIScene? New)[]
+        var expected = new (string Subscriber, GameMenu? New)[]
         {
             ("first", first), ("second", first),
             ("first", second), ("second", second),
@@ -428,7 +1729,7 @@ public sealed class UIManagerTests
         scene.Opened = () => openedCalls++;
         scene.Closed = () => closedCalls++;
         var queued = false;
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             if (queued || !ReferenceEquals(newScene, scene))
                 return;
@@ -441,7 +1742,7 @@ public sealed class UIManagerTests
 
         manager.Open(scene);
 
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         Assert.Equal(2, openedCalls);
         Assert.Equal(1, closedCalls);
         manager.Destroy();
@@ -468,10 +1769,10 @@ public sealed class UIManagerTests
         var actual = Assert.Throws<InvalidOperationException>(() => manager.Open(first));
 
         Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.Equal(0, secondOpened);
         manager.Destroy();
-        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameUIScene(new TestNode())));
+        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameMenu(new TestNode())));
     }
 
     [Fact]
@@ -484,7 +1785,7 @@ public sealed class UIManagerTests
         var secondOpened = 0;
         second.Opened = () => secondOpened++;
         var queued = false;
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             if (queued || !ReferenceEquals(newScene, first))
                 return;
@@ -497,7 +1798,7 @@ public sealed class UIManagerTests
         var actual = Assert.Throws<InvalidOperationException>(() => manager.Open(first));
 
         Assert.Same(expected, actual);
-        Assert.Same(first, manager.CurrentScene);
+        Assert.Same(first, manager.CurrentMenu);
         Assert.Equal(0, secondOpened);
         manager.Destroy();
     }
@@ -508,18 +1809,17 @@ public sealed class UIManagerTests
     public void DequeuedTargetFailureKeepsPreviouslyCommittedScene(bool precedingSuccess)
     {
         var manager = new UIManager();
-        var owner = new UIManager();
         var first = new RecordingScene(new TestNode());
-        var middle = new GameUIScene(new TestNode());
+        var middle = new GameMenu(new TestNode());
         var closingCalls = 0;
         first.Closing = () => closingCalls++;
-        var occupied = new GameUIScene(new TestNode());
+        var occupied = new GameMenu(new TestNode());
         var tail = new RecordingScene(new TestNode());
         var tailOpened = 0;
         tail.Opened = () => tailOpened++;
-        owner.Open(occupied);
+        occupied.Show();
         var queued = false;
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             if (queued || !ReferenceEquals(newScene, first))
                 return;
@@ -530,20 +1830,19 @@ public sealed class UIManagerTests
             manager.Open(occupied);
             manager.Open(tail);
         };
-        var changes = new List<(GameUIScene? Old, GameUIScene? New)>();
-        manager.CurrentSceneChanged += (oldScene, newScene) => changes.Add((oldScene, newScene));
+        var changes = new List<(GameMenu? Old, GameMenu? New)>();
+        manager.CurrentMenuChanged += (oldScene, newScene) => changes.Add((oldScene, newScene));
 
         Assert.Throws<InvalidOperationException>(() => manager.Open(first));
 
-        Assert.Same(precedingSuccess ? middle : first, manager.CurrentScene);
+        Assert.Same(precedingSuccess ? middle : first, manager.CurrentMenu);
         Assert.Equal(precedingSuccess ? 1 : 0, closingCalls);
-        (GameUIScene? Old, GameUIScene? New)[] expected = precedingSuccess
+        (GameMenu? Old, GameMenu? New)[] expected = precedingSuccess
             ? [(null, first), (first, middle)]
             : [(null, first)];
         Assert.Equal(expected, changes);
         Assert.Equal(0, tailOpened);
-        owner.Close();
-        owner.Destroy();
+        occupied.Close();
         manager.Destroy();
     }
 
@@ -564,7 +1863,7 @@ public sealed class UIManagerTests
         next.Opened = () => openedCalls++;
         tail.Opened = () => openedCalls++;
         var queued = false;
-        manager.CurrentSceneChanged += (_, newScene) =>
+        manager.CurrentMenuChanged += (_, newScene) =>
         {
             if (!queued && ReferenceEquals(newScene, oldScene))
             {
@@ -582,7 +1881,7 @@ public sealed class UIManagerTests
 
         Assert.Same(closeError, actual);
         Assert.False(failedChangeNotified);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.Equal(0, openedCalls);
         manager.Destroy();
     }
@@ -601,7 +1900,7 @@ public sealed class UIManagerTests
 
         Assert.Equal(8, errors.Count);
         Assert.All(errors, error => Assert.IsType<InvalidOperationException>(error));
-        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameUIScene(new TestNode())));
+        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameMenu(new TestNode())));
 
         void Capture() => CaptureNestedOperationErrors(manager, errors);
     }
@@ -617,14 +1916,14 @@ public sealed class UIManagerTests
             MeasureAction = () => CaptureNestedOperationErrors(manager, errors),
             ArrangeAction = () => CaptureNestedOperationErrors(manager, errors)
         };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
 
         manager.UpdateFrame(new Size(20, 20), 0);
 
         Assert.Equal(8, errors.Count);
         Assert.All(errors, error => Assert.IsType<InvalidOperationException>(error));
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         manager.Close();
     }
 
@@ -659,11 +1958,11 @@ public sealed class UIManagerTests
             MeasureAction = () => events.Add("measure"),
             ArrangeAction = () => events.Add("arrange")
         };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         UIToolkit.Post(() =>
         {
-            scene.Scale = 2;
+            manager.Surface.Scale = 2;
             events.Add("post");
         });
 
@@ -679,7 +1978,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(10.25, 10.25) };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         UIToolkit.Post(() => scene.UseLayoutRounding = false);
 
@@ -694,7 +1993,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(10.25, 10.25) };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
         Assert.Equal(new Size(11, 11), root.DesiredSize);
@@ -713,7 +2012,8 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(5, 5) };
-        var scene = new GameUIScene(root) { Scale = 2 };
+        var scene = new GameMenu(root);
+        manager.Surface.Scale = 2;
         manager.Open(scene);
 
         manager.UpdateFrame(new Size(100, 80), 0);
@@ -721,7 +2021,7 @@ public sealed class UIManagerTests
         Assert.Equal(new Size(50, 40), root.LastMeasureConstraint);
         Assert.Equal(new Rect(0, 0, 50, 40), root.LayoutBounds);
 
-        scene.Scale = 4;
+        manager.Surface.Scale = 4;
         Assert.Equal(new Size(50, 40), root.LastMeasureConstraint);
         Assert.False(root.IsMeasureValid);
         Assert.False(root.IsArrangeValid);
@@ -734,23 +2034,25 @@ public sealed class UIManagerTests
     }
 
     [Fact]
-    public void ScenesKeepIndependentScaleConfigurations()
+    public void MenuSwitchesKeepTheSharedSurfaceScale()
     {
         var manager = new UIManager();
         var firstRoot = new TestNode { CoreDesiredSize = new Size(5, 5) };
         var secondRoot = new TestNode { CoreDesiredSize = new Size(5, 5) };
-        var first = new GameUIScene(firstRoot) { Scale = 2 };
-        var second = new GameUIScene(secondRoot) { Scale = 4 };
+        manager.Surface.Scale = 2;
+        var first = new GameMenu(firstRoot);
+        var second = new GameMenu(secondRoot);
 
         manager.Open(first);
         manager.UpdateFrame(new Size(100, 80), 0);
         manager.Open(second);
         manager.UpdateFrame(new Size(100, 80), 0);
 
-        Assert.Equal(2, first.Scale);
+        Assert.Null(first.Surface);
         Assert.Equal(new Size(50, 40), firstRoot.LastMeasureConstraint);
-        Assert.Equal(4, second.Scale);
-        Assert.Equal(new Size(25, 20), secondRoot.LastMeasureConstraint);
+        Assert.Same(manager.Surface, second.Surface);
+        Assert.Equal(2, second.Scale);
+        Assert.Equal(new Size(50, 40), secondRoot.LastMeasureConstraint);
         manager.Close();
     }
 
@@ -759,7 +2061,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(10.25, 10.25) };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
         manager.Close();
@@ -789,7 +2091,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(5, 5) };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         var replacementRoot = new TestNode { MeasureAction = () => events.Add("layout") };
         var replacement = new RecordingScene(replacementRoot) { FrameAction = _ => events.Add("frame") };
@@ -816,7 +2118,7 @@ public sealed class UIManagerTests
         {
             manager.UpdateFrame(new Size(20, 10), 0);
             Assert.Equal(["switch", "old-tick", "new-tick", "frame", "layout"], events);
-            Assert.Same(replacement, manager.CurrentScene);
+            Assert.Same(replacement, manager.CurrentMenu);
             Assert.False(scene.IsOpen);
             Assert.True(pending.IsActive);
             Assert.Equal(0, root.MeasureCalls);
@@ -875,25 +2177,25 @@ public sealed class UIManagerTests
 
         manager.UpdateFrame(new Size(20, 10), 0);
 
-        Assert.Same(oldScene, oldScene.Root!.Scene);
-        Assert.Same(oldScene, manager.CurrentScene);
+        Assert.Same(oldScene, oldScene.Content!.Window);
+        Assert.Same(oldScene, manager.CurrentMenu);
         Assert.False(change.IsCompleted);
         Assert.False(replacement.IsOpen);
         Assert.Empty(events);
-        Assert.False(replacement.Root!.IsMeasureValid);
+        Assert.False(replacement.Content!.IsMeasureValid);
         var commands = new DrawCommandList();
         manager.AppendDrawCommands(commands);
         Assert.Single(commands.OfType<FillRectangleCommand>());
 
         queue.RunPending();
         Assert.True(change.IsCompletedSuccessfully);
-        Assert.Same(replacement, manager.CurrentScene);
+        Assert.Same(replacement, manager.CurrentMenu);
         Assert.False(oldScene.IsOpen);
 
         manager.UpdateFrame(new Size(20, 10), 0);
 
         Assert.Equal(["post", "frame", "layout"], events);
-        Assert.True(replacement.Root!.IsArrangeValid);
+        Assert.True(replacement.Content!.IsArrangeValid);
         commands.Clear();
         manager.AppendDrawCommands(commands);
         Assert.Single(commands.OfType<FillRectangleCommand>());
@@ -907,7 +2209,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(5, 5) };
-        manager.Open(new GameUIScene(root));
+        manager.Open(new GameMenu(root));
 
         manager.UpdateFrame(new Size(20, 10), 0);
 
@@ -933,7 +2235,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var calls = 0;
-        var scene = new GameUIScene(new TestNode());
+        var scene = new GameMenu(new TestNode());
         manager.Open(scene);
         UIToolkit.Post(() => calls++);
 
@@ -949,11 +2251,11 @@ public sealed class UIManagerTests
     public void WrongThreadManagerOperationsFailWithoutChangingState()
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(new TestNode());
+        var scene = new GameMenu(new TestNode());
         manager.Open(scene);
 
         var errors = RunOnBackgroundThread(() =>
-            (Open: Record.Exception(() => manager.Open(new GameUIScene(new TestNode()))),
+            (Open: Record.Exception(() => manager.Open(new GameMenu(new TestNode()))),
                 Close: Record.Exception(manager.Close),
                 Update: Record.Exception(() => manager.UpdateFrame(new Size(20, 20), 0)),
                 Destroy: Record.Exception(manager.Destroy)));
@@ -962,7 +2264,7 @@ public sealed class UIManagerTests
         Assert.IsType<InvalidOperationException>(errors.Close);
         Assert.IsType<InvalidOperationException>(errors.Update);
         Assert.IsType<InvalidOperationException>(errors.Destroy);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         manager.Close();
     }
 
@@ -970,10 +2272,10 @@ public sealed class UIManagerTests
     public void CurrentSceneChangedPublishesOnlyFinalTransitions()
     {
         var manager = new UIManager();
-        var first = new GameUIScene(new TestNode());
-        var second = new GameUIScene(new TestNode());
-        var changes = new List<(GameUIScene? Old, GameUIScene? New)>();
-        manager.CurrentSceneChanged += (oldScene, newScene) => changes.Add((oldScene, newScene));
+        var first = new GameMenu(new TestNode());
+        var second = new GameMenu(new TestNode());
+        var changes = new List<(GameMenu? Old, GameMenu? New)>();
+        manager.CurrentMenuChanged += (oldScene, newScene) => changes.Add((oldScene, newScene));
 
         manager.Open(first);
         manager.Open(second);
@@ -998,16 +2300,16 @@ public sealed class UIManagerTests
         {
             Closing = () => throw expected
         };
-        var replacement = new GameUIScene(new TestNode());
-        var changes = new List<(GameUIScene? Old, GameUIScene? New)>();
-        manager.CurrentSceneChanged += (old, current) => changes.Add((old, current));
+        var replacement = new GameMenu(new TestNode());
+        var changes = new List<(GameMenu? Old, GameMenu? New)>();
+        manager.CurrentMenuChanged += (old, current) => changes.Add((old, current));
         manager.Open(oldScene);
         changes.Clear();
 
         var actual = Assert.Throws<InvalidOperationException>(() => manager.Open(replacement));
 
         Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.Empty(changes);
     }
 
@@ -1020,16 +2322,16 @@ public sealed class UIManagerTests
         {
             Closing = () => throw expected
         };
-        var changes = new List<(GameUIScene? Old, GameUIScene? New)>();
-        manager.CurrentSceneChanged += (old, current) => changes.Add((old, current));
+        var changes = new List<(GameMenu? Old, GameMenu? New)>();
+        manager.CurrentMenuChanged += (old, current) => changes.Add((old, current));
         manager.Open(scene);
         changes.Clear();
 
         var actual = Assert.Throws<InvalidOperationException>(manager.Destroy);
 
         Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentScene);
-        Assert.True(manager.Hud.Scene.IsOpen);
+        Assert.Null(manager.CurrentMenu);
+        Assert.True(manager.Hud.Window.IsOpen);
         Assert.Empty(changes);
     }
 
@@ -1037,15 +2339,16 @@ public sealed class UIManagerTests
     public void DestroyClosesSceneAndIsIdempotent()
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(new TestNode());
+        var scene = new GameMenu(new TestNode());
         manager.Open(scene);
 
         manager.Destroy();
         manager.Destroy();
 
-        Assert.Null(manager.CurrentScene);
-        Assert.Same(scene, scene.Root!.Scene);
-        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameUIScene(new TestNode())));
+        Assert.Null(manager.CurrentMenu);
+        Assert.False(manager.Windows.Hosts(manager.Surface));
+        Assert.Same(scene, scene.Content!.Window);
+        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameMenu(new TestNode())));
         Assert.Throws<ObjectDisposedException>(manager.Close);
         Assert.Throws<ObjectDisposedException>(() => manager.UpdateFrame(new Size(20, 20), 0));
     }
@@ -1055,7 +2358,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode { CoreDesiredSize = new Size(5, 5) };
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         manager.Open(scene);
         UIToolkit.Post(() =>
@@ -1071,7 +2374,7 @@ public sealed class UIManagerTests
         Assert.Equal(["current-start", "current-end", "remaining"], events);
         Assert.Equal(1, root.MeasureCalls);
         Assert.Equal(1, root.ArrangeCalls);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         manager.Destroy();
     }
 
@@ -1084,8 +2387,8 @@ public sealed class UIManagerTests
         var root = new Canvas();
         var leaf = new TestNode { Width = 20, Height = 20, DrawAction = DrawRectangle };
         root.Children.Add(leaf);
-        var scene = new GameUIScene(root);
-        var replacement = new GameUIScene(new TestNode
+        var scene = new GameMenu(root);
+        var replacement = new GameMenu(new TestNode
         {
             CoreDesiredSize = new Size(10, 10),
             DrawAction = DrawRectangle
@@ -1100,13 +2403,13 @@ public sealed class UIManagerTests
         };
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
         leaf.IsHitTestVisible = false;
 
         manager.UpdateFrame(new Size(100, 100), 0);
 
         Assert.IsType<InvalidOperationException>(updateError);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         Assert.False(change.IsCompleted);
         var commands = new DrawCommandList();
         manager.AppendDrawCommands(commands);
@@ -1114,7 +2417,7 @@ public sealed class UIManagerTests
 
         queue.RunPending();
         Assert.True(change.IsCompletedSuccessfully);
-        Assert.Same(replacement, manager.CurrentScene);
+        Assert.Same(replacement, manager.CurrentMenu);
         manager.UpdateFrame(new Size(100, 100), 0);
         commands.Clear();
         manager.AppendDrawCommands(commands);
@@ -1122,19 +2425,6 @@ public sealed class UIManagerTests
         manager.Destroy();
         queue.Destroy();
         await change;
-    }
-
-    [Fact]
-    public void ClosedManagerRejectsOperationsWithObjectDisposedException()
-    {
-        var manager = new UIManager();
-        manager.Destroy();
-
-        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameUIScene(new TestNode())));
-        Assert.Throws<ObjectDisposedException>(manager.Close);
-        Assert.Throws<ObjectDisposedException>(() => manager.UpdateFrame(new Size(20, 10), 0));
-        Assert.Throws<ObjectDisposedException>(() => manager.ProcessFocusChanged(false));
-        Assert.Throws<ObjectDisposedException>(() => manager.ProcessFocusChanged(true));
     }
 
     [Fact]
@@ -1221,9 +2511,9 @@ public sealed class UIManagerTests
         manager.UpdateFrame(new Size(100, 100), 0);
 
         Assert.Equal(["hud-request"], events);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.False(change.IsCompleted);
-        Assert.False(scene.Root!.IsMeasureValid);
+        Assert.False(scene.Content!.IsMeasureValid);
         var commands = new DrawCommandList();
         manager.AppendDrawCommands(commands);
         Assert.Empty(commands.OfType<FillRectangleCommand>());
@@ -1233,7 +2523,7 @@ public sealed class UIManagerTests
         manager.UpdateFrame(new Size(100, 100), 0);
 
         Assert.Equal(["hud-request", "scene-post", "scene-frame", "layout"], events);
-        Assert.True(scene.Root!.IsArrangeValid);
+        Assert.True(scene.Content!.IsArrangeValid);
         commands.Clear();
         manager.AppendDrawCommands(commands);
         Assert.Single(commands.OfType<FillRectangleCommand>());
@@ -1256,13 +2546,13 @@ public sealed class UIManagerTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
-        Assert.Same(scene, manager.CurrentScene);
-        Assert.True(scene.Root!.IsArrangeValid);
+        Assert.Same(scene, manager.CurrentMenu);
+        Assert.True(scene.Content!.IsArrangeValid);
         Assert.False(change.IsCompleted);
 
         queue.RunPending();
 
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.False(scene.IsOpen);
         Assert.True(change.IsCompletedSuccessfully);
         manager.Destroy();
@@ -1289,9 +2579,9 @@ public sealed class UIManagerTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         queue.RunPending();
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         manager.Destroy();
         queue.Destroy();
 
@@ -1361,7 +2651,7 @@ public sealed class UIManagerTests
                 fixedUpdate
                     ? new[] { "first-fixed" }
                     : ["hud-post", "scene-post", "hud-ticker", "scene-ticker", "first-frame"], events);
-            Assert.False(manager.Hud.Scene.IsUpdating);
+            Assert.False(manager.Hud.Window.IsUpdating);
             Assert.False(scene.IsUpdating);
             Assert.False(hudRoot.IsMeasureValid);
             Assert.False(root.IsMeasureValid);
@@ -1410,9 +2700,9 @@ public sealed class UIManagerTests
             : Assert.Throws<InvalidOperationException>(() => manager.UpdateFrame(new Size(100, 100), 0));
 
         Assert.Same(failure, actual);
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         manager.Destroy();
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
     }
 
     [Fact]
@@ -1438,7 +2728,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var root = new TestNode();
-        var replacement = new GameUIScene();
+        var replacement = new GameMenu();
         var calls = 0;
 
         void Check()
@@ -1461,7 +2751,7 @@ public sealed class UIManagerTests
         else
             manager.UpdateFrame(new Size(10, 10), 0);
 
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         Assert.Equal(1, calls);
         Assert.False(replacement.IsOpen);
         Assert.True(scene.IsOpen);
@@ -1479,7 +2769,7 @@ public sealed class UIManagerTests
         UIManager manager,
         ICollection<Exception?> errors)
     {
-        errors.Add(Record.Exception(() => manager.Open(new GameUIScene(new TestNode()))));
+        errors.Add(Record.Exception(() => manager.Open(new GameMenu(new TestNode()))));
         errors.Add(Record.Exception(manager.Close));
         errors.Add(Record.Exception(manager.Destroy));
         errors.Add(Record.Exception(() => manager.UpdateFrame(new Size(10, 10), 0)));
@@ -1534,7 +2824,7 @@ public sealed class UIManagerTests
         protected override void OnFrameUpdate(double alpha) => FrameAction?.Invoke(alpha);
     }
 
-    private sealed class RecordingScene(UIElement? root = null) : GameUIScene(root)
+    private sealed class RecordingScene(UIElement? root = null) : GameMenu(root)
     {
         internal Action? Opening { get; set; }
         internal Action? Opened { get; set; }

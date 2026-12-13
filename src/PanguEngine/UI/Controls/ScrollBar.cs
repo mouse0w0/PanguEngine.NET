@@ -204,7 +204,7 @@ public sealed partial class ScrollBar : Control
             if (!IsPressed)
                 CancelInteraction();
         });
-        Subscribe(SceneProperty, (_, _) => CancelInteraction());
+        Subscribe(WindowProperty, (_, _) => CancelInteraction());
     }
 
     /// <summary>
@@ -530,8 +530,8 @@ public sealed partial class ScrollBar : Control
 
     private BarPlan ComputePlan(double main)
     {
-        var useLayoutRounding = Scene?.UseLayoutRounding ?? true;
-        var scale = Scene?.Scale ?? 1;
+        var useLayoutRounding = Window?.UseLayoutRounding ?? true;
+        var scale = Window?.Scale ?? 1;
         if (useLayoutRounding)
             main = LayoutHelper.RoundLayoutValueUp(main, scale);
         var showArrows = ShowArrows;
@@ -582,8 +582,8 @@ public sealed partial class ScrollBar : Control
     private double ResolveBarThickness(double cross)
     {
         var thickness = BarThickness;
-        if (Scene?.UseLayoutRounding ?? true)
-            thickness = LayoutHelper.RoundLayoutValueUp(thickness, Scene?.Scale ?? 1);
+        if (Window?.UseLayoutRounding ?? true)
+            thickness = LayoutHelper.RoundLayoutValueUp(thickness, Window?.Scale ?? 1);
         return Math.Min(thickness, Math.Max(0, cross));
     }
 

@@ -282,13 +282,13 @@ public sealed class ObservableObjectTests
         var replacement = new EqualValue(7);
         var node = new ReferenceNode();
         var property = useReferenceComparer ? ReferenceNode.ReferenceValueProperty : ReferenceNode.ValueProperty;
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<ReferenceNode>(), [StyleSetter.Create(property, original)])
             ])
         ]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         var changes = new List<(EqualValue? OldValue, EqualValue? NewValue)>();
         using var subscription = node.Subscribe(property,
             (_, change) => changes.Add((change.OldValue, change.NewValue)));
@@ -298,7 +298,7 @@ public sealed class ObservableObjectTests
                 new StyleRule(StyleSelector.For<ReferenceNode>(), [StyleSetter.Create(property, replacement)])
             ])
         ]);
-        scene.Root.UpdateStyles();
+        node.UpdateStyles();
 
         Assert.Same(replacement, node.GetValue(property));
         if (useReferenceComparer)
@@ -429,13 +429,13 @@ public sealed class ObservableObjectTests
     {
         var source = new Model { Value = 7 };
         var node = new ValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<ValueNode>(), [StyleSetter.Create(ValueNode.ValueProperty, 20)])
             ])
         ]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         var changes = new List<(int Old, int New)>();
         using var subscription = node.Subscribe(ValueNode.ValueProperty,
             (_, args) => changes.Add((args.OldValue, args.NewValue)));
@@ -456,13 +456,13 @@ public sealed class ObservableObjectTests
     public void EqualAssignmentMasksStyleUntilClearedWithoutNotifying(bool bind)
     {
         var node = new ValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<ValueNode>(), [StyleSetter.Create(ValueNode.ValueProperty, 7)])
             ])
         ]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         var changes = new List<(int OldValue, int NewValue)>();
         using var subscription = node.Subscribe(ValueNode.ValueProperty,
             (_, change) => changes.Add((change.OldValue, change.NewValue)));
@@ -478,7 +478,7 @@ public sealed class ObservableObjectTests
                 new StyleRule(StyleSelector.For<ValueNode>(), [StyleSetter.Create(ValueNode.ValueProperty, 9)])
             ])
         ]);
-        scene.Root.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(7, node.GetValue(ValueNode.ValueProperty));
         Assert.Empty(changes);
 

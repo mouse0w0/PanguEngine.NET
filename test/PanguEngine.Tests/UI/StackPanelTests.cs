@@ -284,9 +284,9 @@ public sealed class StackPanelTests
     public void ActiveStackPanelPropertiesRejectWrongThreadWithoutPartialState()
     {
         var panel = new StackPanel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         ValidateLayout(panel);
-        scene.Open();
+        scene.Show();
 
         var result = RunOnBackgroundThread(() =>
             (Spacing: Record.Exception(() => panel.Spacing = 4),
@@ -305,7 +305,7 @@ public sealed class StackPanelTests
     public void VerticalMeasurementAndArrangementUseRoundedSpacingAndSharedBoundaries()
     {
         var panel = new StackPanel { Spacing = 0.6 };
-        var scene = new UIScene(panel) { Scale = 1.25 };
+        var scene = new Window(panel) { Scale = 1.25 };
         var first = new TestNode { CoreDesiredSize = new Size(10, 12) };
         var second = new TestNode { CoreDesiredSize = new Size(10, 12) };
         panel.Children.Add(first);
@@ -333,7 +333,7 @@ public sealed class StackPanelTests
     public void HorizontalMeasurementAndArrangementUseRoundedSpacingAndSharedBoundaries()
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0.81 };
-        var scene = new UIScene(panel) { Scale = 1.25 };
+        var scene = new Window(panel) { Scale = 1.25 };
         var first = new TestNode { CoreDesiredSize = new Size(12, 10) };
         var second = new TestNode { CoreDesiredSize = new Size(12, 10) };
         panel.Children.Add(first);
@@ -360,7 +360,7 @@ public sealed class StackPanelTests
     public void DisabledLayoutRoundingPreservesRawSpacingAndFractions()
     {
         var panel = new StackPanel { Spacing = 0.6 };
-        var scene = new UIScene(panel) { Scale = 1.25, UseLayoutRounding = false };
+        var scene = new Window(panel) { Scale = 1.25, UseLayoutRounding = false };
         var first = new TestNode { CoreDesiredSize = new Size(10, 12) };
         var second = new TestNode { CoreDesiredSize = new Size(10, 12) };
         panel.Children.Add(first);
@@ -389,7 +389,7 @@ public sealed class StackPanelTests
     public void CollapsedChildProducesNoSpacingGap()
     {
         var panel = new StackPanel { Spacing = 0.6 };
-        var scene = new UIScene(panel) { Scale = 1.25 };
+        var scene = new Window(panel) { Scale = 1.25 };
         var first = new TestNode { CoreDesiredSize = new Size(10, 12) };
         var collapsed = new TestNode
         {
@@ -420,7 +420,7 @@ public sealed class StackPanelTests
     public void MultipleChildrenAccumulateRoundedDesiredSizesWithoutLastChildCompensation()
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0.81 };
-        var scene = new UIScene(panel) { Scale = 1.25 };
+        var scene = new Window(panel) { Scale = 1.25 };
         var first = new TestNode { CoreDesiredSize = new Size(4, 12) };
         var second = new TestNode { CoreDesiredSize = new Size(4, 12) };
         var third = new TestNode { CoreDesiredSize = new Size(4, 12) };

@@ -576,19 +576,19 @@ public sealed class ScrollViewTests
             Content = new Panel { Width = 400, Height = 600 }
         };
         var manager = OpenView(view);
-        manager.ProcessPointerMoved(new Point(50, 50));
+        manager.Windows.ProcessPointerMoved(new Point(50, 50));
 
-        Assert.True(manager.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
+        Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
         Assert.Equal(24, view.Offset.Y);
 
         manager.UpdateFrame(new Size(200, 200), 0);
 
         var verticalBar = view.Children.OfType<ScrollBar>()
             .Single(bar => bar.Orientation == Orientation.Vertical);
-        var barPosition = verticalBar.LocalToScene(new Point(
+        var barPosition = verticalBar.LocalToWindow(new Point(
             verticalBar.LayoutBounds.Width / 2,
             verticalBar.LayoutBounds.Height / 2));
-        Assert.True(manager.ProcessPointerWheel(barPosition, 0, -1, KeyModifiers.Shift));
+        Assert.True(manager.Windows.ProcessPointerWheel(barPosition, 0, -1, KeyModifiers.Shift));
         Assert.Equal(48, view.Offset.X);
         Assert.Equal(24, view.Offset.Y);
         manager.Close();
@@ -609,9 +609,9 @@ public sealed class ScrollViewTests
         view.ScrollTo(0, 400);
         manager.UpdateFrame(new Size(200, 200), 0);
 
-        Assert.Equal(handled, manager.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+        Assert.Equal(handled, manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
         Assert.Equal(400, view.Offset.Y);
-        manager.Close();
+        manager.Destroy();
     }
 
     [Fact]
@@ -626,25 +626,26 @@ public sealed class ScrollViewTests
         var manager = OpenView(view);
         Assert.True(view.Focus());
 
-        Assert.True(manager.ProcessKeyDown(Key.Down, KeyModifiers.None));
+        var windows = manager.Windows;
+        Assert.True(windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
         Assert.Equal(16, view.Offset.Y);
 
-        Assert.False(manager.ProcessKeyDown(Key.Down, KeyModifiers.Shift));
+        Assert.False(windows.ProcessKeyDown(Key.Down, KeyModifiers.Shift, false));
         Assert.Equal(16, view.Offset.Y);
 
-        Assert.False(manager.ProcessKeyDown(Key.Right, KeyModifiers.None));
+        Assert.False(windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false));
 
-        Assert.True(manager.ProcessKeyDown(Key.PageDown, KeyModifiers.None));
+        Assert.True(windows.ProcessKeyDown(Key.PageDown, KeyModifiers.None, false));
         Assert.Equal(216, view.Offset.Y);
 
-        Assert.True(manager.ProcessKeyDown(Key.End, KeyModifiers.None));
+        Assert.True(windows.ProcessKeyDown(Key.End, KeyModifiers.None, false));
         Assert.Equal(400, view.Offset.Y);
 
-        Assert.True(manager.ProcessKeyDown(Key.Home, KeyModifiers.None));
+        Assert.True(windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false));
         Assert.Equal(0, view.Offset.Y);
 
         view.KeyDown += static (_, eventArgs) => eventArgs.Handled = true;
-        Assert.True(manager.ProcessKeyDown(Key.Down, KeyModifiers.None));
+        Assert.True(windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
         Assert.Equal(0, view.Offset.Y);
         manager.Close();
     }
@@ -772,7 +773,7 @@ public sealed class ScrollViewTests
         var root = new Canvas { Width = 300, Height = 200 };
         root.Children.Add(scroll);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         scene.SetBaseStyleSheets([]);
         manager.Open(scene);
 
@@ -838,7 +839,7 @@ public sealed class ScrollViewTests
         manager.UpdateFrame(new Size(200, 200), 0);
 
         Assert.Same(replacement, view.Content);
-        Assert.Same(manager.CurrentScene, replacement.Scene);
+        Assert.Same(manager.CurrentMenu, replacement.Window);
         Assert.Same(other, content.Parent);
         manager.Close();
     }
@@ -866,8 +867,8 @@ public sealed class ScrollViewTests
         manager.UpdateFrame(new Size(300, 300), 0);
         Assert.Equal(500, inner.Offset.Y);
 
-        manager.ProcessPointerMoved(new Point(100, 150));
-        Assert.True(manager.ProcessPointerWheel(new Point(100, 150), 0, -1, KeyModifiers.None));
+        manager.Windows.ProcessPointerMoved(new Point(100, 150));
+        Assert.True(manager.Windows.ProcessPointerWheel(new Point(100, 150), 0, -1, KeyModifiers.None));
 
         Assert.Equal(500, inner.Offset.Y);
         Assert.Equal(48, outer.Offset.Y);
@@ -889,14 +890,14 @@ public sealed class ScrollViewTests
         var manager = OpenView(view);
         Assert.True(textBox.Focus());
 
-        Assert.True(manager.ProcessKeyDown(Key.Left, KeyModifiers.None));
+        Assert.True(manager.Windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false));
 
         Assert.Equal(0, view.Offset.X);
         manager.Close();
     }
 
     [Fact]
-    public void LocalAndSceneCoordinatesMatchAfterScrolling()
+    public void LocalAndWindowCoordinatesMatchAfterScrolling()
     {
         var content = new Panel { Width = 100, Height = 600 };
         var view = new ScrollView
@@ -909,10 +910,10 @@ public sealed class ScrollViewTests
         manager.UpdateFrame(new Size(200, 200), 0);
 
         var local = new Point(5, 105);
-        var scenePoint = content.LocalToScene(local);
+        var windowPoint = content.LocalToWindow(local);
 
-        Assert.Equal(local, content.SceneToLocal(scenePoint));
-        Assert.Same(content, manager.CurrentScene!.HitTest(scenePoint));
+        Assert.Equal(local, content.WindowToLocal(windowPoint));
+        Assert.Same(content, manager.CurrentMenu!.HitTest(windowPoint));
         manager.Close();
     }
 
@@ -946,10 +947,10 @@ public sealed class ScrollViewTests
             Content = new Panel { Width = 600, Height = 600 }
         };
         var manager = OpenView(view);
-        var scene = manager.CurrentScene!;
-        scene.Scale = scale;
-        scene.UseLayoutRounding = useLayoutRounding;
-        scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { bar-thickness: 16.5px; }")]);
+        var menu = manager.CurrentMenu!;
+        manager.Surface.Scale = scale;
+        menu.UseLayoutRounding = useLayoutRounding;
+        menu.SetStyleSheets([StyleSheet.Parse("ScrollBar { bar-thickness: 16.5px; }")]);
         manager.UpdateFrame(new Size(200 * scale, 200 * scale), 0);
         try
         {
@@ -991,9 +992,9 @@ public sealed class ScrollViewTests
     private static UIManager OpenView(ScrollView view, Size? viewport = null)
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(view);
-        scene.SetBaseStyleSheets([]);
-        manager.Open(scene);
+        var menu = new GameMenu(view);
+        menu.SetBaseStyleSheets([]);
+        manager.Open(menu);
         manager.UpdateFrame(viewport ?? new Size(200, 200), 0);
         return manager;
     }

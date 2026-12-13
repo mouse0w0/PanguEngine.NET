@@ -9,7 +9,7 @@ namespace PanguEngine.UI;
 /// Provides the base property host for retained-mode UI elements.
 /// </summary>
 /// <remarks>
-/// Properties cannot be modified while the owning scene is generating drawing commands.
+/// Properties cannot be modified while the owning window is generating drawing commands.
 /// </remarks>
 public abstract partial class UIElement : StyledObject
 {
@@ -22,8 +22,8 @@ public abstract partial class UIElement : StyledObject
                 node.UpdateEffectiveVisibility();
             });
 
-    private static readonly PropertyKey<UIScene?> ScenePropertyKey =
-        Property.RegisterReadOnly<UIElement, UIScene?>(nameof(Scene));
+    private static readonly PropertyKey<Window?> WindowPropertyKey =
+        Property.RegisterReadOnly<UIElement, Window?>(nameof(Window));
 
     /// <summary>
     /// Identifies the <see cref="Parent"/> property.
@@ -31,9 +31,9 @@ public abstract partial class UIElement : StyledObject
     public static readonly Property<Container?> ParentProperty = ParentPropertyKey.Property;
 
     /// <summary>
-    /// Identifies the <see cref="Scene"/> property.
+    /// Identifies the <see cref="Window"/> property.
     /// </summary>
-    public static readonly Property<UIScene?> SceneProperty = ScenePropertyKey.Property;
+    public static readonly Property<Window?> WindowProperty = WindowPropertyKey.Property;
 
     /// <summary>Identifies the inherited <see cref="FontFamily"/> property.</summary>
     public static readonly Property<string> FontFamilyProperty =
@@ -96,18 +96,18 @@ public abstract partial class UIElement : StyledObject
     /// </summary>
     /// <remarks>
     /// The value is null when this element has no parent. Property change notifications occur after
-    /// this value changes, before any resulting scene ownership change.
+    /// this value changes, before any resulting window ownership change.
     /// </remarks>
     public Container? Parent => GetValue(ParentProperty);
 
     /// <summary>
-    /// Gets the UI scene that owns this element.
+    /// Gets the UI window that owns this element, including while closed.
     /// </summary>
     /// <remarks>
-    /// The value is null when this element has no owning scene. Property change notifications occur
+    /// The value is null when this element has no owning window. Property change notifications occur
     /// after this element's value changes and before its descendants are updated.
     /// </remarks>
-    public UIScene? Scene => GetValue(SceneProperty);
+    public Window? Window => GetValue(WindowProperty);
 
     /// <summary>
     /// Gets or sets the preferred font family, inherited from the parent when no local or styled value applies.
@@ -178,7 +178,7 @@ public abstract partial class UIElement : StyledObject
     /// while already at the front has no effect.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when a tree owned by an open scene is modified from outside the host UI thread.
+    /// Thrown in Debug builds when a tree owned by an open window is modified from outside the host UI thread.
     /// </exception>
     public void MoveToFront() =>
         Parent?.MoveChildToFront(this);
@@ -191,7 +191,7 @@ public abstract partial class UIElement : StyledObject
     /// while already at the back has no effect.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when a tree owned by an open scene is modified from outside the host UI thread.
+    /// Thrown in Debug builds when a tree owned by an open window is modified from outside the host UI thread.
     /// </exception>
     public void MoveToBack() =>
         Parent?.MoveChildToBack(this);
@@ -201,14 +201,14 @@ public abstract partial class UIElement : StyledObject
     internal void SetParent(Container? parent) =>
         SetValue(ParentPropertyKey, parent);
 
-    internal void SetSceneRecursive(UIScene? scene)
+    internal void SetWindowRecursive(Window? window)
     {
-        SetValue(ScenePropertyKey, scene);
+        SetValue(WindowPropertyKey, window);
         if (this is not Container parent)
             return;
 
         foreach (var child in parent.ReadOnlyChildren)
-            child.SetSceneRecursive(scene);
+            child.SetWindowRecursive(window);
     }
 
     internal void InvalidateTreeStructure()

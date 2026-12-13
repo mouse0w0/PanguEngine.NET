@@ -11,9 +11,9 @@ public sealed class UIToolkitTests
     [Fact]
     public void OpeningASceneRequiresToolkitInitialization()
     {
-        var scene = new UIScene();
+        var scene = new Window();
 
-        Assert.Throws<InvalidOperationException>(scene.Open);
+        Assert.Throws<InvalidOperationException>(scene.Show);
         Assert.False(scene.IsOpen);
     }
 
@@ -24,10 +24,10 @@ public sealed class UIToolkitTests
     {
         using var context = new TextTestContext();
         var root = new Panel();
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         if (previouslyOpened)
         {
-            scene.Open();
+            scene.Show();
             scene.Close();
         }
 
@@ -44,7 +44,9 @@ public sealed class UIToolkitTests
         thread.Join();
 
         Assert.Null(error);
-        Assert.Equal(30, Assert.Single(root.Children).Width);
+        var added = Assert.Single(root.Children);
+        Assert.Same(scene, added.Window);
+        Assert.Equal(30, added.Width);
         Assert.False(scene.IsOpen);
     }
 
@@ -62,8 +64,8 @@ public sealed class UIToolkitTests
     {
         using (var context = new TextTestContext())
         {
-            var scene = new UIScene();
-            scene.Open();
+            var scene = new Window();
+            scene.Show();
             scene.Close();
         }
 
@@ -71,8 +73,8 @@ public sealed class UIToolkitTests
         var thread = new Thread(() => error = Record.Exception(() =>
         {
             using var context = new TextTestContext();
-            var scene = new UIScene();
-            scene.Open();
+            var scene = new Window();
+            scene.Show();
             Assert.True(scene.IsOpen);
             scene.Close();
             Assert.False(scene.IsOpen);
@@ -157,11 +159,13 @@ public sealed class UIToolkitTests
         FontManager firstFonts;
         TextLayoutEngine firstLayout;
         MemoryClipboard firstClipboard;
+        WindowManager firstWindows;
         using (var first = new TextTestContext(firstLogger))
         {
             firstFonts = UIToolkit.FontManager;
             firstLayout = UIToolkit.TextLayoutEngine;
             firstClipboard = first.Clipboard;
+            firstWindows = UIToolkit.WindowManager;
         }
 
         using var second = new TextTestContext(secondLogger);
@@ -169,6 +173,8 @@ public sealed class UIToolkitTests
         Assert.NotSame(firstFonts, UIToolkit.FontManager);
         Assert.NotSame(firstLayout, UIToolkit.TextLayoutEngine);
         Assert.NotSame(firstClipboard, UIToolkit.Clipboard);
+        Assert.NotSame(firstWindows, UIToolkit.WindowManager);
+        Assert.Throws<ObjectDisposedException>(() => firstWindows.Show(new Window()));
         Assert.Same(second.FontManager, UIToolkit.FontManager);
         Assert.Same(second.LayoutEngine, UIToolkit.TextLayoutEngine);
         Assert.Same(second.Clipboard, UIToolkit.Clipboard);

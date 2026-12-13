@@ -9,7 +9,7 @@ namespace PanguEngine.UI.Controls;
 /// Provides the base class for UI elements that draw filled and stroked vector geometry.
 /// </summary>
 /// <remarks>
-/// Geometry meshes are rebuilt lazily only when the data, stroke parameters, arranged size, or scene scale
+/// Geometry meshes are rebuilt lazily only when the data, stroke parameters, arranged size, or window scale
 /// change. Changing a brush color never rebuilds geometry.
 /// </remarks>
 public abstract partial class Shape : UIElement
@@ -252,7 +252,7 @@ public abstract partial class Shape : UIElement
             StrokeMiterLimit,
             arranged ? LayoutBounds.Width : 0,
             arranged ? LayoutBounds.Height : 0,
-            Scene?.Scale ?? 1,
+            Window?.Scale ?? 1,
             radii.X,
             radii.Y);
     }

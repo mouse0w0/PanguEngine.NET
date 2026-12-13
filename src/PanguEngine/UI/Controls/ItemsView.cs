@@ -50,7 +50,11 @@ public abstract class ItemsView<T> : Control
     private int _poolCapacity;
 
     private readonly record struct ScrollLayoutSolution(
-        Orientation Axis, Size Viewport, Size Extent, bool ShowBar, double BarThickness);
+        Orientation Axis,
+        Size Viewport,
+        Size Extent,
+        bool ShowBar,
+        double BarThickness);
 
     /// <summary>Creates an empty item view with single selection.</summary>
     private protected ItemsView()
@@ -76,6 +80,7 @@ public abstract class ItemsView<T> : Control
     /// <summary>Gets the view-owned selection model; its source must not be changed externally.</summary>
     /// <remarks>Mutate the model on the host UI thread while the view is open, and outside drawing callbacks.</remarks>
     public MultiSelectionModel<T> Selection { get; }
+
     private VirtualizedItemsHost Host { get; }
     private ItemsViewLayout Layout { get; set; }
 
@@ -139,10 +144,11 @@ public abstract class ItemsView<T> : Control
         {
             MeasureScrollBar(solution);
         }
+
         var occupiedWidth = solution.Extent.Width +
-            (solution.ShowBar && solution.Axis == Orientation.Vertical ? solution.BarThickness : 0);
+                            (solution.ShowBar && solution.Axis == Orientation.Vertical ? solution.BarThickness : 0);
         var occupiedHeight = solution.Extent.Height +
-            (solution.ShowBar && solution.Axis == Orientation.Horizontal ? solution.BarThickness : 0);
+                             (solution.ShowBar && solution.Axis == Orientation.Horizontal ? solution.BarThickness : 0);
         return new Size(Math.Min(occupiedWidth, available.Width), Math.Min(occupiedHeight, available.Height));
     }
 
@@ -161,11 +167,13 @@ public abstract class ItemsView<T> : Control
         if (!IsStyleSubtreeValid || !_scrollViewport.IsMeasureValid || !_scrollBar.IsMeasureValid)
             return;
         _scrollViewport.Arrange(new Rect(bounds.X, bounds.Y, solution.Viewport.Width, solution.Viewport.Height));
-        var barBounds = !solution.ShowBar ? Rect.Zero : solution.Axis == Orientation.Vertical
-            ? new Rect(bounds.X + solution.Viewport.Width, bounds.Y,
-                bounds.Width - solution.Viewport.Width, solution.Viewport.Height)
-            : new Rect(bounds.X, bounds.Y + solution.Viewport.Height,
-                solution.Viewport.Width, bounds.Height - solution.Viewport.Height);
+        var barBounds = !solution.ShowBar
+            ? Rect.Zero
+            : solution.Axis == Orientation.Vertical
+                ? new Rect(bounds.X + solution.Viewport.Width, bounds.Y,
+                    bounds.Width - solution.Viewport.Width, solution.Viewport.Height)
+                : new Rect(bounds.X, bounds.Y + solution.Viewport.Height,
+                    solution.Viewport.Width, bounds.Height - solution.Viewport.Height);
         _scrollBar.Arrange(barBounds);
     }
 
@@ -180,9 +188,11 @@ public abstract class ItemsView<T> : Control
 
     private void MeasureScrollBar(ScrollLayoutSolution solution)
     {
-        var size = !solution.ShowBar ? Size.Zero : solution.Axis == Orientation.Vertical
-            ? new Size(solution.BarThickness, solution.Viewport.Height)
-            : new Size(solution.Viewport.Width, solution.BarThickness);
+        var size = !solution.ShowBar
+            ? Size.Zero
+            : solution.Axis == Orientation.Vertical
+                ? new Size(solution.BarThickness, solution.Viewport.Height)
+                : new Size(solution.Viewport.Width, solution.BarThickness);
         _scrollBar.Measure(size);
     }
 
@@ -195,6 +205,7 @@ public abstract class ItemsView<T> : Control
             _hasResolvedScrollRange = false;
             SetOffset(Point.Zero);
         }
+
         Invalidate();
     }
 
@@ -203,16 +214,18 @@ public abstract class ItemsView<T> : Control
     private ScrollLayoutSolution SolveScroll(Size available)
     {
         var thickness = _scrollBar.BarThickness;
-        if (Scene?.UseLayoutRounding ?? true)
-            thickness = LayoutHelper.RoundLayoutValueUp(thickness, Scene?.Scale ?? 1);
+        if (Window?.UseLayoutRounding ?? true)
+            thickness = LayoutHelper.RoundLayoutValueUp(thickness, Window?.Scale ?? 1);
         var layout = CreateLayout(available, _source?.Count ?? 0);
         var vertical = layout.Axis == Orientation.Vertical;
         var overflow = vertical
             ? layout.Extent.Height > available.Height
             : layout.Extent.Width > available.Width;
-        var viewport = !overflow ? available : vertical
-            ? new Size(Math.Max(0, available.Width - thickness), available.Height)
-            : new Size(available.Width, Math.Max(0, available.Height - thickness));
+        var viewport = !overflow
+            ? available
+            : vertical
+                ? new Size(Math.Max(0, available.Width - thickness), available.Height)
+                : new Size(available.Width, Math.Max(0, available.Height - thickness));
         if (overflow)
             layout = CreateLayout(viewport, _source?.Count ?? 0);
         return new ScrollLayoutSolution(layout.Axis, viewport, layout.Extent, overflow, thickness);
@@ -221,9 +234,11 @@ public abstract class ItemsView<T> : Control
     private void SetOffset(Point requested)
     {
         var vertical = _scrollBar.Orientation == Orientation.Vertical;
-        var maximum = !_hasResolvedScrollRange ? double.PositiveInfinity : vertical
-            ? Math.Max(0, _scrollLayout.Extent.Height - _scrollLayout.Viewport.Height)
-            : Math.Max(0, _scrollLayout.Extent.Width - _scrollLayout.Viewport.Width);
+        var maximum = !_hasResolvedScrollRange
+            ? double.PositiveInfinity
+            : vertical
+                ? Math.Max(0, _scrollLayout.Extent.Height - _scrollLayout.Viewport.Height)
+                : Math.Max(0, _scrollLayout.Extent.Width - _scrollLayout.Viewport.Width);
         var position = Math.Clamp(vertical ? requested.Y : requested.X, 0, maximum);
         var next = vertical ? new Point(0, position) : new Point(position, 0);
         if (_offset == next)
@@ -258,9 +273,10 @@ public abstract class ItemsView<T> : Control
         {
             _isSynchronizingBar = false;
         }
+
         if (solution.ShowBar)
         {
-            _scrollBar.ClearValue(UIElement.OpacityProperty);
+            _scrollBar.ClearValue(OpacityProperty);
             _scrollBar.IsHitTestVisible = true;
         }
         else
@@ -276,7 +292,8 @@ public abstract class ItemsView<T> : Control
         if (_isSynchronizingBar || !ReferenceEquals(args.Property, ScrollBar.ValueProperty))
             return;
         SetOffset(_scrollBar.Orientation == Orientation.Vertical
-            ? new Point(0, _scrollBar.Value) : new Point(_scrollBar.Value, 0));
+            ? new Point(0, _scrollBar.Value)
+            : new Point(_scrollBar.Value, 0));
     }
 
     private void Invalidate()
@@ -336,6 +353,7 @@ public abstract class ItemsView<T> : Control
             deltaX += deltaY;
             deltaY = 0;
         }
+
         var vertical = _scrollBar.Orientation == Orientation.Vertical;
         var delta = vertical ? deltaY : deltaX;
         if (delta == 0)
@@ -354,7 +372,7 @@ public abstract class ItemsView<T> : Control
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
-        if (args.Handled || !IsNavigationTarget(args.Source) || !IsNavigationTarget(Scene?.FocusedNode))
+        if (args.Handled || !IsNavigationTarget(args.Source) || !IsNavigationTarget(Window?.FocusedElement))
             return;
         if (args.Key == Key.A && args.Modifiers == KeyModifiers.Control)
         {
@@ -363,8 +381,10 @@ public abstract class ItemsView<T> : Control
                 Selection.SelectAll();
                 args.Handled = true;
             }
+
             return;
         }
+
         if (args.Key == Key.Space && args.Modifiers == KeyModifiers.None)
         {
             if (!args.IsRepeat && _navigationIndex >= 0)
@@ -372,6 +392,7 @@ public abstract class ItemsView<T> : Control
             args.Handled = true;
             return;
         }
+
         if ((args.Modifiers & ~(KeyModifiers.Control | KeyModifiers.Shift)) != 0)
             return;
         var layout = CreateLayout(_scrollLayout.Viewport, _source?.Count ?? 0);
@@ -418,6 +439,7 @@ public abstract class ItemsView<T> : Control
                 Selection.SelectRangeOnly(_anchorIndex, target);
             return;
         }
+
         _anchorIndex = target;
         if (control)
             Selection.Toggle(target);
@@ -433,6 +455,7 @@ public abstract class ItemsView<T> : Control
             Layout = layout;
             Host.InvalidateMeasure();
         }
+
         var visible = Layout.Window(viewport, offset, 0);
         var retained = Layout.Window(viewport, offset, 1);
         _poolCapacity = visible.End - visible.Start;
@@ -443,17 +466,20 @@ public abstract class ItemsView<T> : Control
             if (index < retained.Start || index >= retained.End)
                 removals.Add(index);
         }
+
         foreach (var index in removals)
         {
             var item = _realized[index];
             _realized.Remove(index);
             Release(item, true);
         }
+
         for (var index = retained.Start; index < retained.End; index++)
         {
             if (!_realized.ContainsKey(index))
                 Realize(index);
         }
+
         RefreshStates();
     }
 
@@ -535,6 +561,7 @@ public abstract class ItemsView<T> : Control
                 moved.Add(next, item);
             }
         }
+
         _realized.Clear();
         foreach (var (index, item) in moved)
             _realized.Add(index, item);
@@ -542,9 +569,9 @@ public abstract class ItemsView<T> : Control
         if (_navigationIndex >= 0)
         {
             var next = MapIndex(_navigationIndex, change);
-            _navigationIndex = next >= 0 ? next :
-                Math.Min(_navigationIndex, (_source?.Count ?? 0) - 1);
+            _navigationIndex = next >= 0 ? next : Math.Min(_navigationIndex, (_source?.Count ?? 0) - 1);
         }
+
         RefreshStates();
         Invalidate();
     }
@@ -572,6 +599,7 @@ public abstract class ItemsView<T> : Control
                 item.Height = bounds.Height;
                 item.Measure(bounds.Size);
             }
+
             return view.Layout.Extent;
         }
 
@@ -616,6 +644,7 @@ public abstract class ItemsView<T> : Control
                 Detach();
                 return;
             }
+
             if (ReferenceEquals(owner._sourceSubscription, this))
                 owner.OnSourceChanged(change);
         }
@@ -623,25 +652,32 @@ public abstract class ItemsView<T> : Control
 }
 
 internal readonly record struct ItemsViewLayout(
-    int Count, bool IsGrid, Orientation Axis, int CrossCount,
-    double ItemMain, double ItemCross, double MainSpacing, double CrossSpacing, Size Extent)
+    int Count,
+    bool IsGrid,
+    Orientation Axis,
+    int CrossCount,
+    double ItemMain,
+    double ItemCross,
+    double MainSpacing,
+    double CrossSpacing,
+    Size Extent)
 {
     private double MainStep => ItemMain + MainSpacing;
     private double CrossStep => ItemCross + CrossSpacing;
     private int LineCount => Count == 0 ? 0 : (Count - 1) / CrossCount + 1;
 
     internal static ItemsViewLayout CreateList(int count, Size viewport, Orientation axis,
-        double itemExtent, double spacing, UIScene? scene) => Create(count, false, viewport, axis, 1,
-        ResolveDimension(itemExtent, scene),
-        axis == Orientation.Vertical ? viewport.Width : viewport.Height, ResolveSpacing(spacing, scene), 0);
+        double itemExtent, double spacing, Window? window) => Create(count, false, viewport, axis, 1,
+        ResolveDimension(itemExtent, window),
+        axis == Orientation.Vertical ? viewport.Width : viewport.Height, ResolveSpacing(spacing, window), 0);
 
     internal static ItemsViewLayout CreateGrid(int count, Size viewport, Orientation flow,
-        double width, double height, double rowSpacing, double columnSpacing, UIScene? scene)
+        double width, double height, double rowSpacing, double columnSpacing, Window? window)
     {
-        width = ResolveDimension(width, scene);
-        height = ResolveDimension(height, scene);
-        rowSpacing = ResolveSpacing(rowSpacing, scene);
-        columnSpacing = ResolveSpacing(columnSpacing, scene);
+        width = ResolveDimension(width, window);
+        height = ResolveDimension(height, window);
+        rowSpacing = ResolveSpacing(rowSpacing, window);
+        columnSpacing = ResolveSpacing(columnSpacing, window);
         var vertical = flow == Orientation.Horizontal;
         var available = vertical ? viewport.Width : viewport.Height;
         var crossSize = vertical ? width : height;
@@ -656,20 +692,24 @@ internal readonly record struct ItemsViewLayout(
             vertical ? rowSpacing : columnSpacing, crossSpacing);
     }
 
-    private static double ResolveDimension(double value, UIScene? scene) =>
-        (scene?.UseLayoutRounding ?? true) ? LayoutHelper.RoundLayoutValueUp(value, scene?.Scale ?? 1) : value;
+    private static double ResolveDimension(double value, Window? window) =>
+        (window?.UseLayoutRounding ?? true) ? LayoutHelper.RoundLayoutValueUp(value, window?.Scale ?? 1) : value;
 
-    private static double ResolveSpacing(double value, UIScene? scene) =>
-        (scene?.UseLayoutRounding ?? true) ? LayoutHelper.RoundLayoutValue(value, scene?.Scale ?? 1) : value;
+    private static double ResolveSpacing(double value, Window? window) =>
+        (window?.UseLayoutRounding ?? true) ? LayoutHelper.RoundLayoutValue(value, window?.Scale ?? 1) : value;
 
     private static ItemsViewLayout Create(int count, bool grid, Size viewport, Orientation axis,
         int crossCount, double itemMain, double itemCross, double mainSpacing, double crossSpacing)
     {
         var lines = count == 0 ? 0 : (count - 1) / crossCount + 1;
         var main = lines == 0 ? 0 : lines * itemMain + (lines - 1) * mainSpacing;
-        var cross = count == 0 ? 0 : grid
-            ? crossCount * itemCross + (crossCount - 1) * crossSpacing
-            : axis == Orientation.Vertical ? viewport.Width : viewport.Height;
+        var cross = count == 0
+            ? 0
+            : grid
+                ? crossCount * itemCross + (crossCount - 1) * crossSpacing
+                : axis == Orientation.Vertical
+                    ? viewport.Width
+                    : viewport.Height;
         if (!double.IsFinite(main) || !double.IsFinite(cross) ||
             !double.IsFinite(itemMain + mainSpacing) || !double.IsFinite(itemCross + crossSpacing))
             throw new InvalidOperationException("The items layout cannot represent a finite extent.");
@@ -706,8 +746,8 @@ internal readonly record struct ItemsViewLayout(
     internal int? Navigate(int index, Key key)
     {
         var supported = key is Key.Home or Key.End ||
-            (IsGrid && key is Key.Up or Key.Down or Key.Left or Key.Right) ||
-            (Axis == Orientation.Vertical ? key is Key.Up or Key.Down : key is Key.Left or Key.Right);
+                        (IsGrid && key is Key.Up or Key.Down or Key.Left or Key.Right) ||
+                        (Axis == Orientation.Vertical ? key is Key.Up or Key.Down : key is Key.Left or Key.Right);
         if (!supported || Count == 0)
             return null;
         if (key == Key.Home)

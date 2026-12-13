@@ -684,7 +684,7 @@ public sealed class RadioGroupTests
         var group = new RadioGroup<int?>();
         var button = new RadioButton<int?> { Group = group, Value = 1 };
         var manager = new UIManager();
-        manager.Open(new GameUIScene(button));
+        manager.Open(new GameMenu(button));
         Exception? failure = null;
         var thread = new Thread(() =>
         {

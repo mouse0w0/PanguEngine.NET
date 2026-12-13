@@ -14,10 +14,11 @@ public sealed class HudManager
     private readonly Dictionary<ResourceKey, Hud> _hudsByKey = [];
     private readonly List<Hud> _hudsInOrder = [];
 
-    internal HudManager()
+    internal HudManager(Surface surface)
     {
         _root = new Panel();
-        Scene = new HudScene(this, _root);
+        Window = new HudWindow(this, _root) { FillSurface = true };
+        Window.OpenCore(surface);
     }
 
     /// <summary>
@@ -26,12 +27,12 @@ public sealed class HudManager
     /// <param name="key">The key of the HUD component.</param>
     /// <returns>The running HUD component.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when the HUD scene is closed, or in Debug builds when accessed from outside the host UI thread.
+    /// Thrown when the HUD window is closed, or in Debug builds when accessed from outside the host UI thread.
     /// </exception>
     /// <exception cref="KeyNotFoundException">Thrown when no component with the key is running.</exception>
     public Hud Get(ResourceKey key)
     {
-        Scene.VerifyOwnerThread();
+        Window.VerifyOwnerThread();
         return _hudsByKey[key];
     }
 
@@ -42,17 +43,15 @@ public sealed class HudManager
     /// <param name="hud">The running HUD component when found.</param>
     /// <returns>Whether a component with the key is running.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when the HUD scene is closed, or in Debug builds when accessed from outside the host UI thread.
+    /// Thrown when the HUD window is closed, or in Debug builds when accessed from outside the host UI thread.
     /// </exception>
     public bool TryGet(ResourceKey key, [NotNullWhen(true)] out Hud? hud)
     {
-        Scene.VerifyOwnerThread();
+        Window.VerifyOwnerThread();
         return _hudsByKey.TryGetValue(key, out hud);
     }
 
-    internal GameUIScene Scene { get; }
-
-    internal void Open() => Scene.Open();
+    internal HudWindow Window { get; }
 
     internal void Initialize(IRegistry<HudDefinition> definitions)
     {
@@ -60,19 +59,17 @@ public sealed class HudManager
             Accept(entry.Key, entry.Value.Create());
     }
 
-    internal void Update() => Scene.Update();
+    internal void Update() => Window.Update(null);
 
-    internal void UpdateFrame(double alpha) => Scene.UpdateFrame(alpha);
-
-    internal void PrepareFrame(Size viewportSize) => Scene.PrepareFrame(viewportSize);
+    internal void UpdateFrame(double alpha) => Window.Update(alpha);
 
     internal void Close()
     {
-        Scene.DeactivateForClose();
+        Window.DeactivateForClose();
         for (var index = _hudsInOrder.Count - 1; index >= 0; index--)
             _hudsInOrder[index].DestroyHud();
 
-        Scene.Close();
+        Window.CloseCore(wasFocused: false);
         _hudsByKey.Clear();
         _hudsInOrder.Clear();
     }
@@ -81,7 +78,7 @@ public sealed class HudManager
     {
         if (hud is null)
             throw new InvalidOperationException($"HUD factory for '{key}' returned null.");
-        if (hud.Root.Parent is not null || hud.Root.Scene is not null)
+        if (hud.Root.Parent is not null || hud.Root.Window is not null)
             throw new InvalidOperationException($"HUD factory for '{key}' returned an already mounted root node.");
 
         _hudsByKey.Add(key, hud);
@@ -101,10 +98,25 @@ public sealed class HudManager
             hud.UpdateFrame(alpha);
     }
 
-    private sealed class HudScene(HudManager owner, Panel root) : GameUIScene(root)
+    internal sealed class HudWindow(HudManager owner, Panel root) : Window(root)
     {
-        protected override void OnFixedUpdate() => owner.DispatchFixedUpdate();
+        internal override void VerifyCanRegister() =>
+            throw new InvalidOperationException("The HUD lifetime is controlled by its client.");
 
-        protected override void OnFrameUpdate(double alpha) => owner.DispatchFrameUpdate(alpha);
+        internal void Update(double? alpha)
+        {
+            BeginUpdate();
+            try
+            {
+                if (alpha is { } frameAlpha)
+                    owner.DispatchFrameUpdate(frameAlpha);
+                else
+                    owner.DispatchFixedUpdate();
+            }
+            finally
+            {
+                EndUpdate();
+            }
+        }
     }
 }

@@ -187,7 +187,7 @@ public sealed class Slider<T> : Slider
     private SliderValueState<T> _dragStart;
     private double _pointerOffset;
     private double _lastDragPointer;
-    private Rect _dragSceneBounds;
+    private Rect _dragWindowBounds;
     private double _dragScale;
     private double _trackStart;
     private double _travel;
@@ -209,7 +209,7 @@ public sealed class Slider<T> : Slider
         Focusable = true;
         SynchronizePseudoClasses(HasValue);
         UpdateValueVisibility();
-        Subscribe(SceneProperty, (_, _) => CancelInteraction());
+        Subscribe(WindowProperty, (_, _) => CancelInteraction());
         Subscribe(IsFocusedProperty, (_, _) =>
         {
             if (!IsFocused)
@@ -356,7 +356,7 @@ public sealed class Slider<T> : Slider
             RaisePropertyChanged(ValueProperty, oldState.Value, state.Value);
     }
 
-    internal void VerifyModelAccess() => Scene?.VerifyTreeMutationState();
+    internal void VerifyModelAccess() => Window?.VerifyTreeMutationState();
 
     internal SliderSelectionChange<T> PrepareModelChange(SliderValueModelChange<T> change)
     {
@@ -401,8 +401,8 @@ public sealed class Slider<T> : Slider
         CancelInteraction();
         _dragStart = _state;
         _isDragging = true;
-        _dragSceneBounds = GetSceneTrackBounds();
-        _dragScale = Scene!.Scale;
+        _dragWindowBounds = GetWindowTrackBounds();
+        _dragScale = Window!.Scale;
         var pointer = Main(eventArgs.GetPosition(this));
         _lastDragPointer = pointer;
         _pointerOffset = ReferenceEquals(eventArgs.Source, _thumb)
@@ -509,7 +509,7 @@ public sealed class Slider<T> : Slider
 
     private bool CanInteract()
     {
-        if (!HasValue || Scene is not { } scene || !scene.IsOpen)
+        if (!HasValue || Window is not { IsOpen: true, IsVisible: true })
             return false;
         for (UIElement? node = this; node is not null; node = node.Parent)
             if (!node.IsEnabled || !node.IsHitTestVisible || node.Visibility != Visibility.Visible)
@@ -526,14 +526,14 @@ public sealed class Slider<T> : Slider
         CommitState(_valueModel.ResolvePosition(Orientation == Orientation.Vertical ? 1 - fraction : fraction));
     }
 
-    private Rect GetSceneTrackBounds()
+    private Rect GetWindowTrackBounds()
     {
-        var origin = LocalToScene(new Point(_hitBounds.X, _hitBounds.Y));
+        var origin = LocalToWindow(new Point(_hitBounds.X, _hitBounds.Y));
         return new Rect(origin.X, origin.Y, _hitBounds.Width, _hitBounds.Height);
     }
 
     private bool HasStableDragGeometry() =>
-        Scene!.Scale.Equals(_dragScale) && GetSceneTrackBounds() == _dragSceneBounds;
+        Window!.Scale.Equals(_dragScale) && GetWindowTrackBounds() == _dragWindowBounds;
 
     private void CancelInteraction()
     {

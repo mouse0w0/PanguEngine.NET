@@ -30,7 +30,7 @@ public sealed class InputManagerTests
     public void UIShutdownClearsTheWindowBeforeInputShutdown()
     {
         var (input, window, ui) = CreateManager();
-        OpenScene(ui, new GameUIScene(new TestNode { Cursor = CursorShape.Hand }));
+        OpenScene(ui, new GameMenu(new TestNode { Cursor = CursorShape.Hand }));
         input.Start();
         Assert.Equal(CursorShape.Hand, window.CursorShape);
 
@@ -41,14 +41,61 @@ public sealed class InputManagerTests
     }
 
     [Fact]
+    public void RebindingTheSharedManagerDoesNotRouteInputFromThePreviousHost()
+    {
+        var windows = UIToolkit.WindowManager;
+        var oldWindow = new TestWindow();
+        var oldUI = new UIManager();
+        var oldSurface = oldUI.Surface;
+        var oldInput = new InputManager(oldWindow, oldUI, InputBindingMapTests.CreateMap());
+        UIManager? ui = null;
+        InputManager? input = null;
+
+        try
+        {
+            oldInput.Start();
+            var tool = new Window(new Button());
+            windows.Show(tool);
+            Assert.Throws<InvalidOperationException>(() => new UIManager());
+            oldUI.Destroy();
+            Assert.False(tool.IsOpen);
+            Assert.Null(tool.Surface);
+
+            var window = new TestWindow();
+            ui = new UIManager();
+            input = new InputManager(window, ui, InputBindingMapTests.CreateMap());
+            var editor = new TestNode { Focusable = true };
+            OpenScene(ui, new GameMenu(editor));
+            input.Start();
+            Assert.True(editor.Focus());
+            var received = new List<string>();
+            editor.TextInput += (_, args) => received.Add(args.Text);
+
+            oldWindow.RaiseTextInput("old host");
+            window.RaiseTextInput("current host");
+
+            Assert.NotSame(oldSurface, ui.Surface);
+            Assert.Null(oldUI.CurrentMenu);
+            Assert.Equal(["current host"], received);
+        }
+        finally
+        {
+            input?.Destroy();
+            ui?.Destroy();
+            oldInput.Destroy();
+            oldUI.Destroy();
+        }
+    }
+
+    [Fact]
     public void DestroyedInputIgnoresAnInFlightUICursorNotification()
     {
         var (input, window, ui) = CreateManager();
         var root = new TestNode { Cursor = CursorShape.Hand };
-        OpenScene(ui, new GameUIScene(root));
-        ui.PointerCursorChanged += (_, _) =>
+        OpenScene(ui, new GameMenu(root));
+        ui.Windows.PointerCursorChanged += (_, _) =>
         {
-            if (ui.PointerCursor == CursorShape.Wait)
+            if (ui.Windows.PointerCursor == CursorShape.Wait)
             {
                 input.Destroy();
                 window.CursorShape = CursorShape.HResize;
@@ -69,7 +116,7 @@ public sealed class InputManagerTests
         var sceneContext = new InputContext(InputScope.Ui, pointerCapturePolicy: PointerCapturePolicy.Preserve);
         window.SetMousePosition(new Vector2D<float>(5, 5));
         var first = new TestNode { Cursor = CursorShape.Hand };
-        var firstScene = new GameUIScene(first) { InputContext = sceneContext };
+        var firstScene = new GameMenu(first) { InputContext = sceneContext };
         OpenScene(ui, firstScene);
         var moves = 0;
         first.PointerMoved += (_, _) => moves++;
@@ -78,7 +125,7 @@ public sealed class InputManagerTests
         Assert.Equal(0, moves);
 
         var second = new TestNode { Cursor = CursorShape.Crosshair };
-        ui.Open(new GameUIScene(second) { InputContext = sceneContext });
+        ui.Open(new GameMenu(second) { InputContext = sceneContext });
         Assert.Equal(CursorShape.Arrow, window.CursorShape);
         ui.UpdateFrame(new Size(100, 100), 0);
         Assert.Equal(CursorShape.Crosshair, window.CursorShape);
@@ -105,6 +152,26 @@ public sealed class InputManagerTests
     }
 
     [Fact]
+    public void ClosingTheHoveredMenuResetsTheCursorWhileAToolKeepsFocus()
+    {
+        var (input, window, ui) = CreateManager();
+        input.Start();
+        OpenScene(ui, new GameMenu(new Panel { Cursor = CursorShape.Hand }));
+        var tool = new Window { Position = new Point(50, 50), Size = new Size(30, 30) };
+        tool.Show();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        window.RaiseMouseMove(new MouseMoveEventArgs(5, 5));
+        Assert.Equal(CursorShape.Hand, window.CursorShape);
+
+        ui.Close();
+
+        Assert.Same(tool, ui.Windows.FocusedWindow);
+        Assert.Equal(CursorShape.Arrow, window.CursorShape);
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    [Fact]
     public void ReleasingCaptureInsideKeyRoutingSynchronizesTheAbsolutePointerPosition()
     {
         var (input, window, ui) = CreateManager();
@@ -114,7 +181,7 @@ public sealed class InputManagerTests
         Canvas.SetLeft(second, 30);
         root.Children.Add(first);
         root.Children.Add(second);
-        OpenScene(ui, new GameUIScene(root)
+        OpenScene(ui, new GameMenu(root)
         {
             InputContext = new InputContext(InputScope.Ui, pointerCapturePolicy: PointerCapturePolicy.Preserve)
         });
@@ -141,7 +208,7 @@ public sealed class InputManagerTests
     {
         var (input, window, ui) = CreateManager();
         var leaf = new TestNode { Cursor = CursorShape.Hand };
-        OpenScene(ui, new GameUIScene(leaf)
+        OpenScene(ui, new GameMenu(leaf)
         {
             InputContext = new InputContext(InputScope.Ui, pointerCapturePolicy: PointerCapturePolicy.Preserve)
         });
@@ -164,8 +231,8 @@ public sealed class InputManagerTests
     {
         var (input, window, ui) = CreateManager();
         var first = new TestNode { Cursor = CursorShape.Hand };
-        var firstScene = new GameUIScene(first);
-        var secondScene = new GameUIScene(new TestNode { Cursor = CursorShape.Crosshair });
+        var firstScene = new GameMenu(first);
+        var secondScene = new GameMenu(new TestNode { Cursor = CursorShape.Crosshair });
         firstScene.PointerCursorChanged += (_, _) =>
         {
             if (firstScene.PointerCursor == CursorShape.Wait)
@@ -177,34 +244,144 @@ public sealed class InputManagerTests
         first.Cursor = CursorShape.Wait;
         ui.UpdateFrame(new Size(100, 100), 0);
 
-        Assert.Same(secondScene, ui.CurrentScene);
+        Assert.Same(secondScene, ui.CurrentMenu);
         Assert.Equal(CursorShape.Crosshair, window.CursorShape);
         input.Destroy();
         ui.Destroy();
     }
 
     [Fact]
-    public void WindowTextInputAndKeyRepeatPreserveTheirContracts()
+    public void EscapeDismissesPopupBeforeStartingThePauseAction()
     {
-        var window = new TestWindow();
-        var texts = new List<string>();
-        window.TextInput += (_, text) => texts.Add(text);
-        var initial = new KeyEventArgs(Key.Left, KeyAction.Press, KeyModifiers.Control);
-        var repeat = new KeyEventArgs(Key.Left, KeyAction.Press, KeyModifiers.Control)
+        var pause = BuiltinInputActions.TogglePause;
+        var (input, window, ui) = CreateManager(("pangu:toggle_pause", pause));
+        var owner = new Button();
+        OpenScene(ui, new GameMenu(owner));
+        var pauseStarts = 0;
+        input.RegisterHandler(pause, args =>
         {
-            IsRepeat = true
-        };
+            if (args.Phase == InputActionPhase.Started)
+                pauseStarts++;
+            return InputHandling.Handled;
+        });
+        input.Start();
+        var popup = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(popup, owner);
 
-        window.RaiseTextInput("A\U0001F600中");
-        var (key, action, modifiers) = repeat;
+        window.RaiseKeyDown(new KeyEventArgs(Key.Escape, KeyAction.Press, KeyModifiers.None));
+        window.RaiseKeyUp(new KeyEventArgs(Key.Escape, KeyAction.Release, KeyModifiers.None));
 
-        Assert.Equal(["A\U0001F600中"], texts);
-        Assert.False(initial.IsRepeat);
-        Assert.True(repeat.IsRepeat);
-        Assert.Equal(Key.Left, key);
-        Assert.Equal(KeyAction.Press, action);
-        Assert.Equal(KeyModifiers.Control, modifiers);
-        Assert.NotEqual(initial, repeat);
+        Assert.False(popup.IsOpen);
+        Assert.Equal(0, pauseStarts);
+
+        window.RaiseKeyDown(new KeyEventArgs(Key.Escape, KeyAction.Press, KeyModifiers.None));
+        window.RaiseKeyUp(new KeyEventArgs(Key.Escape, KeyAction.Release, KeyModifiers.None));
+
+        Assert.Equal(1, pauseStarts);
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void WindowFocusLossClosesPopupWithoutRestoringPageFocus()
+    {
+        var (input, window, ui) = CreateManager();
+        var editor = new Button();
+        var page = new GameMenu(editor);
+        OpenScene(ui, page);
+        input.Start();
+        Assert.True(editor.Focus());
+        var popup = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(popup, editor);
+        var restored = false;
+        editor.GotFocus += (_, _) => restored = true;
+
+        window.RaiseFocusChanged(false);
+
+        Assert.False(popup.IsOpen);
+        Assert.Null(page.FocusedElement);
+        Assert.False(restored);
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegularWindowReceivesInputWithoutAMainWindow(bool useMenuType)
+    {
+        var gameContext = new InputContext(InputScope.Game);
+        var action = new InputAction(InputValueType.Button, [InputBinding.Button("default", gameContext, Key.E)]);
+        var (input, window, ui) = CreateManager(("test:action", action));
+        var gamePresses = 0;
+        input.RegisterHandler(action, args =>
+        {
+            if (args.Phase == InputActionPhase.Started)
+                gamePresses++;
+            return InputHandling.Handled;
+        });
+        using var context = input.ActivateContext(gameContext);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        var editor = new TestNode { Focusable = true };
+        var tool = useMenuType
+            ? new GameMenu(editor)
+            {
+                FillSurface = false,
+                InputContext = new InputContext(InputScope.Ui, pointerCapturePolicy: PointerCapturePolicy.Preserve)
+            }
+            : new Window(editor);
+        tool.Position = new Point(15, 20);
+        tool.Size = new Size(45, 30);
+        var receivedText = string.Empty;
+        editor.TextInput += (_, args) => receivedText += args.Text;
+        ui.Windows.Show(tool);
+        Assert.False(input.IsPointerCaptured);
+        ui.UpdateFrame(new Size(100, 100), 0);
+        Assert.True(editor.Focus());
+
+        window.RaiseTextInput("test");
+        window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
+        window.RaiseKeyUp(new KeyEventArgs(Key.E, KeyAction.Release, KeyModifiers.None));
+
+        Assert.Equal("test", receivedText);
+        Assert.Equal(0, gamePresses);
+
+        ui.Windows.Close(tool);
+        Assert.True(input.IsPointerCaptured);
+        window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
+        window.RaiseKeyUp(new KeyEventArgs(Key.E, KeyAction.Release, KeyModifiers.None));
+
+        Assert.Equal(1, gamePresses);
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void RelativeGameInputCannotHoverOrReactivateAnUnfocusedTool()
+    {
+        var (input, window, ui) = CreateManager();
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        var button = new Button();
+        var tool = new Window(button) { Size = new Size(40, 30) };
+        tool.Show();
+        ui.UpdateFrame(new Size(100, 100), 0);
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 80, 80));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Left, 80, 80));
+        Assert.True(input.IsPointerCaptured);
+
+        window.RaiseMouseMove(new MouseMoveEventArgs(10, 10));
+        Assert.False(button.IsHovered);
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 10, 10));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Left, 10, 10));
+        Assert.Null(ui.Windows.FocusedWindow);
+        Assert.True(input.IsPointerCaptured);
+
+        input.ReleasePointer();
+        Assert.True(button.IsHovered);
+        input.Destroy();
+        ui.Destroy();
     }
 
     [Fact]
@@ -293,7 +470,7 @@ public sealed class InputManagerTests
             [InputBinding.Button("default", game, Key.E)]);
         var (input, window, ui) = CreateManager(("test:action", action));
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         leaf.KeyDown += (_, args) => args.Handled = true;
         using var contextToken = input.ActivateContext(game);
@@ -320,7 +497,7 @@ public sealed class InputManagerTests
             [InputBinding.Button("default", game, Key.E)]);
         var (input, window, ui) = CreateManager(("test:action", action));
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         leaf.KeyUp += (_, args) => args.Handled = true;
         using var contextToken = input.ActivateContext(game);
@@ -347,9 +524,9 @@ public sealed class InputManagerTests
         window.Size = new Vector2D<int>(100, 50);
         window.SetFramebufferSize(new Vector2D<int>(200, 150));
         var leaf = new TestNode();
-        OpenScene(ui, new GameUIScene(leaf), new Size(200, 150));
+        OpenScene(ui, new GameMenu(leaf), new Size(200, 150));
         Point? position = null;
-        leaf.PointerMoved += (_, args) => position = args.ScenePosition;
+        leaf.PointerMoved += (_, args) => position = args.WindowPosition;
         input.Start();
 
         window.RaiseMouseMove(new MouseMoveEventArgs(25, 10));
@@ -374,7 +551,7 @@ public sealed class InputManagerTests
             return InputHandling.Handled;
         });
         var firstLeaf = new TestNode { Focusable = true };
-        var first = new GameUIScene(firstLeaf)
+        var first = new GameMenu(firstLeaf)
         {
             InputContext = new InputContext(InputScope.Ui)
         };
@@ -451,7 +628,7 @@ public sealed class InputManagerTests
             ("test:move", move),
             ("test:control", control));
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         leaf.KeyDown += (_, args) =>
         {
@@ -526,7 +703,7 @@ public sealed class InputManagerTests
             [InputBinding.Button("default", game, Key.E)]);
         var (input, window, ui) = CreateManager(("test:action", action));
         var control = new TestControl { Focusable = true };
-        OpenScene(ui, new GameUIScene(control) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(control) { InputContext = new InputContext(InputScope.Ui) });
         using var gameToken = input.ActivateContext(game);
         var phases = new List<InputActionPhase>();
         input.RegisterHandler(action, args =>
@@ -606,7 +783,7 @@ public sealed class InputManagerTests
         var action = new InputAction(InputValueType.Button,
             [InputBinding.Button("default", BuiltinInputContexts.Ui, Key.E)]);
         var (input, window, ui) = CreateManager(("test:action", action));
-        OpenScene(ui, new GameUIScene());
+        OpenScene(ui, new GameMenu());
         var calls = 0;
         input.RegisterHandler(action, _ =>
         {
@@ -644,7 +821,7 @@ public sealed class InputManagerTests
         input.Start();
         Assert.True(input.TryCapturePointer());
         using var externalToken = externalOwner ? input.ActivateContext(context) : null;
-        OpenScene(ui, new GameUIScene { InputContext = context });
+        OpenScene(ui, new GameMenu { InputContext = context });
         Assert.False(input.IsPointerCaptured);
 
         window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
@@ -660,7 +837,7 @@ public sealed class InputManagerTests
     }
 
     [Fact]
-    public void PauseMenuCapturesGameKeyboardActions()
+    public void PauseMenuKeepsGameInputSuspendedWhenClickedBeforeItsFirstLayout()
     {
         var (input, window, ui) = CreateManager(("test:move", BuiltinInputActions.Move));
         using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
@@ -671,10 +848,16 @@ public sealed class InputManagerTests
             return InputHandling.Handled;
         });
         input.Start();
+        Assert.True(input.TryCapturePointer());
+        ui.UpdateFrame(new Size(100, 100), 0);
         ui.Open(new PauseMenu());
 
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 5, 5));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Left, 5, 5));
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
 
+        Assert.False(input.IsPointerCaptured);
+        Assert.Same(ui.CurrentMenu, ui.Windows.FocusedWindow);
         Assert.Equal(0, calls);
         input.Destroy();
         ui.Destroy();
@@ -699,7 +882,7 @@ public sealed class InputManagerTests
             ("test:second", secondAction),
             ("test:third", thirdAction));
         var routes = new List<string>();
-        var replacement = new GameUIScene { InputContext = thirdContext };
+        var replacement = new GameMenu { InputContext = thirdContext };
         var replaced = false;
         input.RegisterHandler(firstAction, args =>
         {
@@ -723,18 +906,18 @@ public sealed class InputManagerTests
         });
         input.Start();
         var observedContexts = new List<InputContext?>();
-        ui.CurrentSceneChanged += (_, current) =>
+        ui.CurrentMenuChanged += (_, current) =>
         {
-            Assert.Same(current, ui.CurrentScene);
+            Assert.Same(current, ui.CurrentMenu);
             observedContexts.Add(current?.InputContext);
         };
-        OpenScene(ui, new GameUIScene { InputContext = firstContext });
+        OpenScene(ui, new GameMenu { InputContext = firstContext });
         window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
 
         if (closeCurrent)
             ui.Close();
         else
-            ui.Open(new GameUIScene { InputContext = secondContext });
+            ui.Open(new GameMenu { InputContext = secondContext });
         window.RaiseKeyDown(new KeyEventArgs(Key.F, KeyAction.Press, KeyModifiers.None));
 
         InputContext?[] expectedContexts = closeCurrent
@@ -764,11 +947,11 @@ public sealed class InputManagerTests
         });
         input.Start();
         Assert.True(input.TryCapturePointer());
-        OpenScene(ui, new GameUIScene { InputContext = firstContext });
+        OpenScene(ui, new GameMenu { InputContext = firstContext });
         window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            ui.Open(new GameUIScene { InputContext = secondContext })));
+            ui.Open(new GameMenu { InputContext = secondContext })));
 
         input.Destroy();
         Assert.Equal(CursorState.Normal, window.CursorState);
@@ -785,7 +968,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
         var control = new TestControl { Focusable = true };
-        OpenScene(ui, new GameUIScene(control) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(control) { InputContext = new InputContext(InputScope.Ui) });
         var expected = new InvalidOperationException("stop failed");
         var starts = 0;
         input.RegisterHandler(action, args =>
@@ -865,7 +1048,7 @@ public sealed class InputManagerTests
         input.RegisterHandler(open, args =>
         {
             if (args.Phase == InputActionPhase.Started)
-                ui.Open(new GameUIScene { InputContext = sceneContext });
+                ui.Open(new GameMenu { InputContext = sceneContext });
             return InputHandling.Pass;
         }, priority: 1);
         input.RegisterHandler(open, args =>
@@ -913,7 +1096,7 @@ public sealed class InputManagerTests
         if (loseFocus)
             window.RaiseFocusChanged(false);
         else
-            ui.Open(new GameUIScene { PausesGame = false, InputContext = new InputContext(InputScope.Ui) });
+            ui.Open(new GameMenu { PausesGame = false, InputContext = new InputContext(InputScope.Ui) });
 
         var packets = ReceiveRequests(connection);
         Assert.NotEmpty(packets);
@@ -1058,11 +1241,11 @@ public sealed class InputManagerTests
             return InputHandling.Pass;
         });
         input.Start();
-        ui.Open(new GameUIScene { InputContext = sceneContext });
+        ui.Open(new GameMenu { InputContext = sceneContext });
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
         window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
 
-        ui.Open(new GameUIScene { InputContext = sceneContext });
+        ui.Open(new GameMenu { InputContext = sceneContext });
 
         Assert.Equal(1, input.GetValue(move).Axis1D);
         Assert.Equal(InputActionValue.Zero, input.GetValue(select));
@@ -1101,11 +1284,11 @@ public sealed class InputManagerTests
         input.Start();
         Assert.True(input.TryCapturePointer());
         window.RaiseKeyDown(new KeyEventArgs(Key.E, KeyAction.Press, KeyModifiers.None));
-        var scene = new GameUIScene();
+        var scene = new GameMenu();
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => ui.Open(scene)));
 
-        Assert.Same(scene, ui.CurrentScene);
+        Assert.Same(scene, ui.CurrentMenu);
         Assert.False(input.IsPointerCaptured);
         Assert.Equal(1, starts);
         Assert.Equal(InputActionValue.Zero, input.GetValue(action));
@@ -1122,7 +1305,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         var expected = new InvalidOperationException("UI release failed");
         leaf.KeyUp += (_, _) => throw expected;
@@ -1155,7 +1338,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
         var leaf = new TestNode();
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         var expected = new InvalidOperationException("UI release failed");
         if (clicked)
             leaf.PointerClicked += (_, _) => throw expected;
@@ -1182,7 +1365,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         var expected = new InvalidOperationException("UI modifier failed");
         leaf.KeyDown += (_, args) =>
@@ -1214,8 +1397,8 @@ public sealed class InputManagerTests
             [InputBinding.Axis2D("default", context, InputSource.MouseMove, new Vector2D<double>(1, 1))]);
         var (input, window, ui) = CreateManager(("test:action", action));
         var leaf = new TestNode();
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = context });
-        leaf.PointerMoved += (_, args) => args.Handled = args.ScenePosition.X == 14;
+        OpenScene(ui, new GameMenu(leaf) { InputContext = context });
+        leaf.PointerMoved += (_, args) => args.Handled = args.WindowPosition.X == 14;
         var deltas = new List<Vector2D<double>>();
         input.RegisterHandler(action, args =>
         {
@@ -1245,7 +1428,7 @@ public sealed class InputManagerTests
             [InputBinding.Button("default", game, Key.W, KeyModifiers.Shift)]);
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
-        OpenScene(ui, new GameUIScene
+        OpenScene(ui, new GameMenu
         {
             InputContext = new InputContext(InputScope.Ui,
                 pointerCapturePolicy: PointerCapturePolicy.Suspend)
@@ -1272,7 +1455,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:action", action));
         using var gameToken = input.ActivateContext(game);
         var leaf = new TestNode();
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         leaf.PointerPressed += (_, args) => args.Handled = true;
         input.Start();
 
@@ -1294,7 +1477,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager(("test:first", first), ("test:second", second));
         using var gameToken = input.ActivateContext(game);
         var leaf = new TestNode { Focusable = true };
-        OpenScene(ui, new GameUIScene(leaf) { InputContext = new InputContext(InputScope.Ui) });
+        OpenScene(ui, new GameMenu(leaf) { InputContext = new InputContext(InputScope.Ui) });
         Assert.True(leaf.Focus());
         var uiError = new InvalidOperationException("UI release failed");
         var actionError = new InvalidOperationException("action stop failed");
@@ -1374,7 +1557,7 @@ public sealed class InputManagerTests
         window.RaiseKeyUp(new KeyEventArgs(Key.F3, KeyAction.Release, KeyModifiers.None));
         Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
 
-        ui.Open(new GameUIScene(new Panel()));
+        ui.Open(new GameMenu(new Panel()));
         window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None));
         window.RaiseKeyUp(new KeyEventArgs(Key.F3, KeyAction.Release, KeyModifiers.None));
         Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
@@ -1401,7 +1584,7 @@ public sealed class InputManagerTests
         return (input, window, ui);
     }
 
-    private static void OpenScene(UIManager manager, GameUIScene scene, Size? size = null)
+    private static void OpenScene(UIManager manager, GameMenu scene, Size? size = null)
     {
         manager.Open(scene);
         manager.UpdateFrame(size ?? new Size(100, 100), 0);

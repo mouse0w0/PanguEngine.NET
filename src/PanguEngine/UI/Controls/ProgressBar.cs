@@ -39,8 +39,8 @@ public sealed class ProgressBar : Control
     private double _animationPhase;
     private Ticker? _animationTicker;
     private TimeSpan? _lastAnimationTime;
-    private IDisposable? _sceneOpenSubscription;
-    private IDisposable? _sceneSubscription;
+    private IDisposable? _windowOpenSubscription;
+    private IDisposable? _windowSubscription;
     private IDisposable? _visibilitySubscription;
 
     static ProgressBar()
@@ -107,7 +107,7 @@ public sealed class ProgressBar : Control
 
     /// <summary>Gets or sets whether a looping indicator replaces the displayed numeric proportion.</summary>
     /// <remarks>
-    /// Numeric values are preserved. Animation runs while the owning scene is open, pauses when this
+    /// Numeric values are preserved. Animation runs while the owning window is open, pauses when this
     /// element or an ancestor is hidden or collapsed, and continues while disabled.
     /// </remarks>
     public bool IsIndeterminate
@@ -141,6 +141,7 @@ public sealed class ProgressBar : Control
             start = 0;
             end = GetProgress();
         }
+
         var offset = (horizontal ? start : 1 - end) * length;
         var filledLength = (end - start) * length;
         _fill.Arrange(horizontal
@@ -165,33 +166,34 @@ public sealed class ProgressBar : Control
         SetPseudoClass(PseudoClass.Indeterminate, IsIndeterminate);
         if (IsIndeterminate)
         {
-            _sceneSubscription = Subscribe(SceneProperty, OnSceneChanged);
+            _windowSubscription = Subscribe(WindowProperty, OnWindowChanged);
             _visibilitySubscription = Subscribe(IsEffectivelyVisibleProperty, OnEffectiveVisibilityChanged);
-            _sceneOpenSubscription = Scene?.Subscribe(UIScene.IsOpenProperty, OnSceneOpenChanged);
+            _windowOpenSubscription = Window?.Subscribe(Window.IsOpenProperty, OnWindowOpenChanged);
         }
         else
         {
-            _sceneSubscription?.Dispose();
-            _sceneSubscription = null;
-            _sceneOpenSubscription?.Dispose();
-            _sceneOpenSubscription = null;
+            _windowSubscription?.Dispose();
+            _windowSubscription = null;
+            _windowOpenSubscription?.Dispose();
+            _windowOpenSubscription = null;
             _visibilitySubscription?.Dispose();
             _visibilitySubscription = null;
         }
+
         RestartAnimation();
     }
 
-    private void OnSceneChanged(object? sender, PropertyChangedEventArgs<UIScene?> eventArgs)
+    private void OnWindowChanged(object? sender, PropertyChangedEventArgs<Window?> eventArgs)
     {
         if (!IsIndeterminate)
             return;
 
-        _sceneOpenSubscription?.Dispose();
-        _sceneOpenSubscription = eventArgs.NewValue?.Subscribe(UIScene.IsOpenProperty, OnSceneOpenChanged);
+        _windowOpenSubscription?.Dispose();
+        _windowOpenSubscription = eventArgs.NewValue?.Subscribe(Window.IsOpenProperty, OnWindowOpenChanged);
         RestartAnimation();
     }
 
-    private void OnSceneOpenChanged(object? sender, PropertyChangedEventArgs<bool> eventArgs)
+    private void OnWindowOpenChanged(object? sender, PropertyChangedEventArgs<bool> eventArgs)
     {
         RestartAnimation();
     }
@@ -212,7 +214,7 @@ public sealed class ProgressBar : Control
 
     private void SynchronizeAnimation()
     {
-        if (IsIndeterminate && Scene is { IsOpen: true } && IsEffectivelyVisible)
+        if (IsIndeterminate && Window is { IsOpen: true } && IsEffectivelyVisible)
             (_animationTicker ??= UIToolkit.CreateTicker(OnAnimationTick)).Start();
         else
         {

@@ -75,14 +75,14 @@ public sealed class CssVariableTests
         var child = new Panel();
         child.Classes.Add("child");
         parent.Children.Add(child);
-        var scene = new UIScene(parent);
+        var scene = new Window(parent);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .parent { --a: 4px; --b: var(--a); }
                              .child { --a: 8px; padding: var(--b); margin: var(--a); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        parent.UpdateStyles();
         Assert.Equal(new Thickness(4), child.Padding);
         Assert.Equal(new Thickness(8), child.Margin);
     }
@@ -95,14 +95,14 @@ public sealed class CssVariableTests
         var child = new Panel();
         child.Classes.Add("child");
         parent.Children.Add(child);
-        var scene = new UIScene(parent);
+        var scene = new Window(parent);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .parent { --a: 4px; }
                              .child { --a: var(--missing); padding: var(--a, 8px); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        parent.UpdateStyles();
         Assert.Equal(new Thickness(8), child.Padding);
     }
 
@@ -110,14 +110,14 @@ public sealed class CssVariableTests
     public void UnusedInvalidVariablesAndUnmatchedConsumersDoNotFail()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              Panel { --a: var(--a); }
                              .absent { padding: var(--missing); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(Thickness.Zero, panel.Padding);
     }
 
@@ -129,7 +129,7 @@ public sealed class CssVariableTests
         var root = new Panel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              #first { --n: 4px; }
@@ -137,7 +137,7 @@ public sealed class CssVariableTests
                              Panel { padding: var(--n, 0); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(new Thickness(4), first.Padding);
         Assert.Equal(new Thickness(8), second.Padding);
     }
@@ -149,15 +149,15 @@ public sealed class CssVariableTests
     public void PseudoVariableDependenciesCanAffectLayout(string css, double inactive, double active)
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([StyleSheet.Parse(css)]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(new Thickness(inactive), panel.Padding);
         panel.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(new Thickness(active), panel.Padding);
         panel.SetHovered(false);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(new Thickness(inactive), panel.Padding);
     }
 
@@ -166,14 +166,14 @@ public sealed class CssVariableTests
     {
         var panel = new Panel();
         panel.SetHovered(true);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("Panel { --n: 4px; } Panel:hover { padding: var(--n); }")
         ]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(new Thickness(4), panel.Padding);
         panel.SetHovered(false);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(Thickness.Zero, panel.Padding);
     }
 
@@ -181,17 +181,17 @@ public sealed class CssVariableTests
     public void ValueSyntaxPreservesQuotedTextAndFallbackCommas()
     {
         var node = new RawValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              RawValueNode { --x: 'var(--absent); /* literal */'; raw: var(--x); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("'var(--absent); /* literal */'", node.GetValue(RawValueNode.ValueProperty));
 
         scene.SetStyleSheets([StyleSheet.Parse("RawValueNode { raw: var(--missing, Arial, sans-serif); }")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("Arial, sans-serif", node.GetValue(RawValueNode.ValueProperty));
     }
 
@@ -199,9 +199,9 @@ public sealed class CssVariableTests
     public void NestedVariablesInsideOtherFunctionsAreSubstituted()
     {
         var node = new RawValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse("RawValueNode { --r: 12; raw: rgb(var(--r), 0, 0); }")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("rgb( 12 , 0, 0)", node.GetValue(RawValueNode.ValueProperty));
     }
 
@@ -209,13 +209,13 @@ public sealed class CssVariableTests
     public void AuthorVariablesOverrideBaseOriginAndLaterSheetsBreakTies()
     {
         var panel = new Panel { StyleId = "target" };
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([StyleSheet.Parse("#target { --n: 4px; }")]);
         scene.SetStyleSheets([
             StyleSheet.Parse("Panel { --n: 8px; padding: var(--n); }"),
             StyleSheet.Parse("Panel { --n: 12px; }")
         ]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(new Thickness(12), panel.Padding);
     }
 
@@ -223,14 +223,14 @@ public sealed class CssVariableTests
     public void SourceIndexesIncludeCustomPropertyDeclarations()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              Panel { --n: 0.4; opacity: var(--n); }
                              Panel { --n: 0.6; opacity: var(--n); }
                              """, "source.css")
         ]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         var source = Assert.Single(panel.GetStyleValueSources(UIElement.OpacityProperty));
         Assert.Equal(3, source.DeclarationIndex);
         Assert.Equal(0.6, panel.Opacity);
@@ -240,11 +240,11 @@ public sealed class CssVariableTests
     public void VariableFailuresReportTheConsumerValueAndDefinition()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("Panel {\r\n --n: var(--n);\r\n padding: var(--n);\r\n}", "diagnostic.css")
         ]);
-        var error = Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+        var error = Assert.Throws<StyleParseException>(panel.UpdateStyles);
         Assert.Equal(3, error.Line);
         Assert.Equal(11, error.Column);
         Assert.Contains("--n", error.InnerException!.Message);
@@ -265,12 +265,12 @@ public sealed class CssVariableTests
     public void EmptyVariablesAndFallbacksAreValidForAcceptingConverters()
     {
         var node = new RawValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse("RawValueNode { --empty: ; raw: var(--empty, fallback); }")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("", node.GetValue(RawValueNode.ValueProperty));
         scene.SetStyleSheets([StyleSheet.Parse("RawValueNode { raw: var(--missing,); }")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("", node.GetValue(RawValueNode.ValueProperty));
     }
 
@@ -281,9 +281,9 @@ public sealed class CssVariableTests
     public void StaticValuesRetainFunctionWhitespaceAndQuotedContent(string value, string expected)
     {
         var node = new RawValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse($"RawValueNode {{ raw: {value}; }}")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(expected, node.GetValue(RawValueNode.ValueProperty));
     }
 
@@ -291,14 +291,14 @@ public sealed class CssVariableTests
     public void UnknownConsumersAndUnmatchedVariableDefinitionsAreIgnored()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              Panel { unknown: var(--missing); }
                              .absent { --a: var(--missing); --cycle: var(--cycle); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(Thickness.Zero, panel.Padding);
     }
 
@@ -308,7 +308,7 @@ public sealed class CssVariableTests
         var root = new Panel { StyleId = "root" };
         var child = new Panel { StyleId = "child" };
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              #root { --n: 4px; }
@@ -316,13 +316,13 @@ public sealed class CssVariableTests
                              #child { padding: var(--n); }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(new Thickness(4), child.Padding);
         root.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(new Thickness(8), child.Padding);
         root.SetHovered(false);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(new Thickness(4), child.Padding);
     }
 
@@ -330,11 +330,11 @@ public sealed class CssVariableTests
     public void PseudoConsumerCanUseVariablesForPaintProperties()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([StyleSheet.Parse("Panel { --alpha: 0.4; } Panel:hover { opacity: var(--alpha); }")]);
         Assert.Equal(1d, panel.Opacity);
         panel.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         Assert.Equal(0.4, panel.Opacity);
     }
 
@@ -362,18 +362,18 @@ public sealed class CssVariableTests
     {
         Assert.Throws<StyleParseException>(() => StyleSheet.Parse("Panel { --a: 'first\nsecond'; }"));
         var node = new RawValueNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse("RawValueNode { raw: 'first\\\r\nsecond'; }")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal("'first\\\r\nsecond'", node.GetValue(RawValueNode.ValueProperty));
     }
 
     private static Panel Apply(string declarations)
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([StyleSheet.Parse($"Panel {{ {declarations} }}", "variables.css")]);
-        scene.Root!.UpdateStyles();
+        panel.UpdateStyles();
         return panel;
     }
 

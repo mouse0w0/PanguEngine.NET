@@ -105,29 +105,29 @@ public sealed class CheckBox : ContentControl
     /// <inheritdoc />
     protected override void OnPointerPressed(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerPressed(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerReleased(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerReleased(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerClicked(eventArgs);
-        if (eventArgs.Handled || eventArgs.Button != MouseButton.Left || !ReferenceEquals(Scene, scene))
+        if (eventArgs.Handled || eventArgs.Button != MouseButton.Left || !ReferenceEquals(Window, window))
             return;
         eventArgs.Handled = true;
         Activate();
@@ -151,6 +151,7 @@ public sealed class CheckBox : ContentControl
             SetSpaceKeyDown(false);
             return;
         }
+
         eventArgs.Handled = true;
     }
 
@@ -165,11 +166,11 @@ public sealed class CheckBox : ContentControl
         }
 
         var activate = false;
-        var scene = Scene;
+        var window = Window;
         try
         {
             base.OnKeyUp(eventArgs);
-            if (!eventArgs.Handled && IsFocused && Focusable && ReferenceEquals(Scene, scene))
+            if (!eventArgs.Handled && IsFocused && Focusable && ReferenceEquals(Window, window))
             {
                 eventArgs.Handled = true;
                 activate = _spaceKeyDown;
@@ -179,7 +180,8 @@ public sealed class CheckBox : ContentControl
         {
             SetSpaceKeyDown(false);
         }
-        if (activate && IsFocused && Focusable && ReferenceEquals(Scene, scene))
+
+        if (activate && IsFocused && Focusable && ReferenceEquals(Window, window))
             Activate();
     }
 
@@ -205,9 +207,9 @@ public sealed class CheckBox : ContentControl
         if (ContentRoot is not { Visibility: not Visibility.Collapsed })
             return 0;
         var spacing = Spacing;
-        var scene = Scene;
-        return scene?.UseLayoutRounding ?? true
-            ? LayoutHelper.RoundLayoutValue(spacing, scene?.Scale ?? 1)
+        var window = Window;
+        return window?.UseLayoutRounding ?? true
+            ? LayoutHelper.RoundLayoutValue(spacing, window?.Scale ?? 1)
             : spacing;
     }
 

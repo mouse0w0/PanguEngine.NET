@@ -57,30 +57,30 @@ public class Button : ContentControl
     /// <inheritdoc />
     protected override void OnPointerPressed(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerPressed(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerReleased(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerReleased(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerClicked(eventArgs);
         if (eventArgs.Handled || eventArgs.Button != MouseButton.Left ||
-            !ReferenceEquals(Scene, scene))
+            !ReferenceEquals(Window, window))
             return;
         eventArgs.Handled = true;
         OnClick();
@@ -94,6 +94,7 @@ public class Button : ContentControl
             base.OnKeyDown(eventArgs);
             return;
         }
+
         switch (eventArgs.Key)
         {
             case Key.Enter:
@@ -117,6 +118,7 @@ public class Button : ContentControl
                     SetSpaceKeyDown(false);
                     return;
                 }
+
                 eventArgs.Handled = true;
                 return;
             default:
@@ -133,6 +135,7 @@ public class Button : ContentControl
             base.OnKeyUp(eventArgs);
             return;
         }
+
         switch (eventArgs.Key)
         {
             case Key.Enter:
@@ -158,6 +161,7 @@ public class Button : ContentControl
                 {
                     SetSpaceKeyDown(false);
                 }
+
                 if (activate && IsFocused && Focusable)
                     OnClick();
                 return;

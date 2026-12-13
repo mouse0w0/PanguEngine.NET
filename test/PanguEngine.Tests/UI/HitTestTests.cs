@@ -141,7 +141,7 @@ public sealed class HitTestTests
     public void SceneHitTestConvertsFromSceneToRootLocalCoordinatesWhileInactive()
     {
         var root = new TestNode { Width = 20, Height = 20 };
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(10, 20, 20, 20));
 
         Assert.Same(root, scene.HitTest(new Point(10, 20)));
@@ -159,27 +159,27 @@ public sealed class HitTestTests
         var leaf = new TestNode();
         root.Add(branch);
         branch.Add(leaf);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
 
-        Assert.Same(scene, leaf.Scene);
+        Assert.Same(scene, leaf.Window);
 
         manager.Open(scene);
         Arrange(root, new Rect(10, 20, 100, 100));
         Arrange(branch, new Rect(3, 4, 50, 50));
         Arrange(leaf, new Rect(5, 6, 20, 20));
 
-        Assert.Same(scene, leaf.Scene);
-        Assert.Equal(new Point(1, 2), leaf.SceneToLocal(new Point(19, 32)));
-        Assert.Equal(new Point(19, 32), leaf.LocalToScene(new Point(1, 2)));
+        Assert.Same(scene, leaf.Window);
+        Assert.Equal(new Point(1, 2), leaf.WindowToLocal(new Point(19, 32)));
+        Assert.Equal(new Point(19, 32), leaf.LocalToWindow(new Point(1, 2)));
 
         leaf.InvalidateArrange();
-        Assert.Equal(new Point(1, 2), leaf.SceneToLocal(new Point(19, 32)));
+        Assert.Equal(new Point(1, 2), leaf.WindowToLocal(new Point(19, 32)));
 
         manager.Close();
 
-        Assert.Same(scene, leaf.Scene);
-        Assert.Equal(new Point(1, 2), leaf.SceneToLocal(new Point(19, 32)));
-        Assert.Equal(new Point(19, 32), leaf.LocalToScene(new Point(1, 2)));
+        Assert.Same(scene, leaf.Window);
+        Assert.Equal(new Point(1, 2), leaf.WindowToLocal(new Point(19, 32)));
+        Assert.Equal(new Point(19, 32), leaf.LocalToWindow(new Point(1, 2)));
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
@@ -187,23 +187,23 @@ public sealed class HitTestTests
     public void CoordinateConversionUsesOpenSceneOwnerThread()
     {
         var root = new TestNode();
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
 
         var sceneToLocalError = RunOnBackgroundThread(() =>
-            Record.Exception(() => root.SceneToLocal(Point.Zero)));
+            Record.Exception(() => root.WindowToLocal(Point.Zero)));
         var localToSceneError = RunOnBackgroundThread(() =>
-            Record.Exception(() => root.LocalToScene(Point.Zero)));
+            Record.Exception(() => root.LocalToWindow(Point.Zero)));
 
         Assert.IsType<InvalidOperationException>(sceneToLocalError);
         Assert.IsType<InvalidOperationException>(localToSceneError);
-        Assert.Equal(Point.Zero, root.SceneToLocal(Point.Zero));
-        Assert.Equal(Point.Zero, root.LocalToScene(Point.Zero));
+        Assert.Equal(Point.Zero, root.WindowToLocal(Point.Zero));
+        Assert.Equal(Point.Zero, root.LocalToWindow(Point.Zero));
 
         scene.Close();
 
-        Assert.Null(RunOnBackgroundThread(() => Record.Exception(() => root.SceneToLocal(Point.Zero))));
-        Assert.Null(RunOnBackgroundThread(() => Record.Exception(() => root.LocalToScene(Point.Zero))));
+        Assert.Null(RunOnBackgroundThread(() => Record.Exception(() => root.WindowToLocal(Point.Zero))));
+        Assert.Null(RunOnBackgroundThread(() => Record.Exception(() => root.LocalToWindow(Point.Zero))));
     }
 
     [Fact]
@@ -214,13 +214,13 @@ public sealed class HitTestTests
         var root = new TestParent();
         var leaf = new TestNode();
         root.Add(leaf);
-        manager.Open(new GameUIScene(root));
+        manager.Open(new GameMenu(root));
         Arrange(root, new Rect(double.MaxValue, 0, 1, 1));
         Arrange(leaf, new Rect(double.MaxValue, 0, 1, 1));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => leaf.LocalToScene(Point.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => leaf.LocalToWindow(Point.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            leaf.SceneToLocal(new Point(-double.MaxValue, 0)));
+            leaf.WindowToLocal(new Point(-double.MaxValue, 0)));
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
@@ -229,8 +229,8 @@ public sealed class HitTestTests
     {
         var root = new TestNode { Width = 20, Height = 20 };
         Arrange(root, new Rect(0, 0, 20, 20));
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
 
         var error = RunOnBackgroundThread(() => Record.Exception(() => root.Contains(new Point(1, 1))));
         var hitTestError = RunOnBackgroundThread(() => Record.Exception(() => root.HitTest(new Point(1, 1))));

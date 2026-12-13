@@ -114,7 +114,7 @@ public abstract partial class UIElement
             {
                 node.InvalidateMeasure();
                 if (node.Visibility != Visibility.Visible)
-                    node.Scene?.CommitAndNotifyInputStateAfterNodeUnavailable(node);
+                    node.Window?.CommitAndNotifyInputStateAfterNodeUnavailable(node);
                 node.UpdateEffectiveVisibility();
             });
 
@@ -240,7 +240,7 @@ public abstract partial class UIElement
     /// </summary>
     /// <remarks>
     /// The value is true when this element and every ancestor have Visibility.Visible.
-    /// An element without a parent follows its own Visibility, regardless of scene ownership or openness.
+    /// An element without a parent follows its own Visibility, regardless of window ownership or openness.
     /// This does not indicate actual rendering, opacity, occlusion, or viewport intersection.
     /// During an incomplete batch tree update, pending parent changes may temporarily leave this value
     /// out of sync with the parent chain and intermediate visibility transitions may not be reported.
@@ -284,9 +284,9 @@ public abstract partial class UIElement
     {
         VerifyLayoutMutationAccess();
         VerifyNotUpdatingStyles();
-        var scene = Scene;
-        var useLayoutRounding = scene?.UseLayoutRounding ?? true;
-        var scale = scene?.Scale ?? 1;
+        var window = Window;
+        var useLayoutRounding = window?.UseLayoutRounding ?? true;
+        var scale = window?.Scale ?? 1;
         if (IsMeasureValid && _lastMeasureConstraint == availableSize)
             return;
 
@@ -366,9 +366,9 @@ public abstract partial class UIElement
     {
         VerifyLayoutMutationAccess();
         VerifyNotUpdatingStyles();
-        var scene = Scene;
-        var useLayoutRounding = scene?.UseLayoutRounding ?? true;
-        var scale = scene?.Scale ?? 1;
+        var window = Window;
+        var useLayoutRounding = window?.UseLayoutRounding ?? true;
+        var scale = window?.Scale ?? 1;
         if (!IsMeasureValid)
             throw new InvalidOperationException("A UI node must have a valid measure before it can be arranged.");
         if (IsArrangeValid && _lastArrangeRect == finalRect)
@@ -452,7 +452,7 @@ public abstract partial class UIElement
     /// Invalidates measurement and arrangement for this element and its ancestors.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when the open scene is accessed from outside the host UI thread.
+    /// Thrown in Debug builds when the open window is accessed from outside the host UI thread.
     /// </exception>
     public void InvalidateMeasure()
     {
@@ -464,7 +464,7 @@ public abstract partial class UIElement
     /// Invalidates arrangement for this element and its ancestors.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when the open scene is accessed from outside the host UI thread.
+    /// Thrown in Debug builds when the open window is accessed from outside the host UI thread.
     /// </exception>
     public void InvalidateArrange()
     {
@@ -489,7 +489,7 @@ public abstract partial class UIElement
     }
 
     private void VerifyLayoutMutationAccess() =>
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
 
     private void VerifyNotUpdatingStyles()
     {

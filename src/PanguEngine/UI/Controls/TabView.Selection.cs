@@ -20,7 +20,7 @@ public sealed partial class TabView
     private void UpdateSelection(TabItem? oldItem, TabItem? newItem, int oldIndex)
     {
         var focusWasInOldContent = oldItem?.ContentHost is { } oldHost &&
-                                   IsDescendantOrSelf(Scene?.FocusedNode, oldHost);
+                                   IsDescendantOrSelf(Window?.FocusedElement, oldHost);
 
         _selectionUpdateDepth++;
         try
@@ -96,7 +96,7 @@ public sealed partial class TabView
 
     private bool IsFocusInsideItem(TabItem item)
     {
-        if (Scene?.FocusedNode is not { } focused)
+        if (Window?.FocusedElement is not { } focused)
             return false;
 
         return IsDescendantOrSelf(focused, item) ||

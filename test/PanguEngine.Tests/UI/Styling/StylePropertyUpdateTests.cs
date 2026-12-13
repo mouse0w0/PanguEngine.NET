@@ -14,7 +14,7 @@ public sealed class StylePropertyUpdateTests
     public void EachPropertyNotifiesBeforeTheNextValueAndSourceAreApplied(bool removeStyles)
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([Sheet(1, "old")]);
         node.UpdateStyles();
@@ -26,7 +26,8 @@ public sealed class StylePropertyUpdateTests
                 return;
             var property = (Property<int>)args.Property;
             var other = property == StyleNode.FirstProperty
-                ? StyleNode.SecondProperty : StyleNode.FirstProperty;
+                ? StyleNode.SecondProperty
+                : StyleNode.FirstProperty;
             Assert.Equal(removeStyles ? 0 : 2, node.GetValue(property));
             if (removeStyles)
                 Assert.Empty(node.GetStyleValueSources(property));
@@ -37,6 +38,7 @@ public sealed class StylePropertyUpdateTests
                 Assert.Equal(1, node.GetValue(other));
                 Assert.Equal("old", Assert.Single(node.GetStyleValueSources(other)).SheetSourceName);
             }
+
             observed.Add(property);
         };
 
@@ -55,7 +57,7 @@ public sealed class StylePropertyUpdateTests
     public void EarlierNotificationCanSetALocalValueBeforeTheLaterStyleUpdate(int localValue)
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([Sheet(1, "style")]);
         var observed = new List<Property>();
@@ -66,7 +68,8 @@ public sealed class StylePropertyUpdateTests
             observed.Add(args.Property);
             if (observed.Count == 1)
                 node.SetValue(args.Property == StyleNode.FirstProperty
-                    ? StyleNode.SecondProperty : StyleNode.FirstProperty, localValue);
+                    ? StyleNode.SecondProperty
+                    : StyleNode.FirstProperty, localValue);
         };
 
         node.UpdateStyles();
@@ -93,8 +96,8 @@ public sealed class StylePropertyUpdateTests
         node.Children.Add(child);
         group.Children.Add(node);
         oldRoot.Children.Add(group);
-        var oldScene = new UIScene(oldRoot);
-        var newScene = new UIScene(newRoot);
+        var oldScene = new Window(oldRoot);
+        var newScene = new Window(newRoot);
         oldScene.SetBaseStyleSheets([]);
         newScene.SetBaseStyleSheets([]);
         oldScene.SetStyleSheets([Sheet(1, "old")]);

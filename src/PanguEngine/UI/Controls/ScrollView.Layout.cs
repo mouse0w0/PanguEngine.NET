@@ -71,9 +71,9 @@ public sealed partial class ScrollView
     {
         var horizontalThickness = _horizontalBar.BarThickness;
         var verticalThickness = _verticalBar.BarThickness;
-        if (Scene?.UseLayoutRounding ?? true)
+        if (Window?.UseLayoutRounding ?? true)
         {
-            var scale = Scene?.Scale ?? 1;
+            var scale = Window?.Scale ?? 1;
             horizontalThickness = LayoutHelper.RoundLayoutValueUp(horizontalThickness, scale);
             verticalThickness = LayoutHelper.RoundLayoutValueUp(verticalThickness, scale);
         }

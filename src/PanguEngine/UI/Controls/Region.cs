@@ -192,9 +192,9 @@ public abstract class Region : Container
     /// <inheritdoc />
     protected sealed override Size MeasureCore(Size availableSize)
     {
-        var scene = Scene;
-        var useLayoutRounding = scene?.UseLayoutRounding ?? true;
-        var scale = scene?.Scale ?? 1;
+        var window = Window;
+        var useLayoutRounding = window?.UseLayoutRounding ?? true;
+        var scale = window?.Scale ?? 1;
         var borderThickness = BorderThickness;
         var padding = Padding;
         if (useLayoutRounding)
@@ -213,9 +213,9 @@ public abstract class Region : Container
     /// <inheritdoc />
     protected sealed override void ArrangeCore(Size finalSize)
     {
-        var scene = Scene;
-        var useLayoutRounding = scene?.UseLayoutRounding ?? true;
-        var scale = scene?.Scale ?? 1;
+        var window = Window;
+        var useLayoutRounding = window?.UseLayoutRounding ?? true;
+        var scale = window?.Scale ?? 1;
         var borderThickness = BorderThickness;
         var padding = Padding;
         if (useLayoutRounding)

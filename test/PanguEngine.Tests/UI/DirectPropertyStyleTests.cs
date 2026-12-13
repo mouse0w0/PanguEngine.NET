@@ -63,10 +63,10 @@ public sealed class DirectPropertyStyleTests
     public void DirectSetterHonorsDrawingWriteRestriction()
     {
         var node = new DirectNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Exception? error = null;
         node.DrawAction = () => error = Record.Exception(() => node.Value = 9);
-        scene.Open();
+        scene.Show();
 
         scene.PrepareFrame(new Size(20, 20));
         _ = scene.CreateDrawCommandList();

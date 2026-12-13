@@ -17,9 +17,9 @@ public sealed class CrosshairTests
         var root = new Panel { Color = Color.FromSrgbBytes(10, 20, 30) };
         var crosshair = new Crosshair { OutlineThickness = 0, OutlineColor = Color.Transparent };
         root.Children.Add(crosshair);
-        var scene = new UIScene(root) { UseLayoutRounding = false };
+        var scene = new Window(root) { UseLayoutRounding = false };
         scene.SetBaseStyleSheets([]);
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(200, 100));
 
         Assert.NotEmpty(scene.CreateDrawCommandList().OfType<FillRectangleCommand>());
@@ -153,8 +153,8 @@ public sealed class CrosshairTests
         var root = new Panel();
         var crosshair = new Crosshair();
         root.Children.Add(crosshair);
-        var scene = new UIScene(root) { UseLayoutRounding = false, Scale = 2 };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false, Scale = 2 };
+        scene.Show();
 
         scene.PrepareFrame(new Size(240, 160));
 
@@ -171,8 +171,8 @@ public sealed class CrosshairTests
         var root = new Panel();
         var crosshair = new Crosshair();
         root.Children.Add(crosshair);
-        var scene = new UIScene(root) { UseLayoutRounding = false, Scale = 2 };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false, Scale = 2 };
+        scene.Show();
 
         scene.PrepareFrame(new Size(240, 160));
 
@@ -195,8 +195,8 @@ public sealed class CrosshairTests
         var root = new Panel();
         var crosshair = new Crosshair { UseUiScale = true };
         root.Children.Add(crosshair);
-        var scene = new UIScene(root) { UseLayoutRounding = false, Scale = 2 };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false, Scale = 2 };
+        scene.Show();
 
         scene.PrepareFrame(new Size(240, 160));
 
@@ -235,8 +235,8 @@ public sealed class CrosshairTests
     {
         var root = new Panel();
         root.Children.Add(new Crosshair { UseUiScale = useUiScale });
-        var scene = new UIScene(root) { UseLayoutRounding = false, Scale = scale };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false, Scale = scale };
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(240, 160));
@@ -296,12 +296,12 @@ public sealed class CrosshairTests
         }
     }
 
-    private static UIScene CreateScene(Crosshair crosshair)
+    private static Window CreateScene(Crosshair crosshair)
     {
         var root = new Panel();
         root.Children.Add(crosshair);
-        var scene = new UIScene(root) { UseLayoutRounding = false };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false };
+        scene.Show();
         scene.PrepareFrame(new Size(200, 100));
         return scene;
     }

@@ -13,7 +13,7 @@ public sealed class ContentControlTests
     {
         var root = new Panel();
         var destination = new ContentControl();
-        var scene = new UIScene(destination);
+        var scene = new Window(destination);
         scene.SetStyleSheets([StyleSheet.Parse("ContentControl > Panel { opacity: 0.4; }")]);
         var changes = 0;
         using var subscription = destination.Subscribe(ContentControl.ContentProperty, (_, _) => changes++);
@@ -36,8 +36,8 @@ public sealed class ContentControlTests
         var item = new TabItem { Content = root };
         var source = new Source { Value = root };
         item.Bind(TabItem.ContentProperty, source, Source.ValueProperty);
-        var scene = new UIScene(item);
-        scene.Open();
+        var scene = new Window(item);
+        scene.Show();
         Exception? error = null;
         var thread = new Thread(() => error = Record.Exception(() =>
         {
@@ -51,7 +51,7 @@ public sealed class ContentControlTests
         thread.Join();
 
         Assert.IsType<InvalidOperationException>(error);
-        Assert.Null(root.Scene);
+        Assert.Null(root.Window);
         Assert.True(item.IsBound(TabItem.ContentProperty));
         Assert.Same(root, item.Content);
         scene.Close();

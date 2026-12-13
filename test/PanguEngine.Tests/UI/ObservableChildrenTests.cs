@@ -10,7 +10,7 @@ public sealed class ObservableChildrenTests
     public void InterfaceWritesAndRangeRemovalMaintainOwnership()
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         IList<UIElement> items = panel.Children;
         var a = new Panel();
         var b = new Panel();
@@ -21,17 +21,17 @@ public sealed class ObservableChildrenTests
         items.Insert(0, b);
         items.Add(c);
         Assert.Same(panel, a.Parent);
-        Assert.Same(scene, b.Scene);
+        Assert.Same(scene, b.Window);
         panel.Children.RemoveRange(0, 2);
         Assert.Null(a.Parent);
-        Assert.Null(a.Scene);
+        Assert.Null(a.Window);
         Assert.Null(b.Parent);
         Assert.Equal(new UIElement[] { b, a }, changes[^1].OldItems);
         items.RemoveAt(0);
         Assert.Null(c.Parent);
         items.Add(a);
         items.Clear();
-        Assert.Null(a.Scene);
+        Assert.Null(a.Window);
         Assert.Equal(7, changes.Count);
     }
 
@@ -47,7 +47,7 @@ public sealed class ObservableChildrenTests
         {
             Assert.Equal(ListChangeKind.Remove, change.Kind);
             Assert.Null(child.Parent);
-            Assert.Null(child.Scene);
+            Assert.Null(child.Window);
             Assert.Empty(target.Children);
             Assert.Throws<InvalidOperationException>(() => source.Children.Clear());
             Assert.Throws<InvalidOperationException>(() => target.Children.RemoveAt(-1));
@@ -86,20 +86,20 @@ public sealed class ObservableChildrenTests
         var parent = new Panel();
         var child = new Panel();
         parent.Children.Add(child);
-        var scene = new UIScene();
+        var scene = new Window();
         var notifications = 0;
         parent.Children.Changed += (_, _) =>
         {
             notifications++;
             Assert.Null(child.Parent);
-            Assert.Null(child.Scene);
-            Assert.Null(scene.Root);
+            Assert.Null(child.Window);
+            Assert.Null(scene.Content);
             Assert.Throws<InvalidOperationException>(() => parent.Children.Add(child));
         };
-        scene.Root = child;
+        scene.Content = child;
         Assert.Equal(1, notifications);
-        Assert.Same(scene, child.Scene);
-        Assert.Same(child, scene.Root);
+        Assert.Same(scene, child.Window);
+        Assert.Same(child, scene.Content);
     }
 
     [Fact]
@@ -128,16 +128,16 @@ public sealed class ObservableChildrenTests
         var child = new Panel();
         parent.Children.Add(child);
         var oldRoot = new Panel();
-        var scene = new UIScene(oldRoot);
+        var scene = new Window(oldRoot);
         var expected = new InvalidOperationException("listener");
         parent.Children.Changed += (_, _) => throw expected;
 
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => scene.Root = child));
+        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => scene.Content = child));
 
         Assert.Null(child.Parent);
-        Assert.Null(child.Scene);
+        Assert.Null(child.Window);
         Assert.Empty(parent.Children);
-        Assert.Same(oldRoot, scene.Root);
+        Assert.Same(oldRoot, scene.Content);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public sealed class ObservableChildrenTests
         source.Children.Changed += handler;
         Assert.Throws<InvalidOperationException>(() => target.Children.Add(child));
         Assert.Null(child.Parent);
-        Assert.Null(child.Scene);
+        Assert.Null(child.Window);
         Assert.Empty(source.Children);
         Assert.Empty(target.Children);
         source.Children.Changed -= handler;

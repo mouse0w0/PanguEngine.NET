@@ -374,8 +374,8 @@ public sealed class ShapeTests
         var rectangle = new Rectangle { Width = 20, Height = 20 };
         var root = new Panel();
         root.Children.Add(rectangle);
-        var scene = new UIScene(root) { UseLayoutRounding = false, Scale = 1 };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false, Scale = 1 };
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(200, 100));
@@ -401,12 +401,12 @@ public sealed class ShapeTests
         node.Arrange(bounds);
     }
 
-    private static UIScene CreateScene(UIElement child)
+    private static Window CreateScene(UIElement child)
     {
         var root = new Panel();
         root.Children.Add(child);
-        var scene = new UIScene(root) { UseLayoutRounding = false };
-        scene.Open();
+        var scene = new Window(root) { UseLayoutRounding = false };
+        scene.Show();
         scene.PrepareFrame(new Size(200, 100));
         return scene;
     }

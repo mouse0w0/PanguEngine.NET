@@ -8,7 +8,7 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes;
 
-internal sealed class ConnectionMenu : GameUIScene
+internal sealed class ConnectionMenu : GameMenu
 {
     private readonly ClientEngine _engine;
     private readonly TextBox _address;
@@ -49,7 +49,7 @@ internal sealed class ConnectionMenu : GameUIScene
         panel.Children.Add(_username);
         panel.Children.Add(_error);
         panel.Children.Add(buttons);
-        Root = new Panel
+        Content = new Panel
         {
             Background = new SolidColorBrush(Color.Black),
             Children = { panel }

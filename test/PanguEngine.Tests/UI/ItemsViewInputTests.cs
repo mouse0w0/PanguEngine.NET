@@ -19,21 +19,22 @@ public sealed class ItemsViewInputTests
         var view = CreateList();
         var (manager, _) = Open(view);
         Assert.True(view.Focus());
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.Control);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.Control, false);
         Assert.Equal(new[] { 0 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.Shift, false);
         Assert.Equal(new[] { 0, 1, 2 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
         Assert.Equal(new[] { 0, 1 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(240, 160), 0);
         Assert.Equal(new[] { 0, 1 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.True(view.Selection.IsSelected(99));
-        manager.ProcessKeyDown(Key.Up, KeyModifiers.Control);
-        manager.ProcessKeyDown(Key.Up, KeyModifiers.Control | KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Up, KeyModifiers.Control, false);
+        windows.ProcessKeyDown(Key.Up, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal(Enumerable.Range(0, 98).Append(99), view.Selection.SelectedIndices);
         manager.Close();
     }
@@ -53,12 +54,13 @@ public sealed class ItemsViewInputTests
         });
         var (manager, _) = Open(view);
         Click(manager, Center(roots[2]), KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.A, KeyModifiers.Control);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.A, KeyModifiers.Control, false);
         Assert.Empty(view.Selection.SelectedIndices);
         view.SelectionMode = SelectionMode.Single;
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.Equal(new[] { 3 }, view.Selection.SelectedIndices);
         manager.Close();
     }
@@ -73,8 +75,8 @@ public sealed class ItemsViewInputTests
         view.ItemTemplate = template;
         var (manager, _) = Open(view);
         Assert.True(view.Focus());
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Up, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyDown(Key.Up, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(240, 160), 0);
         var currentRoot = template.Active[98];
         var bar = Descendants(view).OfType<ScrollBar>().Single();
@@ -97,7 +99,7 @@ public sealed class ItemsViewInputTests
         current = Descendants(view).OfType<ItemContainer>().Single(item => item.Index == 100);
         Assert.Same(currentRoot, current.ContentRoot);
         Assert.True(current.HasPseudoClass(PseudoClass.Current));
-        manager.ProcessKeyDown(Key.Up, KeyModifiers.Shift);
+        manager.Windows.ProcessKeyDown(Key.Up, KeyModifiers.Shift, false);
         Assert.Equal(new[] { 98, 99 }, view.Selection.SelectedIndices);
 
         source.RemoveRange(0, 90);
@@ -115,10 +117,10 @@ public sealed class ItemsViewInputTests
         view.SelectionMode = SelectionMode.Single;
         var (manager, _) = Open(view);
         Assert.True(view.Focus());
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control | KeyModifiers.Shift);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal(new[] { 0 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.Control, false);
         Assert.Equal(new[] { 0 }, view.Selection.SelectedIndices);
         manager.Close();
     }
@@ -139,16 +141,17 @@ public sealed class ItemsViewInputTests
             Height = 240
         };
         var manager = new UIManager();
-        manager.Open(new GameUIScene(view));
+        manager.Open(new GameMenu(view));
         manager.UpdateFrame(new Size(240, 240), 0);
         Assert.True(view.Focus());
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
-        manager.ProcessKeyDown(crossKey, KeyModifiers.None);
-        manager.ProcessKeyDown(crossKey, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
+        windows.ProcessKeyDown(crossKey, KeyModifiers.None, false);
+        windows.ProcessKeyDown(crossKey, KeyModifiers.None, false);
         Assert.Equal(new[] { 1 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(mainKey, KeyModifiers.None);
+        windows.ProcessKeyDown(mainKey, KeyModifiers.None, false);
         Assert.Equal(new[] { 3 }, view.Selection.SelectedIndices);
-        manager.ProcessKeyDown(mainKey, KeyModifiers.None);
+        windows.ProcessKeyDown(mainKey, KeyModifiers.None, false);
         Assert.Equal(new[] { 4 }, view.Selection.SelectedIndices);
         manager.Close();
     }
@@ -177,7 +180,7 @@ public sealed class ItemsViewInputTests
         Assert.Equal(new[] { 1, 2 }, view.Selection.SelectedIndices);
         manager.UpdateFrame(new Size(240, 160), 0);
         Click(manager, Center(roots[3]), KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
         Assert.Equal(1, clicks);
         Assert.Equal(new[] { 1, 2 }, view.Selection.SelectedIndices);
         manager.Close();
@@ -194,12 +197,12 @@ public sealed class ItemsViewInputTests
         view.Spacing = 400;
         var (manager, _) = Open(view);
         var original = template.Active[0];
-        manager.ProcessPointerPressed(Center(original), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(Center(original), MouseButton.Left, KeyModifiers.None);
         view.ScrollIntoView(1);
         manager.UpdateFrame(new Size(240, 160), 0);
         Assert.DoesNotContain(0, template.Active.Keys);
         Assert.Same(original, template.Active[1]);
-        manager.ProcessPointerReleased(Center(template.Active[1]), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(Center(template.Active[1]), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, template.Releases);
         Assert.Equal(0, template.Clicks);
         manager.Close();
@@ -220,11 +223,11 @@ public sealed class ItemsViewInputTests
         var (manager, scene) = Open(view);
         var original = roots[0];
         Assert.True(original.Focus());
-        Assert.True(manager.ProcessPointerWheel(new Point(60, 60), 0, -50, KeyModifiers.None));
+        Assert.True(manager.Windows.ProcessPointerWheel(new Point(60, 60), 0, -50, KeyModifiers.None));
         manager.UpdateFrame(new Size(240, 160), 0);
         Assert.Contains(roots.Keys, index => index > 20);
         Assert.Null(original.Parent);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         manager.Close();
     }
 
@@ -276,7 +279,7 @@ public sealed class ItemsViewInputTests
         manager.UpdateFrame(new Size(240, 160), 0);
         Assert.Equal(horizontal.X - 32, Center(roots[0]).X, 8);
         var afterBar = Center(roots[0]);
-        Assert.True(manager.ProcessPointerWheel(new Point(60, 60), 0, -1, KeyModifiers.Shift));
+        Assert.True(manager.Windows.ProcessPointerWheel(new Point(60, 60), 0, -1, KeyModifiers.Shift));
         manager.UpdateFrame(new Size(240, 160), 0);
         Assert.True(Center(roots[0]).X < afterBar.X);
         Assert.Equal(afterBar.Y, Center(roots[0]).Y, 8);
@@ -302,15 +305,15 @@ public sealed class ItemsViewInputTests
             Padding = Thickness.Zero, BorderThickness = Thickness.Zero
         };
         var manager = new UIManager();
-        manager.Open(new GameUIScene(outer));
+        manager.Open(new GameMenu(outer));
         manager.UpdateFrame(new Size(240, 200), 0);
         var point = new Point(60, 60);
-        Assert.True(manager.ProcessPointerWheel(point, 0, -1, KeyModifiers.None));
+        Assert.True(manager.Windows.ProcessPointerWheel(point, 0, -1, KeyModifiers.None));
         Assert.Equal(0, outer.Offset.Y);
         manager.UpdateFrame(new Size(240, 200), 0);
         inner.ScrollIntoView(999);
         manager.UpdateFrame(new Size(240, 200), 0);
-        Assert.True(manager.ProcessPointerWheel(point, 0, -1, KeyModifiers.None));
+        Assert.True(manager.Windows.ProcessPointerWheel(point, 0, -1, KeyModifiers.None));
         Assert.True(outer.Offset.Y > 0);
         manager.Close();
     }
@@ -364,10 +367,10 @@ public sealed class ItemsViewInputTests
         ItemExtent = 32
     };
 
-    private static (UIManager Manager, GameUIScene Scene) Open(UIElement root)
+    private static (UIManager Manager, GameMenu Menu) Open(UIElement root)
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(240, 160), 0);
         return (manager, scene);
@@ -375,8 +378,8 @@ public sealed class ItemsViewInputTests
 
     private static void Click(UIManager manager, Point point, KeyModifiers modifiers)
     {
-        manager.ProcessPointerPressed(point, MouseButton.Left, modifiers);
-        manager.ProcessPointerReleased(point, MouseButton.Left, modifiers);
+        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, modifiers);
+        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, modifiers);
     }
 
     private static Point Center(UIElement root)

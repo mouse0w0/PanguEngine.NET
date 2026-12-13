@@ -60,7 +60,7 @@ public sealed class PropertyLayoutCallbackTests
     public void StyledLayoutValueInvokesTheSameInvalidationCallback()
     {
         var node = new TestNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Layout(node);
 
         scene.SetStyleSheets([
@@ -72,7 +72,7 @@ public sealed class PropertyLayoutCallbackTests
         Assert.True(double.IsNaN(node.Width));
         Assert.True(node.IsMeasureValid);
         Assert.True(node.IsArrangeValid);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
 
         Assert.Equal(25, node.Width);
         Assert.False(node.IsMeasureValid);

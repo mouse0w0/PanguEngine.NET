@@ -21,7 +21,7 @@ public sealed class WheelSettingsTests
         var manager = Open(view, new Size(200, 200));
         try
         {
-            var handled = manager.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None);
+            var handled = manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(expected, view.Offset.Y);
             Assert.Equal(0, view.Offset.X);
@@ -46,7 +46,7 @@ public sealed class WheelSettingsTests
             var deltaX = modifiers == KeyModifiers.None ? -0.5 : 0;
             var deltaY = modifiers == KeyModifiers.Shift ? -0.5 : 0;
 
-            Assert.True(manager.ProcessPointerWheel(new Point(50, 50), deltaX, deltaY, modifiers));
+            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), deltaX, deltaY, modifiers));
             Assert.Equal(new Point(100, 0), view.Offset);
         }
         finally
@@ -63,15 +63,15 @@ public sealed class WheelSettingsTests
         var manager = Open(view, new Size(200, 200));
         try
         {
-            Assert.True(manager.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(80, view.Offset.Y);
             UIToolkit.WheelScrollLines = 2;
             manager.UpdateFrame(new Size(200, 200), 0);
-            Assert.True(manager.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(112, view.Offset.Y);
 
             Assert.True(view.Focus());
-            Assert.True(manager.ProcessKeyDown(Key.Down, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
             Assert.Equal(128, view.Offset.Y);
         }
         finally
@@ -94,7 +94,7 @@ public sealed class WheelSettingsTests
             view.ScrollTo(0, 200);
             manager.UpdateFrame(new Size(200, 200), 0);
 
-            Assert.True(manager.ProcessPointerWheel(new Point(50, 50), 0, delta, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, delta, KeyModifiers.None));
             Assert.Equal(200 + distance, view.Offset.Y);
         }
         finally
@@ -112,7 +112,7 @@ public sealed class WheelSettingsTests
         var manager = Open(view, new Size(200, 200));
         try
         {
-            Assert.False(manager.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            Assert.False(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(Point.Zero, view.Offset);
         }
         finally
@@ -137,7 +137,7 @@ public sealed class WheelSettingsTests
             inner.ScrollTo(0, 800);
             manager.UpdateFrame(new Size(200, 200), 0);
 
-            Assert.True(manager.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
             Assert.Equal(800, inner.Offset.Y);
             Assert.Equal(40, outer.Offset.Y);
         }
@@ -159,7 +159,7 @@ public sealed class WheelSettingsTests
         var manager = Open(bar, new Size(16, 200));
         try
         {
-            var handled = manager.ProcessPointerWheel(new Point(8, 100), 0, -0.5, KeyModifiers.None);
+            var handled = manager.Windows.ProcessPointerWheel(new Point(8, 100), 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(expected, bar.Value);
             Assert.Equal(lines != 0, handled);
@@ -188,11 +188,11 @@ public sealed class WheelSettingsTests
         {
             var viewport = Assert.IsType<TabStripPanel>(view.Children[0]).Viewport;
             Assert.True(viewport.HasOverflow);
-            var position = viewport.LocalToScene(new Point(10, 10));
+            var position = viewport.LocalToWindow(new Point(10, 10));
             var before = viewport.ScrollOffset;
             var expected = lines == -1 ? viewport.ViewportLength / 2 : lines * 8d;
 
-            var handled = manager.ProcessPointerWheel(position, 0, -0.5, KeyModifiers.None);
+            var handled = manager.Windows.ProcessPointerWheel(position, 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(before + expected, viewport.ScrollOffset, 8);
             Assert.Equal(lines != 0, handled);
@@ -213,9 +213,10 @@ public sealed class WheelSettingsTests
 
     private static UIManager Open(UIElement root, Size size)
     {
-        var scene = new GameUIScene(root) { Scale = 1 };
+        var scene = new GameMenu(root);
         scene.SetBaseStyleSheets([]);
         var manager = new UIManager();
+        manager.Surface.Scale = 1;
         manager.Open(scene);
         manager.UpdateFrame(size, 0);
         return manager;

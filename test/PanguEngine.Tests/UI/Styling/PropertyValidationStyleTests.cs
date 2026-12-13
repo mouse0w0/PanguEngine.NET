@@ -15,7 +15,7 @@ public sealed class PropertyValidationStyleTests
         var node = new StyleNode();
         if (masked)
             node.Value = 40;
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         var original = CreateSheet(20);
         scene.SetStyleSheets([original]);
         node.UpdateStyles();
@@ -47,7 +47,7 @@ public sealed class PropertyValidationStyleTests
         var panel = new Panel();
         panel.Children.Add(first);
         panel.Children.Add(second);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([CreateSheet(20)]);
         panel.UpdateStyles();
         var notifications = 0;
@@ -74,7 +74,7 @@ public sealed class PropertyValidationStyleTests
     public void ReadingDoesNotResolvePendingInvalidStyles()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateSheet(-1)]);
         Assert.Equal(0, node.Value);
 
@@ -91,7 +91,7 @@ public sealed class PropertyValidationStyleTests
     public void NullableStyleValuesArePassedToTheValidator()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<StyleNode>(),
@@ -116,7 +116,7 @@ public sealed class PropertyValidationStyleTests
     public void NullableValueTypeStylesValidateBothBoxingForms()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateNullableSheet(null)]);
         node.UpdateStyles();
         Assert.Null(node.GetValue(StyleNode.NullableValueProperty));
@@ -134,7 +134,7 @@ public sealed class PropertyValidationStyleTests
     public void ComponentWinnersAreCombinedBeforeValidation()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateSpacingSheet(4, 4)]);
         node.UpdateStyles();
         Assert.Equal(new Thickness(4, 0, 4, 0), node.GetValue(StyleNode.SpacingProperty));
@@ -157,7 +157,7 @@ public sealed class PropertyValidationStyleTests
         var node = new StyleNode();
         if (masked)
             node.Value = 40;
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateSheet(20)]);
         node.UpdateStyles();
         var notifications = 0;
@@ -194,7 +194,7 @@ public sealed class PropertyValidationStyleTests
     public void InvalidCssLoserIsNotValidated()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             StyleSheet.Parse("PropertyValidationStyleNode { validated-value: -1; }", "loser.css"),
             StyleSheet.Parse("PropertyValidationStyleNode { validated-value: 20; }", "winner.css")
@@ -210,7 +210,7 @@ public sealed class PropertyValidationStyleTests
     public void RejectedVariableValueReportsTheConsumingDeclaration()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 "PropertyValidationStyleNode {\n    --candidate: -1;\n    validated-value: var(--candidate);\n}",
@@ -230,7 +230,7 @@ public sealed class PropertyValidationStyleTests
     public void RejectedCombinedValueReportsAllWinningDeclarations()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateSpacingSheet(4, 4)]);
         node.UpdateStyles();
         scene.SetStyleSheets([
@@ -255,7 +255,7 @@ public sealed class PropertyValidationStyleTests
     public void CssValidatorExceptionsPropagateWithoutWrappingAndUpdatesRecover(int value)
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateSheet(20)]);
         node.UpdateStyles();
         scene.SetStyleSheets([
@@ -277,7 +277,7 @@ public sealed class PropertyValidationStyleTests
     public void RejectedMixedValueReportsItsCssAndCSharpSources()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<StyleNode>(), [
@@ -299,7 +299,7 @@ public sealed class PropertyValidationStyleTests
     public void CSharpRuleLocationDoesNotChangeTheRejectionException()
     {
         var node = new StyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<StyleNode>(), [StyleSetter.Create(StyleNode.ValueProperty, -1)],

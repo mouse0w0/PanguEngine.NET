@@ -26,7 +26,7 @@ internal sealed class UiBatchScene : IClientTestScene
     private UiRenderer _renderer = null!;
     private UIManager _uiManager = null!;
     private UiBatchNode _root = null!;
-    private GameUIScene _scene = null!;
+    private GameMenu _menu = null!;
     private Clipboard _clipboard = null!;
     private Image _firstImage = null!;
     private Image _secondImage = null!;
@@ -81,9 +81,10 @@ internal sealed class UiBatchScene : IClientTestScene
             _fourthImage,
             _nineSliceImage,
             _oversizedImage);
-        _scene = new GameUIScene(_root) { Scale = UiScale };
+        _menu = new GameMenu(_root);
         _uiManager = new UIManager();
-        _uiManager.Open(_scene);
+        _uiManager.Surface.Scale = UiScale;
+        _uiManager.Open(_menu);
         window.PreRender += (_, alpha) => PrepareFrame(alpha);
         window.Render += (_, _) => DrawFrame();
     }
@@ -128,7 +129,7 @@ internal sealed class UiBatchScene : IClientTestScene
             {
                 try
                 {
-                    var drawCommands = _scene.CreateDrawCommandList();
+                    var drawCommands = _menu.CreateDrawCommandList();
                     _renderer.PrepareDraw(frame, drawCommands);
                     RenderServices.SynchronizeAfterBuild(frame.FrameSlot);
                 }
@@ -577,13 +578,13 @@ internal sealed class UiBatchScene : IClientTestScene
             internal void EstablishStates(UIManager manager)
             {
                 var pressedCenter = GetOutputCenter(_pressedButton);
-                manager.ProcessPointerMoved(pressedCenter);
-                manager.ProcessPointerPressed(
+                manager.Windows.ProcessPointerMoved(pressedCenter);
+                manager.Windows.ProcessPointerPressed(
                     pressedCenter,
                     MouseButton.Left,
                     KeyModifiers.None);
                 _ = _focusedButton.Focus();
-                manager.ProcessPointerMoved(GetOutputCenter(_hoverButton));
+                manager.Windows.ProcessPointerMoved(GetOutputCenter(_hoverButton));
             }
 
             protected override Size MeasureContent(Size availableSize)
@@ -624,10 +625,10 @@ internal sealed class UiBatchScene : IClientTestScene
 
             private static Point GetOutputCenter(Button button)
             {
-                var logicalCenter = button.LocalToScene(new Point(
+                var logicalCenter = button.LocalToWindow(new Point(
                     button.LayoutBounds.Width / 2,
                     button.LayoutBounds.Height / 2));
-                var scale = button.Scene!.Scale;
+                var scale = button.Window!.Scale;
                 return new Point(logicalCenter.X * scale, logicalCenter.Y * scale);
             }
         }

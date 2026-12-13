@@ -105,7 +105,7 @@ public sealed class TabViewLayoutTests
     {
         var (view, strip, _, _) = CreateView(3);
         var manager = new UIManager();
-        manager.Open(new GameUIScene(view));
+        manager.Open(new GameMenu(view));
         manager.UpdateFrame(new Size(600, 100), 0);
 
         Assert.False(strip.Viewport.HasOverflow);
@@ -130,7 +130,7 @@ public sealed class TabViewLayoutTests
         var (view, strip, _, _) = CreateView(6, placement);
         var viewport = strip.Viewport;
         var buttons = ScrollButtons(strip);
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 ".tab-scroll-button { width: 24; height: 24; } " +
@@ -138,7 +138,7 @@ public sealed class TabViewLayoutTests
         ]);
         var smallSize = view.IsHorizontalPlacement ? new Size(200, 100) : new Size(400, 100);
         var largeSize = view.IsHorizontalPlacement ? new Size(1000, 100) : new Size(400, 1000);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(smallSize);
@@ -150,7 +150,7 @@ public sealed class TabViewLayoutTests
             Assert.Equal(32d, buttons[0].Width);
             Assert.Equal(24d, buttons[1].Width);
 
-            scene.ProcessPointerMoved(buttons[1].LocalToScene(new Point(
+            scene.ProcessPointerMoved(buttons[1].LocalToWindow(new Point(
                 buttons[1].LayoutBounds.Width / 2, buttons[1].LayoutBounds.Height / 2)));
             Assert.True(buttons[1].IsHovered);
 

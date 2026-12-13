@@ -4,7 +4,7 @@ using PanguEngine.UI.Input;
 
 namespace PanguEngine.UI;
 
-public partial class UIScene
+public partial class Window
 {
     private readonly List<HitPathEntry> _hoverPath = [];
     private UIElement[] _focusWithinPath = [];
@@ -15,6 +15,7 @@ public partial class UIScene
     private Control[]? _leftPressedControls;
     private Point _pointerOutputPosition;
     private Point _pointerPosition;
+    private UIElement? _windowFocus;
     private bool _hasPointerPosition;
     private bool _isChangingFocus;
     private bool _isRoutingInput;
@@ -29,7 +30,7 @@ public partial class UIScene
             UIElement[] exitedNodes,
             Point pointerPosition)
         {
-            FocusedNode = focusedNode;
+            FocusedElement = focusedNode;
             FocusWithinPath = focusWithinPath;
             PressedControls = pressedControls;
             HoverPath = hoverPath;
@@ -37,7 +38,7 @@ public partial class UIScene
             PointerPosition = pointerPosition;
         }
 
-        internal UIElement? FocusedNode { get; }
+        internal UIElement? FocusedElement { get; }
         internal UIElement[] FocusWithinPath { get; }
         internal Control[] PressedControls { get; }
         internal HitPathEntry[] HoverPath { get; }
@@ -48,16 +49,16 @@ public partial class UIScene
     /// <summary>
     /// Gets the element that currently owns keyboard focus.
     /// </summary>
-    public UIElement? FocusedNode { get; private set; }
+    public UIElement? FocusedElement { get; private set; }
 
     /// <summary>
-    /// Finds the frontmost deepest element at a point in scene logical coordinates.
+    /// Finds the frontmost deepest element at a point in window logical coordinates.
     /// </summary>
-    /// <param name="scenePoint">The point in scene logical coordinates.</param>
+    /// <param name="windowPoint">The point in window logical coordinates.</param>
     /// <returns>The deepest hit element, or null when the root subtree is not hit.</returns>
-    public UIElement? HitTest(Point scenePoint)
+    public UIElement? HitTest(Point windowPoint)
     {
-        var path = BuildHitPath(scenePoint);
+        var path = BuildHitPath(windowPoint);
         return path.Count == 0 ? null : path[^1].Node;
     }
 
@@ -66,7 +67,7 @@ public partial class UIScene
     /// </summary>
     public void ClearFocus()
     {
-        if (!IsSceneActive())
+        if (!IsWindowActive())
             return;
 
         VerifyOwnerThread();
@@ -75,7 +76,7 @@ public partial class UIScene
 
     internal bool TryFocus(UIElement node)
     {
-        if (!IsSceneActive())
+        if (!AcceptsFocusedInput())
             return false;
 
         VerifyOwnerThread();
@@ -90,7 +91,7 @@ public partial class UIScene
     {
         VerifyOwnerThread();
         VerifyNotTransitioningOrUpdatingLayout();
-        if (!IsSceneActive() || !_hasPointerPosition)
+        if (!IsWindowActive() || !_hasPointerPosition || WindowManager.IsBlocked(this))
             return;
 
         BeginInputRouting();
@@ -121,12 +122,12 @@ public partial class UIScene
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
 
-            if (!IsSceneActive())
+            if (!IsWindowActive())
                 return CompleteInput(false);
 
             HitPathEntry[] path;
             var pressedTarget = _pressedTargets[GetButtonIndex(MouseButton.Left)];
-            if (pressedTarget is not null && ReferenceEquals(pressedTarget.Scene, this))
+            if (pressedTarget is not null && ReferenceEquals(pressedTarget.Window, this))
                 path = BuildPathForNode(pressedTarget, logicalPosition).ToArray();
             else
                 path = _hoverPath.ToArray();
@@ -167,7 +168,7 @@ public partial class UIScene
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
 
-            if (!IsSceneActive())
+            if (!AcceptsFocusedInput())
                 return CompleteInput(false);
 
             var path = _hoverPath.ToArray();
@@ -184,7 +185,7 @@ public partial class UIScene
                 ProjectPressedDifference(oldPressedControls, newPressedControls);
             }
 
-            if (!IsSceneActive())
+            if (!AcceptsFocusedInput())
                 return CompleteInput(false);
 
             UIElement? focusCandidate = null;
@@ -202,7 +203,7 @@ public partial class UIScene
             }
 
             _ = ChangeFocus(focusCandidate);
-            if (!IsSceneActive() || path.Length == 0)
+            if (!AcceptsFocusedInput() || path.Length == 0)
                 return CompleteInput(false);
 
             var args = new PointerButtonEventArgs(
@@ -244,7 +245,7 @@ public partial class UIScene
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
 
-            if (!IsSceneActive())
+            if (!AcceptsFocusedInput())
                 return CompleteInput(false);
 
             var buttonIndex = GetButtonIndex(button);
@@ -257,7 +258,7 @@ public partial class UIScene
                 ClearPressedControls(pressedControls);
             }
 
-            if (target is null || !IsActive(target))
+            if (target is null || !IsActive(target) || !IsFocused)
                 return CompleteInput(false);
 
             var path = BuildPathForNode(target, logicalPosition);
@@ -276,7 +277,11 @@ public partial class UIScene
                 static (node, eventArgs) => node.RaisePointerReleased(eventArgs));
             var handled = args.Handled;
 
-            if (!IsActive(target))
+            if (!IsActive(target) || !IsFocused)
+                return CompleteInput(handled);
+
+            if (OutputBounds is { } bounds &&
+                !ReferenceEquals(Manager!.HitWindow(new Point(bounds.X + position.X, bounds.Y + position.Y)), this))
                 return CompleteInput(handled);
 
             var currentPath = BuildHitPath(logicalPosition);
@@ -323,7 +328,7 @@ public partial class UIScene
         {
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
-            if (!IsSceneActive() || _hoverPath.Count == 0)
+            if (!IsWindowActive() || _hoverPath.Count == 0)
                 return CompleteInput(false);
 
             var path = _hoverPath.ToArray();
@@ -415,6 +420,27 @@ public partial class UIScene
         }
     }
 
+    internal void SuspendWindowInput()
+    {
+        _windowFocus = FocusedElement ?? _windowFocus;
+        CancelPendingPointerInput();
+    }
+
+    internal void RestoreWindowFocus()
+    {
+        var focus = _windowFocus;
+        _windowFocus = null;
+        if (focus is not null && FocusedElement is null)
+            TryFocus(focus);
+    }
+
+    internal void ClearWindowHover()
+    {
+        _pendingPointerPosition = null;
+        _hasPointerPosition = false;
+        UpdateHover(_pointerPosition, pointerPresent: false);
+    }
+
     internal InputStateCleanupSnapshot? CommitInputStateAfterTreeChange()
     {
         return CommitInputStateCore(clearAll: false);
@@ -422,9 +448,9 @@ public partial class UIScene
 
     internal void CommitAndNotifyInputStateAfterNodeUnavailable(UIElement node)
     {
-        if (!ReferenceEquals(node.Scene, this) ||
+        if (!ReferenceEquals(node.Window, this) ||
             (node.IsEnabled && node.Visibility == Visibility.Visible) ||
-            !IsSceneActive())
+            !IsWindowActive())
             return;
 
         if (!BeginRuntimeOperationIfOpen())
@@ -444,13 +470,13 @@ public partial class UIScene
 
     internal void NotifyInputStateLoss(InputStateCleanupSnapshot snapshot)
     {
-        var ownsFocusGuard = snapshot.FocusedNode is not null && !_isChangingFocus;
+        var ownsFocusGuard = snapshot.FocusedElement is not null && !_isChangingFocus;
         if (ownsFocusGuard)
             _isChangingFocus = true;
         try
         {
             ClearFocusWithin(snapshot.FocusWithinPath, 0);
-            if (snapshot.FocusedNode is { } focusedNode)
+            if (snapshot.FocusedElement is { } focusedNode)
                 ClearFocusedState(focusedNode);
 
             for (var index = snapshot.PressedControls.Length - 1; index >= 0; index--)
@@ -459,7 +485,7 @@ public partial class UIScene
             for (var index = snapshot.ExitedNodes.Length - 1; index >= 0; index--)
                 snapshot.ExitedNodes[index].SetHovered(false);
 
-            if (snapshot.FocusedNode is { } focused)
+            if (snapshot.FocusedElement is { } focused)
                 focused.RaiseLostFocus(new FocusChangedEventArgs(focused, null));
 
             if (snapshot.ExitedNodes.Length != 0)
@@ -507,7 +533,8 @@ public partial class UIScene
             Bubble(
                 path,
                 args,
-                static (node, eventArgs) => node.RaisePointerCanceled(eventArgs));
+                static (node, eventArgs) => node.RaisePointerCanceled(eventArgs),
+                stopWhenBlocked: false);
         }
     }
 
@@ -523,12 +550,12 @@ public partial class UIScene
 
     private InputStateCleanupSnapshot? CommitInputStateCore(bool clearAll)
     {
-        var focused = FocusedNode;
+        var focused = FocusedElement;
         var lostFocus = focused is not null && (clearAll || !IsInputStateCurrent(focused));
         var focusWithinPath = lostFocus ? _focusWithinPath : [];
         if (lostFocus)
         {
-            FocusedNode = null;
+            FocusedElement = null;
             _focusWithinPath = [];
         }
 
@@ -583,26 +610,35 @@ public partial class UIScene
             _pointerPosition);
     }
 
-    private List<HitPathEntry> BuildHitPath(Point scenePoint)
+    private List<HitPathEntry> BuildHitPath(Point windowPoint)
     {
-        var root = Root;
+        var root = Content;
         if (root is null)
             return [];
 
         VerifyTreeAccess();
+        if (OutputBounds is { } bounds && Manager is { } manager)
+        {
+            var x = windowPoint.X * Scale;
+            var y = windowPoint.Y * Scale;
+            if (x < 0 || x >= bounds.Width || y < 0 || y >= bounds.Height ||
+                !manager.ContainsOutputPoint(bounds.X + x, bounds.Y + y))
+                return [];
+        }
+
         var path = new List<HitPathEntry>();
         _ = root.TryBuildHitPath(
             new Point(
-                scenePoint.X - root.LayoutBounds.X,
-                scenePoint.Y - root.LayoutBounds.Y),
+                windowPoint.X - root.LayoutBounds.X,
+                windowPoint.Y - root.LayoutBounds.Y),
             path);
         return path;
     }
 
-    private List<HitPathEntry> BuildPathForNode(UIElement node, Point scenePoint)
+    private List<HitPathEntry> BuildPathForNode(UIElement node, Point windowPoint)
     {
-        var root = Root;
-        if (root is null || !ReferenceEquals(node.Scene, this))
+        var root = Content;
+        if (root is null || !ReferenceEquals(node.Window, this))
             return [];
 
         var nodes = new List<UIElement>();
@@ -619,8 +655,8 @@ public partial class UIScene
         nodes.Reverse();
         var path = new List<HitPathEntry>(nodes.Count);
         var localPoint = new Point(
-            scenePoint.X - root.LayoutBounds.X,
-            scenePoint.Y - root.LayoutBounds.Y);
+            windowPoint.X - root.LayoutBounds.X,
+            windowPoint.Y - root.LayoutBounds.Y);
         path.Add(new HitPathEntry(root, localPoint));
         for (var index = 1; index < nodes.Count; index++)
         {
@@ -652,16 +688,16 @@ public partial class UIScene
         BeginInputRouting();
         try
         {
-            if (FocusedNode is not null && !CanFocus(FocusedNode))
+            if (FocusedElement is not null && !CanFocus(FocusedElement))
                 _ = ChangeFocus(null);
-            if (!IsSceneActive() || FocusedNode is null)
+            if (!AcceptsFocusedInput() || FocusedElement is null)
                 return CompleteInput(false);
 
-            var path = BuildPathForNode(FocusedNode, _pointerPosition);
+            var path = BuildPathForNode(FocusedElement, _pointerPosition);
             if (path.Count == 0)
                 return CompleteInput(false);
 
-            var args = createEventArgs(FocusedNode);
+            var args = createEventArgs(FocusedElement);
             Bubble(path, args, raise);
             return CompleteInput(args.Handled);
         }
@@ -671,20 +707,20 @@ public partial class UIScene
         }
     }
 
-    private void UpdateHover(Point scenePosition)
+    private void UpdateHover(Point windowPosition, bool pointerPresent = true)
     {
-        if (!IsSceneActive())
+        if (!IsWindowActive())
             return;
 
         var cleanupSnapshot = CommitInputStateCore(clearAll: false);
         if (cleanupSnapshot is not null)
             NotifyInputStateLoss(cleanupSnapshot);
-        if (!IsSceneActive())
+        if (!IsWindowActive())
             return;
 
-        _pointerPosition = scenePosition;
+        _pointerPosition = windowPosition;
         var oldPath = _hoverPath.ToArray();
-        var newPath = BuildHitPath(scenePosition).ToArray();
+        var newPath = pointerPresent ? BuildHitPath(windowPosition).ToArray() : [];
         _hoverPath.Clear();
         _hoverPath.AddRange(newPath);
 
@@ -710,12 +746,12 @@ public partial class UIScene
 
         if (oldPath.Length != 0)
         {
-            var args = new PointerEventArgs(oldPath[^1].Node, scenePosition, oldPath);
+            var args = new PointerEventArgs(oldPath[^1].Node, windowPosition, oldPath);
             for (var index = oldPath.Length - 1; index >= commonLength; index--)
             {
-                if (!IsSceneActive())
+                if (!IsWindowActive())
                     return;
-                if (!ReferenceEquals(oldPath[index].Node.Scene, this))
+                if (!ReferenceEquals(oldPath[index].Node.Window, this))
                     continue;
                 oldPath[index].Node.RaisePointerExited(args);
             }
@@ -723,12 +759,12 @@ public partial class UIScene
 
         if (newPath.Length != 0)
         {
-            var args = new PointerEventArgs(newPath[^1].Node, scenePosition, newPath);
+            var args = new PointerEventArgs(newPath[^1].Node, windowPosition, newPath);
             for (var index = commonLength; index < newPath.Length; index++)
             {
-                if (!IsSceneActive())
+                if (!IsWindowActive())
                     return;
-                if (!ReferenceEquals(newPath[index].Node.Scene, this))
+                if (!ReferenceEquals(newPath[index].Node.Window, this))
                     continue;
                 newPath[index].Node.RaisePointerEntered(args);
             }
@@ -752,11 +788,11 @@ public partial class UIScene
         {
             if (_isChangingFocus)
                 throw new InvalidOperationException("A UI focus transition is already being notified.");
-            if (ReferenceEquals(FocusedNode, next))
+            if (ReferenceEquals(FocusedElement, next))
                 return true;
 
-            var old = FocusedNode;
-            FocusedNode = next;
+            var old = FocusedElement;
+            FocusedElement = next;
             var eventArgs = new FocusChangedEventArgs(old, next);
             _isChangingFocus = true;
             try
@@ -766,9 +802,9 @@ public partial class UIScene
                     ClearFocusedState(old);
 
                 if (next is not null &&
-                    IsSceneActive() &&
-                    ReferenceEquals(FocusedNode, next) &&
-                    ReferenceEquals(next.Scene, this) &&
+                    IsWindowActive() &&
+                    ReferenceEquals(FocusedElement, next) &&
+                    ReferenceEquals(next.Window, this) &&
                     CanFocus(next))
                 {
                     next.SetFocused(true);
@@ -777,8 +813,8 @@ public partial class UIScene
                 old?.RaiseLostFocus(eventArgs);
 
                 if (next is not null &&
-                    IsSceneActive() &&
-                    ReferenceEquals(FocusedNode, next) &&
+                    IsWindowActive() &&
+                    ReferenceEquals(FocusedElement, next) &&
                     IsActive(next))
                 {
                     next.RaiseGotFocus(eventArgs);
@@ -830,8 +866,8 @@ public partial class UIScene
         for (var index = path.Length - 1; index >= startIndex; index--)
         {
             var node = path[index];
-            if (node.Scene is { } scene &&
-                scene._focusWithinPath.Any(current => ReferenceEquals(current, node)))
+            if (node.Window is { } window &&
+                window._focusWithinPath.Any(current => ReferenceEquals(current, node)))
             {
                 continue;
             }
@@ -842,7 +878,7 @@ public partial class UIScene
 
     private static void ClearFocusedState(UIElement node)
     {
-        if (node.Scene is { } scene && ReferenceEquals(scene.FocusedNode, node))
+        if (node.Window is { } window && ReferenceEquals(window.FocusedElement, node))
             return;
 
         node.SetFocused(false);
@@ -862,23 +898,23 @@ public partial class UIScene
         {
             if (!ancestor.IsEnabled || ancestor.Visibility != Visibility.Visible)
                 return false;
-            if (ReferenceEquals(ancestor, Root))
+            if (ReferenceEquals(ancestor, Content))
                 return true;
         }
 
-        return ReferenceEquals(node, Root);
+        return ReferenceEquals(node, Content);
     }
 
     private bool CanSetHovered(UIElement node) =>
-        IsSceneActive() &&
-        ReferenceEquals(node.Scene, this) &&
+        IsWindowActive() &&
+        ReferenceEquals(node.Window, this) &&
         ContainsNodeReference(_hoverPath, node) &&
         IsInputStateCurrent(node);
 
     private bool CanSetPressed(Control control)
     {
-        if (!IsSceneActive() ||
-            !ReferenceEquals(control.Scene, this) ||
+        if (!IsWindowActive() ||
+            !ReferenceEquals(control.Window, this) ||
             _leftPressedControls is not { } controls ||
             !ContainsControlReference(controls, control) ||
             !IsInputStateCurrent(control))
@@ -955,16 +991,16 @@ public partial class UIScene
         return false;
     }
 
-    private bool IsInputStateCurrent(UIElement node)
+    internal bool IsInputStateCurrent(UIElement node)
     {
-        if (!ReferenceEquals(node.Scene, this))
+        if (!ReferenceEquals(node.Window, this))
             return false;
 
         for (var current = node; current is not null; current = current.Parent)
         {
             if (!current.IsEnabled || current.Visibility != Visibility.Visible)
                 return false;
-            if (ReferenceEquals(current, Root))
+            if (ReferenceEquals(current, Content))
                 return true;
         }
 
@@ -987,26 +1023,33 @@ public partial class UIScene
     private void Bubble<TEventArgs>(
         IReadOnlyList<HitPathEntry> path,
         TEventArgs eventArgs,
-        Action<UIElement, TEventArgs> raise)
+        Action<UIElement, TEventArgs> raise,
+        bool stopWhenBlocked = true)
         where TEventArgs : InputEventArgs
     {
         for (var index = path.Count - 1; index >= 0; index--)
         {
-            if (!ReferenceEquals(path[index].Node.Scene, this))
+            if (!ReferenceEquals(path[index].Node.Window, this))
                 continue;
             raise(path[index].Node, eventArgs);
             if (eventArgs.Handled)
                 break;
+            if (stopWhenBlocked && WindowManager.IsBlocked(this))
+            {
+                eventArgs.Handled = true;
+                break;
+            }
         }
     }
 
-    /// <summary>Gets whether this scene is open and active.</summary>
-    /// <returns>Whether the scene can process updates and input.</returns>
-    private protected bool IsSceneActive() =>
-        IsOpen && _isInteractionActive;
+    /// <summary>Gets whether this window can process updates.</summary>
+    private protected bool IsWindowActive() =>
+        IsOpen && IsVisible && _isInteractionActive;
+
+    private bool AcceptsFocusedInput() => IsWindowActive() && IsFocused;
 
     private bool IsActive(UIElement node) =>
-        IsSceneActive() && ReferenceEquals(node.Scene, this);
+        IsWindowActive() && ReferenceEquals(node.Window, this);
 
     private void BeginInputRouting()
     {
@@ -1031,17 +1074,17 @@ public partial class UIScene
 
     private void VerifyCanBeginInputRouting()
     {
-        if (!IsSceneActive())
+        if (!IsWindowActive() || Manager is null || WindowManager.IsBlocked(this))
         {
-            throw new InvalidOperationException("The UI scene is not active.");
+            throw new InvalidOperationException("The UI window is not active.");
         }
 
         if (IsUpdatingLayout)
-            throw new InvalidOperationException("The UI scene cannot route input during layout.");
+            throw new InvalidOperationException("The UI window cannot route input during layout.");
         if (_isTransitioning)
-            throw new InvalidOperationException("The UI scene cannot route input during a lifecycle transition.");
+            throw new InvalidOperationException("The UI window cannot route input during a lifecycle transition.");
         if (_isRoutingInput)
-            throw new InvalidOperationException("The UI scene is already routing input.");
+            throw new InvalidOperationException("The UI window is already routing input.");
     }
 
     private void StartInputRouting()
@@ -1060,7 +1103,7 @@ public partial class UIScene
     private static int GetButtonIndex(MouseButton button) =>
         (int)button - (int)MouseButton.Left;
 
-    private static void VerifyMouseButton(MouseButton button)
+    internal static void VerifyMouseButton(MouseButton button)
     {
         if (button is < MouseButton.Left or > MouseButton.Button12)
             throw new ArgumentOutOfRangeException(nameof(button));

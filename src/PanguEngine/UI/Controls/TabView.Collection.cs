@@ -16,7 +16,7 @@ public sealed partial class TabView
         Action updateStorage)
     {
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         if ((uint)index > (uint)Items.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
         ValidateNewItems(items);
@@ -49,7 +49,7 @@ public sealed partial class TabView
         Action updateStorage)
     {
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         if ((uint)index > (uint)Items.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
         if (count < 0 || count > Items.Count - index)
@@ -84,7 +84,7 @@ public sealed partial class TabView
     {
         ArgumentNullException.ThrowIfNull(item);
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         if ((uint)index >= (uint)Items.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
 
@@ -122,7 +122,7 @@ public sealed partial class TabView
     internal void ReplaceItemsFromCollection(IReadOnlyList<TabItem> items, Action updateStorage)
     {
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         var replacedItems = new HashSet<TabItem>(Items, ReferenceEqualityComparer.Instance);
         ValidateNewItems(items, replacedItems);
         var removed = Items.ToArray();
@@ -161,7 +161,7 @@ public sealed partial class TabView
     internal void MoveItemFromCollection(int oldIndex, int newIndex, Action updateStorage)
     {
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         if ((uint)oldIndex >= (uint)Items.Count)
             throw new ArgumentOutOfRangeException(nameof(oldIndex));
         if ((uint)newIndex >= (uint)Items.Count)
@@ -187,7 +187,7 @@ public sealed partial class TabView
     internal void ReorderItemsFromCollection(IReadOnlyList<int> permutation, Action updateStorage)
     {
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         if (permutation.Count != Items.Count)
             throw new ArgumentException("The reorder permutation must match the item count.", nameof(permutation));
 
@@ -249,7 +249,7 @@ public sealed partial class TabView
             if (target is not null && IsAvailable(target))
                 target.Focus();
             else
-                Scene?.ClearFocus();
+                Window?.ClearFocus();
         }
 
         var finalSelection = Selection.SelectedItem;
@@ -284,7 +284,7 @@ public sealed partial class TabView
             if (target is not null && IsAvailable(target))
                 target.Focus();
             else
-                Scene?.ClearFocus();
+                Window?.ClearFocus();
         }
     }
 
@@ -309,9 +309,9 @@ public sealed partial class TabView
             if (item.OwnerView is not null && !ReferenceEquals(item.OwnerView, this))
                 throw new InvalidOperationException("The tab item already belongs to another view.");
 
-            item.Scene?.VerifyTreeMutationAccess();
-            if (item.Parent is null && item.Scene is not null)
-                throw new InvalidOperationException("A UI scene root must be cleared before it can join a tab view.");
+            item.Window?.VerifyTreeMutationAccess();
+            if (item.Parent is null && item.Window is not null)
+                throw new InvalidOperationException("Window content must be cleared before it can join a tab view.");
             if (IsAncestorOfView(item))
                 throw new InvalidOperationException("Adding the tab item would create a parent cycle.");
 
@@ -324,8 +324,8 @@ public sealed partial class TabView
     {
         if (node is null)
             return;
-        if (node.Parent is null && node.Scene is not null)
-            throw new InvalidOperationException("A UI scene root must be cleared before it can be a tab slot.");
+        if (node.Parent is null && node.Window is not null)
+            throw new InvalidOperationException("Window content must be cleared before it can be a tab slot.");
         if (IsAncestorOfView(node))
             throw new InvalidOperationException("A tab slot node cannot contain the tab view.");
     }
@@ -351,7 +351,7 @@ public sealed partial class TabView
             return;
 
         EnsureCollectionAccess();
-        Scene?.VerifyTreeMutationAccess();
+        Window?.VerifyTreeMutationAccess();
         Items.Remove(item);
     }
 

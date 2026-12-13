@@ -22,8 +22,8 @@ public sealed class CursorTests
         root.Children.Add(first);
         root.Children.Add(second);
         root.Children.Add(third);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         var expected = new InvalidOperationException("pointer routing failed");
         first.PointerMoved += (_, _) =>
@@ -46,9 +46,9 @@ public sealed class CursorTests
     public void CssCursorNotificationCanCloseTheSceneAfterLayout()
     {
         var root = new Panel();
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("Panel { cursor: pointer; }")]);
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
         scene.PointerCursorChanged += (_, _) =>
@@ -70,8 +70,8 @@ public sealed class CursorTests
         var root = new Canvas();
         var child = new Panel { Width = 20, Height = 20, Cursor = CursorShape.Hand };
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
         child.PointerExited += (_, _) => scene.Close();
@@ -90,8 +90,8 @@ public sealed class CursorTests
         var root = new Canvas();
         var child = new Panel { Width = 20, Height = 20, Cursor = CursorShape.Hand };
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
         scene.PointerCursorChanged += (_, _) =>
@@ -112,8 +112,8 @@ public sealed class CursorTests
         var root = new Canvas { Cursor = CursorShape.Hand };
         var child = new Panel { Width = 20, Height = 20 };
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
 
@@ -138,9 +138,9 @@ public sealed class CursorTests
         var root = new Canvas { Cursor = CursorShape.Wait };
         var child = new Panel { Width = 20, Height = 20 };
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("Panel { cursor: pointer; }")]);
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
         Assert.Equal(CursorShape.Hand, scene.PointerCursor);
@@ -165,8 +165,8 @@ public sealed class CursorTests
         var foreground = new Panel { Cursor = CursorShape.Hand, Width = 20, Height = 20 };
         root.Children.Add(background);
         root.Children.Add(foreground);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(CursorShape.Hand, scene.PointerCursor);
@@ -184,7 +184,7 @@ public sealed class CursorTests
         Assert.Equal(CursorShape.Arrow, scene.PointerCursor);
         root.Cursor = CursorShape.Wait;
         Assert.Equal(CursorShape.Wait, scene.PointerCursor);
-        scene.Root = null;
+        scene.Content = null;
         Assert.Equal(CursorShape.Arrow, scene.PointerCursor);
         scene.Close();
     }
@@ -193,7 +193,7 @@ public sealed class CursorTests
     public void CursorNotificationsPreserveReentrantChangesAndSuppressEqualValues()
     {
         var root = new Panel { Cursor = CursorShape.Hand };
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var notifications = 0;
         scene.PointerCursorChanged += (sender, _) =>
         {
@@ -202,7 +202,7 @@ public sealed class CursorTests
             if (scene.PointerCursor == CursorShape.Hand)
                 root.Cursor = CursorShape.Wait;
         };
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         scene.ProcessPointerMoved(new Point(5, 5));
 

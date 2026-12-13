@@ -213,10 +213,10 @@ public sealed class WrapPanel : Panel
         var itemSpacing = ItemSpacing;
         var lineSpacing = LineSpacing;
 
-        var scene = Scene;
-        if (scene?.UseLayoutRounding ?? true)
+        var window = Window;
+        if (window?.UseLayoutRounding ?? true)
         {
-            var scale = scene?.Scale ?? 1;
+            var scale = window?.Scale ?? 1;
             itemSpacing = LayoutHelper.RoundLayoutValue(itemSpacing, scale);
             lineSpacing = LayoutHelper.RoundLayoutValue(lineSpacing, scale);
         }

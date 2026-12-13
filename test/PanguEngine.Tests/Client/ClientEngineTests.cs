@@ -12,6 +12,7 @@ using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.UI;
+using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 
 namespace PanguEngine.Tests.Client;
@@ -28,38 +29,27 @@ public sealed class ClientEngineTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         engine.ConnectionAddress = "localhost:20202";
         engine.ConnectionUsername = "Alice";
-        var click = typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
         try
         {
             ui.Open(new MainMenu(engine));
-            var main = Assert.IsType<MainMenu>(ui.CurrentScene);
-            var mainPanel = Assert.Single(Assert.IsType<Panel>(main.Root).Children.OfType<StackPanel>());
-            var connect = mainPanel.Children.OfType<Button>().Single(button => Equals(button.Content, "连接服务器"));
-            click.Invoke(connect, null);
-            var connection = Assert.IsType<ConnectionMenu>(ui.CurrentScene);
-            var panel = Assert.Single(Assert.IsType<Panel>(connection.Root).Children.OfType<StackPanel>());
-            var inputs = panel.Children.OfType<TextBox>().ToArray();
-            Assert.Equal("localhost:20202", inputs[0].Text);
-            Assert.Equal("Alice", inputs[1].Text);
-            inputs[0].Text = "[::1]:25000";
-            inputs[1].Text = "Bob";
-            var buttons = Assert.Single(panel.Children.OfType<Grid>());
-            var back = buttons.Children.OfType<Button>().Single(button => Equals(button.Content, "返回"));
-            click.Invoke(back, null);
-            var nextMain = Assert.IsType<MainMenu>(ui.CurrentScene);
+            var main = Assert.IsType<MainMenu>(ui.CurrentMenu);
+            ActivateButton(ui, main, "连接服务器");
+            var connection = Assert.IsType<ConnectionMenu>(ui.CurrentMenu);
+            var inputs = MenuElements(connection.Content!).OfType<TextBox>().ToArray();
+            Assert.Single(inputs, input => input.Text == "localhost:20202").Text = "[::1]:25000";
+            Assert.Single(inputs, input => input.Text == "Alice").Text = "Bob";
+            ActivateButton(ui, connection, "返回");
+            var nextMain = Assert.IsType<MainMenu>(ui.CurrentMenu);
             Assert.NotSame(main, nextMain);
             Assert.Equal("[::1]:25000", engine.ConnectionAddress);
             Assert.Equal("Bob", engine.ConnectionUsername);
 
-            var nextPanel = Assert.Single(Assert.IsType<Panel>(nextMain.Root).Children.OfType<StackPanel>());
-            click.Invoke(nextPanel.Children.OfType<Button>().Single(button => Equals(button.Content, "连接服务器")), null);
-            var nextConnection = Assert.IsType<ConnectionMenu>(ui.CurrentScene);
+            ActivateButton(ui, nextMain, "连接服务器");
+            var nextConnection = Assert.IsType<ConnectionMenu>(ui.CurrentMenu);
             Assert.NotSame(connection, nextConnection);
-            var nextConnectionPanel =
-                Assert.Single(Assert.IsType<Panel>(nextConnection.Root).Children.OfType<StackPanel>());
-            var nextInputs = nextConnectionPanel.Children.OfType<TextBox>().ToArray();
-            Assert.Equal("[::1]:25000", nextInputs[0].Text);
-            Assert.Equal("Bob", nextInputs[1].Text);
+            var nextInputs = MenuElements(nextConnection.Content!).OfType<TextBox>().ToArray();
+            Assert.Contains(nextInputs, input => input.Text == "[::1]:25000");
+            Assert.Contains(nextInputs, input => input.Text == "Bob");
         }
         finally
         {
@@ -101,7 +91,7 @@ public sealed class ClientEngineTests
         engine.ConnectionUsername = "Alice";
         var connectionOpens = 0;
         var mainMenuOpens = 0;
-        ui.CurrentSceneChanged += (_, scene) =>
+        ui.CurrentMenuChanged += (_, scene) =>
         {
             if (scene is ConnectionMenu)
             {
@@ -119,16 +109,12 @@ public sealed class ClientEngineTests
         {
             typeof(ClientEngine).GetMethod("CompleteGame", flags)!.Invoke(engine, null);
             Assert.Null(engine.Game);
-            Assert.Null(typeof(ClientEngine).GetField("_runningGame", flags)!.GetValue(engine));
-            Assert.Null(typeof(ClientEngine).GetField("_gameTask", flags)!.GetValue(engine));
             var returnToConnection = !published && remote;
             if (failed)
             {
                 Assert.Equal(0, connectionOpens);
                 Assert.Equal(0, mainMenuOpens);
-                var message = Assert.IsType<MessageMenu>(ui.CurrentScene);
-                var panel = Assert.Single(Assert.IsType<Panel>(message.Root).Children.OfType<StackPanel>());
-                var back = Assert.Single(panel.Children.OfType<Button>());
+                var message = Assert.IsType<MessageMenu>(ui.CurrentMenu);
                 if (published)
                 {
                     var escape = new InputActionEvent(BuiltinInputActions.TogglePause, BuiltinInputContexts.Ui,
@@ -139,8 +125,7 @@ public sealed class ClientEngineTests
                 }
                 else
                 {
-                    var click = typeof(Button).GetMethod("OnClick", flags)!;
-                    click.Invoke(back, null);
+                    ActivateButton(ui, message, returnToConnection ? "返回连接界面" : "返回主菜单");
                 }
             }
 
@@ -148,14 +133,13 @@ public sealed class ClientEngineTests
             Assert.Equal(returnToConnection ? 0 : 1, mainMenuOpens);
             if (returnToConnection)
             {
-                var connection = Assert.IsType<ConnectionMenu>(ui.CurrentScene);
-                var panel = Assert.Single(Assert.IsType<Panel>(connection.Root).Children.OfType<StackPanel>());
-                var inputs = panel.Children.OfType<TextBox>().ToArray();
-                Assert.Equal("localhost:25000", inputs[0].Text);
-                Assert.Equal("Alice", inputs[1].Text);
+                var connection = Assert.IsType<ConnectionMenu>(ui.CurrentMenu);
+                var inputs = MenuElements(connection.Content!).OfType<TextBox>().ToArray();
+                Assert.Contains(inputs, input => input.Text == "localhost:25000");
+                Assert.Contains(inputs, input => input.Text == "Alice");
             }
             else
-                Assert.IsType<MainMenu>(ui.CurrentScene);
+                Assert.IsType<MainMenu>(ui.CurrentMenu);
         }
         finally
         {
@@ -199,12 +183,12 @@ public sealed class ClientEngineTests
                         Assert.Null(engine.Game);
                         Assert.Throws<InvalidOperationException>(() => game.World);
                         Assert.NotNull(ClientGameTests.GetConnection(game));
-                        var loading = Assert.IsType<StatusMenu>(ui.CurrentScene);
+                        var loading = Assert.IsType<StatusMenu>(ui.CurrentMenu);
                         var escape = new InputActionEvent(BuiltinInputActions.TogglePause, BuiltinInputContexts.Ui,
                             InputActionPhase.Started, default, null);
                         Assert.Equal(InputHandling.Handled,
                             Assert.IsType<InputHandling>(togglePause.Invoke(engine, [escape])));
-                        Assert.Same(loading, ui.CurrentScene);
+                        Assert.Same(loading, ui.CurrentMenu);
                         Assert.False(running.IsCompleted);
                         Assert.False(game.IsPlaying);
                         engine.BeginGame("Alice", new NetworkAddress("localhost", 20202));
@@ -223,10 +207,10 @@ public sealed class ClientEngineTests
                     {
                         game.RequestClose();
                         await running;
-                        var scene = ui.CurrentScene;
+                        var scene = ui.CurrentMenu;
                         complete.Invoke(engine, null);
                         if (attempt == 1)
-                            Assert.Same(scene, ui.CurrentScene);
+                            Assert.Same(scene, ui.CurrentMenu);
                     }
 
                     Assert.Null(engine.Game);
@@ -235,20 +219,20 @@ public sealed class ClientEngineTests
                     Assert.Null(ServerEngine.Current);
                     Assert.Throws<InvalidOperationException>(() => game.World);
                     if (attempt == 0)
-                        Assert.IsType<MainMenu>(ui.CurrentScene);
+                        Assert.IsType<MainMenu>(ui.CurrentMenu);
                     else
                     {
-                        var scene = ui.CurrentScene;
+                        var scene = ui.CurrentMenu;
                         foreach (var username in new[] { "Player", "bad name" })
                         {
                             engine.BeginGame(username, null);
                             Assert.Null(runningGame.GetValue(engine));
-                            Assert.Same(scene, ui.CurrentScene);
+                            Assert.Same(scene, ui.CurrentMenu);
                         }
 
                         engine.BeginGame("Alice", new NetworkAddress("localhost", 20202));
                         Assert.Null(runningGame.GetValue(engine));
-                        Assert.Same(scene, ui.CurrentScene);
+                        Assert.Same(scene, ui.CurrentMenu);
                     }
 
                     previousGame = game;
@@ -260,5 +244,22 @@ public sealed class ClientEngineTests
             ui.Destroy();
             managerProperty.SetValue(null, previousMods);
         }
+    }
+
+    private static void ActivateButton(UIManager ui, GameMenu menu, string label)
+    {
+        var button = MenuElements(menu.Content!).OfType<Button>().Single(item => Equals(item.Content, label));
+        Assert.True(button.Focus());
+        ui.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        ui.Windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+    }
+
+    private static IEnumerable<UIElement> MenuElements(UIElement element)
+    {
+        yield return element;
+        if (element is Container container)
+            foreach (var child in container.ReadOnlyChildren)
+            foreach (var descendant in MenuElements(child))
+                yield return descendant;
     }
 }

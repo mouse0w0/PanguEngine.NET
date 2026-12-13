@@ -7,6 +7,26 @@ namespace PanguEngine.Tests.UI;
 public sealed class UIToolkitScaleTests
 {
     [Fact]
+    [UIThreadTest]
+    public void SurfaceScaleChangeNotifiesBoundsOnceAcrossMenuSwitches()
+    {
+        var manager = new UIManager();
+        manager.Open(new GameMenu());
+        manager.UpdateFrame(new Size(1200, 900), 0);
+        var bounds = new List<Rect>();
+        using var subscription =
+            manager.Surface.Subscribe(Surface.BoundsProperty, (_, args) => bounds.Add(args.NewValue));
+        manager.Surface.Scale = 1.5;
+        manager.Open(new GameMenu());
+        manager.UpdateFrame(new Size(1200, 900), 0);
+
+        Assert.Equal(1.5, manager.Surface.Scale);
+        Assert.Equal(new Rect(0, 0, 800, 600), Assert.Single(bounds));
+        Assert.Equal(manager.Surface.Bounds, manager.CurrentMenu!.Bounds);
+        manager.Destroy();
+    }
+
+    [Fact]
     public void DefaultScaleDefaultsToOneAndRejectsInvalidValuesWithoutChangingState()
     {
         var original = UIToolkit.DefaultScale;
@@ -30,18 +50,18 @@ public sealed class UIToolkitScaleTests
 
     [Fact]
     [UIThreadTest]
-    public void SceneUsesCurrentDefaultScaleAtConstructionAndOpening()
+    public void WindowUsesCurrentDefaultScaleAtConstructionAndOpening()
     {
         var original = UIToolkit.DefaultScale;
-        UIScene? scene = null;
+        Window? scene = null;
         try
         {
             UIToolkit.DefaultScale = 1.25;
-            scene = new UIScene();
+            scene = new Window();
             Assert.Equal(1.25, scene.Scale);
 
             UIToolkit.DefaultScale = 1.5;
-            scene.Open();
+            scene.Show();
 
             Assert.Equal(1.5, scene.Scale);
         }
@@ -54,7 +74,7 @@ public sealed class UIToolkitScaleTests
 
     [Fact]
     [UIThreadTest]
-    public void UnoverriddenSceneReflowsWhenDefaultScaleChanges()
+    public void MenuReflowsWhenDefaultSurfaceScaleChanges()
     {
         var original = UIToolkit.DefaultScale;
         var manager = new UIManager();
@@ -62,7 +82,7 @@ public sealed class UIToolkitScaleTests
         {
             UIToolkit.DefaultScale = 1;
             var root = new LayoutNode();
-            var scene = new GameUIScene(root);
+            var scene = new GameMenu(root);
             manager.Open(scene);
             manager.UpdateFrame(new Size(100, 80), 0);
             Assert.Equal(new Size(100, 80), root.LastMeasureConstraint);
@@ -76,7 +96,7 @@ public sealed class UIToolkitScaleTests
         }
         finally
         {
-            if (manager.CurrentScene is not null)
+            if (manager.CurrentMenu is not null)
                 manager.Close();
             UIToolkit.DefaultScale = original;
         }
@@ -91,7 +111,8 @@ public sealed class UIToolkitScaleTests
         try
         {
             UIToolkit.DefaultScale = 1;
-            var scene = new GameUIScene { Scale = 1 };
+            manager.Surface.Scale = 1;
+            var scene = new GameMenu();
             manager.Open(scene);
 
             UIToolkit.DefaultScale = 2;
@@ -101,7 +122,7 @@ public sealed class UIToolkitScaleTests
         }
         finally
         {
-            if (manager.CurrentScene is not null)
+            if (manager.CurrentMenu is not null)
                 manager.Close();
             UIToolkit.DefaultScale = original;
         }
@@ -112,15 +133,15 @@ public sealed class UIToolkitScaleTests
     public void FailedExplicitScaleAssignmentDoesNotStopFollowingDefaultScale()
     {
         var original = UIToolkit.DefaultScale;
-        UIScene? scene = null;
+        Window? scene = null;
         try
         {
             UIToolkit.DefaultScale = 1;
-            scene = new UIScene();
+            scene = new Window();
             Assert.Throws<ArgumentOutOfRangeException>(() => scene.Scale = 0);
 
             UIToolkit.DefaultScale = 2;
-            scene.Open();
+            scene.Show();
 
             Assert.Equal(2, scene.Scale);
         }
@@ -131,52 +152,30 @@ public sealed class UIToolkitScaleTests
         }
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(null, 2d)]
+    [InlineData(1.25, 1.25)]
     [UIThreadTest]
-    public void UnoverriddenSceneUsesLatestDefaultScaleWhenReopened()
+    public void ReopenedWindowUsesTheLatestDefaultUnlessScaleWasExplicit(double? scale, double expected)
     {
         var original = UIToolkit.DefaultScale;
-        UIScene? scene = null;
+        var window = new Window();
         try
         {
             UIToolkit.DefaultScale = 1;
-            scene = new UIScene();
-            scene.Open();
-            scene.Close();
+            if (scale is { } explicitScale)
+                window.Scale = explicitScale;
+            window.Show();
+            window.Close();
 
             UIToolkit.DefaultScale = 2;
-            scene.Open();
+            window.Show();
 
-            Assert.Equal(2, scene.Scale);
+            Assert.Equal(expected, window.Scale);
         }
         finally
         {
-            scene?.Close();
-            UIToolkit.DefaultScale = original;
-        }
-    }
-
-    [Fact]
-    [UIThreadTest]
-    public void ExplicitScalePersistsWhenSceneReopens()
-    {
-        var original = UIToolkit.DefaultScale;
-        UIScene? scene = null;
-        try
-        {
-            UIToolkit.DefaultScale = 1;
-            scene = new UIScene { Scale = 1.25 };
-            scene.Open();
-            scene.Close();
-
-            UIToolkit.DefaultScale = 2;
-            scene.Open();
-
-            Assert.Equal(1.25, scene.Scale);
-        }
-        finally
-        {
-            scene?.Close();
+            window.Close();
             UIToolkit.DefaultScale = original;
         }
     }

@@ -104,7 +104,7 @@ public sealed class PropertyInheritanceTests
         var child = new Text();
         middle.Children.Add(child);
         first.Children.Add(middle);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         if (useStyle)
         {
             scene.SetStyleSheets([StyleSheet.Parse("#moving { inherited-number: 14; }")]);
@@ -247,7 +247,7 @@ public sealed class PropertyInheritanceTests
         var root = new InheritedPanel { StyleId = "root" };
         var child = new InheritedPanel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse("#root { inherited-number: 20; inherited-label: parent; }")
         ]);
@@ -284,7 +284,7 @@ public sealed class PropertyInheritanceTests
         var leaf = new Text();
         child.Children.Add(leaf);
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 "#root { inherited-number: 20; } #child { inherited-number: 14; }")
@@ -313,7 +313,7 @@ public sealed class PropertyInheritanceTests
         var child = new ScopedPanel();
         bridge.Children.Add(child);
         root.Children.Add(bridge);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("#root { scoped-value: 28; }")]);
         var changes = new List<(int Old, int New)>();
         using var subscription = child.Subscribe(ScopedPanel.ValueProperty,
@@ -558,7 +558,7 @@ public sealed class PropertyInheritanceTests
         root.SetValue(LabelProperty, "parent");
         var child = new InheritedPanel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<InheritedPanel>(),
@@ -589,7 +589,7 @@ public sealed class PropertyInheritanceTests
         var child = new InheritedPanel();
         root.Children.Add(child);
         Assert.Null(child.GetValue(LabelProperty));
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<InheritedPanel>(),
@@ -622,7 +622,7 @@ public sealed class PropertyInheritanceTests
         root.SetValue(property, 20);
         var child = new InheritedPanel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         if (useStyle)
         {
             scene.SetStyleSheets([CreateStyle(25)]);

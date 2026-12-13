@@ -13,7 +13,7 @@ public sealed class GridStyleTests
         var child = new Panel();
         child.Classes.Add("field");
         grid.Children.Add(child);
-        var scene = new UIScene(grid);
+        var scene = new Window(grid);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              Grid { column-definitions: 20px, *, 2*; row-definitions: Auto, *; column-spacing: 5px; row-spacing: 4px; }
@@ -35,7 +35,7 @@ public sealed class GridStyleTests
         var grid = new Grid();
         var child = new Panel();
         grid.Children.Add(child);
-        var scene = new UIScene(grid);
+        var scene = new Window(grid);
         scene.SetStyleSheets([StyleSheet.Parse("Grid { column-definitions: 20, *; }")]);
         grid.UpdateStyles();
         grid.Measure(new Size(100, 20));
@@ -67,7 +67,7 @@ public sealed class GridStyleTests
         var grid = new Grid();
         var child = new Panel();
         grid.Children.Add(child);
-        var scene = new UIScene(grid);
+        var scene = new Window(grid);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 "Grid { column-definitions: 20, *; } .second { grid-column: 1; }")
@@ -97,7 +97,7 @@ public sealed class GridStyleTests
     public void InvalidCssReportsInvalidValue(string declaration)
     {
         var grid = new Grid();
-        var scene = new UIScene(grid);
+        var scene = new Window(grid);
         scene.SetStyleSheets([StyleSheet.Parse($"Grid {{ {declaration} }}")]);
         var error = Assert.Throws<StyleParseException>(grid.UpdateStyles);
         Assert.Equal(StyleParseError.InvalidValue, error.Error);

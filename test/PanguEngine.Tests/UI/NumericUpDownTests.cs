@@ -168,7 +168,7 @@ public sealed class NumericUpDownTests
         scene.Key(Key.Enter);
         Assert.Equal(100, scene.Node.Value);
         scene.Edit("-20");
-        scene.GameScene.ClearFocus();
+        scene.Menu.ClearFocus();
         Assert.Equal(0, scene.Node.Value);
         Assert.Equal("0", scene.Editor.Text);
     }
@@ -217,7 +217,7 @@ public sealed class NumericUpDownTests
         Assert.Equal(1.234m, scene.Node.Value);
         scene.Node.Value = 2.345m;
         Assert.Equal("1.23", scene.Editor.Text);
-        scene.GameScene.ClearFocus();
+        scene.Menu.ClearFocus();
         Assert.Equal(2.345m, scene.Node.Value);
         Assert.Equal("2.35", scene.Editor.Text);
     }
@@ -308,11 +308,14 @@ public sealed class NumericUpDownTests
     public void DecimalAndArbitraryPrecisionIntegerStepsKeepTheirTypePrecision()
     {
         using var context = new TextTestContext();
-        using var decimalScene = new Scene<decimal>(new()
-            { Value = 1.000000000000000000000000001m, Increment = 0.000000000000000000000000001m });
-        decimalScene.Node.Focus();
-        decimalScene.Key(Key.Up);
-        Assert.Equal(1.000000000000000000000000002m, decimalScene.Node.Value);
+        using (var decimalScene = new Scene<decimal>(new()
+                   { Value = 1.000000000000000000000000001m, Increment = 0.000000000000000000000000001m }))
+        {
+            decimalScene.Node.Focus();
+            decimalScene.Key(Key.Up);
+            Assert.Equal(1.000000000000000000000000002m, decimalScene.Node.Value);
+        }
+
         var value = BigInteger.Pow(10, 100);
         using var integerScene = new Scene<BigInteger>(new() { Maximum = value + 100, Value = value });
         integerScene.Node.Focus();
@@ -345,7 +348,7 @@ public sealed class NumericUpDownTests
         scene.Edit("150");
         scene.Node.IsReadOnly = true;
         Assert.Equal("10", scene.Editor.Text);
-        scene.Manager.ProcessTextInput("20");
+        scene.Manager.Windows.ProcessTextInput("20");
         scene.Key(Key.Up);
         Assert.Equal(10, scene.Node.Value);
         scene.Key(Key.A, KeyModifiers.Control);
@@ -368,7 +371,7 @@ public sealed class NumericUpDownTests
         scene.Root.PointerClicked += (_, _) => ancestorClicks++;
         Assert.True(scene.Node.Focus());
         Assert.False(scene.Node.IsFocused);
-        Assert.Same(scene.Editor, scene.GameScene.FocusedNode);
+        Assert.Same(scene.Editor, scene.Menu.FocusedElement);
         Assert.True(scene.Editor.IsFocusWithin);
         Assert.True(scene.Node.IsFocusWithin);
         Assert.True(scene.Root.IsFocusWithin);
@@ -378,7 +381,7 @@ public sealed class NumericUpDownTests
         var point = scene.PartCenter("increase");
         scene.Press(point);
         Assert.Equal(11, scene.Node.Value);
-        Assert.Same(scene.Editor, scene.GameScene.FocusedNode);
+        Assert.Same(scene.Editor, scene.Menu.FocusedElement);
         Assert.True(scene.Node.IsFocusWithin);
         Assert.True(scene.Node.HasPseudoClass(PseudoClass.FocusWithin));
         scene.Frame(0);
@@ -407,9 +410,9 @@ public sealed class NumericUpDownTests
         Assert.Equal("150", scene.Editor.Text);
         scene.Frame(0);
         var point = scene.PartCenter("decrease");
-        Assert.True(scene.Manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None));
+        Assert.True(scene.Manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None));
         Assert.Equal(99, scene.Node.Value);
-        Assert.Same(scene.Editor, scene.GameScene.FocusedNode);
+        Assert.Same(scene.Editor, scene.Menu.FocusedElement);
         scene.Release(point);
     }
 
@@ -421,8 +424,7 @@ public sealed class NumericUpDownTests
         using var context = new TextTestContext();
         using var scene = new Scene<int>(new() { Value = 10 });
         var otherRoot = new Canvas();
-        var otherScene = new GameUIScene(otherRoot);
-        var otherManager = new UIManager();
+        var otherScene = new Window(otherRoot) { Size = scene.Manager.Surface.Bounds.Size };
         var transferred = false;
         using var subscription = scene.Editor.Subscribe(UIElement.IsFocusWithinProperty, (_, args) =>
         {
@@ -430,9 +432,11 @@ public sealed class NumericUpDownTests
                 return;
             transferred = true;
             otherRoot.Children.Add(scene.Node);
+            otherScene.Activate();
             Assert.True(scene.Node.Focus());
         });
-        otherManager.Open(otherScene);
+        otherScene.Show();
+        scene.Menu.Activate();
         try
         {
             Assert.True(scene.Node.Focus());
@@ -441,25 +445,25 @@ public sealed class NumericUpDownTests
             else
                 Assert.True(scene.Other.Focus());
             Assert.True(transferred);
-            Assert.Same(scene.Editor, otherScene.FocusedNode);
+            Assert.Same(scene.Editor, otherScene.FocusedElement);
             Assert.True(scene.Editor.IsFocused);
             Assert.True(scene.Node.IsFocusWithin);
-            otherManager.UpdateFrame(new Size(400, 120), 0, TimeSpan.Zero);
-            otherManager.ProcessKeyDown(Key.A, KeyModifiers.Control);
-            otherManager.ProcessTextInput("25");
+            scene.Frame(0);
+            scene.Key(Key.A, KeyModifiers.Control);
+            scene.Manager.Windows.ProcessTextInput("25");
             Assert.Equal("25", scene.Editor.Text);
             Assert.Equal(25, scene.Node.Value);
-            otherManager.ProcessKeyDown(Key.A, KeyModifiers.Control);
-            otherManager.ProcessTextInput("150");
+            scene.Key(Key.A, KeyModifiers.Control);
+            scene.Manager.Windows.ProcessTextInput("150");
             Assert.Equal("150", scene.Editor.Text);
             Assert.Equal(25, scene.Node.Value);
-            otherManager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+            scene.Key(Key.Enter);
             Assert.Equal(100, scene.Node.Value);
             Assert.Equal("100", scene.Editor.Text);
         }
         finally
         {
-            otherManager.Close();
+            otherScene.Close();
         }
     }
 
@@ -477,9 +481,9 @@ public sealed class NumericUpDownTests
         Assert.Equal(12, scene.Node.Value);
         scene.Frame(450);
         Assert.Equal(13, scene.Node.Value);
-        scene.Manager.ProcessPointerMoved(new Point(300, 80));
+        scene.Manager.Windows.ProcessPointerMoved(new Point(300, 80));
         scene.Frame(500);
-        scene.Manager.ProcessPointerMoved(point);
+        scene.Manager.Windows.ProcessPointerMoved(point);
         scene.Frame(550);
         scene.Frame(949);
         Assert.Equal(13, scene.Node.Value);
@@ -533,11 +537,11 @@ public sealed class NumericUpDownTests
         using var context = new TextTestContext();
         using var scene = new Scene<int>(new() { Value = 10 });
         scene.Node.Focus();
-        var point = scene.Editor.LocalToScene(new Point(10, 10));
-        scene.Manager.ProcessPointerWheel(point, 0, 0.5);
+        var point = scene.Editor.LocalToWindow(new Point(10, 10));
+        scene.Manager.Windows.ProcessPointerWheel(point, 0, 0.5, KeyModifiers.None);
         scene.Press(point);
         scene.Release(point);
-        scene.Manager.ProcessPointerWheel(point, 0, 0.5);
+        scene.Manager.Windows.ProcessPointerWheel(point, 0, 0.5, KeyModifiers.None);
         Assert.Equal(11, scene.Node.Value);
     }
 
@@ -581,7 +585,7 @@ public sealed class NumericUpDownTests
         scene.Frame(0);
         scene.Frame(400);
         Assert.Equal(10, scene.Node.Value);
-        Assert.Null(scene.GameScene.FocusedNode);
+        Assert.Null(scene.Menu.FocusedElement);
     }
 
     [Theory]
@@ -621,12 +625,12 @@ public sealed class NumericUpDownTests
                 scene.Root.Children.Add(scene.Node);
                 break;
             case "window":
-                scene.Manager.ProcessFocusChanged(false);
-                scene.Manager.ProcessFocusChanged(true);
+                scene.Manager.Windows.ProcessFocusChanged(false);
+                scene.Manager.Windows.ProcessFocusChanged(true);
                 break;
             case "close":
                 scene.Manager.Close();
-                scene.Manager.Open(scene.GameScene);
+                scene.Manager.Open(scene.Menu);
                 break;
         }
 
@@ -640,12 +644,13 @@ public sealed class NumericUpDownTests
     {
         using var context = new TextTestContext();
         using var scene = new Scene<int>(new() { Value = 10 });
-        using var subscription = scene.Node.Subscribe(NumericUpDown<int>.ValueProperty, (_, _) => scene.Manager.Close());
+        using var subscription =
+            scene.Node.Subscribe(NumericUpDown<int>.ValueProperty, (_, _) => scene.Manager.Close());
 
         scene.Press(scene.PartCenter("increase"));
 
-        Assert.False(scene.GameScene.IsOpen);
-        scene.Manager.Open(scene.GameScene);
+        Assert.False(scene.Menu.IsOpen);
+        scene.Manager.Open(scene.Menu);
         scene.Frame(0);
         scene.Frame(1000);
         Assert.Equal(11, scene.Node.Value);
@@ -675,27 +680,28 @@ public sealed class NumericUpDownTests
     {
         using var context = new TextTestContext();
         using var scene = new Scene<int>(new() { Value = 10 });
-        var point = scene.Editor.LocalToScene(new Point(10, 10));
-        Assert.False(scene.Manager.ProcessPointerWheel(point, 0, 1));
+        var point = scene.Editor.LocalToWindow(new Point(10, 10));
+        var windows = scene.Manager.Windows;
+        Assert.False(windows.ProcessPointerWheel(point, 0, 1, KeyModifiers.None));
         scene.Node.Focus();
-        Assert.True(scene.Manager.ProcessPointerWheel(point, 0, 0.4));
+        Assert.True(windows.ProcessPointerWheel(point, 0, 0.4, KeyModifiers.None));
         Assert.Equal(10, scene.Node.Value);
-        Assert.True(scene.Manager.ProcessPointerWheel(point, 0, 0.6));
+        Assert.True(windows.ProcessPointerWheel(point, 0, 0.6, KeyModifiers.None));
         Assert.Equal(11, scene.Node.Value);
         scene.Node.Value = 100;
         scene.Frame(0);
-        Assert.Same(scene.Editor, scene.GameScene.HitTest(point));
-        Assert.True(scene.Manager.ProcessPointerWheel(point, 0, 1));
+        Assert.Same(scene.Editor, scene.Menu.HitTest(point));
+        Assert.True(windows.ProcessPointerWheel(point, 0, 1, KeyModifiers.None));
         Assert.Equal(100, scene.Node.Value);
         scene.Node.IsReadOnly = true;
         scene.Frame(0);
-        Assert.Same(scene.Editor, scene.GameScene.HitTest(point));
-        Assert.False(scene.Manager.ProcessPointerWheel(point, 0, 1));
+        Assert.Same(scene.Editor, scene.Menu.HitTest(point));
+        Assert.False(windows.ProcessPointerWheel(point, 0, 1, KeyModifiers.None));
         scene.Node.IsReadOnly = false;
         scene.Node.Increment = 0;
         scene.Frame(0);
-        Assert.Same(scene.Editor, scene.GameScene.HitTest(point));
-        Assert.False(scene.Manager.ProcessPointerWheel(point, 0, 1));
+        Assert.Same(scene.Editor, scene.Menu.HitTest(point));
+        Assert.False(windows.ProcessPointerWheel(point, 0, 1, KeyModifiers.None));
     }
 
     [Fact]
@@ -732,7 +738,7 @@ public sealed class NumericUpDownTests
         var root = new StackPanel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("NumericUpDown .numeric-up-down-editor { font-size: 23px; }")]);
         root.UpdateStyles();
         Assert.Equal(23, first.ReadOnlyChildren.OfType<TextBox>().Single().FontSize);
@@ -828,8 +834,8 @@ public sealed class NumericUpDownTests
             Root.Children.Add(node);
             Canvas.SetTop(Other, 60);
             Root.Children.Add(Other);
-            GameScene = new GameUIScene(Root);
-            Manager.Open(GameScene);
+            Menu = new GameMenu(Root);
+            Manager.Open(Menu);
             Frame(0);
             Editor = node.ReadOnlyChildren.OfType<TextBox>().Single();
         }
@@ -837,7 +843,7 @@ public sealed class NumericUpDownTests
         internal UIManager Manager { get; } = new();
         internal Canvas Root { get; } = new();
         internal Button Other { get; } = new() { Width = 100, Height = 30, Content = "other" };
-        internal GameUIScene GameScene { get; }
+        internal GameMenu Menu { get; }
         internal NumericUpDown<T> Node { get; }
         internal TextBox Editor { get; }
 
@@ -848,26 +854,27 @@ public sealed class NumericUpDownTests
             if (text.Length == 0)
                 Key(PanguEngine.Input.Key.Backspace);
             else
-                Manager.ProcessTextInput(text);
+                Manager.Windows.ProcessTextInput(text);
         }
 
         internal void Key(Key key, KeyModifiers modifiers = KeyModifiers.None) =>
-            Manager.ProcessKeyDown(key, modifiers);
+            Manager.Windows.ProcessKeyDown(key, modifiers, false);
 
         internal void Frame(int milliseconds) =>
             Manager.UpdateFrame(new Size(400, 120), 0, TimeSpan.FromMilliseconds(milliseconds));
 
-        internal void Press(Point point) => Manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        internal void Press(Point point) =>
+            Manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
 
         internal void Release(Point point) =>
-            Manager.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+            Manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
 
         internal Point PartCenter(string role)
         {
             var part = Node.ReadOnlyChildren.Single(child => child.Classes.Contains($"numeric-up-down-{role}"));
-            return part.LocalToScene(new Point(part.LayoutBounds.Width / 2, part.LayoutBounds.Height / 2));
+            return part.LocalToWindow(new Point(part.LayoutBounds.Width / 2, part.LayoutBounds.Height / 2));
         }
 
-        public void Dispose() => Manager.Close();
+        public void Dispose() => Manager.Destroy();
     }
 }

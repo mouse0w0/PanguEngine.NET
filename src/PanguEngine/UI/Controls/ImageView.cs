@@ -147,9 +147,9 @@ public sealed class ImageView : UIElement
             return;
 
         var viewBounds = new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height);
-        var scene = Scene;
-        var useLayoutRounding = scene?.UseLayoutRounding ?? true;
-        var scale = scene?.Scale ?? 1;
+        var window = Window;
+        var useLayoutRounding = window?.UseLayoutRounding ?? true;
+        var scale = window?.Scale ?? 1;
         var destinationBounds = ImageLayout.GetDestinationBounds(
             viewBounds,
             sourceRect.Width,

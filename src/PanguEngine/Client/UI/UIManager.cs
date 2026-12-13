@@ -1,15 +1,13 @@
 using System.Diagnostics;
 using PanguEngine.Client.UI.Huds;
-using PanguEngine.Input;
 using PanguEngine.Registries;
 using PanguEngine.UI;
 using PanguEngine.UI.Drawing;
-using CursorShape = PanguEngine.Windowing.CursorShape;
 
 namespace PanguEngine.Client.UI;
 
 /// <summary>
-/// Manages the persistent HUD and the current regular UI scene.
+/// Manages the persistent HUD and the current game menu.
 /// </summary>
 /// <remarks>
 /// The engine owns this manager and destroys it after UI dispatch has stopped.
@@ -17,7 +15,7 @@ namespace PanguEngine.Client.UI;
 /// </remarks>
 public sealed class UIManager
 {
-    private readonly Queue<GameUIScene?> _pendingScenes = [];
+    private readonly Queue<GameMenu?> _pendingMenus = [];
     private bool _isTransitioning;
     private bool _isDestroying;
     private bool _isInitializingHud;
@@ -26,8 +24,10 @@ public sealed class UIManager
 
     internal UIManager()
     {
-        Hud = new HudManager();
-        Hud.Open();
+        Windows = UIToolkit.WindowManager;
+        Surface = Windows.CreateSurface();
+        Windows.BackgroundCloseRequested += Close;
+        Hud = new HudManager(Surface);
     }
 
     /// <summary>
@@ -35,20 +35,20 @@ public sealed class UIManager
     /// </summary>
     public HudManager Hud { get; }
 
+    /// <summary>Gets the presentation surface shared by the client's UI windows.</summary>
+    public Surface Surface { get; }
+
+    /// <summary>Gets the manager of UI windows in the game window.</summary>
+    public WindowManager Windows { get; }
+
     /// <summary>
-    /// Gets the current UI scene, or null when no scene is open.
+    /// Gets the current game menu, or null while there is no menu.
     /// </summary>
-    public GameUIScene? CurrentScene { get; private set; }
+    public GameMenu? CurrentMenu => Windows.Hosts(Surface) ? Windows.BackgroundWindow as GameMenu : null;
 
     internal bool IsGameActive { get; set; }
 
-    internal event Action<GameUIScene?, GameUIScene?>? CurrentSceneChanged;
-
-    /// <summary>Gets the current scene's pointer shape, or an arrow when no scene is available.</summary>
-    internal CursorShape PointerCursor => CurrentScene?.PointerCursor ?? CursorShape.Arrow;
-
-    /// <summary>Forwards pointer shape changes from the current scene.</summary>
-    internal event EventHandler? PointerCursorChanged;
+    internal event Action<GameMenu?, GameMenu?>? CurrentMenuChanged;
 
     internal void InitializeHud(IRegistry<HudDefinition> definitions)
     {
@@ -72,81 +72,69 @@ public sealed class UIManager
     }
 
     /// <summary>
-    /// Opens a scene, replacing the current scene when necessary.
+    /// Opens a game menu, replacing the current menu when necessary.
     /// </summary>
     /// <remarks>
-    /// Reentrant requests execute in order after the current scene change and its notifications complete.
-    /// A lifecycle failure propagates immediately and prevents subsequent scene change notifications.
+    /// Reentrant requests execute in order after the current menu change and its notifications complete.
+    /// A lifecycle failure propagates immediately and prevents subsequent menu change notifications.
     /// Deferred failures are reported by the outermost Open or Close call, and remaining requests are discarded.
-    /// Scene changes from game update callbacks must be posted to UIToolkit. Toolkit callbacks may switch scenes directly.
+    /// Menu changes from game update callbacks must be posted to UIToolkit. Toolkit callbacks may switch menus directly.
     /// </remarks>
-    /// <param name="scene">The scene to open.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="scene"/> is null.</exception>
+    /// <param name="menu">The menu to open.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="menu"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when the scene cannot be opened or the manager is initializing the HUD, shutting down,
+    /// Thrown when the menu cannot be opened or the manager is initializing the HUD, shutting down,
     /// updating, updating layout, or generating drawing commands.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the manager is shut down.</exception>
-    public void Open(GameUIScene scene)
+    public void Open(GameMenu menu)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        RequestSceneChange(scene);
+        ArgumentNullException.ThrowIfNull(menu);
+        RequestMenuChange(menu);
     }
 
     /// <summary>
-    /// Closes the current scene.
+    /// Closes the current menu.
     /// </summary>
     /// <remarks>
-    /// Reentrant requests execute after the current scene change and its notifications complete.
-    /// A deferred close applies to the scene current when the request executes.
-    /// A lifecycle failure propagates immediately and prevents subsequent scene change notifications.
+    /// Reentrant requests execute after the current menu change and its notifications complete.
+    /// A deferred close applies to the menu current when the request executes.
+    /// A lifecycle failure propagates immediately and prevents subsequent menu change notifications.
     /// Deferred failures are reported by the outermost Open or Close call, and remaining requests are discarded.
-    /// Scene changes from game update callbacks must be posted to UIToolkit. Toolkit callbacks may switch scenes directly.
+    /// Menu changes from game update callbacks must be posted to UIToolkit. Toolkit callbacks may switch menus directly.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the manager is initializing the HUD, shutting down, updating, updating layout,
     /// or generating drawing commands.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the manager is shut down.</exception>
-    public void Close() => RequestSceneChange(null);
+    public void Close() => RequestMenuChange(null);
 
-    private void RequestSceneChange(GameUIScene? scene)
+    private void RequestMenuChange(GameMenu? menu)
     {
         VerifyAccess();
         VerifyLifecycleOperation(allowQueuedChange: true);
         VerifyNotUpdating(allowToolkitUpdate: true);
-        _pendingScenes.Enqueue(scene);
+        _pendingMenus.Enqueue(menu);
         if (_isTransitioning)
             return;
 
         _isTransitioning = true;
         try
         {
-            while (_pendingScenes.TryDequeue(out var nextScene))
+            while (_pendingMenus.TryDequeue(out var next))
             {
-                if (ReferenceEquals(nextScene, CurrentScene))
+                var previous = CurrentMenu;
+                if (ReferenceEquals(next, previous))
                     continue;
 
-                nextScene?.VerifyCanOpen();
-                var oldScene = CurrentScene;
-                oldScene?.VerifyCanClose();
-                if (oldScene is not null)
-                {
-                    oldScene.PointerCursorChanged -= OnScenePointerCursorChanged;
-                    CurrentScene = null;
-                    oldScene.Close();
-                }
-
-                nextScene?.Open();
-                CurrentScene = nextScene;
-                if (nextScene is not null)
-                    nextScene.PointerCursorChanged += OnScenePointerCursorChanged;
-                NotifyCurrentSceneChanged(oldScene);
+                Windows.SetBackgroundWindow(next);
+                CurrentMenuChanged?.Invoke(previous, next);
             }
         }
         finally
         {
-            _pendingScenes.Clear();
+            _pendingMenus.Clear();
             _isTransitioning = false;
         }
     }
@@ -162,7 +150,7 @@ public sealed class UIManager
         {
             if (IsGameActive)
                 Hud.Update();
-            CurrentScene?.Update();
+            CurrentMenu?.Update();
         }
         finally
         {
@@ -170,20 +158,18 @@ public sealed class UIManager
         }
     }
 
-    /// <summary>Updates the HUD and current scene and prepares their UI for drawing.</summary>
+    /// <summary>Updates the HUD and current menu and prepares the windows for drawing.</summary>
     /// <remarks>
-    /// Runs toolkit actions and tickers before the HUD and current scene's game frame callbacks.
-    /// Scene layout follows all game frame callbacks.
+    /// Runs toolkit actions and tickers before the HUD and menu frame callbacks, then lays out all windows.
     /// </remarks>
     /// <param name="viewportSize">The output viewport size.</param>
     /// <param name="alpha">The interpolation factor between fixed updates.</param>
     internal void UpdateFrame(Size viewportSize, double alpha)
         => UpdateFrame(viewportSize, alpha, Stopwatch.GetElapsedTime(0, Stopwatch.GetTimestamp()));
 
-    /// <summary>Updates the HUD and current scene and prepares their UI for drawing.</summary>
+    /// <summary>Updates the HUD and current menu and prepares the windows for drawing.</summary>
     /// <remarks>
-    /// Runs toolkit actions and tickers before the HUD and current scene's game frame callbacks.
-    /// Scene layout follows all game frame callbacks.
+    /// Runs toolkit actions and tickers before the HUD and menu frame callbacks, then lays out all windows.
     /// </remarks>
     /// <param name="viewportSize">The output viewport size.</param>
     /// <param name="alpha">The interpolation factor between fixed updates.</param>
@@ -200,12 +186,14 @@ public sealed class UIManager
         {
             if (IsGameActive)
                 Hud.UpdateFrame(alpha);
-            if (CurrentScene is { IsOpen: true } scene)
-                scene.UpdateFrame(alpha);
-            if (IsGameActive && Hud.Scene.IsOpen)
-                Hud.PrepareFrame(viewportSize);
-            if (CurrentScene is { IsOpen: true } current)
-                current.PrepareFrame(viewportSize);
+            if (CurrentMenu is { IsOpen: true } menu)
+                menu.UpdateFrame(alpha);
+            Surface.Resize(viewportSize);
+            var hud = IsGameActive && Hud.Window.IsOpen ? Hud.Window : null;
+            hud?.PrepareLayout();
+            Windows.PrepareFrame();
+            if (hud?.Content is { IsArrangeValid: false })
+                hud.PrepareLayout();
         }
         finally
         {
@@ -219,9 +207,8 @@ public sealed class UIManager
         VerifyLifecycleOperation();
         VerifyNotUpdating();
         if (IsGameActive)
-            commands.Append(Hud.Scene);
-        if (CurrentScene is { } scene)
-            commands.Append(scene);
+            commands.AppendWindow(Hud.Window, Hud.Window.OutputBounds);
+        Windows.AppendDrawCommands(commands);
     }
 
     internal void Destroy()
@@ -232,108 +219,22 @@ public sealed class UIManager
         VerifyAccess();
         VerifyLifecycleOperation();
         VerifyNotUpdating();
-        var scene = CurrentScene;
-        if (scene is not null)
-            scene.PointerCursorChanged -= OnScenePointerCursorChanged;
-        CurrentScene = null;
+        var menu = CurrentMenu;
         _isTransitioning = true;
         _isDestroying = true;
         try
         {
-            scene?.Close();
-            Hud.Close();
+            Windows.DetachSurface();
             _destroyed = true;
-            NotifyCurrentSceneChanged(scene);
+            Hud.Close();
+            if (menu is not null)
+                CurrentMenuChanged?.Invoke(menu, null);
         }
         finally
         {
             _isDestroying = false;
             _isTransitioning = false;
         }
-    }
-
-    /// <summary>Synchronizes the current scene's pointer position without routing a movement event.</summary>
-    /// <param name="position">The pointer position in framebuffer coordinates.</param>
-    internal void SynchronizePointerPosition(Point position)
-    {
-        var scene = CurrentScene;
-        if (scene is null)
-            return;
-
-        VerifyAccess();
-        if (scene.IsOpen)
-            scene.SynchronizePointerPosition(position);
-    }
-
-    private void OnScenePointerCursorChanged(object? sender, EventArgs args)
-    {
-        if (ReferenceEquals(sender, CurrentScene))
-            PointerCursorChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    internal bool ProcessPointerMoved(Point position)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessPointerMoved(position) ?? false;
-    }
-
-    internal bool ProcessPointerPressed(
-        Point position,
-        MouseButton button,
-        KeyModifiers modifiers)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessPointerPressed(position, button, modifiers) ?? false;
-    }
-
-    internal bool ProcessPointerReleased(
-        Point position,
-        MouseButton button,
-        KeyModifiers modifiers)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessPointerReleased(position, button, modifiers) ?? false;
-    }
-
-    internal bool ProcessPointerWheel(
-        Point position,
-        double deltaX,
-        double deltaY,
-        KeyModifiers modifiers = KeyModifiers.None)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessPointerWheel(position, deltaX, deltaY, modifiers) ?? false;
-    }
-
-    internal bool ProcessKeyDown(Key key, KeyModifiers modifiers, bool isRepeat = false)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessKeyDown(key, modifiers, isRepeat) ?? false;
-    }
-
-    internal bool ProcessKeyUp(Key key, KeyModifiers modifiers, bool isRepeat = false)
-    {
-        VerifyAccess();
-        return CurrentScene?.ProcessKeyUp(key, modifiers, isRepeat) ?? false;
-    }
-
-    internal void ProcessTextInput(string text)
-    {
-        VerifyAccess();
-        CurrentScene?.ProcessTextInput(text);
-    }
-
-    internal void ProcessFocusChanged(bool focused)
-    {
-        VerifyAccess();
-        CurrentScene?.ProcessFocusChanged(focused);
-    }
-
-    private void NotifyCurrentSceneChanged(GameUIScene? oldScene)
-    {
-        var newScene = CurrentScene;
-        if (!ReferenceEquals(oldScene, newScene))
-            CurrentSceneChanged?.Invoke(oldScene, newScene);
     }
 
     private void VerifyAccess()
@@ -344,27 +245,29 @@ public sealed class UIManager
 
     private void VerifyLifecycleOperation(bool allowQueuedChange = false)
     {
+        if (!allowQueuedChange || !_isTransitioning)
+            Windows.VerifyCanChange();
         if (_isTransitioning && (!allowQueuedChange || _isDestroying || _isInitializingHud))
-            throw new InvalidOperationException("The UI manager is already changing scenes.");
-        if (Hud.Scene.IsUpdatingLayout || Hud.Scene.IsDrawing)
+            throw new InvalidOperationException("The UI manager is already changing menus.");
+        if (Hud.Window.IsUpdatingLayout || Hud.Window.IsDrawing)
         {
             throw new InvalidOperationException(
-                "The UI manager cannot change scenes while the HUD is updating or drawing.");
+                "The UI manager cannot change menus while the HUD is updating or drawing.");
         }
 
-        if (CurrentScene?.IsUpdatingLayout == true)
-            throw new InvalidOperationException("The UI manager cannot change scenes during layout.");
-        if (CurrentScene?.IsDrawing == true)
+        if (CurrentMenu?.IsUpdatingLayout == true)
+            throw new InvalidOperationException("The UI manager cannot change menus during layout.");
+        if (CurrentMenu?.IsDrawing == true)
         {
             throw new InvalidOperationException(
-                "The UI manager cannot change scenes while drawing commands are generated.");
+                "The UI manager cannot change menus while drawing commands are generated.");
         }
     }
 
     private void VerifyNotUpdating(bool allowToolkitUpdate = false)
     {
         if (_isUpdating || (!allowToolkitUpdate && UIToolkit.IsUpdatingFrame) ||
-            Hud.Scene.IsUpdating || CurrentScene?.IsUpdating == true)
+            Hud.Window.IsUpdating || CurrentMenu?.IsUpdating == true)
             throw new InvalidOperationException("The UI manager cannot perform this operation during an update.");
     }
 }

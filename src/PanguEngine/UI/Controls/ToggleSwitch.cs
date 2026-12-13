@@ -92,13 +92,13 @@ public sealed class ToggleSwitch : Control
     /// <inheritdoc />
     protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerClicked(eventArgs);
         if (eventArgs.Handled || eventArgs.Button != MouseButton.Left)
             return;
 
         eventArgs.Handled = true;
-        if (CanReceivePointerInput(scene))
+        if (CanReceivePointerInput(window))
             IsOn = !IsOn;
     }
 
@@ -160,9 +160,9 @@ public sealed class ToggleSwitch : Control
     /// <inheritdoc />
     protected override bool IsPressedPseudoClassActive => IsPressed || _spaceKeyDown;
 
-    private bool CanReceivePointerInput(UIScene? scene)
+    private bool CanReceivePointerInput(Window? window)
     {
-        if (scene is null || !ReferenceEquals(Scene, scene) || !scene.IsOpen)
+        if (window is not { IsOpen: true, IsVisible: true } || !ReferenceEquals(Window, window))
             return false;
 
         for (UIElement? node = this; node is not null; node = node.Parent)

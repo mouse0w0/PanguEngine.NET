@@ -343,10 +343,10 @@ public sealed class CanvasTests
     {
         var node = new TestNode();
         Canvas.SetLeft(node, 4);
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
-        scene.Open();
+        scene.Show();
 
         var setterError = RunOnBackgroundThread(() =>
             Record.Exception(() => Canvas.SetLeft(node, 8)));

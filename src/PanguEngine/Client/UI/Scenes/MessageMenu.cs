@@ -6,7 +6,7 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes;
 
-internal sealed class MessageMenu : GameUIScene
+internal sealed class MessageMenu : GameMenu
 {
     private readonly Action _buttonAction;
 
@@ -39,7 +39,7 @@ internal sealed class MessageMenu : GameUIScene
             HorizontalAlignment = HorizontalAlignment.Center
         });
         panel.Children.Add(button);
-        Root = new Panel
+        Content = new Panel
         {
             Background = new SolidColorBrush(Color.Black),
             Children = { panel }

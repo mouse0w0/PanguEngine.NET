@@ -103,7 +103,7 @@ public sealed partial class TabView : Control
             if (!IsEnabled)
                 CancelDrag();
         });
-        Subscribe(SceneProperty, (_, change) =>
+        Subscribe(WindowProperty, (_, change) =>
         {
             CancelDrag();
             if (change.NewValue is null)

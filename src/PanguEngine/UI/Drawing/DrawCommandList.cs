@@ -3,7 +3,7 @@ using System.Collections;
 namespace PanguEngine.UI.Drawing;
 
 /// <summary>
-/// Collects ordered drawing commands and balanced state scopes from UI scenes.
+/// Collects ordered drawing commands and balanced state scopes from UI windows.
 /// </summary>
 /// <remarks>
 /// Coordinates on drawing commands are local to their enclosing transform scopes.
@@ -17,7 +17,7 @@ public sealed class DrawCommandList : IReadOnlyList<DrawCommand>
     private bool _isAppending;
 
     /// <summary>
-    /// Creates an empty command list that can collect complete scene drawing scopes.
+    /// Creates an empty command list that can collect complete window drawing scopes.
     /// </summary>
     public DrawCommandList()
         : this([])
@@ -30,22 +30,24 @@ public sealed class DrawCommandList : IReadOnlyList<DrawCommand>
     }
 
     /// <summary>
-    /// Appends a scene in an isolated drawing scope.
+    /// Appends a window's content in an isolated drawing scope.
     /// </summary>
-    /// <param name="scene">The scene whose current root subtree is recorded.</param>
-    /// <remarks>If scene recording fails, all commands currently in this list are discarded.</remarks>
-    /// <exception cref="ArgumentNullException">Thrown when the scene is null.</exception>
+    /// <param name="window">The window whose current content is recorded.</param>
+    /// <remarks>If recording fails, all commands currently in this list are discarded.</remarks>
+    /// <exception cref="ArgumentNullException">Thrown when the window is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Thrown during another append, when the scene cannot draw, or when a Debug scene thread diagnostic rejects access.
+    /// Thrown during another append, when the window cannot draw, or when a Debug UI thread diagnostic rejects access.
     /// </exception>
-    public void Append(UIScene scene)
+    public void Append(Window window) => AppendWindow(window, null);
+
+    internal void AppendWindow(Window window, Rect? outputBounds)
     {
         VerifyNotAppending();
-        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(window);
         _isAppending = true;
         try
         {
-            scene.AppendDrawCommands(_commands);
+            window.AppendDrawCommands(_commands, outputBounds);
         }
         catch
         {
@@ -113,6 +115,6 @@ public sealed class DrawCommandList : IReadOnlyList<DrawCommand>
     private void VerifyNotAppending()
     {
         if (_isAppending)
-            throw new InvalidOperationException("The UI command list is recording a scene.");
+            throw new InvalidOperationException("The UI command list is recording a window.");
     }
 }

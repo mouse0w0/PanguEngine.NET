@@ -9,11 +9,11 @@ public sealed class PointerButtonEventArgs : PointerEventArgs
 {
     internal PointerButtonEventArgs(
         UIElement source,
-        Point scenePosition,
+        Point windowPosition,
         MouseButton button,
         KeyModifiers modifiers,
         IReadOnlyList<HitPathEntry> path)
-        : base(source, scenePosition, path)
+        : base(source, windowPosition, path)
     {
         Button = button;
         Modifiers = modifiers;

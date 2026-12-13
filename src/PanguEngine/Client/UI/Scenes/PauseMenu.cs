@@ -4,7 +4,7 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes;
 
-internal sealed class PauseMenu : GameUIScene
+internal sealed class PauseMenu : GameMenu
 {
     internal PauseMenu()
         : base(CreateRoot())

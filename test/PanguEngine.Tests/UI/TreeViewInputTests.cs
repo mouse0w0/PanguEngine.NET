@@ -100,7 +100,7 @@ public sealed class TreeViewInputTests
         scene.ProcessKeyDown(Key.Right, KeyModifiers.None);
         scene.ProcessKeyDown(Key.Space, KeyModifiers.None);
         Assert.Empty(tree.Selection.SelectedItems);
-        Assert.Same(editor, scene.FocusedNode);
+        Assert.Same(editor, scene.FocusedElement);
         scene.Close();
     }
 
@@ -147,7 +147,8 @@ public sealed class TreeViewInputTests
     [InlineData(KeyModifiers.Shift, true)]
     [InlineData(KeyModifiers.Control | KeyModifiers.Shift, true)]
     [InlineData(KeyModifiers.Control, false)]
-    public void SinglePointerSelectionLetsShiftChooseTheTargetAndControlAloneToggleIt(KeyModifiers modifiers, bool selected)
+    public void SinglePointerSelectionLetsShiftChooseTheTargetAndControlAloneToggleIt(KeyModifiers modifiers,
+        bool selected)
     {
         using var text = new TextTestContext();
         var node = new Node("node");
@@ -162,7 +163,7 @@ public sealed class TreeViewInputTests
         scene.Close();
     }
 
-    private static void Click(UIScene scene, UIElement target, KeyModifiers modifiers = KeyModifiers.None)
+    private static void Click(Window scene, UIElement target, KeyModifiers modifiers = KeyModifiers.None)
     {
         var x = target.LayoutBounds.Width / 2;
         var y = target.LayoutBounds.Height / 2;
@@ -171,6 +172,7 @@ public sealed class TreeViewInputTests
             x += node.LayoutBounds.X;
             y += node.LayoutBounds.Y;
         }
+
         var point = new Point(x, y);
         scene.ProcessPointerPressed(point, MouseButton.Left, modifiers);
         scene.ProcessPointerReleased(point, MouseButton.Left, modifiers);

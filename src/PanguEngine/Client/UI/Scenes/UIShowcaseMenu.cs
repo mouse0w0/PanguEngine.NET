@@ -8,20 +8,23 @@ namespace PanguEngine.Client.UI.Scenes;
 /// <summary>
 /// Hosts component tabs with comparable UI controls, styles, bindings and layouts.
 /// </summary>
-internal sealed class UIShowcaseScene : GameUIScene
+internal sealed class UIShowcaseMenu : GameMenu
 {
     private readonly Action _returnToMainMenu;
     private readonly UiShowcaseShell _shell;
-
+    private readonly UiShowcaseWindows _windows;
+    private Rect _lastSurfaceBounds;
     private double _openingScale;
 
-    internal UIShowcaseScene(StyleSheet sheet, StyleSheet overrides, Action returnToMainMenu)
+    internal UIShowcaseMenu(StyleSheet sheet, StyleSheet overrides, Action returnToMainMenu)
     {
         _returnToMainMenu = returnToMainMenu;
 
         _shell = new UiShowcaseShell();
         SetStyleSheets([sheet, overrides]);
+        _windows = new UiShowcaseWindows(this);
         _shell.SetPages([
+            _windows.Example,
             .. UiShowcaseControls.CreateExamples(Report),
             new UiShowcaseExample("圆角", "比较圆角背景、边框、形状和内容裁剪；顶部可切换缩放。",
                 UiShowcaseWidgets.Examples(UiShowcaseRoundedRectangles.CreateExamples(Report))),
@@ -32,29 +35,38 @@ internal sealed class UIShowcaseScene : GameUIScene
                 UiShowcaseWidgets.Examples(UiShowcaseLayout.CreateExamples()))
         ]);
 
+        var windowsTab = _shell.PageTabs.Items[0];
+        _shell.PageTabs.SelectionChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.OldItem, windowsTab))
+                _windows.Close();
+        };
         _shell.ReturnButton.Click += (_, _) => Return();
-        _shell.ScaleEditor.Subscribe(NumericUpDown<double>.ValueProperty, (_, args) => Scale = args.NewValue);
+        _shell.ScaleEditor.Subscribe(NumericUpDown<double>.ValueProperty, (_, args) =>
+        {
+            if (Surface is { } surface && !surface.Scale.Equals(args.NewValue))
+                surface.Scale = args.NewValue;
+        });
         _shell.RestoreScaleButton.Click += (_, _) =>
         {
-            Scale = _openingScale;
+            Surface!.Scale = _openingScale;
             UpdateScaleDisplay();
         };
 
-        Root = _shell;
-        UpdateScaleDisplay();
+        Content = _shell;
     }
 
     internal UiShowcaseShell Shell => _shell;
 
     internal void Return() => _returnToMainMenu();
 
-    internal static UIShowcaseScene CreateForClient()
+    internal static UIShowcaseMenu CreateForClient()
     {
         using var showcaseStream = Engine.ResourceManager.Open("pangu/ui/showcase.css");
         var sheet = StyleSheet.Parse(showcaseStream, "pangu/ui/showcase.css");
         using var overridesStream = Engine.ResourceManager.Open("pangu/ui/showcase-overrides.css");
         var overrides = StyleSheet.Parse(overridesStream, "pangu/ui/showcase-overrides.css");
-        return new UIShowcaseScene(
+        return new UIShowcaseMenu(
             sheet,
             overrides,
             static () =>
@@ -74,6 +86,13 @@ internal sealed class UIShowcaseScene : GameUIScene
     /// <inheritdoc />
     protected override void OnFrameUpdate(double alpha)
     {
+        var bounds = Surface!.Bounds;
+        if (_lastSurfaceBounds != bounds)
+        {
+            _lastSurfaceBounds = bounds;
+            _windows.FitToSurface();
+        }
+
         if (_shell.IsArrangeValid)
             _shell.ApplyViewportMode(new Size(_shell.LayoutBounds.Width, _shell.LayoutBounds.Height));
     }

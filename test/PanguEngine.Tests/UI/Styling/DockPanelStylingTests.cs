@@ -53,7 +53,7 @@ public sealed class DockPanelStylingTests
         var fill = new TestNode();
         edge.Classes.Add("edge");
         panel.Children.AddRange([edge, fill]);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              DockPanel { last-child-fill: false; }

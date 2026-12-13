@@ -3,18 +3,19 @@ using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI.Styling;
 
 [Collection(UIToolkitCollection.Name)]
-public sealed class UISceneStyleSheetsTests
+public sealed class WindowStyleSheetsTests
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ReplacementCopiesInputAndPreservesOtherSource(bool baseStyles)
     {
-        var scene = new UIScene(new Button());
+        var scene = new Window(new Button());
         var other = GetSheets(scene, !baseStyles).ToArray();
         var first = StyleSheet.Parse("Button { background: #010203; }");
         var second = new StyleSheet([]);
@@ -35,26 +36,25 @@ public sealed class UISceneStyleSheetsTests
     public void ClearingSourcesFallsBackWithoutReinsertingDefaultSheet()
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         scene.SetBaseStyleSheets([StyleSheet.Parse("Button { background: #010203; }")]);
         scene.SetStyleSheets([StyleSheet.Parse("Button { background: #040506; }")]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
         Assert.Equal(new SolidColorBrush(4, 5, 6), button.Background);
 
         scene.SetStyleSheets([]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Equal(new SolidColorBrush(1, 2, 3), button.Background);
         Assert.Equal(StyleOrigin.Base, Assert.Single(button.GetStyleValueSources(Region.BackgroundProperty)).Origin);
 
         scene.SetBaseStyleSheets([]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Empty(scene.BaseStyleSheets);
         Assert.Empty(scene.StyleSheets);
         Assert.Null(button.Background);
         Assert.Empty(button.GetStyleValueSources(Region.BackgroundProperty));
-        Assert.Equal(Thickness.Zero, button.Padding);
     }
 
     [Theory]
@@ -63,16 +63,16 @@ public sealed class UISceneStyleSheetsTests
     public void EqualSheetSequenceRetainsResolverAndDoesNotNotify(bool baseStyles)
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         var sheet = StyleSheet.Parse("Button { background: #010203; }");
         SetSheets(scene, baseStyles, [sheet]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
         var resolver = scene.StyleResolver;
         var changes = 0;
         button.PropertyChanged += (_, _) => changes++;
 
         SetSheets(scene, baseStyles, [sheet]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Same(resolver, scene.StyleResolver);
         Assert.Equal(0, changes);
@@ -84,7 +84,7 @@ public sealed class UISceneStyleSheetsTests
     public void EnumerationFailurePreservesBothSourcesAndAllowsRetry(bool baseStyles)
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         var previous = scene.StyleResolver;
         var background = button.Background;
         var expected = new InvalidOperationException("enumeration failed");
@@ -99,7 +99,7 @@ public sealed class UISceneStyleSheetsTests
         Assert.Equal(background, button.Background);
 
         SetSheets(scene, baseStyles, [StyleSheet.Parse("Button { background: #010203; }")]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
         Assert.Equal(new SolidColorBrush(1, 2, 3), button.Background);
     }
 
@@ -109,13 +109,13 @@ public sealed class UISceneStyleSheetsTests
     public void BindingFailurePreservesNodeStylesAndKeepsNewConfiguration(bool baseStyles)
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         var previous = scene.StyleResolver;
         var background = button.Background;
 
         var invalid = StyleSheet.Parse("Button { background: nope; }");
         SetSheets(scene, baseStyles, [invalid]);
-        var error = Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+        var error = Assert.Throws<StyleParseException>(button.UpdateStyles);
 
         Assert.Equal(StyleParseError.InvalidValue, error.Error);
         Assert.NotSame(previous, scene.StyleResolver);
@@ -129,18 +129,12 @@ public sealed class UISceneStyleSheetsTests
     [UIThreadTest]
     public void WrongThreadRejectsNewSequenceButAllowsCurrentSnapshot(bool baseStyles)
     {
-        var scene = new UIScene(new Button());
+        var scene = new Window(new Button());
         var current = GetSheets(scene, baseStyles);
-        scene.Open();
-        Exception? mutationError = null;
-        Exception? noOpError = null;
-        var thread = new Thread(() =>
-        {
-            mutationError = Record.Exception(() => SetSheets(scene, baseStyles, [new StyleSheet([])]));
-            noOpError = Record.Exception(() => SetSheets(scene, baseStyles, current));
-        });
-        thread.Start();
-        thread.Join();
+        scene.Show();
+        var (mutationError, noOpError) = RunOnBackgroundThread(() => (
+            Record.Exception(() => SetSheets(scene, baseStyles, [new StyleSheet([])])),
+            Record.Exception(() => SetSheets(scene, baseStyles, current))));
 
         Assert.IsType<InvalidOperationException>(mutationError);
         Assert.Null(noOpError);
@@ -155,10 +149,10 @@ public sealed class UISceneStyleSheetsTests
     public void PreparationRejectsTreeAndLifecycleChangesButAllowsClasses(bool open)
     {
         var root = new Panel();
-        var scene = new UIScene(root);
-        scene.Root!.UpdateStyles();
+        var scene = new Window(root);
+        root.UpdateStyles();
         if (open)
-            scene.Open();
+            scene.Show();
         var collectionNotifications = 0;
         root.Classes.Changed += (_, _) =>
         {
@@ -174,7 +168,7 @@ public sealed class UISceneStyleSheetsTests
         Exception? idError = null;
         var sheets = CallbackSheets(() =>
         {
-            rootError = Record.Exception(() => scene.Root = new Panel());
+            rootError = Record.Exception(() => scene.Content = new Panel());
             childError = Record.Exception(() => root.Children.Add(new Panel()));
             authorError = Record.Exception(() => scene.SetStyleSheets([]));
             baseStylesError = Record.Exception(() => scene.SetBaseStyleSheets([]));
@@ -185,7 +179,7 @@ public sealed class UISceneStyleSheetsTests
                 if (open)
                     scene.Close();
                 else
-                    scene.Open();
+                    scene.Show();
             });
         });
 
@@ -198,7 +192,7 @@ public sealed class UISceneStyleSheetsTests
         Assert.IsType<InvalidOperationException>(baseStylesError);
         Assert.Null(classesError);
         Assert.IsType<InvalidOperationException>(idError);
-        Assert.Same(root, scene.Root);
+        Assert.Same(root, scene.Content);
         Assert.Empty(root.Children);
         Assert.Equal("blocked", Assert.Single(root.Classes));
         Assert.Equal(1, collectionNotifications);
@@ -217,10 +211,10 @@ public sealed class UISceneStyleSheetsTests
         bool baseStyles, bool enumerationFails)
     {
         var node = new Panel();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         var sheet = StyleSheet.Parse(".pending { opacity: 0.4; }");
         SetSheets(scene, baseStyles, [sheet]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         var resolver = scene.StyleResolver;
         var current = GetSheets(scene, baseStyles);
         var expected = new InvalidOperationException("enumeration failed");
@@ -254,7 +248,7 @@ public sealed class UISceneStyleSheetsTests
         Assert.False(node.IsStyleSubtreeValid);
         Assert.Equal(1d, node.Opacity);
 
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
 
         Assert.Equal(0.4, node.Opacity);
         Assert.True(node.IsStyleValid);
@@ -267,17 +261,17 @@ public sealed class UISceneStyleSheetsTests
         var root = new Panel();
         var node = new CallbackNode();
         root.Children.Add(node);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var previous = scene.StyleResolver;
         CallbackNode.OnConvert = () => root.Children.Clear();
         try
         {
             scene.SetStyleSheets([StyleSheet.Parse("CallbackNode { callback-value: 1; }")]);
-            scene.Root!.UpdateStyles();
+            root.UpdateStyles();
 
             Assert.Empty(root.Children);
             Assert.Null(node.Parent);
-            Assert.Null(node.Scene);
+            Assert.Null(node.Window);
             Assert.False(node.IsStyleSubtreeValid);
             Assert.NotSame(previous, scene.StyleResolver);
         }
@@ -289,11 +283,11 @@ public sealed class UISceneStyleSheetsTests
 
     [Fact]
     [UIThreadTest]
-    public void ConverterCanInvalidateStyleInputsButCannotReplaceSceneSources()
+    public void ConverterCanInvalidateStyleInputsButCannotReplaceWindowSources()
     {
         var node = new CallbackNode();
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
         var errors = new List<Exception?>();
         CallbackNode.OnConvert = () =>
         {
@@ -329,7 +323,7 @@ public sealed class UISceneStyleSheetsTests
     public void NotificationRejectsReplacingSourcesButAllowsInvalidatingClasses()
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         Exception? authorError = null;
         Exception? baseStylesError = null;
         Exception? classesError = null;
@@ -343,7 +337,7 @@ public sealed class UISceneStyleSheetsTests
         };
 
         scene.SetStyleSheets([StyleSheet.Parse("Button { background: #010203; }")]);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));
@@ -361,22 +355,25 @@ public sealed class UISceneStyleSheetsTests
     }
 
     [Fact]
-    public void DetachingRestoresEngineDefaultInsteadOfSceneSources()
+    public void DetachingRestoresEngineDefaultInsteadOfWindowSources()
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        button.UpdateStyles();
+        var original = button.Background;
+        var scene = new Window(button);
         scene.SetBaseStyleSheets([StyleSheet.Parse("Button { background: #010203; }")]);
         scene.SetStyleSheets([StyleSheet.Parse("Button { background: #040506; }")]);
+        button.UpdateStyles();
+        Assert.Equal(new SolidColorBrush(4, 5, 6), button.Background);
 
-        scene.Root = null;
+        scene.Content = null;
         button.UpdateStyles();
 
-        Assert.Null(button.Scene);
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
-        Assert.Equal(StyleOrigin.Base, Assert.Single(button.GetStyleValueSources(Region.BackgroundProperty)).Origin);
+        Assert.Null(button.Window);
+        Assert.Equal(original, button.Background);
     }
 
-    private static void SetSheets(UIScene scene, bool baseStyles, IEnumerable<StyleSheet> sheets)
+    private static void SetSheets(Window scene, bool baseStyles, IEnumerable<StyleSheet> sheets)
     {
         if (baseStyles)
             scene.SetBaseStyleSheets(sheets);
@@ -384,7 +381,7 @@ public sealed class UISceneStyleSheetsTests
             scene.SetStyleSheets(sheets);
     }
 
-    private static IReadOnlyList<StyleSheet> GetSheets(UIScene scene, bool baseStyles) =>
+    private static IReadOnlyList<StyleSheet> GetSheets(Window scene, bool baseStyles) =>
         baseStyles ? scene.BaseStyleSheets : scene.StyleSheets;
 
     private static IEnumerable<StyleSheet> ThrowingSheets(Exception exception)

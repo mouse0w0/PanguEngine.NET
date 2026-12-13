@@ -5,7 +5,7 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes;
 
-internal sealed class MainMenu : GameUIScene
+internal sealed class MainMenu : GameMenu
 {
     internal MainMenu(ClientEngine engine)
     {
@@ -15,7 +15,7 @@ internal sealed class MainMenu : GameUIScene
         var exit = new Button { Content = "退出游戏", MinHeight = 30 };
         singleplayer.Click += (_, _) => engine.BeginGame(null, null);
         connect.Click += (_, _) => engine.Ui.Open(new ConnectionMenu(engine));
-        showcase.Click += (_, _) => engine.Ui.Open(UIShowcaseScene.CreateForClient());
+        showcase.Click += (_, _) => engine.Ui.Open(UIShowcaseMenu.CreateForClient());
         exit.Click += (_, _) => engine.RequestShutdown();
 
         var panel = new StackPanel
@@ -34,7 +34,7 @@ internal sealed class MainMenu : GameUIScene
         panel.Children.Add(connect);
         panel.Children.Add(showcase);
         panel.Children.Add(exit);
-        Root = new Panel
+        Content = new Panel
         {
             Background = new SolidColorBrush(Color.Black),
             Children = { panel }

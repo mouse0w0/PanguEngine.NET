@@ -6,7 +6,7 @@ namespace PanguEngine.UI.Selection;
 
 /// <summary>Tracks reference-identified selections independently of tree visibility.</summary>
 /// <typeparam name="T">The business node type.</typeparam>
-/// <remarks>Use on the owning tree's scene thread and do not mutate the tree or selection during notifications.</remarks>
+/// <remarks>Use on the owning tree's UI thread and do not mutate the tree or selection during notifications.</remarks>
 public sealed class TreeSelectionModel<T> : ObservableObject where T : class
 {
     /// <summary>Identifies the permitted selection cardinality.</summary>
@@ -107,7 +107,8 @@ public sealed class TreeSelectionModel<T> : ObservableObject where T : class
 
     private T[]? Commit(T[] result)
     {
-        if (_items.Count == result.Length && _items.Items.AsSpan().SequenceEqual(result, ReferenceEqualityComparer.Instance))
+        if (_items.Count == result.Length &&
+            _items.Items.AsSpan().SequenceEqual(result, ReferenceEqualityComparer.Instance))
             return null;
         var previous = _items.Items;
         _selected.Clear();

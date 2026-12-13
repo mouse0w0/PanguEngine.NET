@@ -235,8 +235,8 @@ public abstract class TextInputBase : Control
     }
 
     /// <summary>Gets the caret width in logical pixels after layout rounding.</summary>
-    protected double CaretWidth => Scene?.UseLayoutRounding ?? true
-        ? LayoutHelper.RoundLayoutValue(1, Scene?.Scale ?? 1)
+    protected double CaretWidth => Window?.UseLayoutRounding ?? true
+        ? LayoutHelper.RoundLayoutValue(1, Window?.Scale ?? 1)
         : 1;
 
     /// <summary>Filters user text according to the control's line policy.</summary>
@@ -388,6 +388,6 @@ public abstract class TextInputBase : Control
         }
     }
 
-    private void VerifyEditingAccess() => Scene?.VerifyTreeAccess();
+    private void VerifyEditingAccess() => Window?.VerifyTreeAccess();
     private void ResetCaretPhase() => _caretPhaseStart = Stopwatch.GetTimestamp();
 }

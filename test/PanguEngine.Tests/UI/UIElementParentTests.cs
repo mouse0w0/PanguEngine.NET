@@ -79,7 +79,7 @@ public sealed class UIElementParentTests
         var descendant = new Panel();
         node.Children.Add(descendant);
         parent.Children.Add(node);
-        var scene = new UIScene(parent);
+        var scene = new Window(parent);
         var changes = new List<(Container? OldValue, Container? NewValue)>();
         var descendantNotifications = 0;
         using var subscription = node.Subscribe(UIElement.ParentProperty,
@@ -87,13 +87,13 @@ public sealed class UIElementParentTests
         using var descendantSubscription = descendant.Subscribe(UIElement.ParentProperty,
             (_, _) => descendantNotifications++);
 
-        scene.Root = node;
+        scene.Content = node;
 
         Assert.Equal([(parent, null)], changes);
         Assert.Equal(0, descendantNotifications);
         Assert.Null(node.Parent);
         Assert.Same(node, descendant.Parent);
-        Assert.Same(scene, node.Scene);
+        Assert.Same(scene, node.Window);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public sealed class UIElementParentTests
     }
 
     [Fact]
-    public void MovingBetweenParentsTransfersTheSubtreeToTheNewScene()
+    public void MovingBetweenParentsTransfersTheSubtreeToTheNewWindow()
     {
         var node = new Panel();
         var child = new Panel();
@@ -129,16 +129,16 @@ public sealed class UIElementParentTests
         var firstParent = new Panel();
         var secondParent = new Panel();
         firstParent.Children.Add(node);
-        var first = new UIScene(firstParent);
-        var second = new UIScene(secondParent);
-        Assert.Same(first, child.Scene);
+        var first = new Window(firstParent);
+        var second = new Window(secondParent);
+        Assert.Same(first, child.Window);
 
         secondParent.Children.Add(node);
 
         Assert.Empty(firstParent.Children);
         Assert.Same(secondParent, node.Parent);
         Assert.Same(node, child.Parent);
-        Assert.Same(second, node.Scene);
-        Assert.Same(second, child.Scene);
+        Assert.Same(second, node.Window);
+        Assert.Same(second, child.Window);
     }
 }

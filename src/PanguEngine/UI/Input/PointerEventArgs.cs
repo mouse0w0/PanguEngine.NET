@@ -9,18 +9,18 @@ public class PointerEventArgs : InputEventArgs
 
     internal PointerEventArgs(
         UIElement source,
-        Point scenePosition,
+        Point windowPosition,
         IReadOnlyList<HitPathEntry> path)
         : base(source)
     {
         _path = path;
-        ScenePosition = scenePosition;
+        WindowPosition = windowPosition;
     }
 
     /// <summary>
-    /// Gets the pointer position in scene logical coordinates.
+    /// Gets the pointer position in the receiving window's logical coordinates.
     /// </summary>
-    public Point ScenePosition { get; }
+    public Point WindowPosition { get; }
 
     /// <summary>
     /// Gets the pointer position relative to an element.
@@ -46,7 +46,7 @@ public class PointerEventArgs : InputEventArgs
                 return entry.LocalPosition;
         }
 
-        relativeTo.Scene?.VerifyTreeAccess();
+        relativeTo.Window?.VerifyTreeAccess();
         var eventRoot = _path[0].Node;
         var ancestors = new List<UIElement>();
         for (var current = relativeTo; current is not null; current = current.Parent)
@@ -59,7 +59,7 @@ public class PointerEventArgs : InputEventArgs
         if (!ReferenceEquals(ancestors[^1], eventRoot))
             throw new ArgumentException("The node does not belong to the event's root tree.", nameof(relativeTo));
 
-        var localPoint = ScenePosition;
+        var localPoint = WindowPosition;
         for (var index = ancestors.Count - 1; index >= 0; index--)
         {
             localPoint = new Point(

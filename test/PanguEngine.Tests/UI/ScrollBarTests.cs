@@ -111,7 +111,7 @@ public sealed class ScrollBarTests
         }
         finally
         {
-            shortManager.Close();
+            shortManager.Destroy();
         }
 
         var emptyBar = new ScrollBar { Value = 0 };
@@ -125,7 +125,7 @@ public sealed class ScrollBarTests
         }
         finally
         {
-            emptyManager.Close();
+            emptyManager.Destroy();
         }
     }
 
@@ -280,17 +280,18 @@ public sealed class ScrollBarTests
             var ancestorClicks = 0;
             bar.PointerClicked += (_, _) => innerClicks++;
             host.PointerClicked += (_, _) => ancestorClicks++;
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(new Point(8, 192));
+            windows.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessPointerReleased(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessPointerMoved(new Point(8, 8));
-            manager.ProcessPointerPressed(new Point(8, 8), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(8, 8));
+            windows.ProcessPointerPressed(new Point(8, 8), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, bar.Value);
-            manager.ProcessPointerReleased(new Point(8, 8), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(8, 8), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(2, innerClicks);
             Assert.Equal(0, ancestorClicks);
         }
@@ -307,16 +308,17 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 120));
-            manager.ProcessPointerPressed(new Point(8, 120), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(new Point(8, 120));
+            windows.ProcessPointerPressed(new Point(8, 120), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(100, bar.Value);
-            manager.ProcessPointerReleased(new Point(8, 120), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(8, 120), MouseButton.Left, KeyModifiers.None);
 
             manager.UpdateFrame(new Size(240, 320), 0);
-            manager.ProcessPointerMoved(new Point(8, 40));
-            manager.ProcessPointerPressed(new Point(8, 40), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(8, 40));
+            windows.ProcessPointerPressed(new Point(8, 40), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(0, bar.Value);
-            manager.ProcessPointerReleased(new Point(8, 40), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(8, 40), MouseButton.Left, KeyModifiers.None);
         }
         finally
         {
@@ -331,18 +333,19 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 24));
-            manager.ProcessPointerPressed(new Point(8, 24), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(new Point(8, 24));
+            windows.ProcessPointerPressed(new Point(8, 24), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(0, bar.Value);
 
-            manager.ProcessPointerMoved(new Point(8, 32));
+            windows.ProcessPointerMoved(new Point(8, 32));
             Assert.Equal(8d / 152d * 100d, bar.Value, 9);
 
-            manager.ProcessPointerMoved(new Point(8, 400));
+            windows.ProcessPointerMoved(new Point(8, 400));
             Assert.Equal(100, bar.Value);
 
-            manager.ProcessPointerReleased(new Point(8, 400), MouseButton.Left, KeyModifiers.None);
-            manager.ProcessPointerMoved(new Point(8, 100));
+            windows.ProcessPointerReleased(new Point(8, 400), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(8, 100));
             Assert.Equal(100, bar.Value);
         }
         finally
@@ -358,16 +361,17 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 100));
-            var handled = manager.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(new Point(8, 100));
+            var handled = windows.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None);
 
             Assert.True(handled);
             Assert.Equal(98, bar.Value);
 
             bar.Value = 100;
             manager.UpdateFrame(new Size(240, 320), 0);
-            manager.ProcessPointerMoved(new Point(8, 100));
-            Assert.False(manager.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None));
+            windows.ProcessPointerMoved(new Point(8, 100));
+            Assert.False(windows.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None));
             Assert.Equal(100, bar.Value);
         }
         finally
@@ -383,8 +387,8 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar, 200, 16);
         try
         {
-            manager.ProcessPointerMoved(new Point(100, 8));
-            Assert.False(manager.ProcessPointerWheel(new Point(100, 8), 0, -1, KeyModifiers.None));
+            manager.Windows.ProcessPointerMoved(new Point(100, 8));
+            Assert.False(manager.Windows.ProcessPointerWheel(new Point(100, 8), 0, -1, KeyModifiers.None));
             Assert.Equal(50, bar.Value);
         }
         finally
@@ -397,18 +401,19 @@ public sealed class ScrollBarTests
     public void DisablingFocusAndWheelHandlingStillAllowsPointerSteps()
     {
         var bar = new ScrollBar { Focusable = false, IsWheelScrollingEnabled = false, Value = 50 };
-        var (manager, scene) = OpenBar(bar);
+        var (manager, menu) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 100));
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(new Point(8, 100));
 
-            Assert.False(manager.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None));
+            Assert.False(windows.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None));
             Assert.Equal(50, bar.Value);
 
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(66, bar.Value);
-            Assert.Null(scene.FocusedNode);
-            manager.ProcessPointerReleased(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+            Assert.Null(menu.FocusedElement);
+            windows.ProcessPointerReleased(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
         }
         finally
         {
@@ -425,20 +430,21 @@ public sealed class ScrollBarTests
         {
             Assert.True(bar.Focus());
 
-            Assert.True(manager.ProcessKeyDown(Key.Down, KeyModifiers.None));
+            var windows = manager.Windows;
+            Assert.True(windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
             Assert.Equal(66, bar.Value);
 
-            Assert.False(manager.ProcessKeyDown(Key.Left, KeyModifiers.None));
-            Assert.False(manager.ProcessKeyDown(Key.Down, KeyModifiers.Shift));
+            Assert.False(windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false));
+            Assert.False(windows.ProcessKeyDown(Key.Down, KeyModifiers.Shift, false));
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessKeyDown(Key.PageDown, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.PageDown, KeyModifiers.None, false);
             Assert.Equal(100, bar.Value);
 
-            manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
             Assert.Equal(0, bar.Value);
 
-            manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
             Assert.Equal(100, bar.Value);
         }
         finally
@@ -456,13 +462,14 @@ public sealed class ScrollBarTests
         {
             Assert.True(bar.Focus());
 
-            manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessKeyDown(Key.Up, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Up, KeyModifiers.None, false);
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessKeyDown(Key.Left, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
             Assert.Equal(50, bar.Value);
         }
         finally
@@ -476,7 +483,7 @@ public sealed class ScrollBarTests
     {
         var bar = new ScrollBar { Width = 100, Height = 200 };
         var manager = new UIManager();
-        var scene = new GameUIScene(bar);
+        var scene = new GameMenu(bar);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 200), 0);
 
@@ -498,14 +505,14 @@ public sealed class ScrollBarTests
         var (manager, scene) = OpenBar(bar, width: 100);
         try
         {
-            PressThumb(manager, bar);
+            PressThumb(manager.Windows, bar);
 
             scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { orientation: horizontal; }")]);
             manager.UpdateFrame(new Size(100, 200), 0);
 
             Assert.Equal(Orientation.Horizontal, bar.Orientation);
             var value = bar.Value;
-            manager.ProcessPointerMoved(new Point(90, 190));
+            manager.Windows.ProcessPointerMoved(new Point(90, 190));
             Assert.Equal(value, bar.Value);
         }
         finally
@@ -521,7 +528,7 @@ public sealed class ScrollBarTests
         var (manager, scene) = OpenBar(bar);
         try
         {
-            var thumb = PressThumb(manager, bar);
+            var thumb = PressThumb(manager.Windows, bar);
 
             scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { visibility: hidden; }")]);
             manager.UpdateFrame(new Size(16, 200), 0);
@@ -547,9 +554,9 @@ public sealed class ScrollBarTests
         try
         {
             var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-            manager.ProcessPointerMoved(point);
+            var point = thumb.LocalToWindow(new Point(2, 2));
+            manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            manager.Windows.ProcessPointerMoved(point);
 
             Assert.Equal(50, bar.Value, 8);
         }
@@ -574,29 +581,30 @@ public sealed class ScrollBarTests
             Value = 40
         };
         var manager = new UIManager();
-        var scene = new GameUIScene(bar);
-        scene.SetBaseStyleSheets([StyleSheet.Parse("ScrollBar:focus { border-thickness: 1px; }")]);
-        manager.Open(scene);
+        var menu = new GameMenu(bar);
+        menu.SetBaseStyleSheets([StyleSheet.Parse("ScrollBar:focus { border-thickness: 1px; }")]);
+        manager.Open(menu);
         manager.UpdateFrame(size, 0);
         try
         {
             var thumb = FindPart(bar, "thumb");
             var initialBounds = thumb.LayoutBounds;
-            var point = thumb.LocalToScene(new Point(2, 2));
+            var point = thumb.LocalToWindow(new Point(2, 2));
             Assert.False(bar.IsFocused);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
             manager.UpdateFrame(size, 0);
 
             Assert.True(bar.IsFocused);
             Assert.NotEqual(initialBounds, thumb.LayoutBounds);
-            manager.ProcessPointerMoved(point);
+            windows.ProcessPointerMoved(point);
             Assert.Equal(40, bar.Value);
 
             var moved = vertical ? new Point(point.X, point.Y + 20) : new Point(point.X + 20, point.Y);
-            manager.ProcessPointerMoved(moved);
+            windows.ProcessPointerMoved(moved);
             Assert.True(bar.Value > 40);
 
-            manager.ProcessPointerReleased(moved, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(moved, MouseButton.Left, KeyModifiers.None);
         }
         finally
         {
@@ -614,8 +622,8 @@ public sealed class ScrollBarTests
     {
         var vertical = orientation == Orientation.Vertical;
         var bar = new ScrollBar { Orientation = orientation, ViewportSize = 17, Value = 100, Focusable = false };
-        var (manager, scene) = OpenBar(bar, vertical ? 16 : 200, vertical ? 200 : 16);
-        scene.Scale = scale;
+        var (manager, _) = OpenBar(bar, vertical ? 16 : 200, vertical ? 200 : 16);
+        manager.Surface.Scale = scale;
         manager.UpdateFrame(new Size(240, 320), 0);
         try
         {
@@ -630,7 +638,7 @@ public sealed class ScrollBarTests
             Assert.Equal(trackEnd, thumbEnd, 8);
 
             bar.Value = 50;
-            var local = thumb.LocalToScene(new Point(2, 2));
+            var local = thumb.LocalToWindow(new Point(2, 2));
             var point = new Point(local.X * scale, local.Y * scale);
             var changes = 0;
             bar.PropertyChanged += (_, eventArgs) =>
@@ -638,12 +646,13 @@ public sealed class ScrollBarTests
                 if (ReferenceEquals(eventArgs.Property, ScrollBar.ValueProperty))
                     changes++;
             };
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-            manager.ProcessPointerMoved(point);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(point);
 
             Assert.Equal(50, bar.Value);
             Assert.Equal(0, changes);
-            manager.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
         }
         finally
         {
@@ -657,10 +666,10 @@ public sealed class ScrollBarTests
     public void ArrowHoldDoesNotResumeAfterCancellation(string finish)
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, scene) = OpenBar(bar);
+        var (manager, menu) = OpenBar(bar);
         try
         {
-            StartArrowHold(manager, bar);
+            StartArrowHold(manager.Windows, bar);
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1000));
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1400));
             Assert.Equal(82, bar.Value);
@@ -668,11 +677,11 @@ public sealed class ScrollBarTests
             if (finish == "close")
             {
                 manager.Close();
-                manager.Open(scene);
+                manager.Open(menu);
             }
             else
             {
-                manager.ProcessPointerReleased(new Point(8, 195), MouseButton.Left, KeyModifiers.None);
+                manager.Windows.ProcessPointerReleased(new Point(8, 195), MouseButton.Left, KeyModifiers.None);
             }
 
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1800));
@@ -696,7 +705,7 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            StartArrowHold(manager, bar);
+            StartArrowHold(manager.Windows, bar);
             switch (cause)
             {
                 case "disable-bar": bar.IsEnabled = false; break;
@@ -731,8 +740,9 @@ public sealed class ScrollBarTests
         try
         {
             var inside = new Point(8, track ? 150 : 192);
-            manager.ProcessPointerMoved(inside);
-            manager.ProcessPointerPressed(inside, MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerMoved(inside);
+            windows.ProcessPointerPressed(inside, MouseButton.Left, KeyModifiers.None);
             var value = bar.Value;
             Assert.Equal(track ? 150 : 66, value);
 
@@ -740,8 +750,8 @@ public sealed class ScrollBarTests
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(350));
             Assert.Equal(value, bar.Value);
 
-            manager.ProcessPointerMoved(new Point(100, 150));
-            manager.ProcessPointerMoved(inside);
+            windows.ProcessPointerMoved(new Point(100, 150));
+            windows.ProcessPointerMoved(inside);
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(400));
             Assert.Equal(value, bar.Value);
 
@@ -808,16 +818,16 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            PressThumb(manager, bar);
+            PressThumb(manager.Windows, bar);
             var value = bar.Value;
 
             host.IsEnabled = false;
-            manager.ProcessPointerMoved(new Point(8, 150));
+            manager.Windows.ProcessPointerMoved(new Point(8, 150));
             Assert.Equal(value, bar.Value);
 
             host.IsEnabled = true;
             manager.UpdateFrame(new Size(240, 320), 0);
-            manager.ProcessPointerMoved(new Point(8, 150));
+            manager.Windows.ProcessPointerMoved(new Point(8, 150));
             Assert.Equal(value, bar.Value);
         }
         finally
@@ -834,7 +844,7 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            PressThumb(manager, bar);
+            PressThumb(manager.Windows, bar);
             var value = bar.Value;
 
             Assert.True(host.Children.Remove(bar));
@@ -842,7 +852,7 @@ public sealed class ScrollBarTests
             host.Children.Add(bar);
             manager.UpdateFrame(new Size(240, 320), 0);
 
-            manager.ProcessPointerMoved(new Point(8, 150));
+            manager.Windows.ProcessPointerMoved(new Point(8, 150));
             Assert.Equal(value, bar.Value);
         }
         finally
@@ -858,14 +868,14 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            PressThumb(manager, bar);
+            PressThumb(manager.Windows, bar);
             Assert.Equal(0, bar.Value);
 
             bar.Height = 300;
             manager.UpdateFrame(new Size(240, 320), 0);
             Assert.Equal(0, bar.Value);
 
-            manager.ProcessPointerMoved(new Point(8, 150));
+            manager.Windows.ProcessPointerMoved(new Point(8, 150));
             Assert.Equal(0, bar.Value);
         }
         finally
@@ -881,13 +891,13 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            PressThumb(manager, bar);
+            PressThumb(manager.Windows, bar);
 
-            manager.ProcessPointerMoved(new Point(8, 150));
+            manager.Windows.ProcessPointerMoved(new Point(8, 150));
             var first = bar.Value;
             Assert.True(first > 0);
 
-            manager.ProcessPointerMoved(new Point(8, 160));
+            manager.Windows.ProcessPointerMoved(new Point(8, 160));
             Assert.True(bar.Value > first);
         }
         finally
@@ -903,7 +913,7 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar);
         try
         {
-            StartArrowHold(manager, bar);
+            StartArrowHold(manager.Windows, bar);
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(0));
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(5000));
             Assert.Equal(82, bar.Value);
@@ -948,7 +958,7 @@ public sealed class ScrollBarTests
     {
         var bar = new ScrollBar();
         var manager = new UIManager();
-        var scene = new GameUIScene(bar);
+        var scene = new GameMenu(bar);
         manager.Open(scene);
         manager.UpdateFrame(new Size(16, 200), 0);
 
@@ -980,8 +990,8 @@ public sealed class ScrollBarTests
         var (manager, _) = OpenBar(bar, 200, 16);
         try
         {
-            manager.ProcessPointerMoved(new Point(100, 8));
-            var handled = manager.ProcessPointerWheel(new Point(100, 8), -1, -1, KeyModifiers.Shift);
+            manager.Windows.ProcessPointerMoved(new Point(100, 8));
+            var handled = manager.Windows.ProcessPointerWheel(new Point(100, 8), -1, -1, KeyModifiers.Shift);
 
             Assert.True(handled);
             Assert.Equal(96, bar.Value);
@@ -1001,9 +1011,9 @@ public sealed class ScrollBarTests
         var (manager, scene) = OpenBar(bar);
         using var subscription = bar.Subscribe(ScrollBar.ValueProperty, (_, _) => manager.Close());
         var part = FindPart(bar, track ? "track" : "increase");
-        var position = part.LocalToScene(new Point(8, part.LayoutBounds.Height - 2));
+        var position = part.LocalToWindow(new Point(8, part.LayoutBounds.Height - 2));
 
-        manager.ProcessPointerPressed(position, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(position, MouseButton.Left, KeyModifiers.None);
         var value = bar.Value;
         Assert.False(scene.IsOpen);
         manager.Open(scene);
@@ -1019,7 +1029,7 @@ public sealed class ScrollBarTests
         }
     }
 
-    private static (UIManager Manager, GameUIScene Scene) OpenBar(
+    private static (UIManager Manager, GameMenu Menu) OpenBar(
         ScrollBar bar,
         double width = 16,
         double height = 200,
@@ -1030,28 +1040,28 @@ public sealed class ScrollBarTests
         bar.HorizontalAlignment = HorizontalAlignment.Left;
         bar.VerticalAlignment = VerticalAlignment.Top;
         host?.Children.Add(bar);
-        var scene = new GameUIScene(host is null ? bar : host);
-        scene.SetBaseStyleSheets([]);
+        var menu = new GameMenu(host is null ? bar : host);
+        menu.SetBaseStyleSheets([]);
         var manager = new UIManager();
-        manager.Open(scene);
+        manager.Open(menu);
         manager.UpdateFrame(new Size(240, 320), 0);
-        return (manager, scene);
+        return (manager, menu);
     }
 
-    private static void StartArrowHold(UIManager manager, ScrollBar bar)
+    private static void StartArrowHold(WindowManager windows, ScrollBar bar)
     {
-        manager.ProcessPointerMoved(new Point(8, 192));
-        manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerMoved(new Point(8, 192));
+        windows.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(66, bar.Value);
-        manager.ProcessPointerMoved(new Point(8, 195));
+        windows.ProcessPointerMoved(new Point(8, 195));
     }
 
-    private static ScrollBarPart PressThumb(UIManager manager, ScrollBar bar)
+    private static ScrollBarPart PressThumb(WindowManager windows, ScrollBar bar)
     {
         var thumb = FindPart(bar, "thumb");
-        var point = thumb.LocalToScene(new Point(2, 2));
-        manager.ProcessPointerMoved(point);
-        manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        var point = thumb.LocalToWindow(new Point(2, 2));
+        windows.ProcessPointerMoved(point);
+        windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
         Assert.True(thumb.IsPressed);
         return thumb;
     }

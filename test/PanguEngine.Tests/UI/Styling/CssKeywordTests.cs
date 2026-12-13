@@ -19,7 +19,7 @@ public sealed class CssKeywordTests
             VerticalAlignment = VerticalAlignment.Top
         };
         panel.Children.Add(new Panel { Width = 120, Height = 40 });
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([StyleSheet.Parse("#target { width: 32px; height: 16px; }")]);
         scene.SetStyleSheets([StyleSheet.Parse($"#target {{ width: {keyword}; height: {keyword}; }}")]);
         panel.UpdateStyles();
@@ -39,7 +39,7 @@ public sealed class CssKeywordTests
     public void MaximumDimensionsNoneOverrideFiniteLimitsAndAllowStretch(string keyword)
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([StyleSheet.Parse("Panel { max-width: 80px; max-height: 40px; }")]);
         scene.SetStyleSheets([StyleSheet.Parse($"Panel {{ max-width: {keyword}; max-height: {keyword}; }}")]);
         panel.UpdateStyles();
@@ -63,7 +63,7 @@ public sealed class CssKeywordTests
     {
         var panel = new Panel();
         var property = propertyName == "border-color" ? Region.BorderBrushProperty : Region.BackgroundProperty;
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([
             StyleSheet.Parse($"Panel {{ {propertyName}: #123456; border-thickness: 4px; }}")
         ]);
@@ -83,7 +83,7 @@ public sealed class CssKeywordTests
     public void ShapeBrushNoneClearsExistingFillAndStroke(string keyword)
     {
         var rectangle = new Rectangle();
-        var scene = new UIScene(rectangle);
+        var scene = new Window(rectangle);
         scene.SetBaseStyleSheets([StyleSheet.Parse("Rectangle { fill: #123456; stroke: #654321; }")]);
         rectangle.UpdateStyles();
         Assert.NotNull(rectangle.Fill);
@@ -145,7 +145,7 @@ public sealed class CssKeywordTests
     public void ZeroMinimumDimensionsRemoveExistingLowerLimits(string value)
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([
             StyleSheet.Parse(
                 "Panel { width: 20px; height: 10px; min-width: 100px; min-height: 50px; }")
@@ -205,7 +205,7 @@ public sealed class CssKeywordTests
     public void DimensionConvertersPreserveNegativeValueValidation(string propertyName)
     {
         var panel = new Panel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetStyleSheets([StyleSheet.Parse($"Panel {{ {propertyName}: -1px; }}")]);
 
         var error = Assert.Throws<StyleParseException>(panel.UpdateStyles);
@@ -220,7 +220,7 @@ public sealed class CssKeywordTests
         var panel = new Panel { StyleId = "target" };
         var rectangle = new Rectangle();
         panel.Children.Add(rectangle);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         scene.SetBaseStyleSheets([
             StyleSheet.Parse("""
                              #target { width: 80px; height: 40px; max-width: 100px; max-height: 50px;

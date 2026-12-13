@@ -18,7 +18,7 @@ public sealed class TextTests
         var root = new Panel();
         var text = new Text { Content = "Hello" };
         root.Children.Add(text);
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
+        var scene = new GameMenu(root) { UseLayoutRounding = false };
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -56,7 +56,7 @@ public sealed class TextTests
         using var context = new TextTestContext();
         var detached = new Text { Content = "Detached" };
         var sceneOwned = new Text { Content = "Screen owned" };
-        _ = new UIScene(sceneOwned);
+        _ = new Window(sceneOwned);
 
         detached.Measure(Size.Infinite);
         sceneOwned.Measure(Size.Infinite);
@@ -70,7 +70,7 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameUIScene(text) { UseLayoutRounding = false };
+        var scene = new GameMenu(text) { UseLayoutRounding = false };
         var manager = new UIManager();
         manager.Open(scene);
 
@@ -90,7 +90,7 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text();
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
 
@@ -111,7 +111,7 @@ public sealed class TextTests
             FontFamily = "Missing Family",
             Wrapping = TextWrapping.Wrap
         };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
 
@@ -130,7 +130,7 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -150,7 +150,7 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello world" };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -195,7 +195,7 @@ public sealed class TextTests
             FontWeight = requestedFont.Weight,
             FontStyle = requestedFont.Style
         };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -222,7 +222,7 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -249,13 +249,13 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameUIScene(text);
+        var scene = new GameMenu(text);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
         var initial = GetCommand(scene).Layout;
 
-        scene.Scale = 2;
+        manager.Surface.Scale = 2;
         manager.UpdateFrame(new Size(800, 400), 0);
         var scaled = GetCommand(scene).Layout;
         Assert.NotSame(initial, scaled);
@@ -273,7 +273,7 @@ public sealed class TextTests
         var root = new Panel { FontSize = 18 };
         var text = new Text { Content = "Inherited size" };
         root.Children.Add(text);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -291,6 +291,6 @@ public sealed class TextTests
         manager.Destroy();
     }
 
-    private static DrawTextCommand GetCommand(UIScene scene) =>
+    private static DrawTextCommand GetCommand(Window scene) =>
         Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
 }

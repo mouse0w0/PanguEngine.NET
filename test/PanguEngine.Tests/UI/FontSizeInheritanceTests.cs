@@ -53,7 +53,7 @@ public sealed class FontSizeInheritanceTests
         var input = new TextBox();
         root.Children.Add(text);
         root.Children.Add(input);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("#root { font-size: 20px; } Text { font-size: 14px; }")]);
         root.UpdateStyles();
 
@@ -82,7 +82,7 @@ public sealed class FontSizeInheritanceTests
         var text = new Text();
         middle.Children.Add(text);
         root.Children.Add(middle);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var changes = new List<(UIElement Node, double Old, double New)>();
         foreach (var node in new UIElement[] { root, middle, text })
         {
@@ -109,7 +109,7 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel { StyleId = "root" };
         var text = new Text();
         root.Children.Add(text);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("#root { font-size: 20px; } Text { font-size: 14px; }")]);
         root.UpdateStyles();
         var changes = new List<(double Old, double New)>();
@@ -130,7 +130,7 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel { StyleId = "root" };
         var text = new Text();
         root.Children.Add(text);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("#root { font-size: 20px; }")]);
         root.UpdateStyles();
         var changes = 0;
@@ -154,7 +154,7 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel { StyleId = "root" };
         var text = new Text();
         root.Children.Add(text);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         using var subscription = root.Subscribe(UIElement.FontSizeProperty, (_, args) =>
         {
             if (args.NewValue == 24)
@@ -177,7 +177,7 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel { StyleId = "root" };
         var text = new Text();
         root.Children.Add(text);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var changed = false;
         using var subscription = root.Subscribe(UIElement.FontSizeProperty, (_, args) =>
         {
@@ -204,22 +204,22 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel { StyleId = "root" };
         var text = new Text();
         root.Children.Add(text);
-        var first = new UIScene(root);
+        var first = new Window(root);
         first.SetStyleSheets([StyleSheet.Parse("#root { font-size: 20px; }")]);
         root.UpdateStyles();
-        var second = new UIScene();
+        var second = new Window();
         second.SetStyleSheets([StyleSheet.Parse("#root { font-size: 28px; }")]);
 
-        second.Root = root;
+        second.Content = root;
         root.UpdateStyles();
 
-        Assert.Null(first.Root);
-        Assert.Same(second, text.Scene);
+        Assert.Null(first.Content);
+        Assert.Same(second, text.Window);
         Assert.Equal(28d, root.FontSize);
         Assert.Equal(28d, text.FontSize);
-        second.Root = null;
+        second.Content = null;
         root.UpdateStyles();
-        Assert.Null(text.Scene);
+        Assert.Null(text.Window);
         Assert.Equal(16d, root.FontSize);
         Assert.Equal(16d, text.FontSize);
     }
@@ -253,7 +253,7 @@ public sealed class FontSizeInheritanceTests
         var text = new Text();
         root.Children.Add(text);
         root.Children.Add(new FontMutationNode());
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("Text { font-size: 14px; }")]);
         root.UpdateStyles();
         var changes = new List<(double Old, double New)>();
@@ -288,7 +288,7 @@ public sealed class FontSizeInheritanceTests
         root.Children.Add(button);
         var text = Assert.Single(Descendants(button).OfType<Text>());
         Assert.Equal(22d, text.FontSize);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
 
         scene.SetStyleSheets([StyleSheet.Parse("Button Text { font-size: 14px; }")]);
         root.UpdateStyles();
@@ -308,7 +308,7 @@ public sealed class FontSizeInheritanceTests
     public void ConvertersCanEstablishLocalValuesBeforeStyleCommit()
     {
         var root = new FontMutationNode();
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse("FontMutationNode { font-size: 24px; trigger: 1; }")]);
         FontMutationNode.OnConvert = () => root.FontSize = 30;
         try
@@ -332,7 +332,7 @@ public sealed class FontSizeInheritanceTests
         var root = new Panel();
         var child = new Text();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([
             new StyleSheet([
@@ -366,8 +366,8 @@ public sealed class FontSizeInheritanceTests
         var child = new Text();
         moving.Children.Add(child);
         oldRoot.Children.Add(moving);
-        var oldScene = new UIScene(oldRoot);
-        var newScene = new UIScene(newRoot);
+        var oldScene = new Window(oldRoot);
+        var newScene = new Window(newRoot);
         var sheet = StyleSheet.Parse("#moving { opacity: 0.5; font-size: 24px; }");
         oldScene.SetBaseStyleSheets([]);
         newScene.SetBaseStyleSheets([]);

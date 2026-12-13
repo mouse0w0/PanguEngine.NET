@@ -203,15 +203,15 @@ public sealed class EffectiveVisibilityTests
         var root = new Panel();
         var child = new Panel();
         root.Children.Add(child);
-        var first = new UIScene();
-        var second = new UIScene();
+        var first = new Window();
+        var second = new Window();
         var notifications = 0;
         using var subscription = child.Subscribe(UIElement.IsEffectivelyVisibleProperty,
             (_, _) => notifications++);
 
-        first.Root = root;
-        second.Root = root;
-        second.Root = null;
+        first.Content = root;
+        second.Content = root;
+        second.Content = null;
 
         Assert.True(root.IsEffectivelyVisible);
         Assert.True(child.IsEffectivelyVisible);
@@ -226,27 +226,27 @@ public sealed class EffectiveVisibilityTests
         var source = new Panel { Visibility = Visibility.Hidden };
         var destination = new Panel { Visibility = Visibility.Hidden };
         var child = new Panel();
-        UIScene scene;
+        Window scene;
         if (crossScene)
         {
-            scene = new UIScene(source);
-            _ = new UIScene(destination);
+            scene = new Window(source);
+            _ = new Window(destination);
         }
         else
         {
             var root = new Panel();
             root.Children.AddRange([source, destination]);
-            scene = new UIScene(root);
+            scene = new Window(root);
         }
 
         source.Children.Add(child);
-        var changes = new List<(bool Old, bool New, UIScene? Scene)>();
+        var changes = new List<(bool Old, bool New, Window? Window)>();
         using var subscription = child.Subscribe(UIElement.IsEffectivelyVisibleProperty,
-            (_, args) => changes.Add((args.OldValue, args.NewValue, child.Scene)));
+            (_, args) => changes.Add((args.OldValue, args.NewValue, child.Window)));
 
         destination.Children.Add(child);
 
-        Assert.Equal(new (bool, bool, UIScene?)[] { (false, true, scene), (true, false, null) }, changes);
+        Assert.Equal(new (bool, bool, Window?)[] { (false, true, scene), (true, false, null) }, changes);
         Assert.False(child.IsEffectivelyVisible);
     }
 }

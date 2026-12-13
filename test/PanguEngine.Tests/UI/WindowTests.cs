@@ -1,56 +1,20 @@
 using PanguEngine.Client.UI;
-using PanguEngine.Client.UI.Scenes;
 using PanguEngine.ComponentModel;
-using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
+using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
 
 [Collection(UIToolkitCollection.Name)]
-public sealed class UISceneTests
+public sealed class WindowTests
 {
-    [Fact]
-    public void StandaloneDrivingEntryPointsArePublic()
-    {
-        var scene = new UIScene();
-        Delegate[] entryPoints =
-        [
-            (Action)scene.Open,
-            (Action)scene.Close,
-            (Action<Size>)scene.PrepareFrame,
-            (Action<TimeSpan>)UIToolkit.UpdateFrame,
-            (Func<Point, bool>)scene.ProcessPointerMoved,
-            (Func<Point, MouseButton, KeyModifiers, bool>)scene.ProcessPointerPressed,
-            (Func<Point, MouseButton, KeyModifiers, bool>)scene.ProcessPointerReleased,
-            (Func<Point, double, double, KeyModifiers, bool>)scene.ProcessPointerWheel,
-            (Func<Key, KeyModifiers, bool, bool>)scene.ProcessKeyDown,
-            (Func<Key, KeyModifiers, bool, bool>)scene.ProcessKeyUp,
-            (Action<string>)scene.ProcessTextInput,
-            (Action<bool>)scene.ProcessFocusChanged
-        ];
-
-        Assert.All(entryPoints, entryPoint =>
-            Assert.True(entryPoint.Method.IsPublic, entryPoint.Method.Name));
-        Assert.False(scene.IsOpen);
-    }
-
-    [Fact]
-    public void PauseMenuEnablesGamePauseAndEscapeClose()
-    {
-        var scene = new PauseMenu();
-
-        Assert.True(scene.PausesGame);
-        Assert.True(scene.CloseOnEscape);
-        Assert.Same(BuiltinInputContexts.Ui, scene.InputContext);
-    }
-
     [Fact]
     public void ScaleDefaultsToOneAndRejectsInvalidValuesWithoutChangingState()
     {
-        var scene = new UIScene();
+        var scene = new Window();
         Assert.Equal(1, scene.Scale);
         Assert.True(scene.UseLayoutRounding);
 
@@ -66,16 +30,11 @@ public sealed class UISceneTests
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
-    public void OpenSceneScaleRejectsWrongThread()
+    public void OpenWindowScaleRejectsWrongThread()
     {
-        var scene = new UIScene();
-        scene.Open();
-        Exception? error = null;
-        var thread = new Thread(() =>
-            error = Record.Exception(() => scene.Scale = 2));
-
-        thread.Start();
-        thread.Join();
+        var scene = new Window();
+        scene.Show();
+        var error = RunOnBackgroundThread(() => Record.Exception(() => scene.Scale = 2));
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(1, scene.Scale);
@@ -84,20 +43,13 @@ public sealed class UISceneTests
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
-    public void OpenSceneLayoutRoundingRejectsWrongThreadButAllowsSameValue()
+    public void OpenWindowLayoutRoundingRejectsWrongThreadButAllowsSameValue()
     {
-        var scene = new UIScene();
-        scene.Open();
-        Exception? changeError = null;
-        Exception? sameValueError = null;
-        var thread = new Thread(() =>
-        {
-            changeError = Record.Exception(() => scene.UseLayoutRounding = false);
-            sameValueError = Record.Exception(() => scene.UseLayoutRounding = true);
-        });
-
-        thread.Start();
-        thread.Join();
+        var scene = new Window();
+        scene.Show();
+        var (changeError, sameValueError) = RunOnBackgroundThread(() => (
+            Record.Exception(() => scene.UseLayoutRounding = false),
+            Record.Exception(() => scene.UseLayoutRounding = true)));
 
         Assert.IsType<InvalidOperationException>(changeError);
         Assert.Null(sameValueError);
@@ -107,16 +59,16 @@ public sealed class UISceneTests
 
     [Fact]
     [UIThreadTest]
-    public void UISceneScaleCannotChangeDuringLayout()
+    public void WindowScaleCannotChangeDuringLayout()
     {
-        UIScene scene = null!;
+        Window scene = null!;
         Exception? error = null;
         var root = new LayoutNode
         {
             MeasureAction = () => error = Record.Exception(() => scene.Scale = 2)
         };
-        scene = new UIScene(root);
-        scene.Open();
+        scene = new Window(root);
+        scene.Show();
 
         scene.PrepareFrame(new Size(100, 80));
 
@@ -127,17 +79,17 @@ public sealed class UISceneTests
 
     [Fact]
     [UIThreadTest]
-    public void UISceneLayoutRoundingCannotChangeDuringLayout()
+    public void WindowLayoutRoundingCannotChangeDuringLayout()
     {
-        UIScene scene = null!;
+        Window scene = null!;
         Exception? error = null;
         var root = new LayoutNode
         {
             MeasureAction = () =>
                 error = Record.Exception(() => scene.UseLayoutRounding = false)
         };
-        scene = new UIScene(root);
-        scene.Open();
+        scene = new Window(root);
+        scene.Show();
 
         scene.PrepareFrame(new Size(100, 80));
 
@@ -149,13 +101,13 @@ public sealed class UISceneTests
     [Fact]
     public void ManualMeasureCallbackCanChangeScaleButCannotCommitInvalidatedPass()
     {
-        UIScene scene = null!;
+        Window scene = null!;
         Exception? error = null;
         var root = new LayoutNode
         {
             MeasureAction = () => error = Record.Exception(() => scene.Scale = 2)
         };
-        scene = new UIScene(root);
+        scene = new Window(root);
 
         root.Measure(new Size(100, 80));
 
@@ -174,8 +126,8 @@ public sealed class UISceneTests
         var grandchild = new LayoutNode { Width = 1, Height = 1 };
         child.Children.Add(grandchild);
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 80));
         Assert.True(root.IsMeasureValid);
         Assert.True(child.IsMeasureValid);
@@ -201,8 +153,8 @@ public sealed class UISceneTests
         var grandchild = new LayoutNode { Width = 1, Height = 1 };
         child.Children.Add(grandchild);
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 80));
 
         scene.UseLayoutRounding = false;
@@ -221,8 +173,8 @@ public sealed class UISceneTests
     public void ExtremelySmallScaleRejectsNonFiniteLogicalViewportBeforeLayout()
     {
         var root = new LayoutNode();
-        var scene = new UIScene(root) { Scale = double.Epsilon };
-        scene.Open();
+        var scene = new Window(root) { Scale = double.Epsilon };
+        scene.Show();
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             scene.PrepareFrame(new Size(100, 80)));
@@ -237,8 +189,8 @@ public sealed class UISceneTests
     public void AssigningSameScaleDoesNotInvalidateLayout()
     {
         var root = new LayoutNode();
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 80));
 
         scene.Scale = 1;
@@ -246,18 +198,6 @@ public sealed class UISceneTests
         Assert.True(root.IsMeasureValid);
         Assert.True(root.IsArrangeValid);
         scene.Close();
-    }
-
-    [Fact]
-    public void UISceneSupportsOptionalRootAndAssociatesItWhileClosed()
-    {
-        var root = new LayoutNode();
-        var scene = new UIScene(root);
-        var emptyScene = new UIScene();
-
-        Assert.Same(root, scene.Root);
-        Assert.Same(scene, root.Scene);
-        Assert.Null(emptyScene.Root);
     }
 
     [Fact]
@@ -269,20 +209,21 @@ public sealed class UISceneTests
         var newRoot = new Canvas();
         var newChild = new LayoutNode();
         newRoot.Children.Add(newChild);
-        var scene = new UIScene(oldRoot);
+        var scene = new Window(oldRoot);
+        Assert.Same(scene, oldChild.Window);
 
-        scene.Root = newRoot;
+        scene.Content = newRoot;
 
-        Assert.Null(oldRoot.Scene);
-        Assert.Null(oldChild.Scene);
-        Assert.Same(scene, newRoot.Scene);
-        Assert.Same(scene, newChild.Scene);
+        Assert.Null(oldRoot.Window);
+        Assert.Null(oldChild.Window);
+        Assert.Same(scene, newRoot.Window);
+        Assert.Same(scene, newChild.Window);
 
-        scene.Root = null;
+        scene.Content = null;
 
-        Assert.Null(scene.Root);
-        Assert.Null(newRoot.Scene);
-        Assert.Null(newChild.Scene);
+        Assert.Null(scene.Content);
+        Assert.Null(newRoot.Window);
+        Assert.Null(newChild.Window);
     }
 
     [Fact]
@@ -291,8 +232,8 @@ public sealed class UISceneTests
     {
         var manager = new UIManager();
         var incoming = new LayoutNode { Width = 50, Height = 50 };
-        var source = new GameUIScene(incoming);
-        var target = new GameUIScene(new LayoutNode());
+        var source = new GameMenu(incoming);
+        var target = new GameMenu(new LayoutNode());
         manager.Open(source);
         manager.UpdateFrame(new Size(100, 100), 0);
         manager.Close();
@@ -300,9 +241,9 @@ public sealed class UISceneTests
         Assert.True(incoming.IsArrangeValid);
         Assert.Equal(1, incoming.ArrangeCalls);
 
-        target.Root = incoming;
+        target.Content = incoming;
 
-        Assert.Null(source.Root);
+        Assert.Null(source.Content);
         Assert.False(incoming.IsMeasureValid);
         Assert.False(incoming.IsArrangeValid);
 
@@ -318,23 +259,23 @@ public sealed class UISceneTests
 
     [Fact]
     [UIThreadTest]
-    public void RootTransferAcrossScenesWithEqualLayoutSettingsInvalidatesEntireSubtree()
+    public void ContentTransferAcrossWindowsWithEqualLayoutSettingsInvalidatesEntireSubtree()
     {
         var incoming = new Canvas();
         var child = new Canvas();
         var grandchild = new LayoutNode { Width = 1, Height = 1 };
         child.Children.Add(grandchild);
         incoming.Children.Add(child);
-        var source = new UIScene(incoming);
-        var target = new UIScene();
-        source.Open();
-        target.Open();
+        var source = new Window(incoming);
+        var target = new Window();
+        source.Show();
+        target.Show();
         source.PrepareFrame(new Size(100, 100));
         Assert.True(incoming.IsMeasureValid);
         Assert.True(child.IsMeasureValid);
         Assert.True(grandchild.IsMeasureValid);
 
-        target.Root = incoming;
+        target.Content = incoming;
 
         Assert.False(incoming.IsMeasureValid);
         Assert.False(incoming.IsArrangeValid);
@@ -347,98 +288,79 @@ public sealed class UISceneTests
     }
 
     [Fact]
-    [UIThreadTest]
-    public void ClosedSceneTreeCanBeModifiedOnAnotherThread()
-    {
-        var root = new Canvas();
-        var scene = new UIScene(root);
-        scene.Open();
-        scene.Close();
-        Exception? error = null;
-        var thread = new Thread(() =>
-            error = Record.Exception(() => root.Children.Add(new LayoutNode())));
-
-        thread.Start();
-        thread.Join();
-
-        Assert.Null(error);
-        Assert.Same(scene, root.Children[0].Scene);
-    }
-
-    [Fact]
-    public void RootMovesFromParentToScene()
+    public void ChildMovesFromParentToWindowContent()
     {
         var sourceRoot = new Canvas();
         var incoming = new Canvas();
         var leaf = new LayoutNode();
         incoming.Children.Add(leaf);
         sourceRoot.Children.Add(incoming);
-        var source = new UIScene(sourceRoot);
-        var target = new UIScene();
+        var source = new Window(sourceRoot);
+        var target = new Window();
 
-        target.Root = incoming;
+        target.Content = incoming;
 
         Assert.Empty(sourceRoot.Children);
         Assert.Null(incoming.Parent);
-        Assert.Same(source, sourceRoot.Scene);
-        Assert.Same(target, incoming.Scene);
-        Assert.Same(target, leaf.Scene);
+        Assert.Same(source, sourceRoot.Window);
+        Assert.Same(target, incoming.Window);
+        Assert.Same(target, leaf.Window);
     }
 
     [Fact]
-    public void RootMovesBetweenScenesAndClearsSourceRoot()
+    public void MovingContentBetweenWindowsClearsTheSource()
     {
         var incoming = new Canvas();
         var leaf = new LayoutNode();
         incoming.Children.Add(leaf);
-        var source = new UIScene(incoming);
-        var target = new UIScene();
+        var source = new Window(incoming);
+        var target = new Window();
 
-        target.Root = incoming;
+        target.Content = incoming;
 
-        Assert.Null(source.Root);
-        Assert.Same(incoming, target.Root);
-        Assert.Same(target, incoming.Scene);
-        Assert.Same(target, leaf.Scene);
+        Assert.Null(source.Content);
+        Assert.Same(incoming, target.Content);
+        Assert.Same(target, incoming.Window);
+        Assert.Same(target, leaf.Window);
     }
 
     [Fact]
     [UIThreadTest]
-    public void RootMovesBetweenOpenScenesOnTheirOwnerThread()
+    public void ContentMovesBetweenOpenWindowsOnTheirOwnerThread()
     {
         var incoming = new LayoutNode();
         var oldTargetRoot = new LayoutNode();
-        var source = new UIScene(incoming);
-        var target = new UIScene(oldTargetRoot);
-        source.Open();
-        target.Open();
+        var source = new Window(incoming);
+        var target = new Window(oldTargetRoot);
+        source.Show();
+        target.Show();
 
-        target.Root = incoming;
+        target.Content = incoming;
 
-        Assert.Null(source.Root);
-        Assert.Null(oldTargetRoot.Scene);
-        Assert.Same(incoming, target.Root);
-        Assert.Same(target, incoming.Scene);
+        Assert.Null(source.Content);
+        Assert.Null(oldTargetRoot.Window);
+        Assert.Same(incoming, target.Content);
+        Assert.Same(target, incoming.Window);
         target.Close();
         source.Close();
     }
 
     [Fact]
-    public void DescendantCanBecomeRootWithoutLeavingTheSameScene()
+    public void DescendantCanBecomeContentWithoutLeavingTheSameWindow()
     {
         var oldRoot = new Canvas();
         var incoming = new Canvas();
         var leaf = new LayoutNode();
         incoming.Children.Add(leaf);
         oldRoot.Children.Add(incoming);
-        var scene = new UIScene(oldRoot);
+        var scene = new Window(oldRoot);
 
-        scene.Root = incoming;
+        scene.Content = incoming;
 
         Assert.Null(incoming.Parent);
-        Assert.Null(oldRoot.Scene);
-        Assert.Same(scene, incoming.Scene);
-        Assert.Same(scene, leaf.Scene);
+        Assert.Null(oldRoot.Window);
+        Assert.Same(scene, incoming.Window);
+        Assert.Same(scene, leaf.Window);
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
@@ -446,23 +368,20 @@ public sealed class UISceneTests
     public void RootTransferOnBackgroundThreadFailsBeforeMutation()
     {
         var incoming = new Canvas();
-        var source = new UIScene(incoming);
-        source.Open();
+        var source = new Window(incoming);
+        source.Show();
         var oldRoot = new Canvas();
-        var target = new UIScene(oldRoot);
-        target.Open();
+        var target = new Window(oldRoot);
+        target.Show();
         try
         {
-            Exception? error = null;
-            var thread = new Thread(() => error = Record.Exception(() => target.Root = incoming));
-            thread.Start();
-            thread.Join();
+            var error = RunOnBackgroundThread(() => Record.Exception(() => target.Content = incoming));
 
             Assert.IsType<InvalidOperationException>(error);
-            Assert.Same(incoming, source.Root);
-            Assert.Same(source, incoming.Scene);
-            Assert.Same(oldRoot, target.Root);
-            Assert.Same(target, oldRoot.Scene);
+            Assert.Same(incoming, source.Content);
+            Assert.Same(source, incoming.Window);
+            Assert.Same(oldRoot, target.Content);
+            Assert.Same(target, oldRoot.Window);
         }
         finally
         {
@@ -477,18 +396,18 @@ public sealed class UISceneTests
     {
         var oldRoot = new LayoutNode();
         var replacement = new LayoutNode();
-        var scene = new UIScene(oldRoot);
+        var scene = new Window(oldRoot);
         Exception? error = null;
         oldRoot.MeasureAction = () =>
-            error = Record.Exception(() => scene.Root = replacement);
-        scene.Open();
+            error = Record.Exception(() => scene.Content = replacement);
+        scene.Show();
 
         scene.PrepareFrame(new Size(20, 20));
 
         Assert.IsType<InvalidOperationException>(error);
-        Assert.Same(oldRoot, scene.Root);
-        Assert.Same(scene, oldRoot.Scene);
-        Assert.Null(replacement.Scene);
+        Assert.Same(oldRoot, scene.Content);
+        Assert.Same(scene, oldRoot.Window);
+        Assert.Null(replacement.Window);
         scene.Close();
     }
 
@@ -497,18 +416,13 @@ public sealed class UISceneTests
     public void AssigningCurrentRootIsANoOpBeforeThreadValidation()
     {
         var root = new LayoutNode();
-        var scene = new UIScene(root);
-        scene.Open();
-        Exception? error = null;
-        var thread = new Thread(() =>
-            error = Record.Exception(() => scene.Root = root));
-
-        thread.Start();
-        thread.Join();
+        var scene = new Window(root);
+        scene.Show();
+        var error = RunOnBackgroundThread(() => Record.Exception(() => scene.Content = root));
 
         Assert.Null(error);
-        Assert.Same(root, scene.Root);
-        Assert.Same(scene, root.Scene);
+        Assert.Same(root, scene.Content);
+        Assert.Same(scene, root.Window);
         scene.Close();
     }
 
@@ -518,26 +432,26 @@ public sealed class UISceneTests
     {
         var root = new LayoutNode();
         var states = new List<string>();
-        RecordingScene scene = null!;
-        scene = new RecordingScene(root)
+        RecordingWindow scene = null!;
+        scene = new RecordingWindow(root)
         {
             Opening = () =>
-                states.Add(ReferenceEquals(root.Scene, scene) ? "opening-associated" : "opening-unassociated"),
+                states.Add(ReferenceEquals(root.Window, scene) ? "opening-associated" : "opening-unassociated"),
             Opened = () =>
-                states.Add(ReferenceEquals(root.Scene, scene) ? "opened-associated" : "opened-unassociated"),
+                states.Add(ReferenceEquals(root.Window, scene) ? "opened-associated" : "opened-unassociated"),
             Closing = () =>
-                states.Add(ReferenceEquals(root.Scene, scene) ? "closing-associated" : "closing-unassociated"),
+                states.Add(ReferenceEquals(root.Window, scene) ? "closing-associated" : "closing-unassociated"),
             Closed = () =>
-                states.Add(ReferenceEquals(root.Scene, scene) ? "closed-associated" : "closed-unassociated")
+                states.Add(ReferenceEquals(root.Window, scene) ? "closed-associated" : "closed-unassociated")
         };
 
-        scene.Open();
+        scene.Show();
         scene.Close();
 
         Assert.Equal(
             ["opening-associated", "opened-associated", "closing-associated", "closed-associated"],
             states);
-        Assert.Same(scene, root.Scene);
+        Assert.Same(scene, root.Window);
     }
 
     [Fact]
@@ -548,79 +462,71 @@ public sealed class UISceneTests
         var openedRoot = new LayoutNode();
         var closingRoot = new LayoutNode();
         var closedRoot = new LayoutNode();
-        RecordingScene scene = null!;
-        scene = new RecordingScene
+        RecordingWindow scene = null!;
+        scene = new RecordingWindow
         {
-            Opening = () => scene.Root = openingRoot,
-            Opened = () => scene.Root = openedRoot,
-            Closing = () => scene.Root = closingRoot,
-            Closed = () => scene.Root = closedRoot
+            Opening = () => scene.Content = openingRoot,
+            Opened = () => scene.Content = openedRoot,
+            Closing = () => scene.Content = closingRoot,
+            Closed = () => scene.Content = closedRoot
         };
 
-        scene.Open();
+        scene.Show();
         scene.Close();
 
-        Assert.Null(openingRoot.Scene);
-        Assert.Null(openedRoot.Scene);
-        Assert.Null(closingRoot.Scene);
-        Assert.Same(closedRoot, scene.Root);
-        Assert.Same(scene, closedRoot.Scene);
+        Assert.Null(openingRoot.Window);
+        Assert.Null(openedRoot.Window);
+        Assert.Null(closingRoot.Window);
+        Assert.Same(closedRoot, scene.Content);
+        Assert.Same(scene, closedRoot.Window);
     }
 
     [Fact]
     [UIThreadTest]
-    public void NeverOpenedAndClosedSceneCloseOperationsAreNoOps()
+    public void ClosingAnUnopenedOrClosedWindowRetainsItsContent()
     {
-        var scene = new UIScene(new LayoutNode());
+        var scene = new Window(new LayoutNode());
 
         scene.Close();
-        scene.Open();
+        scene.Show();
         scene.Close();
         scene.Close();
 
-        Assert.Same(scene, scene.Root!.Scene);
+        Assert.Same(scene, scene.Content!.Window);
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
-    public void ClosedSceneCannotReopenOutsideTheToolkitThread()
+    public void ClosedWindowCannotReopenOutsideTheToolkitThread()
     {
-        var scene = new UIScene(new LayoutNode());
-        scene.Open();
+        var scene = new Window(new LayoutNode());
+        scene.Show();
         scene.Close();
-        Exception? error = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                scene.Open();
-                scene.Close();
-            }
-            catch (Exception exception)
-            {
-                error = exception;
-            }
-        });
-
-        thread.Start();
-        thread.Join();
+        var error = RunOnBackgroundThread(() => Record.Exception(scene.Show));
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.False(scene.IsOpen);
-        Assert.Same(scene, scene.Root!.Scene);
+        Assert.Same(scene, scene.Content!.Window);
     }
 
     [Fact]
     [UIThreadTest]
-    public void OpeningAnAlreadyOpenSceneFailsWithoutChangingState()
+    public void ShowingAnOpenWindowDoesNotRepeatOpeningCallbacks()
     {
-        var scene = new UIScene(new LayoutNode());
-        scene.Open();
-
-        Assert.Throws<InvalidOperationException>(scene.Open);
-        Assert.Same(scene, scene.Root!.Scene);
-
-        scene.Close();
+        var openings = 0;
+        var window = new RecordingWindow(new LayoutNode()) { Opened = () => openings++ };
+        window.Show();
+        var surface = window.Surface;
+        window.Show();
+        window.Hide();
+        window.Show();
+        Assert.Equal(1, openings);
+        Assert.Same(surface, window.Surface);
+        Assert.Same(window, window.Content!.Window);
+        window.Close();
+        window.Show();
+        Assert.Equal(2, openings);
+        window.Close();
     }
 
     [Fact]
@@ -628,14 +534,13 @@ public sealed class UISceneTests
     public void OpeningAndOpenedCanPostUntilUpdate()
     {
         var calls = 0;
-        RecordingScene scene = null!;
-        scene = new RecordingScene(new LayoutNode())
+        var scene = new RecordingWindow(new LayoutNode())
         {
             Opening = () => UIToolkit.Post(() => calls++),
             Opened = () => UIToolkit.Post(() => calls++)
         };
 
-        scene.Open();
+        scene.Show();
 
         Assert.Equal(0, calls);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
@@ -650,8 +555,7 @@ public sealed class UISceneTests
     {
         var calls = 0;
         Exception? postError = null;
-        RecordingScene scene = null!;
-        scene = new RecordingScene(new LayoutNode())
+        var scene = new RecordingWindow(new LayoutNode())
         {
             Closing = () =>
             {
@@ -661,7 +565,7 @@ public sealed class UISceneTests
                 Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
             }
         };
-        scene.Open();
+        scene.Show();
         Exception? beforeCloseError = null;
         var beforeCloseThread = new Thread(() => beforeCloseError = Record.Exception(() =>
             UIToolkit.Post(() => calls++))) { IsBackground = true };
@@ -670,7 +574,7 @@ public sealed class UISceneTests
         Assert.Null(beforeCloseError);
 
         scene.Close();
-        scene.Open();
+        scene.Show();
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         scene.PrepareFrame(new Size(20, 20));
 
@@ -681,82 +585,44 @@ public sealed class UISceneTests
 
     [Fact]
     [UIThreadTest]
-    public void GlobalPostCanCloseAndReopenTheSameSceneBeforeLayout()
+    public void GlobalPostCanReopenAWindowForLayoutInTheSameFrame()
     {
+        var manager = new UIManager();
+        var window = new Window { FillSurface = true };
+        window.Show();
         var root = new LayoutNode();
-        var scene = new UIScene(root);
-        Exception? reopenError = null;
-        scene.Open();
-        scene.PrepareFrame(new Size(20, 20));
-        var arrangeCalls = root.ArrangeCalls;
         UIToolkit.Post(() =>
         {
-            scene.Close();
-            reopenError = Record.Exception(scene.Open);
+            window.Close();
+            window.Content = root;
+            window.Show();
         });
 
-        UIToolkit.UpdateFrame(TimeSpan.Zero);
+        manager.UpdateFrame(new Size(40, 30), 0);
 
-        Assert.Null(reopenError);
-        Assert.Equal(arrangeCalls, root.ArrangeCalls);
-        Assert.Same(scene, root.Scene);
-        Assert.True(scene.IsOpen);
-        scene.PrepareFrame(new Size(20, 20));
-        scene.Close();
+        Assert.True(window.IsOpen);
+        Assert.Equal(new Size(40, 30), root.LastArrangeSize);
+        manager.Destroy();
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
     public void CloseInsideGlobalPostStillRejectsBackgroundReopen()
     {
-        var scene = new UIScene(new LayoutNode());
-        var closed = new ManualResetEventSlim();
-        var attempted = new ManualResetEventSlim();
+        var scene = new Window(new LayoutNode());
         Exception? reopenError = null;
-        scene.Open();
+        scene.Show();
         UIToolkit.Post(() =>
         {
             scene.Close();
-            closed.Set();
-            attempted.Wait();
+            reopenError = RunOnBackgroundThread(() => Record.Exception(scene.Show));
         });
-        var thread = new Thread(() =>
-        {
-            closed.Wait();
-            reopenError = Record.Exception(scene.Open);
-            attempted.Set();
-        });
-        thread.Start();
 
         UIToolkit.UpdateFrame(TimeSpan.Zero);
-        thread.Join();
 
         Assert.IsType<InvalidOperationException>(reopenError);
-        scene.Open();
+        scene.Show();
         scene.Close();
-    }
-
-    [Fact]
-    [UIThreadTest]
-    public void ActionClosingBeforeThrowingPropagatesAndSkipsLayout()
-    {
-        var expected = new InvalidOperationException("action failed");
-        var root = new LayoutNode();
-        var scene = new UIScene(root);
-        scene.Open();
-        scene.PrepareFrame(new Size(20, 20));
-        var arrangeCalls = root.ArrangeCalls;
-        UIToolkit.Post(() =>
-        {
-            scene.Close();
-            throw expected;
-        });
-
-        var actual = Assert.Throws<InvalidOperationException>(() => UIToolkit.UpdateFrame(TimeSpan.Zero));
-
-        Assert.Same(expected, actual);
-        Assert.Equal(arrangeCalls, root.ArrangeCalls);
-        Assert.Same(scene, root.Scene);
     }
 
     [Fact]
@@ -766,8 +632,8 @@ public sealed class UISceneTests
         var postedCalls = 0;
         var callbacks = new List<string>();
         var expected = new InvalidOperationException("opening failed");
-        RecordingScene scene = null!;
-        scene = new RecordingScene(new LayoutNode())
+        RecordingWindow scene = null!;
+        scene = new RecordingWindow(new LayoutNode())
         {
             Opening = () =>
             {
@@ -779,13 +645,14 @@ public sealed class UISceneTests
             Closed = () => callbacks.Add("closed")
         };
 
-        var actual = Assert.Throws<InvalidOperationException>(scene.Open);
+        var actual = Assert.Throws<InvalidOperationException>(scene.Show);
 
         Assert.Same(expected, actual);
-        Assert.Same(scene, scene.Root!.Scene);
+        Assert.Same(scene, scene.Content!.Window);
         Assert.True(scene.IsOpen);
         Assert.Empty(callbacks);
-        Assert.Throws<InvalidOperationException>(scene.Open);
+        scene.Show();
+        Assert.Empty(callbacks);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         scene.PrepareFrame(new Size(20, 20));
         Assert.Equal(1, postedCalls);
@@ -799,8 +666,8 @@ public sealed class UISceneTests
         var postedCalls = 0;
         var callbacks = new List<string>();
         var expected = new InvalidOperationException("opened failed");
-        RecordingScene scene = null!;
-        scene = new RecordingScene(new LayoutNode())
+        RecordingWindow scene = null!;
+        scene = new RecordingWindow(new LayoutNode())
         {
             Opened = () =>
             {
@@ -811,13 +678,14 @@ public sealed class UISceneTests
             Closed = () => callbacks.Add("closed")
         };
 
-        var actual = Assert.Throws<InvalidOperationException>(scene.Open);
+        var actual = Assert.Throws<InvalidOperationException>(scene.Show);
 
         Assert.Same(expected, actual);
-        Assert.Same(scene, scene.Root!.Scene);
+        Assert.Same(scene, scene.Content!.Window);
         Assert.True(scene.IsOpen);
         Assert.Empty(callbacks);
-        Assert.Throws<InvalidOperationException>(scene.Open);
+        scene.Show();
+        Assert.Empty(callbacks);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         scene.PrepareFrame(new Size(20, 20));
         Assert.Equal(1, postedCalls);
@@ -832,7 +700,7 @@ public sealed class UISceneTests
     {
         var expected = new InvalidOperationException("close failed");
         var callbacks = new List<string>();
-        var scene = new RecordingScene(new LayoutNode())
+        var scene = new RecordingWindow(new LayoutNode())
         {
             Closing = () =>
             {
@@ -846,7 +714,7 @@ public sealed class UISceneTests
                 throw expected;
             }
         };
-        scene.Open();
+        scene.Show();
 
         var actual = Assert.Throws<InvalidOperationException>(scene.Close);
 
@@ -862,8 +730,8 @@ public sealed class UISceneTests
     public void UpdateMeasuresAndArrangesZeroOriginViewport()
     {
         var root = new LayoutNode();
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
 
         scene.PrepareFrame(new Size(100, 80));
 
@@ -875,20 +743,13 @@ public sealed class UISceneTests
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
-    public void OpenSceneOperationsRejectWrongThread()
+    public void OpenWindowOperationsRejectWrongThread()
     {
-        var scene = new UIScene(new LayoutNode());
-        scene.Open();
-        Exception? updateError = null;
-        Exception? closeError = null;
-        var thread = new Thread(() =>
-        {
-            updateError = Record.Exception(() => scene.PrepareFrame(new Size(20, 20)));
-            closeError = Record.Exception(scene.Close);
-        });
-
-        thread.Start();
-        thread.Join();
+        var scene = new Window(new LayoutNode());
+        scene.Show();
+        var (updateError, closeError) = RunOnBackgroundThread(() => (
+            Record.Exception(() => scene.PrepareFrame(new Size(20, 20))),
+            Record.Exception(scene.Close)));
 
         Assert.IsType<InvalidOperationException>(updateError);
         Assert.IsType<InvalidOperationException>(closeError);
@@ -901,7 +762,7 @@ public sealed class UISceneTests
     {
         var events = new List<string>();
         var root = new LayoutNode();
-        var scene = new RecordingScene(root);
+        var scene = new RecordingWindow(root);
         scene.Opening = () =>
         {
             Assert.True(scene.IsOpen);
@@ -915,22 +776,22 @@ public sealed class UISceneTests
             events.Add("closing");
         };
         scene.Closed = () => events.Add("closed");
-        using var subscription = scene.Subscribe(UIScene.IsOpenProperty, (_, change) =>
+        using var subscription = scene.Subscribe(Window.IsOpenProperty, (_, change) =>
         {
             Assert.Equal(change.NewValue, scene.IsOpen);
             events.Add(change.NewValue ? "state:true" : "state:false");
         });
 
         Assert.Empty(events);
-        Assert.False(scene.GetValue(UIScene.IsOpenProperty));
-        Assert.Throws<InvalidOperationException>(() => scene.SetValue(UIScene.IsOpenProperty, true));
-        scene.Open();
+        Assert.False(scene.GetValue(Window.IsOpenProperty));
+        Assert.Throws<InvalidOperationException>(() => scene.SetValue(Window.IsOpenProperty, true));
+        scene.Show();
         scene.Close();
         scene.Close();
 
         Assert.Equal(["state:true", "opening", "opened", "state:false", "closing", "closed"], events);
-        Assert.Same(root, scene.Root);
-        Assert.Same(scene, root.Scene);
+        Assert.Same(root, scene.Content);
+        Assert.Same(scene, root.Window);
     }
 
     [Theory]
@@ -939,28 +800,31 @@ public sealed class UISceneTests
     [UIThreadTest]
     public void IsOpenNotificationFailurePreservesStateAndStopsLaterNotifications(bool opening)
     {
-        var scene = new RecordingScene(new LayoutNode());
+        var scene = new RecordingWindow(new LayoutNode());
         if (!opening)
-            scene.Open();
+            scene.Show();
         var callbacks = new List<string>();
         scene.Opening = () => callbacks.Add("opening");
         scene.Closing = () => callbacks.Add("closing");
         var expected = new InvalidOperationException("state notification failed");
-        using var failure = scene.Subscribe(UIScene.IsOpenProperty, (_, _) => throw expected);
+        using var failure = scene.Subscribe(Window.IsOpenProperty, (_, _) => throw expected);
         var laterCalls = 0;
-        using var later = scene.Subscribe(UIScene.IsOpenProperty, (_, _) => laterCalls++);
+        using var later = scene.Subscribe(Window.IsOpenProperty, (_, _) => laterCalls++);
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
         {
             if (opening)
-                scene.Open();
+                scene.Show();
             else
                 scene.Close();
         }));
         Assert.Equal(opening, scene.IsOpen);
         Assert.Empty(callbacks);
         Assert.Equal(0, laterCalls);
-        Assert.Throws<InvalidOperationException>(scene.Open);
+        if (opening)
+            scene.Show();
+        else
+            Assert.Throws<InvalidOperationException>(scene.Show);
         failure.Dispose();
         scene.Close();
         Assert.False(scene.IsOpen);
@@ -969,27 +833,25 @@ public sealed class UISceneTests
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
-    public void ClosingSceneStillEnforcesOwnerThread()
+    public void ClosingWindowStillEnforcesOwnerThread()
     {
-        var scene = new RecordingScene(new LayoutNode());
+        var scene = new RecordingWindow(new LayoutNode());
         var originalScale = scene.Scale;
         Exception? error = null;
         scene.Closing = () =>
         {
             Assert.False(scene.IsOpen);
-            var thread = new Thread(() => error = Record.Exception(() => scene.Scale = originalScale + 1));
-            thread.Start();
-            thread.Join();
+            error = RunOnBackgroundThread(() => Record.Exception(() => scene.Scale = originalScale + 1));
         };
 
-        scene.Open();
+        scene.Show();
         scene.Close();
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(originalScale, scene.Scale);
     }
 
-    private sealed class RecordingScene(UIElement? root = null) : UIScene(root)
+    private sealed class RecordingWindow(UIElement? content = null) : Window(content)
     {
         internal Action? Opening { get; set; }
         internal Action? Opened { get; set; }
@@ -1003,67 +865,22 @@ public sealed class UISceneTests
     }
 
     [Fact]
-    public void StyleSheetsDefaultToEngineBaseAndRejectNull()
+    public void StyleSheetReplacementRejectsNull()
     {
-        var scene = new UIScene(new ProbeNode());
-        Assert.Single(scene.BaseStyleSheets);
-        Assert.Empty(scene.StyleSheets);
-        Assert.Same(StyleResolver.Default, scene.StyleResolver);
+        var scene = new Window();
         Assert.Throws<ArgumentNullException>(() => scene.SetStyleSheets(null!));
         Assert.Throws<ArgumentNullException>(() => scene.SetBaseStyleSheets(null!));
     }
 
     [Fact]
-    public void AssigningSameStyleSheetSequenceIsNoOp()
-    {
-        var node = new ProbeNode();
-        var scene = new UIScene(node);
-        var sheets = SourceStyleSheets;
-        var notifications = 0;
-        node.PropertyChanged += (_, e) =>
-            notifications += ReferenceEquals(e.Property, ProbeNode.ValueProperty) ? 1 : 0;
-
-        scene.SetStyleSheets(sheets);
-        scene.Root!.UpdateStyles();
-        Assert.Equal(1, notifications);
-        Assert.Equal(1, node.Value);
-
-        var resolver = scene.StyleResolver;
-        scene.SetStyleSheets(sheets);
-        scene.Root!.UpdateStyles();
-        Assert.Same(resolver, scene.StyleResolver);
-        Assert.Equal(1, notifications);
-        Assert.Equal(1, node.Value);
-    }
-
-    [Fact]
-    public void StyleSheetReplacementNotifiesEachNodeBeforeUpdatingTheNext()
-    {
-        var first = new ProbeNode { ValueUnderNewStyles = 2 };
-        var second = new ProbeNode { ValueUnderNewStyles = 2 };
-        var root = new Panel();
-        root.Children.Add(first);
-        root.Children.Add(second);
-        var scene = new UIScene(root);
-
-        first.PropertyChanged += (_, _) => Assert.Equal(0, second.Value);
-
-        scene.SetStyleSheets(NewStyleSheets);
-        scene.Root!.UpdateStyles();
-
-        Assert.Equal(first.ValueUnderNewStyles, first.Value);
-        Assert.Equal(second.ValueUnderNewStyles, second.Value);
-    }
-
-    [Fact]
     public void StyleSheetChangeFailureKeepsTheCurrentSnapshotAndLaterNodesPending()
     {
-        var first = new ProbeNode { ValueUnderNewStyles = 2 };
-        var second = new ProbeNode { ValueUnderNewStyles = 2 };
+        var first = new ProbeNode();
+        var second = new ProbeNode();
         var root = new Panel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
 
         first.PropertyChanged += (_, e) =>
         {
@@ -1071,8 +888,8 @@ public sealed class UISceneTests
                 throw new InvalidOperationException("first-fail");
         };
 
-        scene.SetStyleSheets(NewStyleSheets);
-        var exception = Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+        scene.SetStyleSheets(TargetStyleSheets);
+        var exception = Assert.Throws<InvalidOperationException>(root.UpdateStyles);
         Assert.Equal("first-fail", exception.Message);
         Assert.Equal(0, second.Value);
         Assert.Equal(2, first.Value);
@@ -1089,7 +906,7 @@ public sealed class UISceneTests
         root.Children.Add(first);
         root.Children.Add(second);
         root.Children.Add(third);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var firstError = new InvalidOperationException("first");
         var secondError = new InvalidOperationException("second");
         var secondNotified = false;
@@ -1110,8 +927,8 @@ public sealed class UISceneTests
         third.PropertyChanged += (_, e) =>
             thirdNotified |= ReferenceEquals(e.Property, ProbeNode.ValueProperty);
 
-        scene.SetStyleSheets(NewStyleSheets);
-        var error = Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+        scene.SetStyleSheets(TargetStyleSheets);
+        var error = Assert.Throws<InvalidOperationException>(root.UpdateStyles);
 
         Assert.Same(firstError, error);
         Assert.False(secondNotified);
@@ -1125,7 +942,7 @@ public sealed class UISceneTests
     public void StyleNotificationPropagatesCallbackAggregateWithoutUnwrapping()
     {
         var node = new ProbeNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         var expected = new AggregateException(new InvalidOperationException("callback failed"));
         node.PropertyChanged += (_, args) =>
         {
@@ -1133,8 +950,8 @@ public sealed class UISceneTests
                 throw expected;
         };
 
-        scene.SetStyleSheets(NewStyleSheets);
-        var actual = Assert.Throws<AggregateException>(scene.Root!.UpdateStyles);
+        scene.SetStyleSheets(TargetStyleSheets);
+        var actual = Assert.Throws<AggregateException>(node.UpdateStyles);
 
         Assert.Same(expected, actual);
         Assert.Equal(2, node.Value);
@@ -1144,12 +961,12 @@ public sealed class UISceneTests
     [UIThreadTest]
     public void StyleSheetApplicationRejectsReplacementButAllowsStyleInput()
     {
-        var first = new ProbeNode { ValueUnderNewStyles = 2 };
-        var second = new ProbeNode { ValueUnderNewStyles = 2 };
+        var first = new ProbeNode();
+        var second = new ProbeNode();
         var root = new Panel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
 
         Exception? sheetError = null;
         Exception? styleError = null;
@@ -1157,13 +974,13 @@ public sealed class UISceneTests
         {
             if (ReferenceEquals(e.Property, ProbeNode.ValueProperty))
             {
-                sheetError = Record.Exception(() => scene.SetStyleSheets(NewStyleSheets));
+                sheetError = Record.Exception(() => scene.SetStyleSheets(TargetStyleSheets));
                 styleError = Record.Exception(() => second.StyleId = "x");
             }
         };
 
-        scene.SetStyleSheets(NewStyleSheets);
-        scene.Open();
+        scene.SetStyleSheets(TargetStyleSheets);
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));
@@ -1177,45 +994,18 @@ public sealed class UISceneTests
         }
     }
 
-    [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
-    [UIThreadTest]
-    public void OpenSceneStyleSheetsRejectWrongThreadButAllowCurrentSnapshot()
-    {
-        var sheets = SourceStyleSheets;
-        var replacement = TargetStyleSheets;
-        var scene = new UIScene(new ProbeNode());
-        scene.SetStyleSheets(sheets);
-        var snapshot = scene.StyleSheets;
-        scene.Open();
-        Exception? changeError = null;
-        Exception? sameValueError = null;
-        var thread = new Thread(() =>
-        {
-            changeError = Record.Exception(() => scene.SetStyleSheets(replacement));
-            sameValueError = Record.Exception(() => scene.SetStyleSheets(snapshot));
-        });
-
-        thread.Start();
-        thread.Join();
-
-        Assert.IsType<InvalidOperationException>(changeError);
-        Assert.Null(sameValueError);
-        Assert.Same(snapshot, scene.StyleSheets);
-        scene.Close();
-    }
-
     [Fact]
     [UIThreadTest]
     public void StyleSheetsCannotChangeDuringLayout()
     {
-        UIScene scene = null!;
+        Window scene = null!;
         Exception? error = null;
         var root = new LayoutNode
         {
             MeasureAction = () => error = Record.Exception(() => scene.SetStyleSheets(SourceStyleSheets))
         };
-        scene = new UIScene(root);
-        scene.Open();
+        scene = new Window(root);
+        scene.Show();
 
         scene.PrepareFrame(new Size(20, 20));
 
@@ -1228,14 +1018,14 @@ public sealed class UISceneTests
     [UIThreadTest]
     public void StyleSheetsCannotChangeDuringDrawing()
     {
-        UIScene scene = null!;
+        Window scene = null!;
         Exception? error = null;
         var root = new DrawingNode
         {
             DrawAction = () => error = Record.Exception(() => scene.SetStyleSheets(SourceStyleSheets))
         };
-        scene = new UIScene(root);
-        scene.Open();
+        scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(20, 20));
 
         _ = scene.CreateDrawCommandList();
@@ -1247,18 +1037,18 @@ public sealed class UISceneTests
 
     [Fact]
     [UIThreadTest]
-    public void ClosedSceneStyleChangesApplyWhenFrameUpdatesResume()
+    public void ClosedWindowStyleChangesApplyWhenFrameUpdatesResume()
     {
         var node = new ProbeNode();
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
         scene.Close();
 
         scene.SetStyleSheets(TargetStyleSheets);
-        Assert.Same(scene, node.Scene);
+        Assert.Same(scene, node.Window);
         Assert.Equal(0, node.Value);
 
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));
@@ -1274,7 +1064,7 @@ public sealed class UISceneTests
     public void StyleComparisonFailureKeepsNewResolverAndCommittedProperty()
     {
         var node = new ThrowingStyleNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         var sheets = new[]
         {
             new StyleSheet([
@@ -1287,7 +1077,7 @@ public sealed class UISceneTests
         try
         {
             scene.SetStyleSheets(sheets);
-            Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+            Assert.Throws<InvalidOperationException>(node.UpdateStyles);
         }
         finally
         {
@@ -1304,9 +1094,9 @@ public sealed class UISceneTests
     public void StyleSheetChangeDoesNotNotifyLocallyMaskedProperty()
     {
         var node = new ProbeNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets(SourceStyleSheets);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         node.Value = 5;
         Assert.Equal(5, node.Value);
 
@@ -1315,55 +1105,55 @@ public sealed class UISceneTests
             notifications += ReferenceEquals(e.Property, ProbeNode.ValueProperty) ? 1 : 0;
 
         scene.SetStyleSheets(TargetStyleSheets);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
 
         Assert.Equal(5, node.Value);
         Assert.Equal(0, notifications);
     }
 
     [Fact]
-    public void CrossSceneMigrationReadsTargetStyleSheets()
+    public void CrossWindowMigrationReadsTargetStyleSheets()
     {
         var node = new ProbeNode();
-        var source = new UIScene(node);
+        var source = new Window(node);
         source.SetStyleSheets(SourceStyleSheets);
-        source.Root!.UpdateStyles();
-        var target = new UIScene();
+        node.UpdateStyles();
+        var target = new Window();
         target.SetStyleSheets(TargetStyleSheets);
 
         Assert.Equal(1, node.Value);
-        Assert.Same(source, node.Scene);
+        Assert.Same(source, node.Window);
 
-        target.Root = node;
-        target.Root!.UpdateStyles();
+        target.Content = node;
+        node.UpdateStyles();
 
-        Assert.Same(target, node.Scene);
+        Assert.Same(target, node.Window);
         Assert.Equal(2, node.Value);
     }
 
     [Fact]
-    public void ParentCrossSceneMigrationReadsTargetStyleSheets()
+    public void ParentCrossWindowMigrationReadsTargetStyleSheets()
     {
         var node = new ProbeNode();
         var sourceRoot = new Panel();
         sourceRoot.Children.Add(node);
-        var source = new UIScene(sourceRoot);
+        var source = new Window(sourceRoot);
         source.SetStyleSheets(SourceStyleSheets);
         var targetRoot = new Panel();
-        var target = new UIScene(targetRoot);
+        var target = new Window(targetRoot);
         target.SetStyleSheets(TargetStyleSheets);
 
         targetRoot.Children.Add(node);
-        target.Root!.UpdateStyles();
+        targetRoot.UpdateStyles();
 
-        Assert.Same(source, sourceRoot.Scene);
-        Assert.Same(target, node.Scene);
+        Assert.Same(source, sourceRoot.Window);
+        Assert.Same(target, node.Window);
         Assert.Equal(2, node.Value);
     }
 
     [Fact]
     [UIThreadTest]
-    public void FailedCrossSceneStyleApplicationOccursAfterTransferAndInputCleanup()
+    public void FailedCrossWindowStyleApplicationOccursAfterTransferAndInputCleanup()
     {
         var node = new FailOnceStyleNode { Focusable = true };
         var sourceSheets = new[]
@@ -1385,30 +1175,30 @@ public sealed class UISceneTests
                     [StyleSetter.Create(UIElement.OpacityProperty, 0.5)])
             ])
         };
-        var source = new UIScene(node);
+        var source = new Window(node);
         source.SetStyleSheets(sourceSheets);
-        var target = new UIScene();
+        var target = new Window();
         target.SetStyleSheets(targetSheets);
-        source.Open();
-        target.Open();
+        target.Show();
+        source.Show();
         source.PrepareFrame(new Size(20, 20));
         Assert.True(node.Focus());
         Assert.Equal(1d, node.Value);
         GuardedValue.FailNextComparison = true;
         try
         {
-            target.Root = node;
-            Assert.Throws<InvalidOperationException>(target.Root!.UpdateStyles);
+            target.Content = node;
+            Assert.Throws<InvalidOperationException>(node.UpdateStyles);
         }
         finally
         {
             GuardedValue.FailNextComparison = false;
         }
 
-        Assert.Null(source.Root);
-        Assert.Same(target, node.Scene);
+        Assert.Null(source.Content);
+        Assert.Same(target, node.Window);
         Assert.False(node.IsFocused);
-        Assert.Null(source.FocusedNode);
+        Assert.Null(source.FocusedElement);
         Assert.Equal(2d, node.Value);
     }
 
@@ -1422,18 +1212,7 @@ public sealed class UISceneTests
             get => GetValue(ValueProperty);
             set => SetValue(ValueProperty, value);
         }
-
-        public int ValueUnderNewStyles { get; set; }
     }
-
-    private static StyleSheet[] NewStyleSheets =>
-    [
-        new StyleSheet([
-            new StyleRule(
-                StyleSelector.For<ProbeNode>(),
-                [StyleSetter.Create(ProbeNode.ValueProperty, 2)])
-        ])
-    ];
 
     private static StyleSheet[] SourceStyleSheets =>
     [
@@ -1456,7 +1235,6 @@ public sealed class UISceneTests
     private sealed class LayoutNode : UIElement
     {
         internal Action? MeasureAction { get; set; }
-        internal Action? ArrangeAction { get; set; }
         internal Size LastMeasureConstraint { get; private set; }
         internal Size LastArrangeSize { get; private set; }
         internal int MeasureCalls { get; private set; }
@@ -1472,7 +1250,6 @@ public sealed class UISceneTests
 
         protected override void ArrangeCore(Size finalSize)
         {
-            ArrangeAction?.Invoke();
             LastArrangeSize = finalSize;
             ArrangeCalls++;
         }

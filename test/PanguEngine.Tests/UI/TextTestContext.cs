@@ -9,6 +9,7 @@ namespace PanguEngine.Tests.UI;
 internal sealed class TextTestContext : IDisposable
 {
     private const string SourceFamily = "Source Han Sans CN";
+    private readonly WindowManager _windows;
     private readonly double _originalScale = UIToolkit.DefaultScale;
     private readonly int _originalWheelScrollLines = UIToolkit.WheelScrollLines;
 
@@ -32,6 +33,7 @@ internal sealed class TextTestContext : IDisposable
         FontManager.DefaultFont = font;
         DefaultFace = FontManager.Match(font);
         UIToolkit.Initialize(FontManager, LayoutEngine, Clipboard, Logger, 1, 3);
+        _windows = UIToolkit.WindowManager;
     }
 
     internal FontManager FontManager => TextServices.FontManager;
@@ -64,6 +66,8 @@ internal sealed class TextTestContext : IDisposable
 
     public void Dispose()
     {
+        if (_windows.Surface is not null)
+            _windows.DetachSurface();
         UIToolkit.Shutdown();
         TextServices.Shutdown();
         Clipboard.Destroy();

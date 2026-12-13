@@ -182,9 +182,9 @@ public sealed class CssFontTests
         Assert.True(error.Column > 0);
     }
 
-    private static UIScene Apply(UIElement root, string css)
+    private static Window Apply(UIElement root, string css)
     {
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([StyleSheet.Parse(css, "fonts.css")]);
         root.UpdateStyles();

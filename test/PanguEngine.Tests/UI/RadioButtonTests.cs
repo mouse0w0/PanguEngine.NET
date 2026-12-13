@@ -261,13 +261,13 @@ public sealed class RadioButtonTests
         {
             Content = content, Spacing = 1.1, Padding = Thickness.Zero, BorderThickness = Thickness.Zero
         };
-        _ = new UIScene(button) { Scale = 1.5, UseLayoutRounding = rounding };
+        _ = new Window(button) { Scale = 1.5, UseLayoutRounding = rounding };
         button.GetStyleRoot().UpdateStyles();
         button.Measure(new Size(100, 30));
         button.Arrange(new Rect(0, 0, 100, 30));
         var indicator = Descendants(button).Single(node => node.Classes.Contains("radio-button-indicator"));
-        var gap = content.LocalToScene(new Point(0, 0)).X -
-                  indicator.LocalToScene(new Point(0, 0)).X - indicator.LayoutBounds.Width;
+        var gap = content.LocalToWindow(new Point(0, 0)).X -
+                  indicator.LocalToWindow(new Point(0, 0)).X - indicator.LayoutBounds.Width;
         Assert.Equal(rounding ? 2d / 1.5 : 1.1, gap, 10);
     }
 
@@ -294,7 +294,7 @@ public sealed class RadioButtonTests
         var root = new StackPanel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse("RadioButton { spacing: 5px; } RadioButton:checked { background-color: #010203; }")
         ]);
@@ -314,9 +314,9 @@ public sealed class RadioButtonTests
     public void MouseSelectsOnCompletedLeftClickAndKeepsAnAlreadySelectedButton()
     {
         var (manager, _, _, group, buttons) = OpenScene();
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Null(group.SelectedButton);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Same(buttons[0], group.SelectedButton);
         Click(manager, new Point(5, 5));
         Assert.Same(buttons[0], group.SelectedButton);
@@ -327,10 +327,11 @@ public sealed class RadioButtonTests
     public void OutsideReleaseAndRightClickDoNotSelect()
     {
         var (manager, _, _, group, _) = OpenScene();
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(250, 150), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(250, 150), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
         Assert.Null(group.SelectedButton);
         manager.Close();
     }
@@ -340,20 +341,21 @@ public sealed class RadioButtonTests
     {
         var (manager, _, _, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Same(buttons[0], group.SelectedButton);
         group.Clear();
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Same(buttons[0], group.SelectedButton);
         group.Clear();
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
         Assert.Null(group.SelectedButton);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
+        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
         manager.Close();
     }
 
@@ -362,11 +364,11 @@ public sealed class RadioButtonTests
     {
         var (manager, scene, _, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         scene.ClearFocus();
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         manager.Close();
     }
@@ -392,8 +394,8 @@ public sealed class RadioButtonTests
             buttons[0].KeyDown += LoseAndReturnFocus;
         else
             buttons[0].KeyUp += LoseAndReturnFocus;
-        manager.ProcessKeyDown(key, KeyModifiers.None);
-        manager.ProcessKeyUp(key, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.False(buttons[0].HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
@@ -404,7 +406,7 @@ public sealed class RadioButtonTests
     {
         var (manager, scene, _, _, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.False(buttons[0].IsPressed);
         Assert.True(buttons[0].HasPseudoClass(PseudoClass.Pressed));
         scene.ClearFocus();
@@ -418,11 +420,11 @@ public sealed class RadioButtonTests
         var (manager, _, root, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
         buttons[0].KeyDown += (_, args) => args.Handled = true;
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.True(buttons[1].Focus());
         buttons[1].KeyDown += (_, _) => root.Children.Remove(buttons[1]);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         manager.Close();
     }
@@ -433,13 +435,13 @@ public sealed class RadioButtonTests
         var (manager, _, _, group, buttons) = OpenScene();
         buttons[1].IsEnabled = false;
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.True(buttons[2].IsFocused);
         Assert.Same(buttons[2], group.SelectedButton);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Same(buttons[0], group.SelectedButton);
-        manager.ProcessKeyDown(Key.Left, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
         Assert.Same(buttons[2], group.SelectedButton);
         manager.Close();
     }
@@ -449,11 +451,11 @@ public sealed class RadioButtonTests
     {
         var (manager, _, root, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.Shift);
+        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.Shift, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Null(group.SelectedButton);
         buttons[0].KeyDown += (_, _) => root.IsEnabled = false;
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.False(buttons[0].IsFocused);
         manager.Close();
@@ -464,10 +466,10 @@ public sealed class RadioButtonTests
     {
         var (manager, _, root, group, buttons) = OpenScene();
         root.Children.Remove(buttons[1]);
-        _ = new UIScene(buttons[1]);
+        _ = new Window(buttons[1]);
         buttons[2].Visibility = Visibility.Hidden;
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Null(group.SelectedButton);
         manager.Close();
@@ -479,7 +481,7 @@ public sealed class RadioButtonTests
         var (manager, _, _, group, buttons) = OpenScene();
         buttons[1].GotFocus += (_, _) => buttons[1].Group = null;
         Assert.True(buttons[0].Focus());
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.Null(buttons[1].Group);
         manager.Close();
@@ -502,7 +504,7 @@ public sealed class RadioButtonTests
         manager.Close();
     }
 
-    private static (UIManager Manager, GameUIScene Scene, Canvas Root,
+    private static (UIManager Manager, GameMenu Menu, Canvas Root,
         RadioGroup<int?> Group, RadioButton<int?>[] Buttons) OpenScene()
     {
         var group = new RadioGroup<int?>();
@@ -517,7 +519,7 @@ public sealed class RadioButtonTests
             root.Children.Add(buttons[index]);
         }
 
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(300, 180), 0);
@@ -526,8 +528,8 @@ public sealed class RadioButtonTests
 
     private static void Click(UIManager manager, Point point)
     {
-        manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
     }
 
     private static Point ToScene(UIElement node, Point local)

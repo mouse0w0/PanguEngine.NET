@@ -1,0 +1,334 @@
+using PanguEngine.Client.UI;
+using PanguEngine.Input;
+using PanguEngine.UI;
+using PanguEngine.UI.Controls;
+
+namespace PanguEngine.Tests.UI;
+
+[Collection(UIToolkitCollection.Name)]
+[UIThreadTest]
+public sealed class DialogTests
+{
+    [Fact]
+    public async Task DialogReturnsOneResultPerLifetimeAfterFocusAndOwnershipAreRestored()
+    {
+        var ui = new UIManager();
+        var button = new Button();
+        var owner = new Window(button);
+        ui.Windows.Show(owner);
+        Assert.True(button.Focus());
+        var dialog = new Dialog<int?>();
+        var changes = new List<bool>();
+        using var observe = dialog.Subscribe(Window.IsModalProperty, (_, args) => changes.Add(args.NewValue));
+
+        Window window = dialog;
+        var first = Assert.IsAssignableFrom<Task<int?>>(window.ShowModal(owner));
+        Assert.True(dialog.IsModal);
+        Assert.False(button.IsFocused);
+        Assert.Throws<InvalidOperationException>(() => { _ = dialog.ShowModal(owner); });
+        using (owner.Subscribe(Window.IsFocusedProperty, (_, args) =>
+               {
+                   if (args.NewValue)
+                   {
+                       Assert.False(first.IsCompleted);
+                       Assert.Null(dialog.Owner);
+                       Assert.False(dialog.IsModal);
+                   }
+               }))
+        {
+            dialog.Close(0);
+        }
+
+        Assert.True(first.IsCompletedSuccessfully);
+        Assert.Equal(0, await first);
+        Assert.True(button.IsFocused);
+
+        var second = dialog.ShowModal(owner);
+        Assert.NotSame(first, second);
+        Assert.False(second.IsCompleted);
+        dialog.Close();
+        Assert.True(second.IsCompletedSuccessfully);
+        Assert.Null(await second);
+        Assert.Equal([true, false, true, false], changes);
+        dialog.Show(owner);
+        Assert.False(dialog.IsModal);
+        Assert.Throws<InvalidOperationException>(() => dialog.Close(1));
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void BlockedBranchCancelsCaptureAndConsumesPointerEventsWithoutHittingTheMenu()
+    {
+        var ui = new UIManager();
+        var page = new Panel();
+        var menu = new GameMenu(page);
+        ui.Open(menu);
+        var button = new Button();
+        var parent = new Panel { Children = { button } };
+        var owner = new Window(parent) { Size = new Size(50, 50) };
+        var sibling = new Window(new Panel()) { Position = new Point(50, 0), Size = new Size(50, 50) };
+        owner.Show(menu);
+        sibling.Show(owner);
+        var dialog = new Window { Position = new Point(100, 0), Size = new Size(50, 50) };
+        ui.UpdateFrame(new Size(200, 100), 0);
+        var point = new Point(10, 10);
+        var canceled = 0;
+        parent.PointerCanceled += (_, _) => canceled++;
+        ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        Assert.True(button.IsPressed);
+        var wait = dialog.ShowModal(owner);
+        Assert.Equal(1, canceled);
+        Assert.False(button.IsPressed);
+        Assert.False(button.IsHovered);
+        ui.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+
+        dialog.Hide();
+        ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        Assert.True(button.IsPressed);
+        dialog.Show();
+        Assert.Equal(2, canceled);
+        Assert.False(button.IsPressed);
+        ui.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        ui.UpdateFrame(new Size(200, 100), 0);
+
+        var events = 0;
+        foreach (var element in new UIElement[] { page, button, sibling.Content! })
+        {
+            element.PointerPressed += (_, _) => events++;
+            element.PointerWheel += (_, _) => events++;
+        }
+
+        foreach (var target in new[] { point, new Point(60, 10) })
+        {
+            Assert.True(ui.Windows.ProcessPointerMoved(target));
+            Assert.True(ui.Windows.ProcessPointerWheel(target, 0, 1, KeyModifiers.None));
+            Assert.True(ui.Windows.ProcessPointerPressed(target, MouseButton.Left, KeyModifiers.None));
+            Assert.True(ui.Windows.ProcessPointerReleased(target, MouseButton.Left, KeyModifiers.None));
+        }
+
+        Assert.Equal(0, events);
+        Assert.False(button.Focus());
+        Assert.Throws<InvalidOperationException>(owner.Activate);
+        Assert.Throws<InvalidOperationException>(sibling.Activate);
+        Assert.Throws<InvalidOperationException>(() => ui.Windows.OpenPopup(new Popup(), button));
+        Assert.Same(dialog, ui.Windows.FocusedWindow);
+
+        ui.Windows.ProcessPointerPressed(new Point(180, 10), MouseButton.Left, KeyModifiers.None);
+        Assert.Same(menu, ui.Windows.FocusedWindow);
+        Assert.Equal(1, events);
+        dialog.Close();
+        Assert.True(wait.IsCompletedSuccessfully);
+        Assert.Same(menu, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModalBranchRemainsAboveTheTopMostWindowsItBlocks(bool restoreOwner)
+    {
+        var ui = new UIManager();
+        var owner = new Window();
+        var pinned = new Window(new Button()) { Size = new Size(60, 40), TopMost = true };
+        var button = new Button { Width = 60, Height = 40 };
+        var dialog = new Window(button);
+        owner.Show();
+        if (restoreOwner)
+        {
+            _ = dialog.ShowModal(owner);
+            dialog.Hide();
+            pinned.Show(owner);
+            owner.Hide();
+            dialog.Show();
+            owner.Show();
+        }
+        else
+        {
+            pinned.Show(owner);
+            _ = dialog.ShowModal(owner);
+        }
+
+        ui.UpdateFrame(new Size(100, 100), 0);
+        Assert.Equal(pinned.Bounds, dialog.Bounds);
+
+        var point = new Point(10, 10);
+        ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        Assert.True(button.IsPressed);
+        ui.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        Assert.False(dialog.TopMost);
+        dialog.Close();
+        ui.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        Assert.Same(pinned, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void OpeningFromAKeyHandlerStopsBubblingAndRoutesTextToTheDialog()
+    {
+        var ui = new UIManager();
+        var trigger = new Button();
+        var page = new Panel { Children = { trigger } };
+        var menu = new GameMenu(page);
+        ui.Open(menu);
+        Assert.True(trigger.Focus());
+        var editor = new Panel { Focusable = true };
+        var dialog = new Window(editor);
+        var events = new List<string>();
+        trigger.KeyDown += (_, _) =>
+        {
+            _ = dialog.ShowModal(menu);
+            Assert.True(editor.Focus());
+        };
+        page.KeyDown += (_, _) => events.Add("menu key");
+        page.TextInput += (_, _) => events.Add("menu text");
+        editor.TextInput += (_, _) => events.Add("dialog text");
+
+        Assert.True(ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false));
+        ui.Windows.ProcessTextInput("a");
+        dialog.Close();
+        Assert.True(trigger.IsFocused);
+        ui.Windows.ProcessTextInput("b");
+        Assert.Equal(["dialog text", "menu text"], events);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void EscapeClosesPopupThenNestedDialogsWithinTheFocusedBranch()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        ui.Open(menu);
+        var outer = new Window();
+        var first = outer.ShowModal(menu);
+        var anchor = new Button();
+        var inner = new Window(anchor);
+        var second = inner.ShowModal(outer);
+        Assert.True(anchor.Focus());
+        var popup = new Popup { Content = new Button() };
+        popup.Show(anchor);
+        Assert.Same(inner, popup.Owner);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.False(popup.IsOpen);
+        Assert.True(anchor.IsFocused);
+        Assert.False(second.IsCompleted);
+        var tool = new Window();
+        ui.Windows.Show(tool);
+        ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        Assert.False(second.IsCompleted);
+        var child = new Window();
+        child.Show(inner);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.False(child.IsOpen);
+        Assert.True(second.IsCompletedSuccessfully);
+        Assert.False(first.IsCompleted);
+        Assert.Same(outer, ui.Windows.FocusedWindow);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.True(first.IsCompletedSuccessfully);
+        Assert.Same(menu, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void HiddenDialogResumesItsOwnWaitAndRestoresNestedBlocking()
+    {
+        var ui = new UIManager();
+        var button = new Button();
+        var owner = new Window(button);
+        ui.Windows.Show(owner);
+        var outer = new Window();
+        var inner = new Window();
+        var first = outer.ShowModal(owner);
+        var second = inner.ShowModal(outer);
+        outer.Hide();
+        Assert.True(outer.IsModal);
+        Assert.True(inner.IsModal);
+        Assert.True(button.Focus());
+        var popup = new Popup { Content = new Button() };
+        ui.Windows.OpenPopup(popup, button);
+        outer.Show();
+        Assert.False(popup.IsOpen);
+        Assert.Same(inner, ui.Windows.FocusedWindow);
+        owner.Hide();
+        owner.Show();
+        Assert.Same(inner, ui.Windows.FocusedWindow);
+        Assert.Throws<InvalidOperationException>(outer.Activate);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+        owner.Close();
+        Assert.True(first.IsCompletedSuccessfully);
+        Assert.True(second.IsCompletedSuccessfully);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void HiddenOwnerCannotRestoreTwoCompetingDialogs()
+    {
+        var ui = new UIManager();
+        var owner = new Window();
+        ui.Windows.Show(owner);
+        var first = new Window();
+        var second = new Window();
+        var firstWait = first.ShowModal(owner);
+        first.Hide();
+        var secondWait = second.ShowModal(owner);
+        Assert.Throws<InvalidOperationException>(first.Show);
+        owner.Hide();
+        Assert.Throws<InvalidOperationException>(first.Show);
+        owner.Show();
+        Assert.False(first.IsVisible);
+        Assert.Same(second, ui.Windows.FocusedWindow);
+        second.Close();
+        first.Show();
+        Assert.Same(first, ui.Windows.FocusedWindow);
+        Assert.False(firstWait.IsCompleted);
+        Assert.True(secondWait.IsCompletedSuccessfully);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void FailingCloseFaultsTheWaitAndReleasesTheOwner()
+    {
+        var ui = new UIManager();
+        var owner = new Window();
+        ui.Windows.Show(owner);
+        var dialog = new FailingDialog();
+        var wait = dialog.ShowModal(owner);
+        var error = Assert.Throws<InvalidOperationException>(() => dialog.Close(true));
+        Assert.True(wait.IsFaulted);
+        Assert.Same(error, wait.Exception!.InnerException);
+        Assert.False(dialog.IsModal);
+        Assert.Empty(owner.OwnedWindows);
+        Assert.Same(owner, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public async Task MenuSwitchAndHostDetachCompleteOnlyTheirOwnDialogs()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        ui.Open(menu);
+        var dialog = new Dialog<bool>();
+        var first = dialog.ShowModal(menu);
+        var tool = new Window();
+        ui.Windows.Show(tool);
+        var other = new Dialog<int?>();
+        var second = other.ShowModal(tool);
+        ui.Windows.ProcessFocusChanged(false);
+        ui.Windows.ProcessFocusChanged(true);
+        Assert.Same(other, ui.Windows.FocusedWindow);
+        ui.Open(new GameMenu());
+        Assert.True(first.IsCompletedSuccessfully);
+        Assert.False(await first);
+        Assert.False(second.IsCompleted);
+        other.Hide();
+        ui.Destroy();
+        Assert.True(second.IsCompletedSuccessfully);
+        Assert.Null(await second);
+    }
+
+    private sealed class FailingDialog : Dialog<bool>
+    {
+        protected override void OnClosed() => throw new InvalidOperationException("Dialog close failed.");
+    }
+}

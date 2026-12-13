@@ -252,8 +252,8 @@ public sealed class DrawCommandListTests
 
         translation = new Point(10, 20);
         scene.Scale = 3;
-        scene.Root!.Opacity = 0.5;
-        Arrange(scene.Root, Point.Zero);
+        scene.Content!.Opacity = 0.5;
+        Arrange(scene.Content, Point.Zero);
         var after = scene.CreateDrawCommandList();
 
         builder.Build(after, 100, 100);
@@ -315,7 +315,7 @@ public sealed class DrawCommandListTests
         Assert.Throws<InvalidOperationException>(() => DrawRectangle(captured!));
         Assert.False(failing.IsDrawing);
 
-        Assert.IsType<DrawingNode>(failing.Root).DrawAction = DrawRectangle;
+        Assert.IsType<DrawingNode>(failing.Content).DrawAction = DrawRectangle;
         commands.Append(failing);
         var builder = new DrawBuilder();
         builder.Build(commands, 100, 100);
@@ -350,7 +350,7 @@ public sealed class DrawCommandListTests
         Assert.Throws<InvalidOperationException>(() => { _ = captured!.PushTranslate(Point.Zero); });
         Assert.Throws<InvalidOperationException>(() => { _ = captured!.PushScale(1); });
 
-        Assert.IsType<DrawingNode>(scene.Root).DrawAction = DrawRectangle;
+        Assert.IsType<DrawingNode>(scene.Content).DrawAction = DrawRectangle;
         commands.Append(scene);
         Assert.Single(commands);
     }
@@ -366,7 +366,7 @@ public sealed class DrawCommandListTests
             otherCalls++;
             DrawRectangle(context);
         });
-        UIScene? scene = null;
+        Window? scene = null;
         scene = CreateScene(context =>
         {
             using var transform = context.PushTransform(new Point(5, 6), 2);
@@ -534,10 +534,10 @@ public sealed class DrawCommandListTests
         Assert.Equal(builder.Vertices[0].DrawDataIndex, builder.Vertices[4].DrawDataIndex);
     }
 
-    private static UIScene CreateScene(Action<DrawingContext> draw, double scale = 1, Point origin = default)
+    private static Window CreateScene(Action<DrawingContext> draw, double scale = 1, Point origin = default)
     {
         var node = new DrawingNode { DrawAction = draw };
-        var scene = new UIScene(node) { Scale = scale, UseLayoutRounding = false };
+        var scene = new Window(node) { Scale = scale, UseLayoutRounding = false };
         Arrange(node, origin);
         return scene;
     }

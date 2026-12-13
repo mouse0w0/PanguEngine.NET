@@ -15,20 +15,20 @@ public sealed class DrawingTests
     [Fact]
     public void EmptyAndNonDrawableRootsProduceNoCommands()
     {
-        Assert.Empty(new UIScene().CreateDrawCommandList());
+        Assert.Empty(new Window().CreateDrawCommandList());
 
         var unarranged = new DrawingNode
         {
             DrawAction = DrawUnitRectangle
         };
-        Assert.Empty(new UIScene(unarranged).CreateDrawCommandList());
+        Assert.Empty(new Window(unarranged).CreateDrawCommandList());
 
         var hidden = new DrawingNode
         {
             Visibility = Visibility.Hidden,
             DrawAction = DrawUnitRectangle
         };
-        var hiddenScene = new UIScene(hidden);
+        var hiddenScene = new Window(hidden);
         Arrange(hidden, new Rect(0, 0, 10, 10));
         Assert.Empty(hiddenScene.CreateDrawCommandList());
 
@@ -37,7 +37,7 @@ public sealed class DrawingTests
             Visibility = Visibility.Collapsed,
             DrawAction = DrawUnitRectangle
         };
-        var collapsedScene = new UIScene(collapsed);
+        var collapsedScene = new Window(collapsed);
         Arrange(collapsed, new Rect(0, 0, 10, 10));
         Assert.Empty(collapsedScene.CreateDrawCommandList());
 
@@ -46,7 +46,7 @@ public sealed class DrawingTests
             Opacity = 0,
             DrawAction = DrawUnitRectangle
         };
-        var transparentScene = new UIScene(transparent);
+        var transparentScene = new Window(transparent);
         Arrange(transparent, new Rect(0, 0, 10, 10));
         Assert.Empty(transparentScene.CreateDrawCommandList());
     }
@@ -54,9 +54,9 @@ public sealed class DrawingTests
     [Fact]
     public void ClosedSceneRecordsScaleOnlyAroundNonEmptyCommands()
     {
-        var emptyScene = new UIScene { Scale = 1.5 };
+        var emptyScene = new Window { Scale = 1.5 };
         var node = new DrawingNode { DrawAction = DrawUnitRectangle };
-        var scene = new UIScene(node) { Scale = 2 };
+        var scene = new Window(node) { Scale = 2 };
         Arrange(node, new Rect(0, 0, 10, 10));
 
         var empty = emptyScene.CreateDrawCommandList();
@@ -74,8 +74,8 @@ public sealed class DrawingTests
     public void ScaleChangeProducesEmptySnapshotUntilLayoutUpdates()
     {
         var node = new DrawingNode { DrawAction = DrawUnitRectangle };
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         var before = scene.CreateDrawCommandList();
 
@@ -97,8 +97,8 @@ public sealed class DrawingTests
     public void LayoutRoundingChangeProducesEmptySnapshotUntilLayoutUpdates()
     {
         var node = new DrawingNode { DrawAction = DrawUnitRectangle };
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         var before = scene.CreateDrawCommandList();
 
@@ -117,8 +117,8 @@ public sealed class DrawingTests
     [UIThreadTest]
     public void OpenEmptySceneDoesNotLeaveAnEmptyScaleScope()
     {
-        var scene = new UIScene { Scale = 2 };
-        scene.Open();
+        var scene = new Window { Scale = 2 };
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
 
         var commands = scene.CreateDrawCommandList();
@@ -136,7 +136,7 @@ public sealed class DrawingTests
                 new Rect(0.3, 0.7, 3.1, 4.1),
                 Color.White)
         };
-        var scene = new UIScene(node) { Scale = 1.5 };
+        var scene = new Window(node) { Scale = 1.5 };
         Arrange(node, new Rect(0, 0, 10, 10));
         var commands = scene.CreateDrawCommandList();
 
@@ -171,7 +171,7 @@ public sealed class DrawingTests
         };
         root.Add(first);
         root.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(10, 20, 100, 100));
         Arrange(first, new Rect(5, 6, 20, 20));
         Arrange(second, new Rect(7, 8, 20, 20));
@@ -212,7 +212,7 @@ public sealed class DrawingTests
             Background = new SolidColorBrush(background),
             BorderThickness = new Thickness(2, 3, 4, 5)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(5, 7, 20, 30));
 
         var command = Assert.Single(scene.CreateDrawCommandList().OfType<FillRectangleCommand>());
@@ -241,7 +241,7 @@ public sealed class DrawingTests
             DrawAction = context =>
                 context.FillRectangle(new Rect(0, 0, 1, 1), childColor)
         });
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(5, 7, 100, 120));
 
         var commands = scene.CreateDrawCommandList()
@@ -268,7 +268,7 @@ public sealed class DrawingTests
             BorderBrush = new SolidColorBrush(40, 50, 60, 170),
             BorderThickness = new Thickness(25, 20, 30, 15)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 40, 30));
 
         var commands = scene.CreateDrawCommandList()
@@ -288,7 +288,7 @@ public sealed class DrawingTests
             BorderBrush = new SolidColorBrush(40, 50, 60),
             BorderThickness = new Thickness(4, 0, 0, 0)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 20, 30));
 
         var command = Assert.Single(scene.CreateDrawCommandList().OfType<FillRectangleCommand>());
@@ -307,7 +307,7 @@ public sealed class DrawingTests
             BorderBrush = new SolidColorBrush(border),
             BorderThickness = new Thickness(0.6)
         };
-        var scene = new UIScene(region) { Scale = 1.25 };
+        var scene = new Window(region) { Scale = 1.25 };
         Arrange(region, new Rect(0, 0, 40, 30));
 
         var commands = scene.CreateDrawCommandList()
@@ -332,7 +332,7 @@ public sealed class DrawingTests
             BorderBrush = new SolidColorBrush(40, 50, 60),
             BorderThickness = new Thickness(2)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 20, 20));
         Assert.NotEmpty(scene.CreateDrawCommandList());
 
@@ -360,7 +360,7 @@ public sealed class DrawingTests
             DrawAction = context =>
                 context.FillRectangle(new Rect(0, 0, 1, 1), childColor)
         });
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 20, 20));
 
         var list = scene.CreateDrawCommandList();
@@ -388,7 +388,7 @@ public sealed class DrawingTests
             Background = new SolidColorBrush(10, 20, 30)
         };
         parent.Add(region);
-        var scene = new UIScene(parent);
+        var scene = new Window(parent);
         Arrange(parent, new Rect(10, 20, 30, 30));
         Arrange(region, new Rect(20, 20, 40, 40));
 
@@ -423,7 +423,7 @@ public sealed class DrawingTests
         {
             Background = new ImageBrush(image, stretch)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 100, 100));
 
         var list = scene.CreateDrawCommandList();
@@ -446,7 +446,7 @@ public sealed class DrawingTests
                 CreateImage(101, 99),
                 ImageStretch.None)
         };
-        var scene = new UIScene(region)
+        var scene = new Window(region)
         {
             Scale = 1.5,
             UseLayoutRounding = useLayoutRounding
@@ -479,7 +479,7 @@ public sealed class DrawingTests
             BorderBrush = new ImageBrush(image, stretch),
             BorderThickness = new Thickness(10, 20, 30, 15)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(5, 7, 100, 80));
 
         var list = scene.CreateDrawCommandList();
@@ -521,7 +521,7 @@ public sealed class DrawingTests
                 new Rect(5, 4, 20, 18),
                 new ImageSlice(3, 2, 5, 4))
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 40, 30));
 
         var list = scene.CreateDrawCommandList();
@@ -561,7 +561,7 @@ public sealed class DrawingTests
                 image,
                 new ImageSlice(7, 4, 5, 4))
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 10, 6));
 
         var commands = scene.CreateDrawCommandList()
@@ -595,7 +595,7 @@ public sealed class DrawingTests
                 new ImageSlice(4, 3, 6, 5)),
             BorderThickness = new Thickness(10, 20, 30, 15)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(5, 7, 100, 80));
 
         var commands = scene.CreateDrawCommandList()
@@ -645,7 +645,7 @@ public sealed class DrawingTests
                 new ImageSlice(0, 4, 4, 4)),
             BorderThickness = new Thickness(5)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 20, 20));
 
         var commands = scene.CreateDrawCommandList()
@@ -667,7 +667,7 @@ public sealed class DrawingTests
                 new ImageSlice(4, 3, 6, 5)),
             BorderThickness = new Thickness(25, 20, 30, 15)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 40, 30));
 
         var commands = scene.CreateDrawCommandList()
@@ -697,7 +697,7 @@ public sealed class DrawingTests
                 new ImageSlice(2))
         };
         parent.Add(region);
-        var scene = new UIScene(parent);
+        var scene = new Window(parent);
         Arrange(parent, new Rect(10, 20, 30, 30));
         Arrange(region, new Rect(20, 20, 40, 40));
 
@@ -735,7 +735,7 @@ public sealed class DrawingTests
             thicknessError = Record.Exception(() =>
                 region.BorderThickness = new Thickness(1));
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         Arrange(region, new Rect(0, 0, 20, 20));
 
         _ = scene.CreateDrawCommandList();
@@ -756,7 +756,7 @@ public sealed class DrawingTests
             DrawAction = context =>
                 context.FillRectangle(new Rect(0, 0, 2, 3), firstColor)
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(5, 7, 10, 10));
 
         var firstSnapshot = scene.CreateDrawCommandList();
@@ -780,7 +780,7 @@ public sealed class DrawingTests
         var second = CreateColorNode(2);
         root.Add(first);
         root.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 10, 10));
         Arrange(first, new Rect(0, 0, 10, 10));
         Arrange(second, new Rect(0, 0, 10, 10));
@@ -813,7 +813,7 @@ public sealed class DrawingTests
             }
         };
         root.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(10, 20, 30, 30));
         Arrange(child, new Rect(20, 20, 40, 40));
 
@@ -846,7 +846,7 @@ public sealed class DrawingTests
                 context.FillRectangle(new Rect(20, 0, 5, 5), Color.FromSrgbBytes(2, 0, 0))
         };
         root.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 10, 10));
         Arrange(child, new Rect(0, 0, 10, 10));
 
@@ -874,7 +874,7 @@ public sealed class DrawingTests
                 context.FillRectangle(new Rect(20, 0, 5, 5), Color.FromSrgbBytes(1, 0, 0))
         };
         root.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 10, 10));
         Arrange(child, new Rect(0, 0, 10, 10));
 
@@ -905,7 +905,7 @@ public sealed class DrawingTests
                     context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         var list = scene.CreateDrawCommandList();
@@ -933,7 +933,7 @@ public sealed class DrawingTests
                     new SolidColorBrush(color));
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(10, 20, 10, 10));
 
         var list = scene.CreateDrawCommandList();
@@ -960,7 +960,7 @@ public sealed class DrawingTests
             }
         };
         root.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 10, 10));
         Arrange(child, new Rect(0, 0, 10, 10));
 
@@ -990,7 +990,7 @@ public sealed class DrawingTests
                 context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         var list = scene.CreateDrawCommandList();
@@ -1033,7 +1033,7 @@ public sealed class DrawingTests
                 }
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         _ = scene.CreateDrawCommandList();
@@ -1051,7 +1051,7 @@ public sealed class DrawingTests
             DrawAction = context =>
                 _ = context.PushClip(new Rect(0, 0, 1, 1))
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         Assert.Throws<InvalidOperationException>(scene.CreateDrawCommandList);
@@ -1068,7 +1068,7 @@ public sealed class DrawingTests
         {
             DrawAction = context => captured = context
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         _ = scene.CreateDrawCommandList();
@@ -1087,7 +1087,7 @@ public sealed class DrawingTests
         {
             DrawAction = _ => throw expected
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
 
         var actual = Assert.Throws<InvalidOperationException>(scene.CreateDrawCommandList);
@@ -1108,16 +1108,16 @@ public sealed class DrawingTests
         var replacement = new DrawingNode();
         root.Add(first);
         root.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 100, 100));
         Arrange(first, new Rect(0, 0, 10, 10));
         Arrange(second, new Rect(20, 0, 10, 10));
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         var errors = new List<Exception?>();
         root.DrawAction = _ =>
         {
-            errors.Add(Record.Exception(() => scene.Root = replacement));
+            errors.Add(Record.Exception(() => scene.Content = replacement));
             errors.Add(Record.Exception(() => root.Add(added)));
             errors.Add(Record.Exception(() => root.Remove(first)));
             errors.Add(Record.Exception(root.Clear));
@@ -1137,10 +1137,10 @@ public sealed class DrawingTests
 
         Assert.Equal(14, errors.Count);
         Assert.All(errors, error => Assert.IsType<InvalidOperationException>(error));
-        Assert.Same(root, scene.Root);
+        Assert.Same(root, scene.Content);
         Assert.Equal(new UIElement[] { first, second }, root.Children);
         Assert.Null(added.Parent);
-        Assert.Null(replacement.Scene);
+        Assert.Null(replacement.Window);
         Assert.Equal(1, root.Opacity);
         Assert.True(double.IsNaN(root.Width));
         Assert.False(root.Focusable);
@@ -1162,8 +1162,8 @@ public sealed class DrawingTests
         var root = new DrawingParent();
         root.Add(slider);
         root.Add(radio);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         Exception? sliderError = null;
         Exception? groupError = null;
@@ -1197,14 +1197,14 @@ public sealed class DrawingTests
         var independent = new DrawingNode();
         root.Add(first);
         root.Add(emptyFront);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(0, 0, 100, 100));
         Arrange(first, new Rect(0, 0, 10, 10));
         Arrange(emptyFront, new Rect(20, 0, 10, 10));
         var errors = new List<Exception?>();
         root.DrawAction = _ =>
         {
-            errors.Add(Record.Exception(() => scene.Root = root));
+            errors.Add(Record.Exception(() => scene.Content = root));
             errors.Add(Record.Exception(independent.MoveToFront));
             errors.Add(Record.Exception(emptyFront.MoveToFront));
             errors.Add(Record.Exception(() => root.Remove(foreign)));
@@ -1225,13 +1225,13 @@ public sealed class DrawingTests
     {
         var manager = new UIManager();
         var root = new DrawingNode();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         Arrange(root, new Rect(0, 0, 10, 10));
         var errors = new List<Exception?>();
         root.DrawAction = _ =>
         {
-            errors.Add(Record.Exception(() => manager.Open(new GameUIScene())));
+            errors.Add(Record.Exception(() => manager.Open(new GameMenu())));
             errors.Add(Record.Exception(manager.Close));
             errors.Add(Record.Exception(manager.Destroy));
         };
@@ -1239,7 +1239,7 @@ public sealed class DrawingTests
         _ = scene.CreateDrawCommandList();
 
         Assert.All(errors, error => Assert.IsType<InvalidOperationException>(error));
-        Assert.Same(scene, manager.CurrentScene);
+        Assert.Same(scene, manager.CurrentMenu);
         manager.Close();
     }
 
@@ -1249,7 +1249,7 @@ public sealed class DrawingTests
     {
         var manager = new UIManager();
         var node = new DrawingNode();
-        var scene = new GameUIScene(node);
+        var scene = new GameMenu(node);
         Arrange(node, new Rect(0, 0, 10, 10));
         Exception? openError = null;
         node.DrawAction = _ =>
@@ -1258,7 +1258,7 @@ public sealed class DrawingTests
         _ = scene.CreateDrawCommandList();
 
         Assert.IsType<InvalidOperationException>(openError);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         manager.Open(scene);
         manager.Close();
     }
@@ -1268,7 +1268,7 @@ public sealed class DrawingTests
     {
         Exception? error = null;
         var node = new DrawingNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         node.DrawAction = _ =>
             error = Record.Exception(scene.CreateDrawCommandList);
         Arrange(node, new Rect(0, 0, 10, 10));
@@ -1284,10 +1284,10 @@ public sealed class DrawingTests
     {
         var calls = 0;
         var node = new DrawingNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         node.DrawAction = _ => UIToolkit.Post(() => calls++);
         Arrange(node, new Rect(0, 0, 10, 10));
-        scene.Open();
+        scene.Show();
 
         _ = scene.CreateDrawCommandList();
         Assert.Equal(0, calls);
@@ -1303,9 +1303,9 @@ public sealed class DrawingTests
     public void OpenSceneRequiresOwnerThreadAndClosedSceneAllowsBackgroundDrawing()
     {
         var node = new DrawingNode { DrawAction = DrawUnitRectangle };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
-        scene.Open();
+        scene.Show();
 
 #if DEBUG
         var openError = RunOnBackgroundThread(() =>
@@ -1330,7 +1330,7 @@ public sealed class DrawingTests
                     new Rect(double.MaxValue, 0, 1, 1),
                     Color.FromSrgbBytes(1, 1, 1))
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(double.MaxValue, 0, 1, 1));
 
         var list = scene.CreateDrawCommandList();
@@ -1349,7 +1349,7 @@ public sealed class DrawingTests
             DrawAction = _ => drawCalls++
         };
         root.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         Arrange(root, new Rect(double.MaxValue, 0, 1, 1));
         Arrange(child, new Rect(double.MaxValue, 0, 1, 1));
 
@@ -1374,7 +1374,7 @@ public sealed class DrawingTests
                     context.FillRectangle(new Rect(0, 0, 1, 1), Color.FromSrgbBytes(1, 1, 1));
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(double.MaxValue, 0, 1, 1));
 
         var list = scene.CreateDrawCommandList();
@@ -1396,7 +1396,7 @@ public sealed class DrawingTests
                     context.DrawImage(new Rect(0, 0, 5, 6), image, new Rect(0, 0, 1, 2));
             }
         };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(10, 20, 10, 10));
 
         var list = scene.CreateDrawCommandList();

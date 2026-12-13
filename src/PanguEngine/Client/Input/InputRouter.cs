@@ -13,7 +13,7 @@ internal sealed class InputRouter
     private readonly HashSet<InputSource> _pressed = [];
     private readonly HashSet<InputSource> _suppressed = [];
     private readonly Queue<Action> _pendingContextChanges = [];
-    private readonly HashSet<InputContext> _pendingSceneResets = [];
+    private readonly HashSet<InputContext> _pendingWindowResets = [];
     private readonly List<InputBindingChange> _pendingBindingChanges = [];
     private InputRouteIndex _routeIndex;
     private Dictionary<InputAction, HandlerRegistration[]> _handlerSnapshots = [];
@@ -40,7 +40,7 @@ internal sealed class InputRouter
     internal void NotifyUiTopologyChanged(InputContext? previousContext)
     {
         if (previousContext is not null)
-            _pendingSceneResets.Add(previousContext);
+            _pendingWindowResets.Add(previousContext);
         ScheduleContextChange(static () => { });
     }
 
@@ -227,7 +227,7 @@ internal sealed class InputRouter
             _pressed.Clear();
             _suppressed.Clear();
             _pendingContextChanges.Clear();
-            _pendingSceneResets.Clear();
+            _pendingWindowResets.Clear();
             _pendingBindingChanges.Clear();
             _orderedContexts = [];
             StateInvalidated = null;
@@ -388,7 +388,7 @@ internal sealed class InputRouter
                     {
                         if (canceledCategories.ContainsKey(active.Context))
                         {
-                            canceledCategories[active.Context] = _pendingSceneResets.Contains(active.Context)
+                            canceledCategories[active.Context] = _pendingWindowResets.Contains(active.Context)
                                 ? InputCaptureMask.All
                                 : captured;
                         }
@@ -396,7 +396,7 @@ internal sealed class InputRouter
                         captured |= active.Context.CaptureMask;
                     }
 
-                    _pendingSceneResets.Clear();
+                    _pendingWindowResets.Clear();
 
                     foreach (var entry in _bindings.Entries)
                     {
@@ -431,7 +431,7 @@ internal sealed class InputRouter
         catch
         {
             _pendingContextChanges.Clear();
-            _pendingSceneResets.Clear();
+            _pendingWindowResets.Clear();
             _pendingBindingChanges.Clear();
             throw;
         }

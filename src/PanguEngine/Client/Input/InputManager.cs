@@ -12,9 +12,11 @@ namespace PanguEngine.Client.Input;
 public sealed class InputManager
 {
     private readonly PlatformWindow _platformWindow;
-    private readonly UIManager _uiManager;
+    private readonly WindowManager _windows;
+    private readonly UIManager _ui;
     private readonly InputRouter _router;
-    private IDisposable? _sceneActivation;
+    private InputContext? _windowContext;
+    private IDisposable? _windowActivation;
     private Vector2D<float> _pointerPosition;
     private bool _hasPointerPosition;
     private Vector2D<float> _mouseBaseline;
@@ -38,7 +40,8 @@ public sealed class InputManager
         InputBindingMap bindings)
     {
         _platformWindow = window;
-        _uiManager = uiManager;
+        _windows = uiManager.Windows;
+        _ui = uiManager;
         Bindings = bindings;
         _router = new InputRouter(bindings);
     }
@@ -73,10 +76,10 @@ public sealed class InputManager
         _platformWindow.MouseUp += OnMouseUp;
         _platformWindow.Scroll += OnScroll;
         _platformWindow.FocusChanged += OnFocusChanged;
-        _uiManager.CurrentSceneChanged += OnCurrentSceneChanged;
-        _uiManager.PointerCursorChanged += OnPointerCursorChanged;
+        _windows.InputWindowChanged += OnInputWindowChanged;
+        _windows.PointerCursorChanged += OnPointerCursorChanged;
         _started = true;
-        OnCurrentSceneChanged(null, _uiManager.CurrentScene);
+        OnInputWindowChanged(null, _windows.InputWindow);
     }
 
     /// <summary>
@@ -176,8 +179,8 @@ public sealed class InputManager
         }
         finally
         {
-            _sceneActivation?.Dispose();
-            _sceneActivation = null;
+            _windowActivation?.Dispose();
+            _windowActivation = null;
             if (_started)
             {
                 _platformWindow.KeyDown -= OnKeyDown;
@@ -188,8 +191,8 @@ public sealed class InputManager
                 _platformWindow.MouseUp -= OnMouseUp;
                 _platformWindow.Scroll -= OnScroll;
                 _platformWindow.FocusChanged -= OnFocusChanged;
-                _uiManager.CurrentSceneChanged -= OnCurrentSceneChanged;
-                _uiManager.PointerCursorChanged -= OnPointerCursorChanged;
+                _windows.InputWindowChanged -= OnInputWindowChanged;
+                _windows.PointerCursorChanged -= OnPointerCursorChanged;
             }
 
             ReleasePointerCore();
@@ -205,8 +208,7 @@ public sealed class InputManager
         _router.BeginInputEvent();
         _router.RecordPress(source, args.Modifiers);
         var topologyVersion = _uiTopologyVersion;
-        var handled = _uiManager.CurrentScene is not null
-                      && _uiManager.ProcessKeyDown(args.Key, args.Modifiers, args.IsRepeat);
+        var handled = _windows.Hosts(_ui.Surface) && _windows.ProcessKeyDown(args.Key, args.Modifiers, args.IsRepeat);
         _router.RoutePress(source, args.IsRepeat || handled || topologyVersion != _uiTopologyVersion);
         _router.EndInputEvent();
     }
@@ -216,16 +218,16 @@ public sealed class InputManager
         var source = InputSource.FromKey(args.Key);
         _router.BeginInputEvent();
         _router.RecordRelease(source, args.Modifiers);
-        if (_uiManager.CurrentScene is not null)
-            _ = _uiManager.ProcessKeyUp(args.Key, args.Modifiers, args.IsRepeat);
+        if (_windows.Hosts(_ui.Surface))
+            _ = _windows.ProcessKeyUp(args.Key, args.Modifiers, args.IsRepeat);
         _router.RouteRelease(source);
         _router.EndInputEvent();
     }
 
     private void OnTextInput(PlatformWindow window, string text)
     {
-        if (_uiManager.CurrentScene is not null)
-            _uiManager.ProcessTextInput(text);
+        if (_windows.Hosts(_ui.Surface))
+            _windows.ProcessTextInput(text);
     }
 
     private void OnMouseMove(PlatformWindow window, MouseMoveEventArgs args)
@@ -310,28 +312,51 @@ public sealed class InputManager
             ReleasePointerCore();
         }
 
-        if (_uiManager.CurrentScene is not null)
-            _uiManager.ProcessFocusChanged(focused);
+        if (_windows.Hosts(_ui.Surface))
+            _windows.ProcessFocusChanged(focused);
 
         ApplyPointerCursor();
     }
 
-    private void OnCurrentSceneChanged(GameUIScene? oldScene, GameUIScene? newScene)
+    private void OnInputWindowChanged(Window? previous, Window? current)
     {
-        _router.BeginInputEvent();
-        _router.NotifyUiTopologyChanged(oldScene?.InputContext);
-        var topologyVersion = ++_uiTopologyVersion;
-        var oldActivation = _sceneActivation;
-        _sceneActivation = null;
-        oldActivation?.Dispose();
-
-        if (topologyVersion == _uiTopologyVersion && newScene is not null)
+        if (!_windows.Hosts(_ui.Surface))
         {
-            var activation = ActivateContext(newScene.InputContext);
-            if (topologyVersion == _uiTopologyVersion)
-                _sceneActivation = activation;
-            else
-                activation.Dispose();
+            if (_windowContext is null)
+                return;
+
+            current = null;
+        }
+
+        var context = current switch
+        {
+            null => null,
+            GameMenu menu when ReferenceEquals(menu, _ui.CurrentMenu) => menu.InputContext,
+            _ => BuiltinInputContexts.Ui
+        };
+        _router.BeginInputEvent();
+        _router.NotifyUiTopologyChanged(_windowContext);
+        var topologyVersion = ++_uiTopologyVersion;
+        if (!ReferenceEquals(context, _windowContext))
+        {
+            var oldActivation = _windowActivation;
+            _windowActivation = null;
+            _windowContext = null;
+            oldActivation?.Dispose();
+
+            if (topologyVersion == _uiTopologyVersion && context is not null)
+            {
+                var activation = ActivateContext(context);
+                if (topologyVersion == _uiTopologyVersion)
+                {
+                    _windowActivation = activation;
+                    _windowContext = context;
+                }
+                else
+                {
+                    activation.Dispose();
+                }
+            }
         }
 
         if (topologyVersion == _uiTopologyVersion && !_destroying && !_destroyed)
@@ -345,39 +370,40 @@ public sealed class InputManager
 
     private void OnPointerCursorChanged(object? sender, EventArgs args)
     {
-        if (_started && !_destroying && !_destroyed)
+        if (_started && !_destroying && !_destroyed && _windows.Hosts(_ui.Surface))
             ApplyPointerCursor();
     }
 
     private void ApplyPointerCursor()
     {
-        _platformWindow.CursorShape = _started && !_destroying && !_destroyed && _platformWindow.IsFocused
-            ? _uiManager.PointerCursor
+        _platformWindow.CursorShape = _started && !_destroying && !_destroyed &&
+                                      _platformWindow.IsFocused && _windows.Hosts(_ui.Surface)
+            ? _windows.PointerCursor
             : CursorShape.Arrow;
     }
 
+    private bool CanRoutePointer => _windows.Hosts(_ui.Surface) &&
+                                    (!IsPointerCaptured || _windows.InputWindow is not null);
+
     private void SynchronizePointerCursorPosition()
     {
-        if (!_started || _destroying || _destroyed || !_platformWindow.IsFocused)
+        if (!_started || _destroying || _destroyed || !_platformWindow.IsFocused || !CanRoutePointer)
             return;
 
         var position = _platformWindow.MousePosition;
         if (TryGetFramebufferPosition(position.X, position.Y, out var framebufferPosition))
-            _uiManager.SynchronizePointerPosition(framebufferPosition);
+            _windows.SynchronizePointerPosition(framebufferPosition);
     }
 
     private bool TryRoutePointer(
         float x,
         float y,
-        Func<UIManager, Point, bool> route)
+        Func<WindowManager, Point, bool> route)
     {
-        if (_uiManager.CurrentScene is null
-            || !TryGetFramebufferPosition(x, y, out var position))
-        {
+        if (!CanRoutePointer || !TryGetFramebufferPosition(x, y, out var position))
             return false;
-        }
 
-        return route(_uiManager, position);
+        return route(_windows, position);
     }
 
     private bool TryGetFramebufferPosition(float x, float y, out Point position)

@@ -2,7 +2,7 @@ using PanguEngine.Windowing;
 
 namespace PanguEngine.UI;
 
-public partial class UIScene
+public partial class Window
 {
     private UIElement? _pointerCursorTarget;
     private IDisposable? _pointerCursorSubscription;
@@ -17,7 +17,7 @@ public partial class UIScene
     internal void SynchronizePointerPosition(Point position)
     {
         VerifyOwnerThread();
-        if (!IsSceneActive())
+        if (!IsWindowActive())
             return;
         if (_isRoutingInput)
         {
@@ -40,7 +40,8 @@ public partial class UIScene
             {
                 _pointerCursorSubscription?.Dispose();
                 _pointerCursorTarget = target;
-                _pointerCursorSubscription = target?.Subscribe(UIElement.CursorProperty, (_, _) => RefreshPointerCursor());
+                _pointerCursorSubscription =
+                    target?.Subscribe(UIElement.CursorProperty, (_, _) => RefreshPointerCursor());
             }
 
             var cursor = target?.Cursor ?? CursorShape.Arrow;
@@ -53,7 +54,7 @@ public partial class UIScene
 
     private UIElement? GetPointerCursorTarget()
     {
-        if (!IsSceneActive() || !_hasPointerPosition || _hoverPath.Count == 0)
+        if (!IsWindowActive() || !_hasPointerPosition || _hoverPath.Count == 0)
             return null;
 
         var target = _hoverPath[^1].Node;
@@ -76,7 +77,7 @@ public partial class UIScene
             if (_pendingPointerPosition is { } position)
             {
                 _pendingPointerPosition = null;
-                if (IsSceneActive())
+                if (IsWindowActive())
                     UpdateHover(UpdatePointerPosition(position));
             }
 

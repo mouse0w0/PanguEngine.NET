@@ -73,13 +73,13 @@ public sealed class TabInfrastructureTests
         sourceParent.Add(child);
         sourceParent.Removed.Clear();
 
-        var scene = new UIScene();
-        scene.Root = child;
+        var scene = new Window();
+        scene.Content = child;
 
         Assert.Equal(new UIElement[] { child }, sourceParent.Removed);
         Assert.Null(sourceParent.RemovedParentAtCallback);
         Assert.Null(child.Parent);
-        Assert.Same(scene, child.Scene);
+        Assert.Same(scene, child.Window);
     }
 
     [Fact]
@@ -89,18 +89,18 @@ public sealed class TabInfrastructureTests
         var root = new Canvas();
         var node = Place(root, new NoBaseControl { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
         Assert.True(node.Focus());
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(node.IsFocused);
         Assert.True(node.IsPressed);
 
         node.Visibility = Visibility.Hidden;
 
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.False(node.IsFocused);
         Assert.False(node.IsHovered);
         Assert.False(node.IsPressed);

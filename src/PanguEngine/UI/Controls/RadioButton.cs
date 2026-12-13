@@ -98,30 +98,30 @@ public abstract class RadioButton : ContentControl
     /// <inheritdoc />
     protected override void OnPointerPressed(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerPressed(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerReleased(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerReleased(eventArgs);
         if (!eventArgs.Handled && eventArgs.Button == MouseButton.Left &&
-            ReferenceEquals(Scene, scene))
+            ReferenceEquals(Window, window))
             eventArgs.Handled = true;
     }
 
     /// <inheritdoc />
     protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
     {
-        var scene = Scene;
+        var window = Window;
         base.OnPointerClicked(eventArgs);
         if (eventArgs.Handled || eventArgs.Button != MouseButton.Left ||
-            !ReferenceEquals(Scene, scene))
+            !ReferenceEquals(Window, window))
             return;
         eventArgs.Handled = true;
         SelectFromInput();
@@ -135,6 +135,7 @@ public abstract class RadioButton : ContentControl
             base.OnKeyDown(eventArgs);
             return;
         }
+
         var eligible = IsFocused && Focusable;
         var activateEnter = eligible && !eventArgs.IsRepeat && !_enterKeyDown;
         if (eligible && !eventArgs.IsRepeat)
@@ -180,6 +181,7 @@ public abstract class RadioButton : ContentControl
             base.OnKeyUp(eventArgs);
             return;
         }
+
         if (eventArgs.Key == Key.Enter)
         {
             _enterKeyDown = false;
@@ -188,11 +190,13 @@ public abstract class RadioButton : ContentControl
                 eventArgs.Handled = true;
             return;
         }
+
         if (eventArgs.Key != Key.Space)
         {
             base.OnKeyUp(eventArgs);
             return;
         }
+
         var activate = false;
         try
         {
@@ -207,6 +211,7 @@ public abstract class RadioButton : ContentControl
         {
             SetSpaceKeyDown(false);
         }
+
         if (activate && IsFocused && Focusable)
             SelectFromInput();
     }
@@ -219,7 +224,7 @@ public abstract class RadioButton : ContentControl
         base.OnLostFocus(eventArgs);
     }
 
-    internal void VerifyGroupAccess() => Scene?.VerifyTreeMutationState();
+    internal void VerifyGroupAccess() => Window?.VerifyTreeMutationState();
     internal void CommitChecked(bool value) => _isChecked = value;
     internal void RefreshCheckedPseudoClass() => SetPseudoClass(PseudoClass.Checked, IsChecked);
 
@@ -239,9 +244,9 @@ public abstract class RadioButton : ContentControl
     {
         if (ContentRoot is not { Visibility: not Visibility.Collapsed })
             return 0;
-        var scene = Scene;
-        return scene?.UseLayoutRounding ?? true
-            ? LayoutHelper.RoundLayoutValue(Spacing, scene?.Scale ?? 1)
+        var window = Window;
+        return window?.UseLayoutRounding ?? true
+            ? LayoutHelper.RoundLayoutValue(Spacing, window?.Scale ?? 1)
             : Spacing;
     }
 
@@ -356,7 +361,7 @@ public sealed class RadioButton<T> : RadioButton
         var group = _group;
         if (group is null || _value is null)
             return false;
-        var scene = Scene;
+        var window = Window;
         var members = group.GetMembersSnapshot();
         var current = Array.IndexOf(members, this);
         for (var offset = 1; offset < members.Length; offset++)
@@ -364,10 +369,10 @@ public sealed class RadioButton<T> : RadioButton
             var index = (current + direction * offset + members.Length) % members.Length;
             var candidate = members[index];
             if (!ReferenceEquals(candidate.Group, group) || candidate.Value is null ||
-                !ReferenceEquals(candidate.Scene, scene) || !candidate.Focus())
+                !ReferenceEquals(candidate.Window, window) || !candidate.Focus())
                 continue;
             if (ReferenceEquals(_group, group) && ReferenceEquals(candidate.Group, group) &&
-                ReferenceEquals(candidate.Scene, scene) && candidate.IsFocused && candidate.Focusable &&
+                ReferenceEquals(candidate.Window, window) && candidate.IsFocused && candidate.Focusable &&
                 candidate.Value is not null)
                 group.Select(candidate);
             return true;

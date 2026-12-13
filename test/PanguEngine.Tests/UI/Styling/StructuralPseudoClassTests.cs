@@ -300,7 +300,7 @@ public sealed class StructuralPseudoClassTests
     {
         var node = new Panel();
         node.Classes.Add("row");
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .row:nth-child(odd) { opacity: 0.4; }

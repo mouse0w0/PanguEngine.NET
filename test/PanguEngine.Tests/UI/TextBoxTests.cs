@@ -20,7 +20,7 @@ public sealed class TextBoxTests
         var root = new Panel();
         var textBox = new TextBox { Text = "Hello" };
         root.Children.Add(textBox);
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
+        var scene = new GameMenu(root) { UseLayoutRounding = false };
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 200), 0);
@@ -91,9 +91,9 @@ public sealed class TextBoxTests
         var handled = new List<bool>();
         textBox.TextInput += (_, args) => handled.Add(args.Handled);
 
-        manager.ProcessTextInput("ab\tcd\r\nlater");
+        manager.Windows.ProcessTextInput("ab\tcd\r\nlater");
         textBox.IsReadOnly = true;
-        manager.ProcessTextInput("ignored");
+        manager.Windows.ProcessTextInput("ignored");
 
         Assert.Equal("ab cd", textBox.Text);
         Assert.Equal([false, false], handled);
@@ -107,30 +107,31 @@ public sealed class TextBoxTests
         var (manager, scene, textBox) = OpenTextBox("one two");
         Assert.True(textBox.Focus());
         var rootKeys = new List<Key>();
-        scene.Root!.KeyDown += (_, args) => rootKeys.Add(args.Key);
+        scene.Content!.KeyDown += (_, args) => rootKeys.Add(args.Key);
 
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Shift);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.Shift, false);
         Assert.Equal(0, textBox.CaretIndex);
         Assert.Equal(7, textBox.SelectionLength);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         Assert.Equal(7, textBox.CaretIndex);
         Assert.Equal(0, textBox.SelectionLength);
-        manager.ProcessKeyDown(Key.A, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.A, KeyModifiers.Control, false);
         Assert.Equal(7, textBox.SelectionLength);
-        manager.ProcessKeyDown(Key.Left, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
         Assert.Equal(0, textBox.CaretIndex);
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Right, KeyModifiers.Control, false);
         Assert.Equal(4, textBox.CaretIndex);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.Shift, false);
         Assert.Equal("two", textBox.SelectedText);
-        manager.ProcessKeyDown(Key.Backspace, KeyModifiers.None, isRepeat: true);
+        windows.ProcessKeyDown(Key.Backspace, KeyModifiers.None, isRepeat: true);
         Assert.Equal("one ", textBox.Text);
-        manager.ProcessKeyDown(Key.Z, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Z, KeyModifiers.Control, false);
         Assert.Equal("one two", textBox.Text);
-        manager.ProcessKeyDown(Key.Y, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Y, KeyModifiers.Control, false);
         Assert.Equal("one ", textBox.Text);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Tab, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Tab, KeyModifiers.None, false);
 
         Assert.Equal([Key.Enter, Key.Tab], rootKeys);
     }
@@ -144,9 +145,9 @@ public sealed class TextBoxTests
         textBox.Select(textBox.Text.Length, 0);
         var rootKeys = new List<Key>();
         textBox.KeyDown += (_, args) => args.Handled = true;
-        scene.Root!.KeyDown += (_, args) => rootKeys.Add(args.Key);
+        scene.Content!.KeyDown += (_, args) => rootKeys.Add(args.Key);
 
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
 
         Assert.Equal(0, textBox.CaretIndex);
         Assert.Empty(rootKeys);
@@ -159,41 +160,42 @@ public sealed class TextBoxTests
         var (manager, scene, textBox) = OpenTextBox("one two");
         Assert.True(textBox.Focus());
         var rootKeys = new List<Key>();
-        scene.Root!.KeyDown += (_, args) => rootKeys.Add(args.Key);
+        scene.Content!.KeyDown += (_, args) => rootKeys.Add(args.Key);
 
-        manager.ProcessKeyDown(Key.Backspace, KeyModifiers.Shift);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Backspace, KeyModifiers.Shift, false);
         Assert.Equal("one two", textBox.Text);
         Assert.Equal([Key.Backspace], rootKeys);
 
-        manager.ProcessKeyDown(Key.Left, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Left, KeyModifiers.Shift, false);
         Assert.Equal("o", textBox.SelectedText);
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Right, KeyModifiers.Shift, false);
         Assert.Equal(0, textBox.SelectionLength);
-        manager.ProcessKeyDown(Key.Left, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Left, KeyModifiers.Control, false);
         Assert.Equal(4, textBox.CaretIndex);
-        manager.ProcessKeyDown(Key.Left, KeyModifiers.Control | KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Left, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal("one ", textBox.SelectedText);
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.Control | KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Right, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal(0, textBox.SelectionLength);
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.Equal(5, textBox.CaretIndex);
 
         textBox.Select(0, 0);
-        manager.ProcessKeyDown(Key.Delete, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Delete, KeyModifiers.None, false);
         Assert.Equal("ne two", textBox.Text);
         textBox.Undo();
         Assert.Equal("one two", textBox.Text);
 
         textBox.Select(textBox.Text.Length, 0);
-        manager.ProcessKeyDown(Key.Backspace, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Backspace, KeyModifiers.Control, false);
         Assert.Equal("one ", textBox.Text);
         textBox.Undo();
         textBox.Select(0, 0);
-        manager.ProcessKeyDown(Key.Delete, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Delete, KeyModifiers.Control, false);
         Assert.Equal("two", textBox.Text);
-        manager.ProcessKeyDown(Key.Z, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Z, KeyModifiers.Control, false);
         Assert.Equal("one two", textBox.Text);
-        manager.ProcessKeyDown(Key.Z, KeyModifiers.Control | KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Z, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal("two", textBox.Text);
     }
 
@@ -204,11 +206,12 @@ public sealed class TextBoxTests
         var (manager, scene, textBox) = OpenTextBox("value");
         Assert.True(textBox.Focus());
         var rootKeys = new List<Key>();
-        scene.Root!.KeyDown += (_, args) => rootKeys.Add(args.Key);
+        scene.Content!.KeyDown += (_, args) => rootKeys.Add(args.Key);
 
-        manager.ProcessKeyDown(Key.A, KeyModifiers.Control | KeyModifiers.Alt);
-        manager.ProcessKeyDown(Key.A, KeyModifiers.Control | KeyModifiers.Super);
-        manager.ProcessKeyDown(Key.Backspace, KeyModifiers.Alt);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.A, KeyModifiers.Control | KeyModifiers.Alt, false);
+        windows.ProcessKeyDown(Key.A, KeyModifiers.Control | KeyModifiers.Super, false);
+        windows.ProcessKeyDown(Key.Backspace, KeyModifiers.Alt, false);
 
         Assert.Equal("value", textBox.Text);
         Assert.Equal(0, textBox.SelectionLength);
@@ -287,7 +290,7 @@ public sealed class TextBoxTests
         using var context = new TextTestContext();
         var (manager, _, textBox) = OpenTextBox("a");
         Assert.True(textBox.Focus());
-        manager.ProcessTextInput("b");
+        manager.Windows.ProcessTextInput("b");
         Assert.True(textBox.CanUndo);
 
         textBox.Text = textBox.Text;
@@ -306,7 +309,7 @@ public sealed class TextBoxTests
         var (manager, _, _) = OpenTextBox(textBox: textBox);
         Assert.True(textBox.Focus());
 
-        manager.ProcessTextInput("x");
+        manager.Windows.ProcessTextInput("x");
 
         Assert.Equal("boundx", textBox.Text);
         Assert.Equal("bound", source.Content);
@@ -330,7 +333,7 @@ public sealed class TextBoxTests
                 throw expected;
         };
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.ProcessTextInput("b"));
+        var actual = Assert.Throws<InvalidOperationException>(() => manager.Windows.ProcessTextInput("b"));
 
         Assert.Same(expected, actual);
         Assert.Equal("ab", textBox.Text);
@@ -367,7 +370,7 @@ public sealed class TextBoxTests
         Assert.True(textBox.Focus());
         source.ThrowOnSet = true;
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.ProcessTextInput("b"));
+        var actual = Assert.Throws<InvalidOperationException>(() => manager.Windows.ProcessTextInput("b"));
 
         Assert.Same(expected, actual);
         Assert.Equal("ab", textBox.Text);
@@ -403,9 +406,10 @@ public sealed class TextBoxTests
         var (manager, scene, textBox) = OpenTextBox("A\U0001F600B");
         var text = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
 
-        manager.ProcessPointerPressed(text.Origin, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerMoved(new Point(text.Origin.X + text.Layout.Width + 20, text.Origin.Y));
-        manager.ProcessPointerReleased(new Point(text.Origin.X + text.Layout.Width + 20, text.Origin.Y),
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(text.Origin, MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerMoved(new Point(text.Origin.X + text.Layout.Width + 20, text.Origin.Y));
+        windows.ProcessPointerReleased(new Point(text.Origin.X + text.Layout.Width + 20, text.Origin.Y),
             MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(0, textBox.SelectionStart);
@@ -414,9 +418,9 @@ public sealed class TextBoxTests
         textBox.Focusable = false;
         scene.ClearFocus();
         textBox.ClearSelection();
-        manager.ProcessPointerPressed(text.Origin, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerMoved(new Point(text.Origin.X + text.Layout.Width, text.Origin.Y));
-        manager.ProcessPointerReleased(new Point(text.Origin.X + text.Layout.Width, text.Origin.Y), MouseButton.Left,
+        windows.ProcessPointerPressed(text.Origin, MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerMoved(new Point(text.Origin.X + text.Layout.Width, text.Origin.Y));
+        windows.ProcessPointerReleased(new Point(text.Origin.X + text.Layout.Width, text.Origin.Y), MouseButton.Left,
             KeyModifiers.None);
         Assert.Equal(0, textBox.SelectionLength);
     }
@@ -429,7 +433,7 @@ public sealed class TextBoxTests
         var innerClicks = 0;
         var ancestorClicks = 0;
         textBox.PointerClicked += (_, _) => innerClicks++;
-        scene.Root!.PointerClicked += (_, _) => ancestorClicks++;
+        scene.Content!.PointerClicked += (_, _) => ancestorClicks++;
         Assert.True(textBox.Focus());
         textBox.Select(1, 0);
         var text = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
@@ -441,8 +445,8 @@ public sealed class TextBoxTests
             text.Origin.X + secondProjectedSpace.X + secondProjectedSpace.XAdvance / 2,
             text.Origin.Y + text.Layout.Height / 2);
 
-        manager.ProcessPointerPressed(pointer, MouseButton.Left, KeyModifiers.Shift);
-        manager.ProcessPointerReleased(pointer, MouseButton.Left, KeyModifiers.Shift);
+        manager.Windows.ProcessPointerPressed(pointer, MouseButton.Left, KeyModifiers.Shift);
+        manager.Windows.ProcessPointerReleased(pointer, MouseButton.Left, KeyModifiers.Shift);
 
         Assert.Equal(1, textBox.SelectionStart);
         Assert.Equal(3, textBox.CaretIndex);
@@ -459,11 +463,11 @@ public sealed class TextBoxTests
         var pointer = new Point(
             textBox.ContentBounds.X,
             textBox.ContentBounds.Y + textBox.ContentBounds.Height / 2);
-        manager.ProcessPointerPressed(pointer, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(pointer, MouseButton.Left, KeyModifiers.None);
         textBox.Select(1, 0);
 
-        manager.ProcessTextInput("\U0001F600");
-        manager.ProcessPointerMoved(new Point(pointer.X + 20, pointer.Y));
+        manager.Windows.ProcessTextInput("\U0001F600");
+        manager.Windows.ProcessPointerMoved(new Point(pointer.X + 20, pointer.Y));
 
         Assert.False(textBox.IsArrangeValid);
         Assert.Equal("a\U0001F600b", textBox.Text);
@@ -493,8 +497,8 @@ public sealed class TextBoxTests
         var leftOfContent = new Point(
             textBox.ContentBounds.X - 1,
             textBox.ContentBounds.Y + textBox.ContentBounds.Height / 2);
-        manager.ProcessPointerPressed(leftOfContent, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(leftOfContent, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(leftOfContent, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(leftOfContent, MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, textBox.CaretIndex);
         text = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
         Assert.Equal(textBox.ContentBounds.X, text.Origin.X, 12);
@@ -508,7 +512,7 @@ public sealed class TextBoxTests
         textBox.Placeholder = "hint";
         manager.UpdateFrame(new Size(240, 80), 0);
         Assert.True(textBox.Focus());
-        scene.Root!.UpdateStyles();
+        scene.Content!.UpdateStyles();
 
         var commands = scene.CreateDrawCommandList().ToArray();
         var placeholderIndex = Array.FindIndex(commands, command =>
@@ -526,11 +530,11 @@ public sealed class TextBoxTests
         using var context = new TextTestContext();
         var (manager, scene, textBox) = OpenTextBox();
         Assert.True(textBox.Focus());
-        manager.ProcessTextInput("a");
+        manager.Windows.ProcessTextInput("a");
         scene.ClearFocus();
         manager.UpdateFrame(new Size(240, 80), 0);
         Assert.True(textBox.Focus());
-        manager.ProcessTextInput("b");
+        manager.Windows.ProcessTextInput("b");
 
         textBox.Undo();
 
@@ -546,7 +550,7 @@ public sealed class TextBoxTests
             command => command.Color == textBox.SelectionBackgroundColor);
     }
 
-    private static (UIManager Manager, GameUIScene Scene, TextBox TextBox) OpenTextBox(
+    private static (UIManager Manager, GameMenu Menu, TextBox TextBox) OpenTextBox(
         string text = "",
         TextBox? textBox = null)
     {
@@ -556,7 +560,7 @@ public sealed class TextBoxTests
         textBox.Width = 200;
         textBox.Height = 40;
         root.Children.Add(textBox);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(240, 80), 0);
         return (manager, scene, textBox);

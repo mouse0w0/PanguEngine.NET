@@ -68,7 +68,7 @@ public sealed class UIElementLayoutTests
     public void ScaleChangeRecomputesLayoutAfterRecursiveInvalidation()
     {
         var node = new TestNode { CoreDesiredSize = new Size(10.1, 5.1) };
-        var scene = new UIScene(node) { Scale = 1 };
+        var scene = new Window(node) { Scale = 1 };
 
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
@@ -87,7 +87,7 @@ public sealed class UIElementLayoutTests
         {
             CoreDesiredSize = new Size(10.1, 5.1)
         };
-        var scene = new UIScene(node) { Scale = 1, UseLayoutRounding = false };
+        var scene = new Window(node) { Scale = 1, UseLayoutRounding = false };
 
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
@@ -125,7 +125,7 @@ public sealed class UIElementLayoutTests
             VerticalAlignment = VerticalAlignment.Top,
             CoreDesiredSize = new Size(10.25, 5.25)
         };
-        _ = new UIScene(node) { UseLayoutRounding = false };
+        _ = new Window(node) { UseLayoutRounding = false };
 
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0.5, 1.5, 100, 100));
@@ -144,7 +144,7 @@ public sealed class UIElementLayoutTests
             VerticalAlignment = VerticalAlignment.Top,
             CoreDesiredSize = new Size(10.1, 5.1)
         };
-        _ = new UIScene(node) { Scale = 1.25 };
+        _ = new Window(node) { Scale = 1.25 };
 
         node.Measure(new Size(20, 20));
         node.Arrange(new Rect(0, 0, 20, 20));
@@ -167,7 +167,7 @@ public sealed class UIElementLayoutTests
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top
         };
-        _ = new UIScene(node) { Scale = 2 };
+        _ = new Window(node) { Scale = 2 };
         node.Measure(new Size(10, 10));
 
         node.Arrange(new Rect(0.25, -0.25, 10, 10));
@@ -180,7 +180,7 @@ public sealed class UIElementLayoutTests
     public void ArrangeRejectsMeasureInvalidatedByScaleChange()
     {
         var node = new TestNode { CoreDesiredSize = new Size(10.1, 5.1) };
-        var scene = new UIScene(node) { Scale = 1 };
+        var scene = new Window(node) { Scale = 1 };
         node.Measure(new Size(100, 100));
         scene.Scale = 2;
 
@@ -198,7 +198,7 @@ public sealed class UIElementLayoutTests
     public void CollapsedLayoutRevalidatesAfterScaleChangeWithoutCallingCore()
     {
         var node = new TestNode { Visibility = Visibility.Collapsed };
-        var scene = new UIScene(node) { Scale = 1 };
+        var scene = new Window(node) { Scale = 1 };
 
         node.Measure(new Size(100, 100));
         node.Arrange(new Rect(0, 0, 100, 100));
@@ -693,9 +693,9 @@ public sealed class UIElementLayoutTests
     public void ActiveVisibilityMutationRejectsWrongThreadWithoutPartialState()
     {
         var node = new TestNode { CoreDesiredSize = new Size(10, 10) };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         ValidateLayout(node);
-        scene.Open();
+        scene.Show();
 
         var setterError = RunOnBackgroundThread(() =>
             Record.Exception(() => node.Visibility = Visibility.Hidden));
@@ -766,9 +766,9 @@ public sealed class UIElementLayoutTests
     public void ActiveNodesRejectWrongThreadLayoutMutationWithoutPartialState()
     {
         var node = new TestNode { Width = 10, CoreDesiredSize = new Size(5, 5) };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         ValidateLayout(node);
-        scene.Open();
+        scene.Show();
 
         var setError = RunOnBackgroundThread(() =>
             Record.Exception(() => node.Width = 20));
@@ -826,7 +826,7 @@ public sealed class UIElementLayoutTests
     public void BindingRechecksLayoutAccessAfterInitialSourceEvaluation()
     {
         var node = new TestNode { Width = 10, CoreDesiredSize = new Size(5, 5) };
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         ValidateLayout(node);
         using var evaluated = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -857,7 +857,7 @@ public sealed class UIElementLayoutTests
         evaluated.Wait();
         try
         {
-            scene.Open();
+            scene.Show();
         }
         finally
         {
@@ -870,7 +870,7 @@ public sealed class UIElementLayoutTests
         Assert.False(node.IsBound(UIElement.WidthProperty));
         Assert.True(node.IsMeasureValid);
         Assert.True(node.IsArrangeValid);
-        Assert.Same(scene, node.Scene);
+        Assert.Same(scene, node.Window);
         scene.Close();
     }
 

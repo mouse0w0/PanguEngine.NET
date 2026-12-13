@@ -102,9 +102,9 @@ public sealed class CssBindingTests
                                      """);
         var root = new Panel();
         root.Children.Add(node);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([sheet]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         var afterInitial = CountingNode.Conversions;
         Assert.True(afterInitial > 0);
@@ -112,17 +112,17 @@ public sealed class CssBindingTests
         node.Classes.Add("primary");
         node.StyleId = "save";
         node.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(afterInitial, CountingNode.Conversions);
         Assert.Equal(3d, node.GetValue(CountingNode.ValueProperty));
 
         var second = new CountingNode();
         root.Children.Add(second);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(1d, second.GetValue(CountingNode.ValueProperty));
         Assert.Equal(afterInitial, CountingNode.Conversions);
-        Assert.Same(scene, second.Scene);
+        Assert.Same(scene, second.Window);
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public sealed class CssBindingTests
     public void UnqualifiedClassIdAndStateRulesRefreshOnChanges()
     {
         var node = new Panel();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .danger { opacity: 0.25; }
@@ -217,20 +217,20 @@ public sealed class CssBindingTests
         Assert.Empty(node.GetStyleValueSources(Region.BackgroundProperty));
 
         node.Classes.Add("danger");
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(0.25, node.Opacity);
 
         node.StyleId = "save";
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(0.6, node.Opacity);
 
         node.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(new SolidColorBrush(4, 4, 4), node.Background);
         Assert.Equal(0.6, node.Opacity);
 
         node.StyleId = null;
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         Assert.Equal(0.25, node.Opacity);
     }
 
@@ -300,14 +300,14 @@ public sealed class CssBindingTests
     public void StyleSheetApplicationFailureLeavesPreviousValueAndNewSources()
     {
         var button = new Button();
-        var scene = new UIScene(button);
-        scene.Root!.UpdateStyles();
+        var scene = new Window(button);
+        button.UpdateStyles();
         var original = button.Background;
         Assert.Equal(new SolidColorBrush(48, 54, 62), original);
 
         var previous = scene.StyleResolver;
         scene.SetStyleSheets([StyleSheet.Parse("Button { background: nope; }")]);
-        var error = Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+        var error = Assert.Throws<StyleParseException>(button.UpdateStyles);
 
         Assert.Equal(StyleParseError.InvalidValue, error.Error);
         Assert.NotSame(previous, scene.StyleResolver);
@@ -316,7 +316,7 @@ public sealed class CssBindingTests
 
         var goodSheet = StyleSheet.Parse("Button { background: #010203; }");
         scene.SetStyleSheets([goodSheet]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Same(goodSheet, Assert.Single(scene.StyleSheets));
         Assert.Equal(new SolidColorBrush(1, 2, 3), button.Background);
@@ -341,11 +341,11 @@ public sealed class CssBindingTests
     public void PropertyWithoutCssDefinitionIsIgnoredDuringStyleSheetApplication()
     {
         var button = new Button();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         var sheet = StyleSheet.Parse("Button { focusable: false; opacity: 0.6; }");
 
         scene.SetStyleSheets([sheet]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Same(sheet, Assert.Single(scene.StyleSheets));
         Assert.True(button.Focusable);
@@ -356,15 +356,15 @@ public sealed class CssBindingTests
     [Fact]
     public void ValueAndSourceQueriesDuringFirstBindingDoNotResolveRecursively()
     {
-        var scene = new UIScene();
+        var scene = new Window();
         scene.SetStyleSheets([StyleSheet.Parse("SourceQueryNode { query-value: 2; }")]);
         var node = new SourceQueryNode();
         SourceQueryNode.Current = node;
         SourceQueryNode.Conversions = 0;
         try
         {
-            scene.Root = node;
-            scene.Root!.UpdateStyles();
+            scene.Content = node;
+            node.UpdateStyles();
 
             Assert.Equal(1, SourceQueryNode.Conversions);
             Assert.Empty(node.SourceDuringBinding!);
@@ -384,21 +384,21 @@ public sealed class CssBindingTests
         var sheet = StyleSheet.Parse("CountingNode { counted-value: abc; }");
         var firstNode = new CountingNode();
         var secondNode = new CountingNode();
-        var first = new UIScene(firstNode);
-        var second = new UIScene(secondNode);
+        var first = new Window(firstNode);
+        var second = new Window(secondNode);
         CountingNode.Conversions = 0;
 
         first.SetStyleSheets([sheet]);
         second.SetStyleSheets([sheet]);
-        first.Root!.UpdateStyles();
-        second.Root!.UpdateStyles();
+        firstNode.UpdateStyles();
+        secondNode.UpdateStyles();
 
         Assert.Equal(2, CountingNode.Conversions);
         Assert.NotSame(first.StyleResolver, second.StyleResolver);
         Assert.Equal(3d, firstNode.GetValue(CountingNode.ValueProperty));
         Assert.Equal(3d, secondNode.GetValue(CountingNode.ValueProperty));
         first.SetStyleSheets([]);
-        first.Root!.UpdateStyles();
+        firstNode.UpdateStyles();
         Assert.Equal(0d, firstNode.GetValue(CountingNode.ValueProperty));
         Assert.Equal(3d, secondNode.GetValue(CountingNode.ValueProperty));
         Assert.Same(sheet, Assert.Single(second.StyleSheets));
@@ -410,9 +410,9 @@ public sealed class CssBindingTests
     public void ValueAndSourceQueriesDuringReplacementReadCommittedState(bool localOverride)
     {
         var node = new SourceQueryNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse("SourceQueryNode { opacity: 0.3; }", "old.css")]);
-        scene.Root!.UpdateStyles();
+        node.UpdateStyles();
         if (localOverride)
             node.Opacity = 0.8;
         var previousSource = node.GetStyleValueSources(UIElement.OpacityProperty);
@@ -424,7 +424,7 @@ public sealed class CssBindingTests
                 StyleSheet.Parse(
                     "SourceQueryNode { query-value: 2; opacity: 0.6; }", "new.css")
             ]);
-            scene.Root!.UpdateStyles();
+            node.UpdateStyles();
 
             Assert.NotEmpty(previousSource);
             Assert.NotNull(node.SourceDuringBinding);
@@ -445,15 +445,15 @@ public sealed class CssBindingTests
     [Fact]
     public void ConverterStateChangesKeepStylesPending()
     {
-        var scene = new UIScene();
+        var scene = new Window();
         scene.SetStyleSheets([StyleSheet.Parse("PseudoMutationNode { mutating-value: 2; }")]);
         var node = new PseudoMutationNode();
         PseudoMutationNode.Current = node;
         PseudoMutationNode.Conversions = 0;
         try
         {
-            scene.Root = node;
-            scene.Root!.UpdateStyles();
+            scene.Content = node;
+            node.UpdateStyles();
 
             Assert.False(node.IsEnabled);
             Assert.True(node.HasPseudoClass(PseudoClass.Disabled));
@@ -461,7 +461,7 @@ public sealed class CssBindingTests
             Assert.False(node.IsStyleSubtreeValid);
             Assert.Equal(2d, node.GetValue(PseudoMutationNode.ValueProperty));
 
-            scene.Root!.UpdateStyles();
+            node.UpdateStyles();
 
             Assert.True(node.IsStyleSubtreeValid);
             Assert.Equal(1, PseudoMutationNode.Conversions);
@@ -477,7 +477,7 @@ public sealed class CssBindingTests
     [InlineData(true)]
     public void SiblingQueriesDuringApplicationPreserveNotificationsAndRestoreGuards(bool failAfterQuery)
     {
-        var scene = new UIScene();
+        var scene = new Window();
         var readerRule = failAfterQuery
             ? "SourceQueryNode { query-value: 2; width: bad; }"
             : "SourceQueryNode { query-value: 2; }";
@@ -498,11 +498,11 @@ public sealed class CssBindingTests
         SourceQueryNode.Conversions = 0;
         try
         {
-            scene.Root = root;
+            scene.Content = root;
             if (failAfterQuery)
-                Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+                Assert.Throws<StyleParseException>(root.UpdateStyles);
             else
-                scene.Root!.UpdateStyles();
+                root.UpdateStyles();
 
             Assert.Equal(1, SourceQueryNode.Conversions);
             Assert.NotNull(reader.SourceDuringBinding);
@@ -512,7 +512,7 @@ public sealed class CssBindingTests
             {
                 Assert.Empty(changes);
                 scene.SetStyleSheets([]);
-                scene.Root!.UpdateStyles();
+                root.UpdateStyles();
                 Assert.Equal(1d, sibling.Opacity);
             }
             else

@@ -305,7 +305,7 @@ public sealed partial class ScrollBar
 
     private bool IsInteractionAvailable()
     {
-        if (Scene is null)
+        if (Window is null)
             return false;
 
         return _interaction switch

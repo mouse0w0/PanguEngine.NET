@@ -52,7 +52,7 @@ public abstract partial class UIElement
             {
                 node.SetPseudoClass(PseudoClass.Disabled, !node.IsEnabled);
                 if (!newValue)
-                    node.Scene?.CommitAndNotifyInputStateAfterNodeUnavailable(node);
+                    node.Window?.CommitAndNotifyInputStateAfterNodeUnavailable(node);
             });
 
     /// <summary>
@@ -151,7 +151,7 @@ public abstract partial class UIElement
     /// This event bubbles from the original pressed target after input state has been cleared.
     /// Each canceled button reports the last known pointer position and no key modifiers.
     /// Cancellation does not produce a release or click and does not require reverting interaction results.
-    /// Scene closure and element unavailability use lifecycle cleanup without raising this event.
+    /// Window closure cancels outstanding presses that still have a valid target.
     /// </remarks>
     public event EventHandler<PointerButtonEventArgs>? PointerCanceled;
 
@@ -196,38 +196,36 @@ public abstract partial class UIElement
     /// <returns>Whether the focus request was accepted.</returns>
     /// <remarks>Notification callbacks may make the resolved target unavailable before this method returns.</remarks>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when a focus transition is already notifying, or in Debug builds when the open scene is accessed from outside the host UI thread.
+    /// Thrown when a focus transition is already notifying, or in Debug builds when the open window is accessed from outside the host UI thread.
     /// </exception>
     public bool Focus() =>
-        Scene is not null && Scene.TryFocus(this);
+        Window is not null && Window.TryFocus(this);
 
     /// <summary>Gets the element that receives a direct or pointer focus request for this element.</summary>
     /// <returns>The desired keyboard focus target.</returns>
     /// <remarks>
-    /// The target is resolved once and must satisfy the current scene's focus eligibility rules.
+    /// The target is resolved once and must satisfy the current window's focus eligibility rules.
     /// Overrides must not request focus, dispatch input, or modify the element tree.
     /// </remarks>
     protected internal virtual UIElement GetFocusTarget() => this;
 
     /// <summary>
-    /// Converts a point from scene coordinates to this element's local coordinates.
+    /// Converts a point from window coordinates to this element's local coordinates.
     /// </summary>
-    /// <param name="scenePoint">The point in scene coordinates.</param>
+    /// <param name="windowPoint">The point in window coordinates.</param>
     /// <returns>The point in this element's local coordinates.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when this element does not belong to a UI scene, or in Debug builds when its open scene is accessed from outside the host UI thread.
+    /// Thrown when this element has no window, or in Debug builds when its open window is accessed from outside the host UI thread.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when coordinate accumulation produces a non-finite value.
     /// </exception>
-    public Point SceneToLocal(Point scenePoint)
+    public Point WindowToLocal(Point windowPoint)
     {
-        var scene = Scene;
-        scene?.VerifyTreeAccess();
-        if (scene is null)
-            throw new InvalidOperationException("The UI node does not belong to a UI scene.");
+        var window = Window ?? throw new InvalidOperationException("The UI element does not belong to a window.");
+        window.VerifyTreeAccess();
 
-        var point = scenePoint;
+        var point = windowPoint;
         for (var current = this; current is not null; current = current.Parent)
         {
             point = new Point(
@@ -239,22 +237,20 @@ public abstract partial class UIElement
     }
 
     /// <summary>
-    /// Converts a point from this element's local coordinates to scene coordinates.
+    /// Converts a point from this element's local coordinates to window coordinates.
     /// </summary>
     /// <param name="localPoint">The point in this element's local coordinates.</param>
-    /// <returns>The point in scene coordinates.</returns>
+    /// <returns>The point in window coordinates.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when this element does not belong to a UI scene, or in Debug builds when its open scene is accessed from outside the host UI thread.
+    /// Thrown when this element has no window, or in Debug builds when its open window is accessed from outside the host UI thread.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when coordinate accumulation produces a non-finite value.
     /// </exception>
-    public Point LocalToScene(Point localPoint)
+    public Point LocalToWindow(Point localPoint)
     {
-        var scene = Scene;
-        scene?.VerifyTreeAccess();
-        if (scene is null)
-            throw new InvalidOperationException("The UI node does not belong to a UI scene.");
+        var window = Window ?? throw new InvalidOperationException("The UI element does not belong to a window.");
+        window.VerifyTreeAccess();
 
         var point = localPoint;
         for (var current = this; current is not null; current = current.Parent)
@@ -402,11 +398,11 @@ public abstract partial class UIElement
     /// <param name="localPoint">The point in local coordinates.</param>
     /// <returns>Whether the point lies within this element's local geometry.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when an element owned by an open scene is queried from outside the host UI thread.
+    /// Thrown in Debug builds when an element owned by an open window is queried from outside the host UI thread.
     /// </exception>
     public bool Contains(Point localPoint)
     {
-        Scene?.VerifyTreeAccess();
+        Window?.VerifyTreeAccess();
         return ContainsWithoutAccessCheck(localPoint);
     }
 
@@ -416,11 +412,11 @@ public abstract partial class UIElement
     /// <param name="localPoint">The point in local coordinates.</param>
     /// <returns>The deepest hit element, or null when the subtree is not hit.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown in Debug builds when a tree owned by an open scene is queried from outside the host UI thread.
+    /// Thrown in Debug builds when a tree owned by an open window is queried from outside the host UI thread.
     /// </exception>
     public UIElement? HitTest(Point localPoint)
     {
-        Scene?.VerifyTreeAccess();
+        Window?.VerifyTreeAccess();
         var path = new List<HitPathEntry>();
         return TryBuildHitPath(localPoint, path) ? path[^1].Node : null;
     }

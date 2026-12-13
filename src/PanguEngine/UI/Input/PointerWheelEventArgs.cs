@@ -9,12 +9,12 @@ public sealed class PointerWheelEventArgs : PointerEventArgs
 {
     internal PointerWheelEventArgs(
         UIElement source,
-        Point scenePosition,
+        Point windowPosition,
         double deltaX,
         double deltaY,
         KeyModifiers modifiers,
         IReadOnlyList<HitPathEntry> path)
-        : base(source, scenePosition, path)
+        : base(source, windowPosition, path)
     {
         DeltaX = deltaX;
         DeltaY = deltaY;

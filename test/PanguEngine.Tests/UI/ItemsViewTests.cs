@@ -191,13 +191,15 @@ public sealed class ItemsViewTests
         root.Children.Add(second);
         root.Children.Add(grid);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
-        scene.SetStyleSheets([StyleSheet.Parse("""
-            ListView { item-extent: 25px; }
-            GridView { item-width: 45px; item-height: 35px; }
-            ItemContainer { opacity: 0.8; }
-            ItemContainer:selected { opacity: 0.5; }
-            """)]);
+        var scene = new GameMenu(root);
+        scene.SetStyleSheets([
+            StyleSheet.Parse("""
+                             ListView { item-extent: 25px; }
+                             GridView { item-width: 45px; item-height: 35px; }
+                             ItemContainer { opacity: 0.8; }
+                             ItemContainer:selected { opacity: 0.5; }
+                             """)
+        ]);
         manager.Open(scene);
         manager.UpdateFrame(new Size(240, 400), 0);
         Assert.Equal(25, first.ItemExtent);
@@ -335,6 +337,7 @@ public sealed class ItemsViewTests
             Assert.Same(nextSource, view.ItemsSource);
             Assert.Same(nextSource, view.Selection.Source);
         }
+
         template.ClearFailure = null;
         view.ItemsSource = null;
         Assert.Empty(template.Active);
@@ -461,7 +464,8 @@ public sealed class ItemsViewTests
             Padding = Thickness.Zero
         };
         var manager = new UIManager();
-        var scene = new GameUIScene(view) { Scale = scale, UseLayoutRounding = rounding };
+        manager.Surface.Scale = scale;
+        var scene = new GameMenu(view) { UseLayoutRounding = rounding };
         manager.Open(scene);
         var size = new Size(240 * scale, 160 * scale);
         manager.UpdateFrame(size, 0);
@@ -526,6 +530,7 @@ public sealed class ItemsViewTests
             view = list;
             scrollIntoView = list.ScrollIntoView;
         }
+
         var (manager, _) = Open(view, new Size(240, 144));
         var previous = RealizedItems(view).Select(item => Assert.IsType<Text>(item.ContentRoot)).ToArray();
         Assert.NotEmpty(previous);
@@ -540,6 +545,7 @@ public sealed class ItemsViewTests
             Assert.Equal(source[item.Index], root.Content);
             Assert.False(root.IsHitTestVisible);
         }
+
         foreach (var root in previous.Except(current))
             Assert.Equal(string.Empty, root.Content);
         manager.Close();
@@ -628,13 +634,14 @@ public sealed class ItemsViewTests
                 foreach (var descendant in container.Children)
                     children.Push(descendant);
         }
+
         throw new InvalidOperationException("The requested item was not realized.");
     }
 
-    private static (UIManager Manager, GameUIScene Scene) Open(UIElement root, Size size)
+    private static (UIManager Manager, GameMenu Menu) Open(UIElement root, Size size)
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(size, 0);
         return (manager, scene);
@@ -649,6 +656,7 @@ public sealed class ItemsViewTests
             x += node.LayoutBounds.X;
             y += node.LayoutBounds.Y;
         }
+
         return new Point(x, y);
     }
 
@@ -680,6 +688,7 @@ public sealed class ItemsViewTests
                 EmptyResults.Add((int)data);
                 return null;
             }
+
             var newRoot = ReplaceOnUpdate ? new Panel() : root;
             Active.Add((int)data, newRoot);
             return newRoot;

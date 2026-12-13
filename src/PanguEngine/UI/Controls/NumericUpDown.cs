@@ -158,7 +158,7 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
                 _wheelRemainder = 0;
             }
         });
-        Subscribe(SceneProperty, (_, _) =>
+        Subscribe(WindowProperty, (_, _) =>
         {
             CancelRepeat();
             _wheelRemainder = 0;
@@ -299,7 +299,7 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
 
     private void OnEditorLostFocus(object? sender, FocusChangedEventArgs eventArgs)
     {
-        if (ReferenceEquals(_editor.Scene?.FocusedNode, _editor))
+        if (ReferenceEquals(_editor.Window?.FocusedElement, _editor))
             return;
 
         CancelRepeat();
@@ -490,7 +490,7 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
     {
         if (_pressedPart is not { } part)
             return;
-        if (!CanStep || !part.IsPressed || !part.IsEnabled || Scene is null)
+        if (!CanStep || !part.IsPressed || !part.IsEnabled || Window is null)
         {
             CancelRepeat();
             return;

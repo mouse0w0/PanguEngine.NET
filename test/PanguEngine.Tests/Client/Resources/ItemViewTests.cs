@@ -18,8 +18,8 @@ public sealed class ItemViewTests
     {
         var cache = new ItemIconCache();
         var view = new ItemView(cache) { Item = BuiltinItems.Dirt, Width = 64, Height = 64 };
-        var scene = new UIScene(view) { Scale = 1 };
-        scene.Open();
+        var scene = new Window(view) { Scale = 1 };
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(64, 64));
@@ -57,8 +57,8 @@ public sealed class ItemViewTests
     public void DrawCommandsRecordedBeforeSceneCloseDoNotResolveRetiredRegion()
     {
         var cache = new ItemIconCache();
-        var scene = new UIScene(new ItemView(cache) { Item = BuiltinItems.Stone, Width = 64, Height = 64 });
-        scene.Open();
+        var scene = new Window(new ItemView(cache) { Item = BuiltinItems.Stone, Width = 64, Height = 64 });
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(64, 64));
@@ -97,8 +97,8 @@ public sealed class ItemViewTests
         Canvas.SetLeft(view, -32);
         var canvas = new Canvas();
         canvas.Children.Add(view);
-        var scene = new UIScene(canvas) { Scale = 1 };
-        scene.Open();
+        var scene = new Window(canvas) { Scale = 1 };
+        scene.Show();
         try
         {
             var entry = cache.Acquire(item);
@@ -133,11 +133,11 @@ public sealed class ItemViewTests
         var root = new Panel();
         root.Children.Add(first);
         root.Children.Add(hidden);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         using var resources = new ItemAtlasContext();
         var retired = new List<ItemIconAtlas.Entry>();
         cache.IconRetired += retired.Add;
-        scene.Open();
+        scene.Show();
         try
         {
             var entry = cache.Acquire(item);
@@ -167,13 +167,13 @@ public sealed class ItemViewTests
     {
         var cache = new ItemIconCache();
         var item = new Item();
-        var scene = new UIScene(new ItemView(cache) { Item = item });
+        var scene = new Window(new ItemView(cache) { Item = item });
         using var resources = new ItemAtlasContext();
         var retired = new List<ItemIconAtlas.Entry>();
         cache.IconRetired += retired.Add;
         for (var cycle = 0; cycle < 2; cycle++)
         {
-            scene.Open();
+            scene.Show();
             try
             {
                 var entry = cache.Acquire(item);

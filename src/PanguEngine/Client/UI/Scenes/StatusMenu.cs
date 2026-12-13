@@ -6,7 +6,7 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes;
 
-internal sealed class StatusMenu : GameUIScene, IStatusDisplay
+internal sealed class StatusMenu : GameMenu, IStatusDisplay
 {
     private readonly Text _status = new()
     {
@@ -31,7 +31,7 @@ internal sealed class StatusMenu : GameUIScene, IStatusDisplay
         panel.Children.Add(
             new Text { Content = title, FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(_status);
-        Root = new Panel
+        Content = new Panel
         {
             Background = new SolidColorBrush(Color.Black),
             Children = { panel }

@@ -25,7 +25,7 @@ public sealed class TextAreaTests
             BorderThickness = new Thickness(1.25)
         };
         var (manager, scene, _) = OpenArea(area: area);
-        scene.Scale = scale;
+        manager.Surface.Scale = scale;
         scene.UseLayoutRounding = useLayoutRounding;
         var scroll = Assert.Single(area.Children.OfType<ScrollView>());
         var vertical = scroll.Children.OfType<ScrollBar>()
@@ -58,7 +58,7 @@ public sealed class TextAreaTests
             Assert.False(horizontal.IsHitTestVisible);
 
         var drawnOrigin = GetTextOrigin(scene);
-        var origin = area.SceneToLocal(new Point(drawnOrigin.X / scale, drawnOrigin.Y / scale));
+        var origin = area.WindowToLocal(new Point(drawnOrigin.X / scale, drawnOrigin.Y / scale));
         Assert.Equal(border.Left + textPadding.Left, origin.X, 6);
         Assert.Equal(border.Top + textPadding.Top, origin.Y, 6);
         var clip = scene.CreateDrawCommandList().TakeWhile(command => command is not DrawTextCommand)
@@ -99,16 +99,16 @@ public sealed class TextAreaTests
         manager.UpdateFrame(new Size(400, 300), 0);
         Assert.Equal(after, GetTextOrigin(scene));
         Assert.True(area.Focus());
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(400, 300), 0);
         var origin = GetTextOrigin(scene);
-        var top = scroll.LocalToScene(new Point(scroll.ContentBounds.X, scroll.ContentBounds.Y)).Y;
+        var top = scroll.LocalToWindow(new Point(scroll.ContentBounds.X, scroll.ContentBounds.Y)).Y;
         var line = layout.Lines[^1];
-        var left = scroll.LocalToScene(new Point(scroll.ContentBounds.X, scroll.ContentBounds.Y)).X;
+        var left = scroll.LocalToWindow(new Point(scroll.ContentBounds.X, scroll.ContentBounds.Y)).X;
         Assert.True(origin.X + line.Width + 1 <= left + scroll.Viewport.Width + 0.000001);
         Assert.True(origin.Y + line.Y >= top);
         Assert.True(origin.Y + line.Y + line.Height <= top + scroll.Viewport.Height + 0.000001);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(400, 300), 0);
         origin = GetTextOrigin(scene);
         Assert.Equal(Point.Zero, scroll.Offset);
@@ -131,7 +131,7 @@ public sealed class TextAreaTests
         var scroll = Assert.Single(area.Children.OfType<ScrollView>());
         var layout = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>()).Layout;
         var origin = GetTextOrigin(scene);
-        var top = scroll.LocalToScene(Point.Zero).Y;
+        var top = scroll.LocalToWindow(Point.Zero).Y;
         var last = layout.Lines[^1];
         Assert.True(origin.Y + last.Y >= top - 0.000001);
         Assert.True(origin.Y + last.Y + last.Height <= top + scroll.Viewport.Height + 0.000001);
@@ -170,9 +170,10 @@ public sealed class TextAreaTests
         var end = new Point(origin.X + layout.Lines[3].Width - 1,
             origin.Y + layout.Lines[3].Y + layout.Lines[3].Height / 2);
 
-        manager.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerMoved(end);
-        manager.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerMoved(end);
+        windows.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
 
         Assert.True(area.IsFocused);
         Assert.Equal(layout.Lines[2].Start, area.SelectionStart);
@@ -195,14 +196,14 @@ public sealed class TextAreaTests
         Assert.IsAssignableFrom<Region>(scroll.Content).Padding = new Thickness(150, 80, 8, 6);
         manager.UpdateFrame(new Size(400, 300), 0);
         Assert.True(area.Focus());
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(400, 300), 0);
 
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.Control, false);
         manager.UpdateFrame(new Size(400, 300), 0);
 
         var origin = GetTextOrigin(scene);
-        var start = scroll.LocalToScene(Point.Zero);
+        var start = scroll.LocalToWindow(Point.Zero);
         var layout = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>()).Layout;
         Assert.True(origin.X >= start.X && origin.X + 1 <= start.X + scroll.Viewport.Width);
         Assert.True(origin.Y >= start.Y && origin.Y + layout.Lines[0].Height <= start.Y + scroll.Viewport.Height);
@@ -225,7 +226,7 @@ public sealed class TextAreaTests
         var marker = scene.CreateDrawCommandList().OfType<FillRectangleCommand>()
             .Last(command => command.Color == area.SelectionBackgroundColor);
         var textOrigin = GetTextOrigin(scene);
-        var left = scroll.LocalToScene(Point.Zero).X;
+        var left = scroll.LocalToWindow(Point.Zero).X;
         Assert.True(textOrigin.X + marker.Bounds.X >= left - 0.000001);
         Assert.True(textOrigin.X + marker.Bounds.X + marker.Bounds.Width <= left + scroll.Viewport.Width + 0.000001);
         manager.Destroy();
@@ -243,7 +244,7 @@ public sealed class TextAreaTests
             Width = 100, Height = 80, MinWidth = 0, Wrapping = TextWrapping.NoWrap
         };
         var (manager, scene, _) = OpenArea(area: area);
-        scene.Scale = scale;
+        manager.Surface.Scale = scale;
         scene.UseLayoutRounding = true;
         area.Select(0, 0);
         manager.UpdateFrame(new Size(400 * scale, 300 * scale), 0);
@@ -264,7 +265,7 @@ public sealed class TextAreaTests
         var caret = scene.CreateDrawCommandList().OfType<FillRectangleCommand>()
             .Last(command => command.Color == area.CaretColor);
         var origin = GetTextOrigin(scene);
-        var left = scroll.LocalToScene(Point.Zero).X * scale;
+        var left = scroll.LocalToWindow(Point.Zero).X * scale;
         Assert.True(origin.X + caret.Bounds.X * scale >= left - 0.000001);
         Assert.True(origin.X + (caret.Bounds.X + caret.Bounds.Width) * scale <=
                     left + scroll.Viewport.Width * scale + 0.000001);
@@ -278,8 +279,8 @@ public sealed class TextAreaTests
         var (manager, _, area) = OpenArea("first");
         Assert.True(area.Focus());
 
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessTextInput("next");
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        manager.Windows.ProcessTextInput("next");
 
         Assert.Equal("first\nnext", area.Text);
         area.Undo();
@@ -297,19 +298,20 @@ public sealed class TextAreaTests
         Assert.True(area.Focus());
         area.Select(3, 0);
 
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
         Assert.Equal(6, area.CaretIndex);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
         Assert.Equal(10, area.CaretIndex);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Up, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Up, KeyModifiers.None, false);
         Assert.Equal(5, area.CaretIndex);
         area.Select(10, 0);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.Shift, false);
         Assert.Equal("MMM", area.SelectedText);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control);
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.Control, false);
         Assert.Equal(0, area.CaretIndex);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Control | KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.Control | KeyModifiers.Shift, false);
         Assert.Equal(area.Text, area.SelectedText);
         manager.Destroy();
     }
@@ -323,16 +325,17 @@ public sealed class TextAreaTests
         Assert.Throws<ArgumentOutOfRangeException>(() => area.Select(2, 0));
         area.Select(1, 0);
 
-        manager.ProcessKeyDown(Key.Right, KeyModifiers.Shift);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Right, KeyModifiers.Shift, false);
         Assert.Equal("\r\n", area.SelectedText);
-        manager.ProcessKeyDown(Key.Delete, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Delete, KeyModifiers.None, false);
         Assert.Equal("a\n", area.Text);
         area.Undo();
         manager.UpdateFrame(new Size(400, 300), 0);
 
         Assert.Equal(3, Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>()).Layout.Lines.Count);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.Control);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.Shift);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.Control, false);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.Shift, false);
         Assert.Equal("a\r\n\n\n", area.Text);
         manager.Destroy();
     }
@@ -344,12 +347,12 @@ public sealed class TextAreaTests
         var (manager, _, input) = OpenArea();
         Assert.True(input.Focus());
 
-        Assert.False(manager.ProcessKeyDown(Key.Tab, KeyModifiers.None));
-        Assert.False(manager.ProcessKeyDown(Key.Tab, KeyModifiers.Shift));
+        Assert.False(manager.Windows.ProcessKeyDown(Key.Tab, KeyModifiers.None, false));
+        Assert.False(manager.Windows.ProcessKeyDown(Key.Tab, KeyModifiers.Shift, false));
         Assert.Equal(string.Empty, input.Text);
         input.Text = "replace";
         input.SelectAll();
-        manager.ProcessTextInput("\t");
+        manager.Windows.ProcessTextInput("\t");
         Assert.Equal(" ", input.Text);
         Assert.Equal(0, input.SelectionLength);
         input.Undo();
@@ -383,7 +386,7 @@ public sealed class TextAreaTests
         Assert.Equal("a\tb", source.Content);
         var (manager, _, _) = OpenArea(area: input);
         Assert.True(input.Focus());
-        manager.ProcessTextInput("c");
+        manager.Windows.ProcessTextInput("c");
         Assert.Equal("a bc", input.Text);
         Assert.True(input.CanUndo);
         input.SetValue(TextInputBase.TextProperty, "a\tbc");
@@ -408,7 +411,7 @@ public sealed class TextAreaTests
         using var context = new TextTestContext();
         var (manager, _, input) = OpenArea();
         Assert.True(input.Focus());
-        manager.ProcessTextInput("\t");
+        manager.Windows.ProcessTextInput("\t");
         Assert.Equal(" ", input.Text);
         Assert.True(input.CanUndo);
         var reentered = false;
@@ -452,12 +455,13 @@ public sealed class TextAreaTests
         using var context = new TextTestContext();
         var (manager, _, area) = OpenArea();
         Assert.True(area.Focus());
-        manager.ProcessTextInput("aaa\nbbb\nccc");
+        var windows = manager.Windows;
+        windows.ProcessTextInput("aaa\nbbb\nccc");
 
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control);
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.Control, false);
+        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
         Assert.Equal(4, area.CaretIndex);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         Assert.Equal(7, area.CaretIndex);
         manager.Destroy();
     }
@@ -469,15 +473,16 @@ public sealed class TextAreaTests
     {
         using var context = new TextTestContext();
         var (manager, scene, area) = OpenArea(width: 130);
-        scene.Scale = scale;
+        manager.Surface.Scale = scale;
         scene.UseLayoutRounding = rounding;
         scene.SetStyleSheets([StyleSheet.Parse("TextArea > ScrollView { margin: 0px 8.25px; }")]);
         manager.UpdateFrame(new Size(400 * scale, 300 * scale), 0);
         Assert.True(area.Focus());
 
-        manager.ProcessTextInput(new string('汉', 7));
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.Control);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessTextInput(new string('汉', 7));
+        windows.ProcessKeyDown(Key.Home, KeyModifiers.Control, false);
+        windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         var index = area.CaretIndex;
         manager.UpdateFrame(new Size(400 * scale, 300 * scale), 0);
 
@@ -530,13 +535,13 @@ public sealed class TextAreaTests
         var boundary = layout.Lines[1].Start;
         area.Select(0, 0);
 
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         Assert.Equal(boundary, area.CaretIndex);
-        manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
         Assert.Equal(0, area.CaretIndex);
 
         area.Select(boundary, 0);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         Assert.Equal(layout.Lines[1].Start + layout.Lines[1].Length, area.CaretIndex);
         manager.Destroy();
     }
@@ -561,8 +566,8 @@ public sealed class TextAreaTests
         manager.UpdateFrame(new Size(400, 300), 0);
         var origin = GetTextOrigin(scene);
         var layout = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>()).Layout;
-        manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
         manager.UpdateFrame(new Size(400, 300), 0);
 
         Assert.Equal(origin.Y, GetTextOrigin(scene).Y, 6);
@@ -570,7 +575,7 @@ public sealed class TextAreaTests
         manager.Destroy();
     }
 
-    private static Point GetTextOrigin(GameUIScene scene)
+    private static Point GetTextOrigin(Window scene)
     {
         var state = (X: 0d, Y: 0d, Scale: 1d);
         var stack = new Stack<(double X, double Y, double Scale)>();
@@ -594,16 +599,17 @@ public sealed class TextAreaTests
                     return new Point(state.X + text.Origin.X * state.Scale, state.Y + text.Origin.Y * state.Scale);
             }
         }
+
         throw new InvalidOperationException("The scene did not draw text.");
     }
 
-    private static (UIManager Manager, GameUIScene Scene, TextArea Area) OpenArea(
+    private static (UIManager Manager, GameMenu Menu, TextArea Area) OpenArea(
         string text = "", double width = 240, double height = 120, TextArea? area = null)
     {
         area ??= new TextArea { Text = text, Width = width, Height = height, MinWidth = 0 };
         var root = new Canvas();
         root.Children.Add(area);
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
+        var scene = new GameMenu(root) { UseLayoutRounding = false };
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(400, 300), 0);

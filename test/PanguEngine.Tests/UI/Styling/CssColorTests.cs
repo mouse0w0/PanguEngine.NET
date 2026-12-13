@@ -188,7 +188,7 @@ public sealed class CssColorTests
 
     private static void Apply(UIElement root, string css)
     {
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([StyleSheet.Parse(css, "colors.css")]);
         root.UpdateStyles();

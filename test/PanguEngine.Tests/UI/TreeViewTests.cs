@@ -415,15 +415,15 @@ public sealed class TreeViewTests
         ItemsSource = new ObservableList<Node>(nodes), Width = 240, Height = 120
     };
 
-    internal static UIScene Open(TreeView<Node> tree)
+    internal static Window Open(TreeView<Node> tree)
     {
-        var scene = new UIScene(tree);
-        scene.Open();
+        var scene = new Window(tree);
+        scene.Show();
         Frame(scene);
         return scene;
     }
 
-    internal static void Frame(UIScene scene) => scene.PrepareFrame(new Size(300, 300));
+    internal static void Frame(Window scene) => scene.PrepareFrame(new Size(300, 300));
 
     internal static Node Branch(string name, params Node[] children)
     {

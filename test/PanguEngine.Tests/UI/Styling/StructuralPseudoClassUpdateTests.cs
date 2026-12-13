@@ -13,9 +13,9 @@ public sealed class StructuralPseudoClassUpdateTests
         return panel;
     }
 
-    private static UIScene Style(Panel root, string css)
+    private static Window Style(Panel root, string css)
     {
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([StyleSheet.Parse(css)]);
         root.UpdateStyles();
@@ -226,7 +226,7 @@ public sealed class StructuralPseudoClassUpdateTests
         destination.Children.Insert(0, moving);
         source.UpdateStyles();
         destination.UpdateStyles();
-        Assert.Same(finalScene, moving.Scene);
+        Assert.Same(finalScene, moving.Window);
         Assert.Equal(1d, remaining.Opacity);
         Assert.Equal(0.7, moving.Opacity);
         Assert.Equal(1d, existing.Opacity);
@@ -247,7 +247,7 @@ public sealed class StructuralPseudoClassUpdateTests
         root.UpdateStyles();
         detached.UpdateStyles();
         Assert.Null(detached.Parent);
-        Assert.Null(detached.Scene);
+        Assert.Null(detached.Window);
         Assert.Equal(1d, detached.Opacity);
         var selector = Assert.Single(StyleSheet.Parse(":nth-child(1):only-child { }").Rules).Selectors[0];
         Assert.True(selector.Matches(detached));
@@ -262,12 +262,12 @@ public sealed class StructuralPseudoClassUpdateTests
         source.Children.Add(moving);
         source.Children.Add(remaining);
         Style(source, ".item:nth-child(even) { opacity: 0.4; }");
-        var destination = new UIScene();
+        var destination = new Window();
         destination.SetBaseStyleSheets([]);
         destination.SetStyleSheets([StyleSheet.Parse(".item:nth-child(1) { opacity: 0.7; }")]);
         Assert.Equal(0.4, remaining.Opacity);
 
-        destination.Root = moving;
+        destination.Content = moving;
         source.UpdateStyles();
         moving.UpdateStyles();
         Assert.Equal(1d, remaining.Opacity);

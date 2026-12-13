@@ -19,28 +19,33 @@ public sealed class TreeView<T> : Control where T : class
         Property.RegisterDirect<TreeView<T>, IReadOnlyObservableList<T>?>(nameof(ItemsSource),
             static view => view.ItemsSource, static (view, value) => view.ItemsSource = value,
             onChanged: static (view, _, _) => view.ChangeSource());
+
     /// <summary>Identifies the optional business content template.</summary>
     public static readonly DirectProperty<TreeView<T>, IDataTemplate?> ItemTemplateProperty =
         Property.RegisterDirect<TreeView<T>, IDataTemplate?>(nameof(ItemTemplate),
             static view => view.ItemTemplate, static (view, value) => view.ItemTemplate = value,
             onChanged: static (view, _, _) => view.ResetTemplate());
+
     /// <summary>Identifies the view's selection mode.</summary>
     public static readonly DirectProperty<TreeView<T>, SelectionMode> SelectionModeProperty =
         Property.RegisterDirect<TreeView<T>, SelectionMode>(nameof(SelectionMode),
             static view => view.SelectionMode, static (view, value) => view.SelectionMode = value,
             unsetValue: SelectionMode.Single);
+
     /// <summary>Identifies the fixed row height.</summary>
     public static readonly Property<double> ItemExtentProperty =
         Property.Register<TreeView<T>, double>(nameof(ItemExtent), 32,
             onChanged: static (view, _, _) => view.InvalidateMeasure(),
             validate: static value => double.IsFinite(value) && value > 0,
             validationMessage: "ItemExtent must be finite and positive.");
+
     /// <summary>Identifies the indentation per level.</summary>
     public static readonly Property<double> IndentProperty =
         Property.Register<TreeView<T>, double>(nameof(Indent), 16,
             onChanged: static (view, _, _) => view.InvalidateMeasure(),
             validate: static value => double.IsFinite(value) && value >= 0,
             validationMessage: "Indent must be finite and non-negative.");
+
     /// <summary>Identifies the space between rows.</summary>
     public static readonly Property<double> SpacingProperty =
         Property.Register<TreeView<T>, double>(nameof(Spacing),
@@ -78,7 +83,8 @@ public sealed class TreeView<T> : Control where T : class
     static TreeView()
     {
         CssRegistry.RegisterElement<TreeView<T>>("TreeView");
-        CssRegistry.RegisterProperty<TreeView<T>, double>("item-extent", ItemExtentProperty, CssValueConverters.ParseLength);
+        CssRegistry.RegisterProperty<TreeView<T>, double>("item-extent", ItemExtentProperty,
+            CssValueConverters.ParseLength);
         CssRegistry.RegisterProperty<TreeView<T>, double>("indent", IndentProperty, CssValueConverters.ParseLength);
         CssRegistry.RegisterProperty<TreeView<T>, double>("spacing", SpacingProperty, CssValueConverters.ParseLength);
     }
@@ -107,34 +113,55 @@ public sealed class TreeView<T> : Control where T : class
 
     /// <summary>Gets the child hint accessor for nodes whose child collection has not been obtained.</summary>
     public Func<T, bool> MayHaveChildren { get; }
+
     /// <summary>Gets the synchronous accessor whose original child collections are retained.</summary>
     public Func<T, IReadOnlyObservableList<T>> ChildrenSelector { get; }
+
     /// <summary>Gets or sets the original observable root collection.</summary>
     public IReadOnlyObservableList<T>? ItemsSource
     {
         get => _source;
         set => SetField(ItemsSourceProperty, ref _source, value);
     }
+
     /// <summary>Gets or sets the business content template, optionally supporting recycling.</summary>
     public IDataTemplate? ItemTemplate
     {
         get => _template;
         set => SetField(ItemTemplateProperty, ref _template, value);
     }
+
     /// <summary>Gets the stable view-owned selection model.</summary>
     public TreeSelectionModel<T> Selection { get; }
+
     /// <summary>Gets or sets the permitted selection cardinality.</summary>
     public SelectionMode SelectionMode
     {
         get => Selection.SelectionMode;
         set => Selection.SelectionMode = value;
     }
+
     /// <summary>Gets or sets the fixed row height in logical pixels.</summary>
-    public double ItemExtent { get => GetValue(ItemExtentProperty); set => SetValue(ItemExtentProperty, value); }
+    public double ItemExtent
+    {
+        get => GetValue(ItemExtentProperty);
+        set => SetValue(ItemExtentProperty, value);
+    }
+
     /// <summary>Gets or sets the indentation per hierarchy level.</summary>
-    public double Indent { get => GetValue(IndentProperty); set => SetValue(IndentProperty, value); }
+    public double Indent
+    {
+        get => GetValue(IndentProperty);
+        set => SetValue(IndentProperty, value);
+    }
+
     /// <summary>Gets or sets the spacing between adjacent rows.</summary>
-    public double Spacing { get => GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
+    public double Spacing
+    {
+        get => GetValue(SpacingProperty);
+        set => SetValue(SpacingProperty, value);
+    }
+
     /// <summary>Occurs after a node's expansion changes.</summary>
     public event EventHandler<TreeNodeExpansionChangedEventArgs<T>>? ExpansionChanged;
 
@@ -155,12 +182,14 @@ public sealed class TreeView<T> : Control where T : class
             state.Subscription = new SourceSubscription(this, children, state);
             state.Subscription.Attach();
         }
+
         if (state.Children.Count == 0)
         {
             RefreshRowStates();
             InvalidatePresentation();
             return;
         }
+
         state.Expanded = true;
         RebuildProjection();
         NotifyExpansion(state);
@@ -215,7 +244,8 @@ public sealed class TreeView<T> : Control where T : class
     }
 
     private bool CanExpand(NodeState state) => state.Children is { } children
-        ? children.Count > 0 : (state.ChildHint ??= MayHaveChildren(state.Item));
+        ? children.Count > 0
+        : (state.ChildHint ??= MayHaveChildren(state.Item));
 
     private void ChangeSource()
     {
@@ -238,6 +268,7 @@ public sealed class TreeView<T> : Control where T : class
         }
         else
             _rootSubscription = null;
+
         RebuildProjection();
         Selection.Clear();
     }
@@ -273,6 +304,7 @@ public sealed class TreeView<T> : Control where T : class
             previous = Selection.Prune();
             AddNodes(change.NewItems, subscription.Parent);
         }
+
         var parent = subscription.Parent;
         var collapsed = parent is { Expanded: true, Children.Count: 0 };
         if (collapsed)
@@ -302,6 +334,7 @@ public sealed class TreeView<T> : Control where T : class
                 for (var index = children.Count - 1; index >= 0; index--)
                     stack.Push(_nodes[children[index]]);
         }
+
         if (_current is not null && !_visible.Contains(_current))
         {
             var parent = _current.Parent;
@@ -309,16 +342,20 @@ public sealed class TreeView<T> : Control where T : class
                 parent = parent.Parent;
             _current = parent ?? (_visible.Count == 0 ? null : _visible[Math.Clamp(oldIndex, 0, _visible.Count - 1)]);
         }
+
         if (_anchor is not null && !_visible.Contains(_anchor))
         {
             if (!_nodes.TryGetValue(_anchor.Item, out var known) || !ReferenceEquals(known, _anchor))
                 _anchor = null;
             else
             {
-                do { _anchor = _anchor.Parent; }
-                while (_anchor is not null && !_visible.Contains(_anchor));
+                do
+                {
+                    _anchor = _anchor.Parent;
+                } while (_anchor is not null && !_visible.Contains(_anchor));
             }
         }
+
         if (_pendingScroll is not null && !_visible.Contains(_pendingScroll))
             _pendingScroll = null;
         ReleaseInvisibleRows();
@@ -373,7 +410,8 @@ public sealed class TreeView<T> : Control where T : class
     protected override void OnKeyDown(KeyEventArgs eventArgs)
     {
         base.OnKeyDown(eventArgs);
-        if (eventArgs.Handled || !IsTreeNavigationTarget(eventArgs.Source) || !IsTreeNavigationTarget(Scene?.FocusedNode))
+        if (eventArgs.Handled || !IsTreeNavigationTarget(eventArgs.Source) ||
+            !IsTreeNavigationTarget(Window?.FocusedElement))
             return;
         if (eventArgs.Key == Key.A && eventArgs.Modifiers == KeyModifiers.Control)
         {
@@ -382,8 +420,10 @@ public sealed class TreeView<T> : Control where T : class
                 Selection.Choose(_visible.Select(state => state.Item).ToArray(), true);
                 eventArgs.Handled = true;
             }
+
             return;
         }
+
         if (eventArgs.Modifiers == KeyModifiers.None && eventArgs.Key == Key.Space)
         {
             if (_current is null)
@@ -393,9 +433,11 @@ public sealed class TreeView<T> : Control where T : class
                 _anchor = _current;
                 Selection.Toggle(_current.Item);
             }
+
             eventArgs.Handled = true;
             return;
         }
+
         if (eventArgs.Modifiers == KeyModifiers.None && eventArgs.Key is Key.Left or Key.Right)
         {
             if (_current is null)
@@ -411,9 +453,11 @@ public sealed class TreeView<T> : Control where T : class
                 Collapse(_current.Item);
             else if (_current.Parent is { } parent)
                 Navigate(parent, false, false);
+
             eventArgs.Handled = true;
             return;
         }
+
         if ((eventArgs.Modifiers & ~(KeyModifiers.Control | KeyModifiers.Shift)) != 0 || _visible.Count == 0)
             return;
         var index = _current?.VisibleIndex ?? -1;
@@ -437,7 +481,8 @@ public sealed class TreeView<T> : Control where T : class
     }
 
     private bool IsTreeNavigationTarget(UIElement? node) => ReferenceEquals(node, this) ||
-        node is TreeItemContainer && ReferenceEquals(node.Parent, _host);
+                                                            node is TreeItemContainer &&
+                                                            ReferenceEquals(node.Parent, _host);
 
     private void Navigate(NodeState target, bool control, bool shift)
     {
@@ -463,10 +508,13 @@ public sealed class TreeView<T> : Control where T : class
             deltaX += deltaY;
             deltaY = 0;
         }
+
         var previous = _offset;
         SetOffset(new Point(
-            previous.X - deltaX * UIToolkit.GetWheelScrollStep(lines, _horizontalBar.SmallChange, _scroll.Viewport.Width),
-            previous.Y - deltaY * UIToolkit.GetWheelScrollStep(lines, _verticalBar.SmallChange, _scroll.Viewport.Height)), _scroll);
+            previous.X - deltaX *
+            UIToolkit.GetWheelScrollStep(lines, _horizontalBar.SmallChange, _scroll.Viewport.Width),
+            previous.Y - deltaY *
+            UIToolkit.GetWheelScrollStep(lines, _verticalBar.SmallChange, _scroll.Viewport.Height)), _scroll);
         if (_offset != previous)
             eventArgs.Handled = true;
     }
@@ -508,7 +556,7 @@ public sealed class TreeView<T> : Control where T : class
     private void UpdateMetrics()
     {
         var configuration = new WidthConfiguration(FontFamily, FontWeight, FontStyle, FontSize,
-            ItemExtent, Indent, Spacing, Scene?.Scale ?? 1, Scene?.UseLayoutRounding ?? true);
+            ItemExtent, Indent, Spacing, Window?.Scale ?? 1, Window?.UseLayoutRounding ?? true);
         if (_widthConfiguration == configuration)
             return;
         _widthConfiguration = configuration;
@@ -519,8 +567,9 @@ public sealed class TreeView<T> : Control where T : class
         _host.InvalidateMeasure();
     }
 
-    private double ResolveLength(double value) => Scene?.UseLayoutRounding ?? true
-        ? LayoutHelper.RoundLayoutValueUp(value, Scene?.Scale ?? 1) : value;
+    private double ResolveLength(double value) => Window?.UseLayoutRounding ?? true
+        ? LayoutHelper.RoundLayoutValueUp(value, Window?.Scale ?? 1)
+        : value;
 
     private double ContentHeight
     {
@@ -541,7 +590,7 @@ public sealed class TreeView<T> : Control where T : class
         UpdateMetrics();
         var desired = SolveScroll(availableSize);
         if (_arrangedSize is { } actual)
-            MeasureWindow(SolveScroll(actual));
+            MeasureViewportAndBars(SolveScroll(actual));
         else
             MeasureBars(desired);
         return new Size(availableSize.Width,
@@ -559,14 +608,16 @@ public sealed class TreeView<T> : Control where T : class
             requested = new Point(requested.X, BringAxis(target.VisibleIndex * (_rowExtent + _spacing),
                 _rowExtent, requested.Y, solution.Viewport.Height));
         SetOffset(requested, solution);
-        MeasureWindow(solution);
-        if (!IsStyleSubtreeValid || !_viewport.IsMeasureValid || !_horizontalBar.IsMeasureValid || !_verticalBar.IsMeasureValid)
+        MeasureViewportAndBars(solution);
+        if (!IsStyleSubtreeValid || !_viewport.IsMeasureValid || !_horizontalBar.IsMeasureValid ||
+            !_verticalBar.IsMeasureValid)
             return;
         if (_estimatedWidth != solution.Extent.Width)
         {
             InvalidateMeasure();
             return;
         }
+
         if (_pendingScroll is { } pending && _realized.TryGetValue(pending, out var row))
         {
             var start = Math.Max(0, row.DisclosureStart);
@@ -574,13 +625,16 @@ public sealed class TreeView<T> : Control where T : class
                 _offset.Y), solution);
             _pendingScroll = null;
         }
+
         SynchronizeBars(solution);
         _viewport.Arrange(new Rect(contentBounds.X, contentBounds.Y, solution.Viewport));
         _horizontalBar.Arrange(solution.Horizontal
-            ? new Rect(contentBounds.X, contentBounds.Y + solution.Viewport.Height, solution.Viewport.Width, solution.HorizontalThickness)
+            ? new Rect(contentBounds.X, contentBounds.Y + solution.Viewport.Height, solution.Viewport.Width,
+                solution.HorizontalThickness)
             : Rect.Zero);
         _verticalBar.Arrange(solution.Vertical
-            ? new Rect(contentBounds.X + solution.Viewport.Width, contentBounds.Y, solution.VerticalThickness, solution.Viewport.Height)
+            ? new Rect(contentBounds.X + solution.Viewport.Width, contentBounds.Y, solution.VerticalThickness,
+                solution.Viewport.Height)
             : Rect.Zero);
     }
 
@@ -603,13 +657,14 @@ public sealed class TreeView<T> : Control where T : class
             horizontal = nextHorizontal;
             vertical = nextVertical;
         }
+
         return new ScrollSolution(viewport, extent, horizontal, vertical,
             available.Height - viewport.Height, available.Width - viewport.Width);
     }
 
-    private void MeasureWindow(ScrollSolution solution)
+    private void MeasureViewportAndBars(ScrollSolution solution)
     {
-        UpdateWindow(solution.Viewport);
+        UpdateRealizedRows(solution.Viewport);
         _viewport.ContentMeasureConstraint = new Size(Math.Max(solution.Viewport.Width, solution.Extent.Width),
             Math.Max(solution.Viewport.Height, solution.Extent.Height));
         _viewport.Measure(solution.Viewport);
@@ -620,8 +675,12 @@ public sealed class TreeView<T> : Control where T : class
     {
         ConfigureBar(_horizontalBar, solution.Horizontal);
         ConfigureBar(_verticalBar, solution.Vertical);
-        _horizontalBar.Measure(solution.Horizontal ? new Size(solution.Viewport.Width, solution.HorizontalThickness) : Size.Zero);
-        _verticalBar.Measure(solution.Vertical ? new Size(solution.VerticalThickness, solution.Viewport.Height) : Size.Zero);
+        _horizontalBar.Measure(solution.Horizontal
+            ? new Size(solution.Viewport.Width, solution.HorizontalThickness)
+            : Size.Zero);
+        _verticalBar.Measure(solution.Vertical
+            ? new Size(solution.VerticalThickness, solution.Viewport.Height)
+            : Size.Zero);
     }
 
     private static void ConfigureBar(ScrollBar bar, bool visible)
@@ -642,7 +701,10 @@ public sealed class TreeView<T> : Control where T : class
             _verticalBar.SynchronizeRange(0, Math.Max(0, solution.Extent.Height - solution.Viewport.Height),
                 solution.Viewport.Height, _offset.Y);
         }
-        finally { _synchronizingBars = false; }
+        finally
+        {
+            _synchronizingBars = false;
+        }
     }
 
     private void SetOffset(Point requested, ScrollSolution solution)
@@ -657,7 +719,7 @@ public sealed class TreeView<T> : Control where T : class
         InvalidateArrange();
     }
 
-    private (int Start, int End) Window(Size viewport, int pages)
+    private (int Start, int End) GetRowRange(Size viewport, int pages)
     {
         if (_visible.Count == 0 || viewport.Width <= 0 || viewport.Height <= 0)
             return (0, 0);
@@ -670,10 +732,10 @@ public sealed class TreeView<T> : Control where T : class
         return (start, (int)Math.Min(_visible.Count, Math.Ceiling(endPosition / step)));
     }
 
-    private void UpdateWindow(Size viewport)
+    private void UpdateRealizedRows(Size viewport)
     {
-        var visible = Window(viewport, 0);
-        var retained = Window(viewport, 1);
+        var visible = GetRowRange(viewport, 0);
+        var retained = GetRowRange(viewport, 1);
         _poolCapacity = visible.End - visible.Start;
         TrimPools();
         foreach (var pair in _realized.ToArray())
@@ -682,19 +744,27 @@ public sealed class TreeView<T> : Control where T : class
                 _realized.Remove(pair.Key);
                 ReleaseRow(pair.Value, true);
             }
+
         for (var index = retained.Start; index < retained.End; index++)
         {
             var state = _visible[index];
             if (_realized.ContainsKey(state))
                 continue;
-            var row = _rowPool.TryPop(out var pooled) ? pooled : new TreeItemContainer(OnRowClicked,
-                item => { Focus(); ToggleExpanded((T)item.Data!); });
+            var row = _rowPool.TryPop(out var pooled)
+                ? pooled
+                : new TreeItemContainer(OnRowClicked,
+                    item =>
+                    {
+                        Focus();
+                        ToggleExpanded((T)item.Data!);
+                    });
             row.Data = state.Item;
             row.Template = _template ?? (state.Item is UIElement ? null : DefaultTemplate);
             row.SetRoot(CreateContent(state.Item, row.Template));
             _realized.Add(state, row);
             _host.Children.Add(row);
         }
+
         RefreshRowStates();
     }
 
@@ -786,15 +856,29 @@ public sealed class TreeView<T> : Control where T : class
                 Detach();
                 return;
             }
+
             tree.SourceChanged(this, change);
         }
     }
 
-    private readonly record struct WidthConfiguration(string Family, FontWeight Weight, FontStyle Style,
-        double FontSize, double ItemExtent, double Indent, double Spacing, double Scale, bool Rounding);
+    private readonly record struct WidthConfiguration(
+        string Family,
+        FontWeight Weight,
+        FontStyle Style,
+        double FontSize,
+        double ItemExtent,
+        double Indent,
+        double Spacing,
+        double Scale,
+        bool Rounding);
 
-    private readonly record struct ScrollSolution(Size Viewport, Size Extent, bool Horizontal, bool Vertical,
-        double HorizontalThickness, double VerticalThickness);
+    private readonly record struct ScrollSolution(
+        Size Viewport,
+        Size Extent,
+        bool Horizontal,
+        bool Vertical,
+        double HorizontalThickness,
+        double VerticalThickness);
 
     private sealed class TreeItemsHost(TreeView<T> view) : Container
     {
@@ -814,6 +898,7 @@ public sealed class TreeView<T> : Control where T : class
                     view.InvalidateMeasure();
                 }
             }
+
             return new Size(view._estimatedWidth, view.ContentHeight);
         }
 
@@ -827,12 +912,15 @@ public sealed class TreeView<T> : Control where T : class
 
     private sealed class DefaultTreeTemplate : IRecyclingDataTemplate
     {
-        public UIElement Build(object data) => new Text { Content = data.ToString() ?? string.Empty, IsHitTestVisible = false };
+        public UIElement Build(object data) => new Text
+            { Content = data.ToString() ?? string.Empty, IsHitTestVisible = false };
+
         public UIElement Update(object data, UIElement root)
         {
             ((Text)root).Content = data.ToString() ?? string.Empty;
             return root;
         }
+
         public void Clear(object data, UIElement root) => ((Text)root).Content = string.Empty;
     }
 }

@@ -116,18 +116,19 @@ public sealed class SliderTests
         var (manager, _) = Open(target);
         try
         {
+            var windows = manager.Windows;
             if (keyboard)
             {
                 Assert.True(target.Focus());
-                Assert.True(manager.ProcessKeyDown(Key.Right, KeyModifiers.None));
+                Assert.True(windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false));
             }
             else
             {
-                manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+                windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
                 var initialValue = target.Value;
-                manager.ProcessPointerMoved(new Point(160, 16));
+                windows.ProcessPointerMoved(new Point(160, 16));
                 Assert.True(target.Value > initialValue);
-                manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+                windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             }
 
             Assert.Equal(target.Value, source.Value);
@@ -153,7 +154,7 @@ public sealed class SliderTests
         try
         {
             Assert.True(target.Focus());
-            manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+            manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
 
             Assert.Equal(10, source.Value);
             Assert.Equal(11, target.Value);
@@ -293,12 +294,13 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
             Assert.Empty(committed);
-            manager.ProcessPointerMoved(new Point(160, 16));
+            windows.ProcessPointerMoved(new Point(160, 16));
             Assert.True(slider.Value > 50);
-            manager.ProcessPointerReleased(new Point(300, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(300, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(100, slider.Value);
             var change = Assert.Single(committed);
             Assert.Equal(0, change.StartValue);
@@ -319,15 +321,16 @@ public sealed class SliderTests
         {
             var thumb = Part(slider, "thumb").LayoutBounds;
             var press = new Point(thumb.X + thumb.Width - 2, thumb.Y + thumb.Height / 2);
-            manager.ProcessPointerPressed(press, MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(press, MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
-            manager.ProcessPointerReleased(press, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(press, MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
 
-            manager.ProcessPointerPressed(press, MouseButton.Left, KeyModifiers.None);
-            manager.ProcessPointerMoved(new Point(press.X + 20, press.Y));
+            windows.ProcessPointerPressed(press, MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(press.X + 20, press.Y));
             Assert.Equal(60, slider.Value);
-            manager.ProcessPointerReleased(new Point(press.X + 20, press.Y), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(press.X + 20, press.Y), MouseButton.Left, KeyModifiers.None);
         }
         finally
         {
@@ -344,9 +347,10 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
-            manager.ProcessPointerMoved(new Point(160, 16));
-            manager.ProcessPointerReleased(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(160, 16));
+            windows.ProcessPointerReleased(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
             Assert.Equal(0, count);
         }
@@ -365,10 +369,11 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             slider.Value = 20;
-            manager.ProcessPointerMoved(new Point(180, 16));
-            manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(180, 16));
+            windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(20, slider.Value);
             Assert.Equal(0, count);
         }
@@ -393,7 +398,8 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             switch (change)
             {
                 case "disabled": slider.IsEnabled = false; break;
@@ -407,8 +413,8 @@ public sealed class SliderTests
             }
 
             var retained = slider.Value;
-            manager.ProcessPointerMoved(new Point(180, 16));
-            manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerMoved(new Point(180, 16));
+            windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(retained, slider.Value);
             Assert.Equal(0, count);
         }
@@ -428,16 +434,17 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             items.Reverse();
             manager.UpdateFrame(new Size(320, 320), 0);
-            manager.ProcessPointerReleased(new Point(190, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(190, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(60, slider.Value);
             Assert.Equal(0, count);
             items.Clear();
             manager.UpdateFrame(new Size(320, 320), 0);
-            Assert.False(manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None));
-            Assert.False(manager.ProcessKeyDown(Key.End, KeyModifiers.None));
+            Assert.False(windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None));
+            Assert.False(windows.ProcessKeyDown(Key.End, KeyModifiers.None, false));
         }
         finally
         {
@@ -456,21 +463,22 @@ public sealed class SliderTests
         try
         {
             Assert.True(slider.Focus());
-            manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
             Assert.Equal(4, slider.Value);
-            manager.ProcessKeyDown(Key.Right, KeyModifiers.None, true);
+            windows.ProcessKeyDown(Key.Right, KeyModifiers.None, true);
             Assert.Equal(6, slider.Value);
-            manager.ProcessKeyDown(Key.PageUp, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.PageUp, KeyModifiers.None, false);
             Assert.Equal(8, slider.Value);
             Assert.Equal(3, committed.Count);
-            Assert.False(manager.ProcessKeyDown(Key.Left, KeyModifiers.Shift));
-            Assert.False(manager.ProcessPointerWheel(new Point(100, 16), 0, -1));
+            Assert.False(windows.ProcessKeyDown(Key.Left, KeyModifiers.Shift, false));
+            Assert.False(windows.ProcessPointerWheel(new Point(100, 16), 0, -1, KeyModifiers.None));
             Assert.Equal(8, slider.Value);
-            manager.ProcessKeyDown(Key.Home, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
             Assert.Equal(2, slider.Value);
-            manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
             Assert.Equal(10, slider.Value);
-            manager.ProcessKeyDown(Key.End, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
             Assert.Equal(5, committed.Count);
         }
         finally
@@ -496,7 +504,7 @@ public sealed class SliderTests
         try
         {
             Assert.True(slider.Focus());
-            Assert.True(manager.ProcessKeyDown(Key.Right, KeyModifiers.None));
+            Assert.True(manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false));
             Assert.Equal(assignedValue, slider.Value);
             if (assignedValue == 1)
             {
@@ -520,13 +528,14 @@ public sealed class SliderTests
         var (manager, _) = Open(slider, 32, 200);
         try
         {
-            manager.ProcessPointerPressed(new Point(16, 8), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(16, 8), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(100, slider.Value);
-            manager.ProcessPointerReleased(new Point(16, 192), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerReleased(new Point(16, 192), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(0, slider.Value);
-            manager.ProcessKeyDown(Key.Up, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Up, KeyModifiers.None, false);
             Assert.Equal(1, slider.Value);
-            manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+            windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
             Assert.Equal(0, slider.Value);
         }
         finally
@@ -557,13 +566,13 @@ public sealed class SliderTests
         {
             if (pointerRelease)
             {
-                manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
-                manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+                manager.Windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+                manager.Windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             }
             else
             {
                 Assert.True(slider.Focus());
-                manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+                manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
             }
 
             Assert.True(slider.Value > 50);
@@ -599,7 +608,7 @@ public sealed class SliderTests
                 node => node.Classes.Contains("slider-tick") && node.Visibility == Visibility.Visible);
             foreach (var label in labels)
                 Assert.NotSame(label,
-                    scene.HitTest(slider.LocalToScene(new Point(label.LayoutBounds.X, label.LayoutBounds.Y))));
+                    scene.HitTest(slider.LocalToWindow(new Point(label.LayoutBounds.X, label.LayoutBounds.Y))));
         }
         finally
         {
@@ -622,7 +631,7 @@ public sealed class SliderTests
         try
         {
             Assert.True(slider.Focus());
-            manager.ProcessKeyDown(Key.Right, KeyModifiers.None);
+            manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
             Assert.Same(second, slider.Value);
             slider.Value = first;
             Assert.Same(second, slider.Value);
@@ -654,7 +663,7 @@ public sealed class SliderTests
         {
             ShowTicks = true, HorizontalAlignment = HorizontalAlignment.Left
         };
-        var scene = new GameUIScene(slider);
+        var scene = new GameMenu(slider);
         scene.SetBaseStyleSheets([]);
         var manager = new UIManager();
         manager.Open(scene);
@@ -709,7 +718,7 @@ public sealed class SliderTests
         var slider = new Slider<int>(new NumericSliderValueModel<int>()) { Width = 200, Height = 32, Value = 50 };
         var canvas = new Canvas();
         canvas.Children.Add(slider);
-        var scene = new GameUIScene(canvas);
+        var scene = new GameMenu(canvas);
         scene.SetBaseStyleSheets([]);
         var manager = new UIManager();
         manager.Open(scene);
@@ -718,11 +727,11 @@ public sealed class SliderTests
         try
         {
             manager.UpdateFrame(new Size(320, 80), 0);
-            var point = slider.LocalToScene(new Point(100, 16));
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            var point = slider.LocalToWindow(new Point(100, 16));
+            manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
             Canvas.SetLeft(slider, 50);
             manager.UpdateFrame(new Size(320, 80), 0);
-            manager.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+            manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
             Assert.Equal(0, count);
         }
@@ -743,11 +752,11 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            manager.Windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Throws<ArgumentException>(() => slider.Value = 15);
             model.AssignmentPolicy = SliderValueAssignmentPolicy.Clamp;
             manager.UpdateFrame(new Size(320, 320), 0);
-            manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+            manager.Windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(100, slider.Value);
             Assert.Equal(1, count);
         }
@@ -766,9 +775,10 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            manager.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
-            manager.ProcessFocusChanged(false);
-            manager.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
+            var windows = manager.Windows;
+            windows.ProcessPointerPressed(new Point(100, 16), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessFocusChanged(false);
+            windows.ProcessPointerReleased(new Point(180, 16), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(50, slider.Value);
             Assert.Equal(0, count);
         }
@@ -778,14 +788,14 @@ public sealed class SliderTests
         }
     }
 
-    private static (UIManager Manager, GameUIScene Scene) Open<T>(Slider<T> slider, double width = 200,
+    private static (UIManager Manager, GameMenu Menu) Open<T>(Slider<T> slider, double width = 200,
         double height = 32)
     {
         slider.Width = width;
         slider.Height = height;
         slider.HorizontalAlignment = HorizontalAlignment.Left;
         slider.VerticalAlignment = VerticalAlignment.Top;
-        var scene = new GameUIScene(slider);
+        var scene = new GameMenu(slider);
         scene.SetBaseStyleSheets([]);
         var manager = new UIManager();
         manager.Open(scene);

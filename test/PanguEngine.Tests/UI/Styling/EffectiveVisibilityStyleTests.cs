@@ -17,16 +17,13 @@ public sealed class EffectiveVisibilityStyleTests
         child.Classes.Add("target");
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
-        _ = new UIScene(destination);
+        var scene = new Window(root);
+        _ = new Window(destination);
         scene.SetStyleSheets([StyleSheet.Parse(".target { width: 17; visibility: hidden; }")]);
         var effectiveValues = new List<bool>();
         using var visibility = child.Subscribe(UIElement.IsEffectivelyVisibleProperty,
             (_, args) => effectiveValues.Add(args.NewValue));
-        using var width = child.Subscribe(UIElement.WidthProperty, (_, _) =>
-        {
-            destination.Children.Add(group);
-        });
+        using var width = child.Subscribe(UIElement.WidthProperty, (_, _) => { destination.Children.Add(group); });
 
         root.UpdateStyles();
 
@@ -41,7 +38,7 @@ public sealed class EffectiveVisibilityStyleTests
         var node = new Panel();
         var property = Property.Register<Panel, int>(Guid.NewGuid().ToString(),
             onChanged: static (owner, _, _) => owner.Visibility = Visibility.Hidden);
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<Panel>(), [
@@ -71,7 +68,7 @@ public sealed class EffectiveVisibilityStyleTests
                 visibilityWasStyled = owner.GetStyleValueSources(UIElement.VisibilityProperty).Count != 0;
                 owner.ClearValue(UIElement.VisibilityProperty);
             });
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<Panel>(), [
@@ -95,7 +92,7 @@ public sealed class EffectiveVisibilityStyleTests
     public void RemovingTheHidingStyleRestoresEffectiveVisibilityOnce()
     {
         var node = new Panel();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([StyleSheet.Parse("Panel { visibility: hidden; }")]);
         node.UpdateStyles();
         Assert.False(node.IsEffectivelyVisible);

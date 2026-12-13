@@ -165,8 +165,8 @@ public sealed class PanelTests
         var nested = new TestPanel();
         root.Children.Add(nested);
         var activeRoot = new TestNode();
-        var activeScene = new UIScene(activeRoot);
-        activeScene.Open();
+        var activeScene = new Window(activeRoot);
+        activeScene.Show();
 
         Assert.Throws<InvalidOperationException>(() => nested.Children.Add(nested));
         Assert.Throws<InvalidOperationException>(() => nested.Children.Insert(0, root));
@@ -176,7 +176,7 @@ public sealed class PanelTests
         Assert.Equal(new UIElement[] { nested }, root.Children);
         Assert.Same(root, nested.Parent);
         Assert.Null(activeRoot.Parent);
-        Assert.Same(activeScene, activeRoot.Scene);
+        Assert.Same(activeScene, activeRoot.Window);
         activeScene.Close();
     }
 
@@ -211,17 +211,17 @@ public sealed class PanelTests
         target.Children.Add(outgoing);
         root.Children.Add(oldParent);
         root.Children.Add(target);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
 
         target.Children[0] = incoming;
 
         Assert.Empty(oldParent.Children);
         Assert.Equal(new UIElement[] { incoming }, target.Children);
         Assert.Same(target, incoming.Parent);
-        Assert.Same(scene, incoming.Scene);
+        Assert.Same(scene, incoming.Window);
         Assert.Null(outgoing.Parent);
-        Assert.Null(outgoing.Scene);
+        Assert.Null(outgoing.Window);
         scene.Close();
     }
 
@@ -234,17 +234,17 @@ public sealed class PanelTests
         var incoming = new TestNode();
         outgoing.Children.Add(incoming);
         target.Children.Add(outgoing);
-        var scene = new UIScene(target);
-        scene.Open();
+        var scene = new Window(target);
+        scene.Show();
 
         target.Children[0] = incoming;
 
         Assert.Equal(new UIElement[] { incoming }, target.Children);
         Assert.Same(target, incoming.Parent);
-        Assert.Same(scene, incoming.Scene);
+        Assert.Same(scene, incoming.Window);
         Assert.Empty(outgoing.Children);
         Assert.Null(outgoing.Parent);
-        Assert.Null(outgoing.Scene);
+        Assert.Null(outgoing.Window);
         scene.Close();
     }
 
@@ -258,19 +258,19 @@ public sealed class PanelTests
         var outgoing = new TestNode();
         oldRoot.Children.Add(incoming);
         target.Children.Add(outgoing);
-        var oldScene = new UIScene(oldRoot);
-        var newScene = new UIScene(target);
-        oldScene.Open();
-        newScene.Open();
+        var oldScene = new Window(oldRoot);
+        var newScene = new Window(target);
+        oldScene.Show();
+        newScene.Show();
 
         target.Children[0] = incoming;
 
         Assert.Empty(oldRoot.Children);
         Assert.Equal(new UIElement[] { incoming }, target.Children);
         Assert.Same(target, incoming.Parent);
-        Assert.Same(newScene, incoming.Scene);
+        Assert.Same(newScene, incoming.Window);
         Assert.Null(outgoing.Parent);
-        Assert.Null(outgoing.Scene);
+        Assert.Null(outgoing.Window);
         newScene.Close();
         oldScene.Close();
     }
@@ -301,8 +301,8 @@ public sealed class PanelTests
         root.Children.Add(nested);
         nested.Children.Add(outgoing);
         var activeRoot = new TestNode();
-        var activeScene = new UIScene(activeRoot);
-        activeScene.Open();
+        var activeScene = new Window(activeRoot);
+        activeScene.Show();
 
         Assert.Throws<InvalidOperationException>(() => nested.Children[0] = root);
         Assert.Throws<InvalidOperationException>(() => nested.Children[0] = activeRoot);
@@ -310,7 +310,7 @@ public sealed class PanelTests
         Assert.Equal(new UIElement[] { outgoing }, nested.Children);
         Assert.Same(nested, outgoing.Parent);
         Assert.Null(activeRoot.Parent);
-        Assert.Same(activeScene, activeRoot.Scene);
+        Assert.Same(activeScene, activeRoot.Window);
         activeScene.Close();
     }
 
@@ -321,9 +321,9 @@ public sealed class PanelTests
         var panel = new TestPanel();
         var child = new TestNode();
         panel.Children.Add(child);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         ValidateLayout(panel);
-        scene.Open();
+        scene.Show();
         var enumerator = panel.Children.GetEnumerator();
         Assert.True(enumerator.MoveNext());
 
@@ -334,7 +334,7 @@ public sealed class PanelTests
         Assert.False(enumerator.MoveNext());
         Assert.True(panel.IsMeasureValid);
         Assert.True(panel.IsArrangeValid);
-        Assert.Same(scene, child.Scene);
+        Assert.Same(scene, child.Window);
         scene.Close();
     }
 
@@ -349,15 +349,15 @@ public sealed class PanelTests
         panel.Children.Add(first);
         panel.Children.Add(middle);
         panel.Children.Add(last);
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         ValidateLayout(panel);
-        scene.Open();
+        scene.Show();
 
         panel.Children.Move(0, 2);
 
         Assert.Equal(new UIElement[] { middle, last, first }, panel.Children);
         Assert.Same(panel, first.Parent);
-        Assert.Same(scene, first.Scene);
+        Assert.Same(scene, first.Window);
         Assert.False(panel.IsMeasureValid);
         Assert.False(panel.IsArrangeValid);
 
@@ -372,9 +372,9 @@ public sealed class PanelTests
     {
         var panel = new TestPanel();
         panel.Children.Add(new TestNode());
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         ValidateLayout(panel);
-        scene.Open();
+        scene.Show();
         var enumerator = panel.Children.GetEnumerator();
         Assert.True(enumerator.MoveNext());
 
@@ -393,9 +393,9 @@ public sealed class PanelTests
     public void MissingRemoveAndEmptyClearAreNoOpsOnWrongThread()
     {
         var panel = new TestPanel();
-        var scene = new UIScene(panel);
+        var scene = new Window(panel);
         ValidateLayout(panel);
-        scene.Open();
+        scene.Show();
         var enumerator = panel.Children.GetEnumerator();
         Assert.False(enumerator.MoveNext());
 
@@ -420,8 +420,8 @@ public sealed class PanelTests
         var second = new TestNode();
         panel.Children.Add(first);
         panel.Children.Add(second);
-        var scene = new UIScene(panel);
-        scene.Open();
+        var scene = new Window(panel);
+        scene.Show();
 
         var result = RunOnBackgroundThread(() =>
             (Add: Record.Exception(() => panel.Children.Add(new TestNode())),
@@ -455,7 +455,7 @@ public sealed class PanelTests
         });
 
         Assert.Single(panel.Children);
-        Assert.Null(panel.Scene);
+        Assert.Null(panel.Window);
     }
 
     [Fact]

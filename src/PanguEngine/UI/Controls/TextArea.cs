@@ -48,7 +48,11 @@ public sealed class TextArea : TextInputBase
     }
 
     /// <summary>Gets or sets whether text wraps automatically to the viewport width.</summary>
-    public TextWrapping Wrapping { get => GetValue(WrappingProperty); set => SetValue(WrappingProperty, value); }
+    public TextWrapping Wrapping
+    {
+        get => GetValue(WrappingProperty);
+        set => SetValue(WrappingProperty, value);
+    }
 
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
@@ -120,12 +124,13 @@ public sealed class TextArea : TextInputBase
         if (!_presenter.IsMeasureValid)
         {
             var margin = _scrollView.Margin;
-            if (Scene?.UseLayoutRounding ?? true)
-                margin = LayoutHelper.RoundLayoutThickness(margin, Scene?.Scale ?? 1);
+            if (Window?.UseLayoutRounding ?? true)
+                margin = LayoutHelper.RoundLayoutThickness(margin, Window?.Scale ?? 1);
             var size = _scrollView.LayoutBounds.Size;
             _scrollView.Measure(new Size(size.Width + margin.Left + margin.Right,
                 size.Height + margin.Top + margin.Bottom));
         }
+
         return _caretMap!;
     }
 
@@ -150,18 +155,20 @@ public sealed class TextArea : TextInputBase
     private double GetCaretOffset(double position, double length, double inset, double offset, double viewport,
         double requestedOffset)
     {
-        var useLayoutRounding = Scene?.UseLayoutRounding ?? true;
-        var scale = Scene?.Scale ?? 1;
+        var useLayoutRounding = Window?.UseLayoutRounding ?? true;
+        var scale = Window?.Scale ?? 1;
         if (position < offset)
         {
             var target = position <= inset && position + length <= viewport ? 0 : position;
             return useLayoutRounding ? -LayoutHelper.RoundLayoutValueUp(-target, scale) : target;
         }
+
         if (position + length > offset + viewport)
         {
             var target = position + length - viewport;
             return useLayoutRounding ? LayoutHelper.RoundLayoutValueUp(target, scale) : target;
         }
+
         return requestedOffset;
     }
 
@@ -208,6 +215,7 @@ public sealed class TextArea : TextInputBase
                 default:
                     return;
             }
+
             eventArgs.Handled = true;
         }
         else if ((modifiers & ~KeyModifiers.Shift) == KeyModifiers.Control &&
@@ -240,6 +248,7 @@ public sealed class TextArea : TextInputBase
         }
         else
             target = Math.Clamp(lineIndex + direction, 0, map.Layout.Lines.Count - 1);
+
         MoveToDisplayPosition(map.HitTest(target, x).Index, target, extend);
         _verticalTargetX = x;
     }
@@ -280,11 +289,13 @@ public sealed class TextArea : TextInputBase
             _isDraggingSelection = false;
             return;
         }
+
         if (IsArrangeValid)
         {
             var (index, line) = HitTestText(eventArgs.GetPosition(_presenter));
             MoveToDisplayPosition(index, line, true);
         }
+
         eventArgs.Handled = true;
     }
 
@@ -378,6 +389,7 @@ public sealed class TextArea : TextInputBase
                     var right = map.GetX(index, Math.Min(end, lineEnd));
                     context.FillRectangle(new Rect(x, line.Y, right - x, line.Height), owner.SelectionBackgroundColor);
                 }
+
                 if (index + 1 < map.Layout.Lines.Count && map.Layout.Lines[index + 1].Start > lineEnd &&
                     start <= lineEnd && end > lineEnd)
                 {

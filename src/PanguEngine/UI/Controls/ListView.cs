@@ -59,5 +59,5 @@ public sealed class ListView<T> : ItemsView<T>
     }
 
     internal override ItemsViewLayout CreateLayout(Size viewport, int count) =>
-        ItemsViewLayout.CreateList(count, viewport, Orientation, ItemExtent, Spacing, Scene);
+        ItemsViewLayout.CreateList(count, viewport, Orientation, ItemExtent, Spacing, Window);
 }

@@ -73,7 +73,7 @@ public sealed class UIElementPropertyValidationTests
         var property = GetProperty(propertyName);
         var node = new ValidationNode();
         node.Classes.Add("validated");
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([CreateStyleSheet(property, 0.5)]);
         node.UpdateStyles();
         var sheet = StyleSheet.Parse($".validated {{ {cssName}: {text}; }}", "node.css");

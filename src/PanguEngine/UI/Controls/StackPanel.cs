@@ -130,9 +130,9 @@ public sealed class StackPanel : Panel
         var orientation = Orientation;
         var spacing = Spacing;
 
-        var scene = Scene;
-        if (scene?.UseLayoutRounding ?? true)
-            spacing = LayoutHelper.RoundLayoutValue(spacing, scene?.Scale ?? 1);
+        var window = Window;
+        if (window?.UseLayoutRounding ?? true)
+            spacing = LayoutHelper.RoundLayoutValue(spacing, window?.Scale ?? 1);
 
         return (orientation, spacing);
     }

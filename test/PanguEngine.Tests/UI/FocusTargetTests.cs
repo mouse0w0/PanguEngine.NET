@@ -16,12 +16,12 @@ public sealed class FocusTargetTests
         var root = new Canvas();
         var child = new Canvas { Focusable = true };
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
-            Assert.Same(child, scene.FocusedNode);
+            Assert.Same(child, scene.FocusedElement);
             Assert.True(child.IsFocused);
             Assert.True(child.IsFocusWithin);
             Assert.True(root.IsFocusWithin);
@@ -46,14 +46,14 @@ public sealed class FocusTargetTests
         root.Children.Add(targetGroup);
         requestedGroup.Children.Add(proxy);
         targetGroup.Children.Add(target);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(old.Focus());
             Assert.True(proxy.Focus());
             Assert.Equal(1, proxy.ResolveCalls);
-            Assert.Same(target, scene.FocusedNode);
+            Assert.Same(target, scene.FocusedElement);
             Assert.True(target.IsFocused);
             Assert.False(proxy.IsFocused);
             Assert.False(old.IsFocused);
@@ -90,8 +90,8 @@ public sealed class FocusTargetTests
         root.Children.Add(targetGroup);
         targetGroup.Children.Add(target);
         var otherRoot = new Canvas();
-        var scene = new UIScene(root);
-        var otherScene = new UIScene(otherRoot);
+        var scene = new Window(root);
+        var otherScene = new Window(otherRoot);
         switch (state)
         {
             case "hidden": target.Visibility = Visibility.Hidden; break;
@@ -102,19 +102,19 @@ public sealed class FocusTargetTests
             case "foreign": otherRoot.Children.Add(targetGroup); break;
         }
 
-        scene.Open();
-        otherScene.Open();
+        otherScene.Show();
+        scene.Show();
         try
         {
             Assert.True(old.Focus());
             Assert.False(proxy.Focus());
             Assert.Equal(1, proxy.ResolveCalls);
-            Assert.Same(old, scene.FocusedNode);
+            Assert.Same(old, scene.FocusedElement);
             Assert.True(old.IsFocused);
             Assert.True(old.IsFocusWithin);
             Assert.False(target.IsFocused);
             Assert.False(target.IsFocusWithin);
-            Assert.Null(otherScene.FocusedNode);
+            Assert.Null(otherScene.FocusedElement);
         }
         finally
         {
@@ -147,14 +147,14 @@ public sealed class FocusTargetTests
             case "ancestor-hidden": group.Visibility = Visibility.Hidden; break;
         }
 
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(old.Focus());
             Assert.False(proxy.Focus());
             Assert.Equal(0, proxy.ResolveCalls);
-            Assert.Same(old, scene.FocusedNode);
+            Assert.Same(old, scene.FocusedElement);
         }
         finally
         {
@@ -172,12 +172,12 @@ public sealed class FocusTargetTests
         root.Children.Add(outer);
         root.Children.Add(inner);
         root.Children.Add(leaf);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(outer.Focus());
-            Assert.Same(inner, scene.FocusedNode);
+            Assert.Same(inner, scene.FocusedElement);
             Assert.Equal(1, outer.ResolveCalls);
             Assert.Equal(0, inner.ResolveCalls);
             Assert.True(inner.IsFocused);
@@ -202,23 +202,23 @@ public sealed class FocusTargetTests
         root.Children.Add(old);
         root.Children.Add(proxy);
         proxy.Children.Add(target);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var manager = new UIManager();
         manager.Open(scene);
         try
         {
             manager.UpdateFrame(new Size(100, 100), 0, TimeSpan.Zero);
             Assert.True(old.Focus());
-            manager.ProcessPointerPressed(new Point(10, 10), MouseButton.Left, KeyModifiers.None);
+            manager.Windows.ProcessPointerPressed(new Point(10, 10), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(1, proxy.ResolveCalls);
             Assert.False(old.IsFocused);
             Assert.False(old.IsFocusWithin);
             Assert.False(proxy.IsFocusWithin);
             Assert.Equal(ancestorFocusable, root.IsFocusWithin);
             if (ancestorFocusable)
-                Assert.Same(root, scene.FocusedNode);
+                Assert.Same(root, scene.FocusedElement);
             else
-                Assert.Null(scene.FocusedNode);
+                Assert.Null(scene.FocusedElement);
         }
         finally
         {
@@ -235,13 +235,13 @@ public sealed class FocusTargetTests
         var proxy = new ThrowingFocusProxy(failure) { Focusable = true };
         root.Children.Add(old);
         root.Children.Add(proxy);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(old.Focus());
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => proxy.Focus()));
-            Assert.Same(old, scene.FocusedNode);
+            Assert.Same(old, scene.FocusedElement);
             Assert.True(old.IsFocused);
             Assert.True(old.IsFocusWithin);
             Assert.False(proxy.IsFocusWithin);

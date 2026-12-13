@@ -16,7 +16,7 @@ public sealed class ItemView : UIElement
         nameof(Item), null, onChanged: static (view, _, _) => view.OnItemChanged());
 
     private readonly ItemIconCache _iconCache;
-    private IDisposable? _sceneOpenSubscription;
+    private IDisposable? _windowOpenSubscription;
     private ItemIconCache.Entry? _entry;
 
     static ItemView() => CssRegistry.RegisterElement<ItemView>("ItemView");
@@ -30,7 +30,7 @@ public sealed class ItemView : UIElement
     public ItemView(ItemIconCache renderCache)
     {
         _iconCache = renderCache;
-        Subscribe(SceneProperty, OnSceneChanged);
+        Subscribe(WindowProperty, OnWindowChanged);
     }
 
     /// <summary>Gets or sets the item to display, or null to display no icon.</summary>
@@ -60,18 +60,18 @@ public sealed class ItemView : UIElement
         InvalidateMeasure();
     }
 
-    private void OnSceneChanged(object? sender, PropertyChangedEventArgs<UIScene?> args)
+    private void OnWindowChanged(object? sender, PropertyChangedEventArgs<Window?> args)
     {
-        _sceneOpenSubscription?.Dispose();
-        _sceneOpenSubscription = args.NewValue?.Subscribe(UIScene.IsOpenProperty, OnSceneOpenChanged);
+        _windowOpenSubscription?.Dispose();
+        _windowOpenSubscription = args.NewValue?.Subscribe(Window.IsOpenProperty, OnWindowOpenChanged);
         SynchronizeReference();
     }
 
-    private void OnSceneOpenChanged(object? sender, PropertyChangedEventArgs<bool> args) => SynchronizeReference();
+    private void OnWindowOpenChanged(object? sender, PropertyChangedEventArgs<bool> args) => SynchronizeReference();
 
     private void SynchronizeReference()
     {
-        var item = Scene is { IsOpen: true } ? Item : null;
+        var item = Window is { IsOpen: true } ? Item : null;
         if (ReferenceEquals(item, _entry?.Item))
             return;
         if (_entry is not null)

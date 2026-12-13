@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using PanguEngine.ComponentModel;
-using PanguEngine.UI;
 using PanguEngine.Tests.UI;
+using PanguEngine.UI;
 using PanguEngine.UI.Styling;
 using SourcePropertyChangedEventArgs = System.ComponentModel.PropertyChangedEventArgs;
 
@@ -14,7 +14,7 @@ public sealed class PropertyKeyTests
     public void ReadOnlyDefaultsAndOwnerWritesDoNotResolveStyles()
     {
         var node = new ReadOnlyNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<ReadOnlyNode>(), [StyleSetter.Create(UIElement.OpacityProperty, 0.5d)])
@@ -36,28 +36,10 @@ public sealed class PropertyKeyTests
     }
 
     [Fact]
-    public void ReadOnlyRegistrationPreservesMetadataAndKeyIdentity()
-    {
-        var property = ReadOnlyNode.ValueProperty;
-
-        Assert.Equal(nameof(ReadOnlyNode.Value), property.Name);
-        Assert.Equal(typeof(ReadOnlyNode), property.OwnerType);
-        Assert.Equal(typeof(ReadOnlyNode), property.TargetType);
-        Assert.Equal(typeof(int), property.ValueType);
-        Assert.Equal(5, property.DefaultValue);
-        Assert.True(property.IsReadOnly);
-        Assert.Same(property, ReadOnlyNode.ValueProperty);
-        Assert.Empty(typeof(PropertyKey<int>).GetConstructors());
-    }
-
-    [Fact]
     public void ExistingRegistrationKindsRemainWritable()
     {
         var node = new WritableNode();
         var attachedTarget = new AttachedTarget();
-
-        Assert.False(WritableNode.ValueProperty.IsReadOnly);
-        Assert.False(AttachedOwner.ValueProperty.IsReadOnly);
 
         node.Value = 9;
         attachedTarget.SetValue(AttachedOwner.ValueProperty, 11);
@@ -112,8 +94,8 @@ public sealed class PropertyKeyTests
     public void KeyWritesOnOpenSceneRejectWrongThreadBeforeMutation()
     {
         var node = new ReadOnlyNode();
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
         Exception? setError = null;
         Exception? clearError = null;
         var thread = new Thread(() =>

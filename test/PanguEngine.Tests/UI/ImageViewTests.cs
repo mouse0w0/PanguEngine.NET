@@ -49,7 +49,7 @@ public sealed class ImageViewTests
     public void UniformDrawsCenteredAndClipsToTheImageViewBounds()
     {
         var view = CreateView(200, 100);
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -80,7 +80,7 @@ public sealed class ImageViewTests
     {
         var view = CreateView(200, 100);
         view.Stretch = ImageStretch.UniformToFill;
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -96,7 +96,7 @@ public sealed class ImageViewTests
     {
         var view = CreateView(101, 99);
         view.Stretch = ImageStretch.None;
-        var scene = new UIScene(view) { Scale = 1.5 };
+        var scene = new Window(view) { Scale = 1.5 };
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -117,7 +117,7 @@ public sealed class ImageViewTests
     public void UniformRoundsCenteredDestinationOriginAndSizeToThePhysicalGrid()
     {
         var view = CreateView(200, 100);
-        var scene = new UIScene(view) { Scale = 1.5 };
+        var scene = new Window(view) { Scale = 1.5 };
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -139,7 +139,7 @@ public sealed class ImageViewTests
     {
         var view = CreateView(101, 100);
         view.Stretch = ImageStretch.UniformToFill;
-        var scene = new UIScene(view) { Scale = 1.5 };
+        var scene = new Window(view) { Scale = 1.5 };
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -161,7 +161,7 @@ public sealed class ImageViewTests
     {
         var view = CreateView(200, 100);
         view.Stretch = ImageStretch.Fill;
-        var scene = new UIScene(view) { Scale = 1.5 };
+        var scene = new Window(view) { Scale = 1.5 };
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 
@@ -179,7 +179,7 @@ public sealed class ImageViewTests
     {
         var view = CreateView(101, 99);
         view.Stretch = ImageStretch.None;
-        var scene = new UIScene(view) { Scale = 1.5, UseLayoutRounding = false };
+        var scene = new Window(view) { Scale = 1.5, UseLayoutRounding = false };
         view.Measure(new Size(100, 100));
         view.Arrange(new Rect(0, 0, 100, 100));
 

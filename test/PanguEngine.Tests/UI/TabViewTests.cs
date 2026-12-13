@@ -400,7 +400,7 @@ public sealed class TabViewTests
         var view = new TabView();
         var item = new TabItem();
         view.Items.Add(item);
-        var scene = new UIScene(view);
+        var scene = new Window(view);
 
         scene.SetStyleSheets([StyleSheet.Parse("TabItem:selected { background-color: #010203; }")]);
         view.UpdateStyles();
@@ -413,7 +413,7 @@ public sealed class TabViewTests
     public void BatchStyleSheetsHideTheSelectedTabWithoutChangingSelection()
     {
         var (view, first, second, _) = CreateViewWithThreeItems();
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         first.Classes.Add("tab-hidden");
 
         scene.SetStyleSheets([StyleSheet.Parse(".tab-hidden { visibility: hidden; }")]);
@@ -432,7 +432,7 @@ public sealed class TabViewTests
     {
         var (view, first, second, _) = CreateViewWithThreeItems();
         view.Selection.SelectedItem = second;
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         first.Classes.Add("tab-hidden");
 
         scene.SetStyleSheets([StyleSheet.Parse(".tab-hidden { visibility: hidden; }")]);
@@ -448,7 +448,7 @@ public sealed class TabViewTests
     public void AttachingAHiddenItemSelectsIt()
     {
         var view = new TabView();
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         scene.SetStyleSheets([StyleSheet.Parse(".tab-hidden { visibility: hidden; }")]);
         var item = new TabItem();
         item.Classes.Add("tab-hidden");
@@ -465,7 +465,7 @@ public sealed class TabViewTests
     public void AttachingACollapsedItemSelectsIt()
     {
         var view = new TabView();
-        var scene = new UIScene(view);
+        var scene = new Window(view);
         scene.SetStyleSheets([StyleSheet.Parse(".tab-collapsed { visibility: collapsed; }")]);
         var item = new TabItem();
         item.Classes.Add("tab-collapsed");

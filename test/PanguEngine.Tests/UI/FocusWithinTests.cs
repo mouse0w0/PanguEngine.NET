@@ -27,12 +27,12 @@ public sealed class FocusWithinTests
         var child = new Canvas { Focusable = true };
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var gotFocusCalls = 0;
         child.GotFocus += (_, _) =>
         {
             gotFocusCalls++;
-            Assert.Same(child, scene.FocusedNode);
+            Assert.Same(child, scene.FocusedElement);
             Assert.True(child.IsFocused);
             Assert.False(group.IsFocused);
             Assert.False(root.IsFocused);
@@ -40,7 +40,7 @@ public sealed class FocusWithinTests
             AssertFocusWithin(group, true);
             AssertFocusWithin(root, true);
         };
-        scene.Open();
+        scene.Show();
         try
         {
             AssertFocusWithin(root, false);
@@ -79,7 +79,7 @@ public sealed class FocusWithinTests
         root.Children.Add(outside);
         group.Children.Add(first);
         group.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 ".group:focus-within { opacity: 0.4; }" +
@@ -96,7 +96,7 @@ public sealed class FocusWithinTests
             AssertFocusWithin(first, false);
             AssertFocusWithin(second, true);
         };
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(first.Focus());
@@ -135,9 +135,9 @@ public sealed class FocusWithinTests
         root.Classes.Add("outer");
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".outer:focus-within { opacity: 0.4; }")]);
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
@@ -182,20 +182,20 @@ public sealed class FocusWithinTests
         root.Children.Add(group);
         root.Children.Add(destination);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var otherRoot = new Canvas();
-        var otherScene = new UIScene(otherRoot);
+        var otherScene = new Window(otherRoot);
         var lostFocusCalls = 0;
         child.LostFocus += (_, _) =>
         {
             lostFocusCalls++;
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             AssertFocusWithin(child, false);
             AssertFocusWithin(group, false);
             AssertFocusWithin(root, false);
         };
-        scene.Open();
-        otherScene.Open();
+        otherScene.Show();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
@@ -207,9 +207,9 @@ public sealed class FocusWithinTests
                 case "remove-group": root.Children.Remove(group); break;
                 case "reparent": destination.Children.Add(group); break;
                 case "other-scene": otherRoot.Children.Add(group); break;
-                case "transfer-root": otherScene.Root = root; break;
-                case "replace-root": scene.Root = new Canvas(); break;
-                case "clear-root": scene.Root = null; break;
+                case "transfer-root": otherScene.Content = root; break;
+                case "replace-root": scene.Content = new Canvas(); break;
+                case "clear-root": scene.Content = null; break;
                 case "disable": group.IsEnabled = false; break;
                 case "hide": group.Visibility = Visibility.Hidden; break;
                 case "collapse": group.Visibility = Visibility.Collapsed; break;
@@ -221,7 +221,7 @@ public sealed class FocusWithinTests
             AssertFocusWithin(destination, false);
             AssertFocusWithin(otherRoot, false);
             Assert.False(child.IsFocused);
-            Assert.Null(otherScene.FocusedNode);
+            Assert.Null(otherScene.FocusedElement);
         }
         finally
         {
@@ -239,25 +239,25 @@ public sealed class FocusWithinTests
         var child = new Canvas { Focusable = true };
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var otherRoot = new Canvas();
         var otherChild = new Canvas { Focusable = true };
         otherRoot.Children.Add(otherChild);
-        var otherScene = new UIScene(otherRoot);
-        scene.Open();
-        otherScene.Open();
+        var otherScene = new Window(otherRoot);
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
+            otherScene.Show();
             Assert.True(otherChild.Focus());
 
             otherRoot.Children.Add(group);
 
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             AssertFocusWithin(root, false);
             AssertFocusWithin(group, false);
             AssertFocusWithin(child, false);
-            Assert.Same(otherChild, otherScene.FocusedNode);
+            Assert.Same(otherChild, otherScene.FocusedElement);
             AssertFocusWithin(otherChild, true);
             AssertFocusWithin(otherRoot, true);
         }
@@ -277,18 +277,18 @@ public sealed class FocusWithinTests
         var child = new Canvas { Focusable = true };
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         using var subscription = child.Subscribe(UIElement.IsFocusedProperty, (_, args) =>
         {
             if (args.NewValue)
                 group.IsEnabled = false;
         });
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
 
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             Assert.False(child.IsFocused);
             AssertFocusWithin(child, false);
             AssertFocusWithin(group, false);
@@ -328,8 +328,8 @@ public sealed class FocusWithinTests
                 propertyValues.Add(group.IsFocusWithin);
             }
         };
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(first.Focus());
@@ -359,8 +359,8 @@ public sealed class FocusWithinTests
         group.Children.Add(child);
         var receiver = new Canvas();
         receiver.Bind(UIElement.IsHitTestVisibleProperty, group, UIElement.IsFocusWithinProperty);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.False(receiver.IsHitTestVisible);
@@ -382,16 +382,16 @@ public sealed class FocusWithinTests
         var root = new Canvas();
         var child = new Canvas { Focusable = true };
         root.Children.Add(child);
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
             scene.Close();
             AssertFocusWithin(root, false);
             AssertFocusWithin(child, false);
-            scene.Open();
-            Assert.Null(scene.FocusedNode);
+            scene.Show();
+            Assert.Null(scene.FocusedElement);
             Assert.False(child.IsFocused);
             AssertFocusWithin(root, false);
             AssertFocusWithin(child, false);
@@ -414,7 +414,7 @@ public sealed class FocusWithinTests
         var child = new Canvas { Focusable = true };
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         using var subscription = group.Subscribe(UIElement.IsFocusWithinProperty, (_, args) =>
         {
             AssertFocusWithin(group, args.NewValue);
@@ -427,11 +427,11 @@ public sealed class FocusWithinTests
                 case "remove": root.Children.Remove(group); break;
             }
         });
-        scene.Open();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             Assert.False(child.IsFocused);
             AssertFocusWithin(root, false);
             AssertFocusWithin(group, false);
@@ -461,13 +461,13 @@ public sealed class FocusWithinTests
             if (!args.NewValue)
                 newGroup.IsEnabled = false;
         });
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(oldLeaf.Focus());
             Assert.True(newLeaf.Focus());
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             Assert.False(oldLeaf.IsFocused);
             Assert.False(newLeaf.IsFocused);
             AssertFocusWithin(root, false);
@@ -500,14 +500,14 @@ public sealed class FocusWithinTests
                 rejectedCalls++;
             }
         });
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
             child.IsEnabled = false;
             Assert.Equal(1, rejectedCalls);
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             Assert.False(child.IsFocused);
             AssertFocusWithin(root, false);
             AssertFocusWithin(child, false);
@@ -533,9 +533,9 @@ public sealed class FocusWithinTests
         root.Children.Add(group);
         root.Children.Add(next);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var otherRoot = new Canvas();
-        var otherScene = new UIScene(otherRoot);
+        var otherScene = new Window(otherRoot);
         var transferred = false;
         using var subscription = child.Subscribe(UIElement.IsFocusWithinProperty, (_, args) =>
         {
@@ -543,10 +543,11 @@ public sealed class FocusWithinTests
                 return;
             transferred = true;
             otherRoot.Children.Add(group);
+            otherScene.Activate();
             Assert.True(child.Focus());
         });
-        scene.Open();
-        otherScene.Open();
+        otherScene.Show();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
@@ -555,17 +556,14 @@ public sealed class FocusWithinTests
             else
                 Assert.True(next.Focus());
             Assert.True(transferred);
-            Assert.Same(child, otherScene.FocusedNode);
+            Assert.Same(child, otherScene.FocusedElement);
             Assert.True(child.IsFocused);
             AssertFocusWithin(child, true);
             AssertFocusWithin(group, true);
             AssertFocusWithin(otherRoot, true);
-            AssertFocusWithin(root, !cleanup);
-            AssertFocusWithin(next, !cleanup);
-            if (cleanup)
-                Assert.Null(scene.FocusedNode);
-            else
-                Assert.Same(next, scene.FocusedNode);
+            AssertFocusWithin(root, false);
+            AssertFocusWithin(next, false);
+            Assert.Null(scene.FocusedElement);
         }
         finally
         {
@@ -583,9 +581,9 @@ public sealed class FocusWithinTests
         var child = new Canvas { Focusable = true };
         root.Children.Add(group);
         group.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         var otherRoot = new Canvas();
-        var otherScene = new UIScene(otherRoot);
+        var otherScene = new Window(otherRoot);
         var transferred = false;
         using var subscription = group.Subscribe(UIElement.IsFocusWithinProperty, (_, args) =>
         {
@@ -593,16 +591,17 @@ public sealed class FocusWithinTests
                 return;
             transferred = true;
             otherRoot.Children.Add(group);
+            otherScene.Activate();
             Assert.True(child.Focus());
         });
-        scene.Open();
-        otherScene.Open();
+        otherScene.Show();
+        scene.Show();
         try
         {
             Assert.True(child.Focus());
             Assert.True(transferred);
-            Assert.Null(scene.FocusedNode);
-            Assert.Same(child, otherScene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
+            Assert.Same(child, otherScene.FocusedElement);
             Assert.True(child.IsFocused);
             AssertFocusWithin(root, false);
             AssertFocusWithin(otherRoot, true);
@@ -629,12 +628,12 @@ public sealed class FocusWithinTests
             if (args.NewValue)
                 throw failure;
         });
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         try
         {
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => child.Focus()));
-            Assert.Same(child, scene.FocusedNode);
+            Assert.Same(child, scene.FocusedElement);
             AssertFocusWithin(child, true);
             AssertFocusWithin(root, true);
             scene.ClearFocus();

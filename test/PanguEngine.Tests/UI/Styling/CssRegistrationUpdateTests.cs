@@ -17,10 +17,10 @@ public sealed class CssRegistrationUpdateTests
         var child = new Panel();
         var root = new Panel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([StyleSheet.Parse("* { late-layout-offset: 7; }")]);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));
@@ -62,14 +62,14 @@ public sealed class CssRegistrationUpdateTests
         root.Children.Add(child);
         root.SetValue(property, 3d);
         var secondRoot = new Panel();
-        var first = new UIScene(root);
-        var second = new UIScene(secondRoot);
+        var first = new Window(root);
+        var second = new Window(secondRoot);
         first.SetBaseStyleSheets([]);
         second.SetBaseStyleSheets([]);
         first.SetStyleSheets([sheet]);
         second.SetStyleSheets([sheet]);
-        first.Open();
-        second.Open();
+        first.Show();
+        second.Show();
         try
         {
             first.PrepareFrame(new Size(100, 100));
@@ -113,7 +113,7 @@ public sealed class CssRegistrationUpdateTests
     public void LateAliasReplacesClrNameRulesAfterStyleInvalidation()
     {
         var node = new LateAliasNode();
-        var scene = new UIScene(node);
+        var scene = new Window(node);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([
             StyleSheet.Parse("LateAliasNode { opacity: 0.3; } late-update-tag { opacity: 0.7; }")
@@ -139,7 +139,7 @@ public sealed class CssRegistrationUpdateTests
         var root = new LateAncestorNode();
         var child = new Panel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
@@ -174,7 +174,7 @@ public sealed class CssRegistrationUpdateTests
         var root = new Panel();
         var child = new Panel();
         root.Children.Add(child);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetBaseStyleSheets([]);
         scene.SetStyleSheets([StyleSheet.Parse($"* {{ {name}: 6; opacity: 0.5; }}")]);
         var notifications = 0;
@@ -186,7 +186,7 @@ public sealed class CssRegistrationUpdateTests
             CssRegistry.RegisterProperty<UIElement, double>(name, property, CssValueConverters.ParseLength);
         };
 
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));

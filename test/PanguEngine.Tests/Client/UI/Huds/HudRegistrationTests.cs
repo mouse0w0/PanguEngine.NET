@@ -38,7 +38,7 @@ public sealed class HudRegistrationTests
     public void FactoryCannotReenterManagerLifecycleOperations()
     {
         var manager = new UIManager();
-        var scene = new GameUIScene(new Panel());
+        var scene = new GameMenu(new Panel());
         manager.Open(scene);
         var key = ResourceKey.Create("test", "hud");
         var calls = 0;
@@ -47,7 +47,7 @@ public sealed class HudRegistrationTests
         {
             calls++;
             Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
-            Assert.Throws<InvalidOperationException>(() => manager.Open(new GameUIScene()));
+            Assert.Throws<InvalidOperationException>(() => manager.Open(new GameMenu()));
             Assert.Throws<InvalidOperationException>(manager.Close);
             Assert.Throws<InvalidOperationException>(manager.Destroy);
             Assert.Throws<InvalidOperationException>(manager.Update);
@@ -62,11 +62,11 @@ public sealed class HudRegistrationTests
             manager.InitializeHud(definitions);
 
             Assert.Equal(1, calls);
-            Assert.Same(scene, manager.CurrentScene);
+            Assert.Same(scene, manager.CurrentMenu);
             Assert.IsType<RecordingHud>(manager.Hud.Get(key));
             manager.Update();
             manager.UpdateFrame(new Size(10, 10), 0);
-            Assert.True(scene.Root!.IsArrangeValid);
+            Assert.True(scene.Content!.IsArrangeValid);
         }
         finally
         {
@@ -128,27 +128,28 @@ public sealed class HudRegistrationTests
         }));
         definitions.Freeze();
         var first = new UIManager();
-        var second = new UIManager();
+        first.InitializeHud(definitions);
+        var firstHud = first.Hud.Get(key);
+        Assert.True(first.Hud.TryGet(key, out var found));
+        Assert.Same(firstHud, found);
+        Assert.Same(firstHud.Root, Assert.Single(HudRoot(first).Children));
+        Assert.Same(first.Hud.Window, firstHud.Root.Window);
+        first.Destroy();
 
+        var second = new UIManager();
         try
         {
-            first.InitializeHud(definitions);
             second.InitializeHud(definitions);
 
             Assert.Equal(2, calls);
-            var firstHud = first.Hud.Get(key);
             var secondHud = second.Hud.Get(key);
             Assert.NotSame(firstHud, secondHud);
             Assert.NotSame(firstHud.Root, secondHud.Root);
-            Assert.True(first.Hud.TryGet(key, out var found));
-            Assert.Same(firstHud, found);
-            Assert.Same(firstHud.Root, Assert.Single(HudRoot(first).Children));
             Assert.Same(secondHud.Root, Assert.Single(HudRoot(second).Children));
-            Assert.Same(first.Hud.Scene, firstHud.Root.Scene);
+            Assert.Same(second.Hud.Window, secondHud.Root.Window);
         }
         finally
         {
-            first.Destroy();
             second.Destroy();
         }
     }
@@ -266,6 +267,7 @@ public sealed class HudRegistrationTests
         {
             manager.Destroy();
         }
+
         Assert.Equal(1, component.DestroyCalls);
     }
 
@@ -383,9 +385,17 @@ public sealed class HudRegistrationTests
 
         Assert.Same(expected, actual);
         Assert.Equal(["third:destroy", "second:destroy"], events);
-        Assert.False(manager.Hud.Scene.IsOpen);
+        Assert.False(manager.Hud.Window.IsOpen);
         Assert.Equal(3, HudRoot(manager).Children.Count);
         Assert.Null(Record.Exception(() => UIToolkit.Post(static () => { })));
+
+        var replacement = new UIManager();
+        replacement.Open(new GameMenu());
+        manager.Destroy();
+        Assert.Throws<ObjectDisposedException>(() => manager.Open(new GameMenu()));
+        Assert.Same(replacement.Surface, UIToolkit.WindowManager.Surface);
+        Assert.NotNull(replacement.CurrentMenu);
+        replacement.Destroy();
     }
 
     [Fact]
@@ -422,9 +432,11 @@ public sealed class HudRegistrationTests
             Assert.Null(postError);
             Assert.Null(backgroundError);
             Assert.DoesNotContain("posted", events);
+            UIToolkit.Post(() => events.Add("after-destroy"));
             UIToolkit.UpdateFrame(TimeSpan.Zero);
             Assert.True(posted);
             Assert.Contains("posted", events);
+            Assert.Contains("after-destroy", events);
         }
         finally
         {
@@ -439,11 +451,11 @@ public sealed class HudRegistrationTests
     {
         var events = new List<string>();
         var manager = new UIManager { IsGameActive = true };
-        var scene = new GameUIScene(new Panel());
+        var scene = new GameMenu(new Panel());
 
         void Check()
         {
-            Assert.Throws<InvalidOperationException>(() => manager.Open(new GameUIScene()));
+            Assert.Throws<InvalidOperationException>(() => manager.Open(new GameMenu()));
             Assert.Throws<InvalidOperationException>(manager.Close);
             Assert.Throws<InvalidOperationException>(manager.Destroy);
         }
@@ -469,7 +481,7 @@ public sealed class HudRegistrationTests
             else
                 manager.UpdateFrame(new Size(100, 100), 0);
 
-            Assert.Same(scene, manager.CurrentScene);
+            Assert.Same(scene, manager.CurrentMenu);
             string[] expected = fixedUpdate
                 ? ["first:fixed", "second:fixed"]
                 : ["first:frame:0", "second:frame:0"];
@@ -482,7 +494,7 @@ public sealed class HudRegistrationTests
     }
 
     private static Panel HudRoot(UIManager manager) =>
-        Assert.IsType<Panel>(manager.Hud.Scene.Root);
+        Assert.IsType<Panel>(manager.Hud.Window.Content);
 
     private sealed class RecordingHud(UIElement? root = null, List<string>? events = null, string name = "hud")
         : Hud(root ?? new Panel())

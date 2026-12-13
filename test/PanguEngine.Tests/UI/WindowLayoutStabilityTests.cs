@@ -6,7 +6,7 @@ using PanguEngine.UI.Drawing;
 namespace PanguEngine.Tests.UI;
 
 [Collection(TextServicesCollection.Name)]
-public sealed class UISceneLayoutStabilityTests
+public sealed class WindowLayoutStabilityTests
 {
     [Fact]
     public void HoverTextChangeSettlesBeforeDrawingInSameFrame()
@@ -22,7 +22,7 @@ public sealed class UISceneLayoutStabilityTests
             label.Content = "after hover";
         };
         var scene = new CountingScene(root);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
@@ -55,7 +55,7 @@ public sealed class UISceneLayoutStabilityTests
     {
         var root = new InvalidatingNode(invalidations);
         var scene = new CountingScene(root);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.UpdateFrame(0);
@@ -77,7 +77,7 @@ public sealed class UISceneLayoutStabilityTests
     {
         var root = new InvalidatingNode(int.MaxValue);
         var scene = new CountingScene(root);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.UpdateFrame(0);
@@ -104,19 +104,20 @@ public sealed class UISceneLayoutStabilityTests
         var scene = new CountingScene(root);
         root.PointerEntered += (_, _) =>
         {
-            scene.Root = replacement;
+            scene.Content = replacement;
             scene.Scale = 2;
         };
-        scene.Open();
+        scene.Show();
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
             scene.UpdateFrame(0);
             scene.PrepareFrame(new Size(400, 300));
-            Assert.Same(replacement, scene.Root);
+            Assert.Same(replacement, scene.Content);
             Assert.True(replacement.IsArrangeValid);
             Assert.Equal(200, replacement.LayoutBounds.Width);
             Assert.Equal(150, replacement.LayoutBounds.Height);
+            Assert.Equal(replacement.LayoutBounds, scene.Bounds);
             Assert.True(replacement.IsHovered);
         }
         finally
@@ -144,7 +145,7 @@ public sealed class UISceneLayoutStabilityTests
             Canvas.SetLeft(target, 0);
         };
         var scene = new CountingScene(root) { Scale = 1 };
-        scene.Open();
+        scene.Show();
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
@@ -165,7 +166,7 @@ public sealed class UISceneLayoutStabilityTests
         }
     }
 
-    private sealed class CountingScene(UIElement root) : GameUIScene(root)
+    private sealed class CountingScene(UIElement root) : GameMenu(root)
     {
         internal int Updates { get; private set; }
 

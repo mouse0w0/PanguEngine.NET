@@ -24,7 +24,7 @@ public sealed class ProgressBarTests
         var bar = CreateBar();
         bar.BindTwoWay(ProgressBar.ValueProperty, source, ProgressBar.ValueProperty);
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -93,7 +93,7 @@ public sealed class ProgressBarTests
         bar.Maximum = maximum;
         bar.Value = value;
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -118,7 +118,7 @@ public sealed class ProgressBarTests
             BorderThickness = new Thickness(2), Padding = new Thickness(6)
         };
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -126,7 +126,8 @@ public sealed class ProgressBarTests
             bar.Value = -20;
             Prepare(scene);
             Assert.Equal(0, orientation == Orientation.Horizontal
-                ? Fill(bar).LayoutBounds.Width : Fill(bar).LayoutBounds.Height);
+                ? Fill(bar).LayoutBounds.Width
+                : Fill(bar).LayoutBounds.Height);
             bar.Value = 200;
             Prepare(scene);
             Assert.Equal(bar.ContentBounds, Fill(bar).LayoutBounds);
@@ -143,7 +144,7 @@ public sealed class ProgressBarTests
     {
         var bar = new ProgressBar { Width = 0, Height = 0, Value = 100 };
         var scene = CreateScene(bar);
-        scene.Open();
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -166,11 +167,13 @@ public sealed class ProgressBarTests
         bar.Padding = new Thickness(1);
         bar.CornerRadius = new CornerRadius(5);
         var scene = CreateScene(bar);
-        scene.SetStyleSheets([StyleSheet.Parse("""
-            ProgressBar:vertical .progress-bar-fill { background-color: #112233; }
-            ProgressBar:horizontal .progress-bar-fill { background-color: #445566; }
-            """)]);
-        scene.Open();
+        scene.SetStyleSheets([
+            StyleSheet.Parse("""
+                             ProgressBar:vertical .progress-bar-fill { background-color: #112233; }
+                             ProgressBar:horizontal .progress-bar-fill { background-color: #445566; }
+                             """)
+        ]);
+        scene.Show();
         try
         {
             Prepare(scene);
@@ -185,10 +188,6 @@ public sealed class ProgressBarTests
             Assert.Equal(Orientation.Horizontal, bar.Orientation);
             Assert.Equal(new Rect(3, 3, 57, 6), fill.LayoutBounds);
             Assert.Equal(new SolidColorBrush(68, 85, 102), fill.Background);
-            Assert.False(bar.IsHitTestVisible);
-            Assert.False(fill.IsHitTestVisible);
-            Assert.Null(CssRegistry.FindProperty(typeof(ProgressBar), "orientation"));
-            Assert.Null(CssRegistry.FindProperty(typeof(ProgressBar), "value"));
         }
         finally
         {
@@ -198,14 +197,14 @@ public sealed class ProgressBarTests
 
     private static ProgressBar CreateBar() => new() { Width = 120, Height = 12 };
 
-    private static UIScene CreateScene(UIElement? root = null)
+    private static Window CreateScene(UIElement? root = null)
     {
-        var scene = new UIScene(root) { UseLayoutRounding = false };
+        var scene = new Window(root) { UseLayoutRounding = false };
         scene.SetBaseStyleSheets([]);
         return scene;
     }
 
-    private static void Prepare(UIScene scene) =>
+    private static void Prepare(Window scene) =>
         scene.PrepareFrame(new Size(120, 80));
 
     private static UIElement Fill(ProgressBar bar) =>

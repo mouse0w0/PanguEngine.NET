@@ -199,7 +199,7 @@ public sealed class RegionTests
             Padding = new Thickness(0.6),
             ContentDesiredSize = Size.Zero
         };
-        _ = new UIScene(region) { Scale = 1.25 };
+        _ = new Window(region) { Scale = 1.25 };
 
         region.Measure(new Size(100, 100));
 
@@ -218,7 +218,7 @@ public sealed class RegionTests
             Padding = new Thickness(0.6),
             ContentDesiredSize = Size.Zero
         };
-        _ = new UIScene(region) { Scale = 1.25 };
+        _ = new Window(region) { Scale = 1.25 };
         region.Measure(new Size(100, 100));
 
         region.Arrange(new Rect(10, 20, 100, 120));
@@ -240,7 +240,7 @@ public sealed class RegionTests
             Padding = new Thickness(0.4),
             ContentDesiredSize = Size.Zero
         };
-        var scene = new UIScene(region) { Scale = 1.25, UseLayoutRounding = false };
+        var scene = new Window(region) { Scale = 1.25, UseLayoutRounding = false };
         region.Measure(new Size(100, 100));
 
         region.Arrange(new Rect(0, 0, 100, 100));
@@ -265,7 +265,7 @@ public sealed class RegionTests
             Padding = new Thickness(0.6),
             ContentDesiredSize = Size.Zero
         };
-        var scene = new UIScene(region) { Scale = 1.25 };
+        var scene = new Window(region) { Scale = 1.25 };
         region.Measure(new Size(100, 100));
         region.Arrange(new Rect(10, 20, 100, 120));
         scene.Scale = 2;
@@ -291,7 +291,7 @@ public sealed class RegionTests
             Padding = new Thickness(0.4),
             ContentDesiredSize = Size.Zero
         };
-        _ = new UIScene(region) { Scale = 1.25 };
+        _ = new Window(region) { Scale = 1.25 };
         region.Measure(new Size(100, 100));
         region.Arrange(new Rect(0, 0, 100, 100));
         Assert.NotEqual(Rect.Zero, region.ContentBounds);
@@ -594,9 +594,9 @@ public sealed class RegionTests
         var original = new SolidColorBrush(10, 20, 30);
         var changed = new SolidColorBrush(40, 50, 60);
         region.Background = original;
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         ValidateLayout(region);
-        scene.Open();
+        scene.Show();
 
         var setterError = RunOnBackgroundThread(() => Record.Exception(() => region.Background = changed));
         Assert.IsType<InvalidOperationException>(setterError);
@@ -652,9 +652,9 @@ public sealed class RegionTests
             BorderBrush = originalBrush,
             BorderThickness = new Thickness(1)
         };
-        var scene = new UIScene(region);
+        var scene = new Window(region);
         ValidateLayout(region);
-        scene.Open();
+        scene.Show();
 
         var brushError = RunOnBackgroundThread(() => Record.Exception(() => region.BorderBrush = changedBrush));
         var thicknessError =

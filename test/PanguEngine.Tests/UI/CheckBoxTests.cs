@@ -161,10 +161,11 @@ public sealed class CheckBoxTests
     {
         var box = new CheckBox();
         var (manager, _) = OpenScene(box);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(150, 70), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(150, 70), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
         Assert.Equal(false, box.IsChecked);
         manager.Close();
     }
@@ -175,15 +176,16 @@ public sealed class CheckBoxTests
         var box = new CheckBox();
         var (manager, _) = OpenScene(box);
         Assert.True(box.Focus());
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
         Assert.Equal(false, box.IsChecked);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
         Assert.Equal(false, box.IsChecked);
         Assert.True(box.HasPseudoClass(PseudoClass.Pressed));
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(true, box.IsChecked);
         Assert.False(box.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
@@ -197,12 +199,12 @@ public sealed class CheckBoxTests
         var box = new CheckBox();
         var (manager, scene) = OpenScene(box);
         Assert.True(box.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         if (disable)
             box.IsEnabled = false;
         else
             scene.ClearFocus();
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(false, box.IsChecked);
         Assert.False(box.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
@@ -218,7 +220,8 @@ public sealed class CheckBoxTests
         var clicks = 0;
         box.Click += (_, _) => clicks++;
         Assert.True(box.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         if (disable)
         {
             box.IsEnabled = false;
@@ -228,13 +231,13 @@ public sealed class CheckBoxTests
             scene.ClearFocus();
 
         Assert.True(box.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
         Assert.False(box.HasPseudoClass(PseudoClass.Pressed));
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(false, box.IsChecked);
         Assert.Equal(0, clicks);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(true, box.IsChecked);
         Assert.Equal(1, clicks);
         manager.Close();
@@ -247,8 +250,8 @@ public sealed class CheckBoxTests
         var (manager, _) = OpenScene(box);
         Assert.True(box.Focus());
         box.KeyUp += (_, _) => box.IsEnabled = false;
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(false, box.IsChecked);
         manager.Close();
     }
@@ -264,8 +267,8 @@ public sealed class CheckBoxTests
             scene.ClearFocus();
             Assert.True(box.Focus());
         };
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(false, box.IsChecked);
         manager.Close();
     }
@@ -291,7 +294,7 @@ public sealed class CheckBoxTests
     public void AuthorStylesControlGeneratedTextWithoutLocalValueMasks()
     {
         var box = new CheckBox { Content = "label" };
-        var scene = new UIScene(box);
+        var scene = new Window(box);
         scene.SetStyleSheets([StyleSheet.Parse("CheckBox > Text.checkbox-text { font-size: 23px; color: #123456; }")]);
         box.UpdateStyles();
         var text = AutomaticText(box);
@@ -336,14 +339,14 @@ public sealed class CheckBoxTests
         Assert.Equal(withContent, box.DesiredSize);
     }
 
-    private static (UIManager Manager, GameUIScene Scene) OpenScene(CheckBox box)
+    private static (UIManager Manager, GameMenu Menu) OpenScene(CheckBox box)
     {
         box.Width = 120;
         box.Height = 32;
         var root = new Canvas();
         root.Children.Add(box);
         var manager = new UIManager();
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
+        var scene = new GameMenu(root) { UseLayoutRounding = false };
         manager.Open(scene);
         manager.UpdateFrame(new Size(200, 100), 0);
         return (manager, scene);
@@ -352,8 +355,8 @@ public sealed class CheckBoxTests
     private static void Click(UIManager manager, Point? position = null)
     {
         var point = position ?? new Point(5, 5);
-        manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
     }
 
     private static Text AutomaticText(CheckBox box) =>

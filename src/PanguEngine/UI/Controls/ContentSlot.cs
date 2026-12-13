@@ -80,7 +80,7 @@ internal sealed class ContentSlot
     {
         _verifyOwnerAccess();
         if (!ReferenceEquals(_owner, _host))
-            _host.Scene?.VerifyTreeMutationAccess();
+            _host.Window?.VerifyTreeMutationAccess();
     }
 
     private void BeginUpdate()
@@ -105,6 +105,7 @@ internal sealed class ContentSlot
             else
                 _host.Children[_host.Children.IndexOf(Root)] = root;
         }
+
         Root = root;
     }
 

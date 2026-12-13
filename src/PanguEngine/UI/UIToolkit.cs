@@ -10,7 +10,7 @@ namespace PanguEngine.UI;
 /// <remarks>
 /// Read and write toolkit state on the host UI thread. Reads from other threads have no synchronization guarantees.
 /// Before initialization or after shutdown, the host may configure settings on its intended UI thread.
-/// Initialization establishes one shared UI thread for all open scenes. UI thread diagnostics are enabled only in Debug builds.
+/// Initialization establishes one shared UI thread for all open windows. UI thread diagnostics are enabled only in Debug builds.
 /// </remarks>
 public static class UIToolkit
 {
@@ -22,6 +22,7 @@ public static class UIToolkit
     private static FontManager? _fontManager;
     private static TextLayoutEngine? _textLayoutEngine;
     private static Clipboard? _clipboard;
+    private static WindowManager? _windowManager;
     private static ILogger? _logger;
 #if DEBUG
     private static int _ownerThreadId;
@@ -90,6 +91,12 @@ public static class UIToolkit
                                          throw new InvalidOperationException(
                                              "UI toolkit services have not been initialized.");
 
+    /// <summary>Gets the shared UI window manager for the current toolkit runtime.</summary>
+    /// <exception cref="InvalidOperationException">Thrown when the toolkit is not initialized.</exception>
+    public static WindowManager WindowManager => _windowManager ??
+                                                 throw new InvalidOperationException(
+                                                     "UI toolkit services have not been initialized.");
+
     /// <summary>
     /// Gets the shared UI logger supplied by the host.
     /// </summary>
@@ -98,11 +105,11 @@ public static class UIToolkit
                                     throw new InvalidOperationException(
                                         "UI toolkit services have not been initialized.");
 
-    /// <summary>Posts an action for a subsequent UI frame without associating it with a scene.</summary>
+    /// <summary>Posts an action for a subsequent UI frame without associating it with a window.</summary>
     /// <param name="action">The action to execute on the host UI thread.</param>
     /// <remarks>
     /// May be called from any thread while the toolkit is initialized. Actions execute in queue order.
-    /// Actions posted during a batch wait for the next frame. Closing a scene does not cancel queued actions.
+    /// Actions posted during a batch wait for the next frame. Closing a window does not cancel queued actions.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="action"/> is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the toolkit is not accepting actions.</exception>
@@ -120,7 +127,7 @@ public static class UIToolkit
     /// <summary>Executes a batch of posted actions and advances registered tickers for one UI frame.</summary>
     /// <param name="frameTime">The absolute monotonic time shared by this frame's ticker callbacks.</param>
     /// <remarks>
-    /// The host calls this once per UI frame, before game frame callbacks, scene layout, and drawing.
+    /// The host calls this once per UI frame, before game frame callbacks, window layout, and drawing.
     /// Ticker registrations are frozen after posted actions. Callback failures propagate without rollback.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -200,6 +207,7 @@ public static class UIToolkit
         _fontManager = fontManager;
         _textLayoutEngine = textLayoutEngine;
         _clipboard = clipboard;
+        _windowManager = new WindowManager();
         _logger = logger;
 #if DEBUG
         _ownerThreadId = Environment.CurrentManagedThreadId;
@@ -210,10 +218,10 @@ public static class UIToolkit
     }
 
     /// <summary>
-    /// Releases the host's service bindings after all active UI use has ended, without destroying services or resetting settings.
+    /// Shuts down shared UI scheduling and window management and releases the borrowed host services without resetting settings.
     /// </summary>
     /// <remarks>
-    /// The host must close all scenes and finish UI frame callbacks before calling this method.
+    /// The host must detach its UI surface and finish UI frame callbacks before calling this method.
     /// Do not call from a posted action or ticker callback. Tickers from this runtime must not be reused after shutdown.
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown in Debug builds when called from another thread while initialized.</exception>
@@ -222,6 +230,7 @@ public static class UIToolkit
         if (!_isInitialized)
             return;
         VerifyAccess();
+        WindowManager.Shutdown();
 
         lock (PostSync)
         {
@@ -235,6 +244,7 @@ public static class UIToolkit
         _fontManager = null;
         _textLayoutEngine = null;
         _clipboard = null;
+        _windowManager = null;
         _logger = null;
 #if DEBUG
         _ownerThreadId = 0;

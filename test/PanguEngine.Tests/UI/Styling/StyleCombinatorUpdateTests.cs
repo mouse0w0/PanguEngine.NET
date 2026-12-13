@@ -24,17 +24,17 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(selector + " { opacity: 0.4; }")]);
 
         Assert.Equal(1d, target.Opacity);
 
         host.Classes.Add("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         host.Classes.Remove("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(1d, target.Opacity);
     }
 
@@ -46,14 +46,14 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 ".unused, .leader + .target { opacity: 0.4; }")
         ]);
 
         first.Classes.Add("leader");
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(0.4, second.Opacity);
     }
@@ -66,17 +66,17 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(first);
         root.Children.Add(second);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".leader + .target { opacity: 0.4; }")]);
 
         Assert.Equal(1d, second.Opacity);
 
         first.Classes.Add("leader");
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, second.Opacity);
 
         first.Classes.Remove("leader");
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(1d, second.Opacity);
     }
 
@@ -88,13 +88,13 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(selector + " { opacity: 0.4; }")]);
 
         Assert.Equal(1d, target.Opacity);
 
         host.StyleId = "menu";
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
     }
 
@@ -106,17 +106,17 @@ public sealed class StyleCombinatorUpdateTests
         var host = new PseudoPanel("host");
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(selector + " { opacity: 0.4; }")]);
 
         Assert.Equal(1d, target.Opacity);
 
         host.Set("loading", true);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         host.Set("loading", false);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(1d, target.Opacity);
     }
 
@@ -132,18 +132,18 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(source);
         root.Children.Add(destination);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse(
                 prefix + ".source > .target { opacity: 0.4; }" +
                 prefix + ".destination > .target { opacity: 0.7; }")
         ]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(0.4, target.Opacity);
 
         destination.Children.Add(target);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Same(destination, target.Parent);
         Assert.Equal(0.7, target.Opacity);
@@ -155,19 +155,19 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel("host");
         var target = MakePanel("target");
         host.Children.Add(target);
-        var first = new UIScene(host);
+        var first = new Window(host);
         first.SetStyleSheets([StyleSheet.Parse(".host .target { opacity: 0.4; }")]);
-        first.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         var secondHost = MakePanel();
-        var second = new UIScene(secondHost);
+        var second = new Window(secondHost);
         second.SetStyleSheets([StyleSheet.Parse(".target { opacity: 0.7; }")]);
 
         secondHost.Children.Add(target);
-        second.Root!.UpdateStyles();
+        secondHost.UpdateStyles();
 
-        Assert.Same(second, target.Scene);
+        Assert.Same(second, target.Window);
         Assert.Equal(0.7, target.Opacity);
     }
 
@@ -181,17 +181,16 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(leader);
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".leader + .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
-        var other = new UIScene();
-        other.Root = leader;
-        scene.Root!.UpdateStyles();
-        other.Root!.UpdateStyles();
+        var other = new Window(leader);
+        root.UpdateStyles();
+        leader.UpdateStyles();
 
-        Assert.Same(other, leader.Scene);
+        Assert.Same(other, leader.Window);
         Assert.DoesNotContain(leader, root.Children);
         Assert.Equal(1d, target.Opacity);
     }
@@ -204,13 +203,13 @@ public sealed class StyleCombinatorUpdateTests
         var target = MakePanel("target");
         var root = MakePanel();
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".leader + .target { opacity: 0.4; }")]);
         Assert.Equal(1d, target.Opacity);
 
         var leader = MakePanel("leader");
         root.Children.Insert(0, leader);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(0.4, target.Opacity);
     }
@@ -225,13 +224,13 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(leader);
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".leader + .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         root.Children.Remove(leader);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(1d, target.Opacity);
     }
@@ -246,12 +245,12 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(old);
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".leader + .target { opacity: 0.4; }")]);
         Assert.Equal(1d, target.Opacity);
 
         root.Children[0] = MakePanel("leader");
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(0.4, target.Opacity);
     }
@@ -266,16 +265,16 @@ public sealed class StyleCombinatorUpdateTests
         host.Children.Add(child);
         var root = MakePanel();
         root.Children.Add(host);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".host .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, child.Opacity);
 
         host.Children.Clear();
         child.UpdateStyles();
 
         Assert.Null(child.Parent);
-        Assert.Null(child.Scene);
+        Assert.Null(child.Window);
         Assert.Equal(1d, child.Opacity);
     }
 
@@ -289,13 +288,13 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(leader);
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(prefix + ".leader + .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         root.Children.Move(1, 0);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(1d, target.Opacity);
     }
@@ -308,19 +307,19 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(leader);
         root.Children.Add(target);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".leader + .target { opacity: 0.4; }")]);
 
         target.MoveToFront();
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         leader.MoveToFront();
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(1d, target.Opacity);
 
         leader.MoveToBack();
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
     }
 
@@ -332,7 +331,7 @@ public sealed class StyleCombinatorUpdateTests
         a.Children.Add(target);
         var root = MakePanel();
         root.Children.Add(a);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".a + .target { opacity: 0.4; }")]);
 
         var notifications = 0;
@@ -341,7 +340,7 @@ public sealed class StyleCombinatorUpdateTests
 
         root.Children.Add(target);
 
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
         Assert.Equal(1, notifications);
 
@@ -356,19 +355,19 @@ public sealed class StyleCombinatorUpdateTests
         var second = MakePanel("second");
         host.Children.Add(first);
         host.Children.Add(second);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .host .first { opacity: 0.4; }
                              .host .second { opacity: 0.7; }
                              """)
         ]);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, first.Opacity);
         Assert.Equal(0.7, second.Opacity);
 
         host.Classes.Remove("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(1d, first.Opacity);
         Assert.Equal(1d, second.Opacity);
 
@@ -380,7 +379,7 @@ public sealed class StyleCombinatorUpdateTests
         };
 
         host.Classes.Add("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
 
         Assert.Equal(1d, observed);
         Assert.Equal(0.7, second.Opacity);
@@ -392,7 +391,7 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .host .target { opacity: 0.4; }
@@ -411,11 +410,11 @@ public sealed class StyleCombinatorUpdateTests
         };
 
         host.Classes.Add("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
 
         Assert.Equal(0.4, target.Opacity);
         Assert.Equal(1, notifications);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
 
         Assert.Equal(0.9, target.Opacity);
         Assert.True(host.Classes.SetEquals(["host", "extra"]));
@@ -428,7 +427,7 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var guard = new GuardedNode();
         host.Children.Add(guard);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host .guard { guarded: risky; }")]);
 
         Assert.Empty(guard.GetStyleValueSources(GuardedNode.ValueProperty));
@@ -437,7 +436,7 @@ public sealed class StyleCombinatorUpdateTests
         try
         {
             host.Classes.Add("host");
-            Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+            Assert.Throws<InvalidOperationException>(host.UpdateStyles);
         }
         finally
         {
@@ -456,7 +455,7 @@ public sealed class StyleCombinatorUpdateTests
         var host = new PseudoPanel();
         var guard = new GuardedNode();
         host.Children.Add(guard);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(":loading .guard { guarded: risky; }")]);
 
         Assert.Empty(guard.GetStyleValueSources(GuardedNode.ValueProperty));
@@ -465,7 +464,7 @@ public sealed class StyleCombinatorUpdateTests
         try
         {
             host.Set("loading", true);
-            Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+            Assert.Throws<InvalidOperationException>(host.UpdateStyles);
         }
         finally
         {
@@ -482,14 +481,14 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel("host");
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         var resolver = scene.StyleResolver;
         Assert.Equal(0.4, target.Opacity);
 
         scene.SetStyleSheets([StyleSheet.Parse(".host .target { padding: nope; }")]);
-        var error = Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+        var error = Assert.Throws<StyleParseException>(host.UpdateStyles);
 
         Assert.Equal(StyleParseError.InvalidValue, error.Error);
         Assert.NotSame(resolver, scene.StyleResolver);
@@ -502,9 +501,9 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel("host");
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host .target { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         target.Opacity = 0.9;
@@ -529,9 +528,9 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(target);
         root.Children.Add(leader);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".leader + .target { padding: 4px; }")]);
-        scene.Open();
+        scene.Show();
         try
         {
             scene.PrepareFrame(new Size(100, 100));
@@ -540,7 +539,7 @@ public sealed class StyleCombinatorUpdateTests
             Assert.Equal(Thickness.Zero, target.Padding);
 
             root.Children.Move(1, 0);
-            scene.Root!.UpdateStyles();
+            root.UpdateStyles();
 
             Assert.Equal(new Thickness(4), target.Padding);
             Assert.False(target.IsMeasureValid);
@@ -564,13 +563,13 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(source);
         root.Children.Add(destination);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".target + .remainder { opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, remainder.Opacity);
 
         destination.Children.Add(target);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(1d, remainder.Opacity);
     }
@@ -587,7 +586,7 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(host);
         root.Children.Add(otherHost);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             StyleSheet.Parse("""
                              .host .target { opacity: 0.4; }
@@ -605,7 +604,7 @@ public sealed class StyleCombinatorUpdateTests
         };
 
         host.Classes.Add("host");
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
 
         Assert.Equal(0.4, target.Opacity);
         Assert.Equal(1d, observed);
@@ -618,7 +617,7 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host .target { opacity: 0.4; }")]);
         Assert.Equal(1d, target.Opacity);
 
@@ -633,14 +632,14 @@ public sealed class StyleCombinatorUpdateTests
         };
 
         host.Classes.Add("host");
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles));
+        Assert.Same(expected, Assert.Throws<InvalidOperationException>(host.UpdateStyles));
 
         Assert.Contains("host", (IReadOnlySet<string>)host.Classes);
         Assert.Equal(0.4, target.Opacity);
         Assert.Single(target.GetStyleValueSources(UIElement.OpacityProperty));
 
         host.Classes.Add("host");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(1, notifications);
     }
 
@@ -650,10 +649,10 @@ public sealed class StyleCombinatorUpdateTests
         var host = new PseudoPanel("host");
         var target = MakePanel("target");
         host.Children.Add(target);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host:loading .target { opacity: 0.4; }")]);
         host.Set("loading", true);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         var notifications = 0;
@@ -664,7 +663,7 @@ public sealed class StyleCombinatorUpdateTests
         host.Classes.Add("host");
         host.StyleId = null;
         host.Classes.Remove("absent");
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
 
         Assert.Equal(0, notifications);
     }
@@ -675,7 +674,7 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel();
         var guard = new GuardedNode();
         host.Children.Add(guard);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse("#menu .guard { guarded: risky; }")]);
 
         Assert.Empty(guard.GetStyleValueSources(GuardedNode.ValueProperty));
@@ -684,7 +683,7 @@ public sealed class StyleCombinatorUpdateTests
         try
         {
             host.StyleId = "menu";
-            Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+            Assert.Throws<InvalidOperationException>(host.UpdateStyles);
         }
         finally
         {
@@ -699,7 +698,7 @@ public sealed class StyleCombinatorUpdateTests
     public void ConverterCanInvalidateRelationshipsAndAddChildren()
     {
         var host = MakePanel("host");
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host MutationCallbackNode { mutation-value: 1; }")]);
         var node = new MutationCallbackNode();
         Exception? moveError = null;
@@ -712,7 +711,7 @@ public sealed class StyleCombinatorUpdateTests
         try
         {
             host.Children.Add(node);
-            scene.Root!.UpdateStyles();
+            host.UpdateStyles();
         }
         finally
         {
@@ -725,7 +724,7 @@ public sealed class StyleCombinatorUpdateTests
         Assert.Same(node, host.Children[0]);
         Assert.Contains("blocked", (IReadOnlySet<string>)host.Classes);
         Assert.False(host.IsStyleSubtreeValid);
-        scene.Root!.UpdateStyles();
+        host.UpdateStyles();
         Assert.True(host.IsStyleSubtreeValid);
     }
 
@@ -735,10 +734,10 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel("host");
         var node = new MutationCallbackNode();
         host.Children.Add(node);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host MutationCallbackNode { mutation-value: 1; }")]);
         var otherRoot = MakePanel("other");
-        var otherScene = new UIScene(otherRoot);
+        var otherScene = new Window(otherRoot);
         var otherChild = MakePanel("target");
         Exception? unrelatedError = null;
         Exception? reentryError = null;
@@ -748,13 +747,13 @@ public sealed class StyleCombinatorUpdateTests
             {
                 otherRoot.Children.Add(otherChild);
                 otherScene.SetStyleSheets([StyleSheet.Parse(".other > .target { opacity: 0.7; }")]);
-                otherScene.Root!.UpdateStyles();
+                otherRoot.UpdateStyles();
             });
             reentryError = Record.Exception(node.UpdateStyles);
         };
         try
         {
-            scene.Root!.UpdateStyles();
+            host.UpdateStyles();
         }
         finally
         {
@@ -775,13 +774,13 @@ public sealed class StyleCombinatorUpdateTests
         var host = MakePanel("host");
         var node = new MutationCallbackNode();
         host.Children.Add(node);
-        var scene = new UIScene(host);
+        var scene = new Window(host);
         scene.SetStyleSheets([StyleSheet.Parse(".host MutationCallbackNode { mutation-value: 1; }")]);
         var expected = new InvalidOperationException("conversion failed");
         MutationCallbackNode.OnConvert = () => throw expected;
         try
         {
-            var error = Assert.Throws<StyleParseException>(scene.Root!.UpdateStyles);
+            var error = Assert.Throws<StyleParseException>(host.UpdateStyles);
             Assert.Same(expected, error.InnerException);
         }
         finally
@@ -807,24 +806,24 @@ public sealed class StyleCombinatorUpdateTests
         var sourceRoot = MakePanel();
         sourceRoot.Children.Add(leader);
         sourceRoot.Children.Add(sourceTarget);
-        var source = new UIScene(sourceRoot);
+        var source = new Window(sourceRoot);
         source.SetStyleSheets([StyleSheet.Parse(".leader + .target { opacity: 0.4; }")]);
 
         var destinationTarget = MakePanel("target");
         var destinationRoot = MakePanel();
         destinationRoot.Children.Add(destinationTarget);
-        var destination = new UIScene(destinationRoot);
+        var destination = new Window(destinationRoot);
         destination.SetStyleSheets([StyleSheet.Parse(".leader ~ .target { opacity: 0.7; }")]);
-        source.Root!.UpdateStyles();
-        destination.Root!.UpdateStyles();
+        sourceRoot.UpdateStyles();
+        destinationRoot.UpdateStyles();
         Assert.Equal(0.4, sourceTarget.Opacity);
         Assert.Equal(1d, destinationTarget.Opacity);
 
         destinationRoot.Children.Insert(0, leader);
-        source.Root!.UpdateStyles();
-        destination.Root!.UpdateStyles();
+        sourceRoot.UpdateStyles();
+        destinationRoot.UpdateStyles();
 
-        Assert.Same(destination, leader.Scene);
+        Assert.Same(destination, leader.Window);
         Assert.Equal(1d, sourceTarget.Opacity);
         Assert.Equal(0.7, destinationTarget.Opacity);
     }
@@ -839,16 +838,16 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(leader);
         root.Children.Add(following);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".leader:hover + * .target { opacity: 0.4; }")]);
         Assert.Equal(1d, target.Opacity);
 
         leader.SetHovered(true);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, target.Opacity);
 
         leader.SetHovered(false);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(1d, target.Opacity);
     }
 
@@ -862,9 +861,9 @@ public sealed class StyleCombinatorUpdateTests
         var root = MakePanel();
         root.Children.Add(source);
         root.Children.Add(destination);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([StyleSheet.Parse(".host .guard { guarded: risky; opacity: 0.4; }")]);
-        scene.Root!.UpdateStyles();
+        root.UpdateStyles();
         Assert.Equal(0.4, guard.Opacity);
         Assert.Single(guard.GetStyleValueSources(GuardedNode.ValueProperty));
 
@@ -872,7 +871,7 @@ public sealed class StyleCombinatorUpdateTests
         try
         {
             destination.Children.Add(guard);
-            Assert.Throws<InvalidOperationException>(scene.Root!.UpdateStyles);
+            Assert.Throws<InvalidOperationException>(root.UpdateStyles);
         }
         finally
         {
@@ -880,7 +879,7 @@ public sealed class StyleCombinatorUpdateTests
         }
 
         Assert.Same(destination, guard.Parent);
-        Assert.Same(scene, guard.Scene);
+        Assert.Same(scene, guard.Window);
         Assert.Same(guard, Assert.Single(destination.Children));
         Assert.DoesNotContain(guard, source.Children);
         Assert.Same(GuardedNode.ValueProperty.DefaultValue, guard.GetValue(GuardedNode.ValueProperty));

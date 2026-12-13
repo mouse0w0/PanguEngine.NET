@@ -27,11 +27,16 @@ public sealed class GridView<T> : ItemsView<T>
     static GridView()
     {
         CssRegistry.RegisterElement<GridView<T>>("GridView");
-        CssRegistry.RegisterProperty<GridView<T>, Orientation>("flow", FlowProperty, CssValueConverters.ParseOrientation);
-        CssRegistry.RegisterProperty<GridView<T>, double>("item-width", ItemWidthProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<GridView<T>, double>("item-height", ItemHeightProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<GridView<T>, double>("row-spacing", RowSpacingProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<GridView<T>, double>("column-spacing", ColumnSpacingProperty, CssValueConverters.ParseLength);
+        CssRegistry.RegisterProperty<GridView<T>, Orientation>("flow", FlowProperty,
+            CssValueConverters.ParseOrientation);
+        CssRegistry.RegisterProperty<GridView<T>, double>("item-width", ItemWidthProperty,
+            CssValueConverters.ParseLength);
+        CssRegistry.RegisterProperty<GridView<T>, double>("item-height", ItemHeightProperty,
+            CssValueConverters.ParseLength);
+        CssRegistry.RegisterProperty<GridView<T>, double>("row-spacing", RowSpacingProperty,
+            CssValueConverters.ParseLength);
+        CssRegistry.RegisterProperty<GridView<T>, double>("column-spacing", ColumnSpacingProperty,
+            CssValueConverters.ParseLength);
     }
 
     /// <summary>Gets or sets the direction filled before wrapping; scrolling uses the other axis.</summary>
@@ -82,5 +87,5 @@ public sealed class GridView<T> : ItemsView<T>
             validationMessage: "Item spacing must be finite and non-negative.");
 
     internal override ItemsViewLayout CreateLayout(Size viewport, int count) =>
-        ItemsViewLayout.CreateGrid(count, viewport, Flow, ItemWidth, ItemHeight, RowSpacing, ColumnSpacing, Scene);
+        ItemsViewLayout.CreateGrid(count, viewport, Flow, ItemWidth, ItemHeight, RowSpacing, ColumnSpacing, Window);
 }

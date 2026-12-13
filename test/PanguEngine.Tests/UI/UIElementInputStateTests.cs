@@ -18,7 +18,7 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas(), 0, 0, 40, 40);
         var child = Place(container, new TestNode(), 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
@@ -37,19 +37,19 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas(), 0, 0, 40, 40);
         var child = Place(container, new TestNode { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
         container.IsEnabled = false;
         Assert.False(child.Focus());
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
 
         container.IsEnabled = true;
         manager.UpdateFrame(new Size(100, 100), 0);
 
         Assert.True(child.Focus());
-        Assert.Same(child, scene.FocusedNode);
+        Assert.Same(child, scene.FocusedElement);
         manager.Close();
     }
 
@@ -63,7 +63,7 @@ public sealed class UIElementInputStateTests
         var first = Place(content, new TestNode(), 0, 0, 20, 20);
         _ = Place(content, new TestNode(), 30, 0, 20, 20);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var outerChanges = new List<bool>();
         var innerChanges = new List<bool>();
         var childChanges = new List<bool>();
@@ -87,7 +87,7 @@ public sealed class UIElementInputStateTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
 
         Assert.True(outer.IsHovered);
         Assert.True(inner.IsHovered);
@@ -97,7 +97,7 @@ public sealed class UIElementInputStateTests
         Assert.Equal([true], innerChanges);
         Assert.Equal([true], childChanges);
 
-        manager.ProcessPointerMoved(new Point(35, 5));
+        manager.Windows.ProcessPointerMoved(new Point(35, 5));
 
         Assert.True(outer.IsHovered);
         Assert.True(inner.IsHovered);
@@ -106,7 +106,7 @@ public sealed class UIElementInputStateTests
         Assert.Equal([true], innerChanges);
         Assert.Equal([true, false], childChanges);
 
-        manager.ProcessPointerMoved(new Point(150, 150));
+        manager.Windows.ProcessPointerMoved(new Point(150, 150));
 
         Assert.False(outer.IsHovered);
         Assert.False(inner.IsHovered);
@@ -122,7 +122,7 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas { Focusable = true }, 0, 0, 40, 40);
         var child = Place(container, new TestNode { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var states = new List<bool>();
         using var subscription = container.Subscribe(
             UIElement.IsFocusedProperty,
@@ -147,8 +147,8 @@ public sealed class UIElementInputStateTests
 
         Assert.False(container.IsFocused);
         Assert.True(child.IsFocused);
-        Assert.Same(child, scene.FocusedNode);
-        manager.ProcessKeyDown(Key.A, KeyModifiers.None);
+        Assert.Same(child, scene.FocusedElement);
+        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
         Assert.False(container.IsFocused);
         scene.ClearFocus();
         Assert.False(child.IsFocused);
@@ -165,7 +165,7 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas { Focusable = true }, 0, 0, 40, 40);
         var child = Place(container, new TestNode { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         child.LostFocus += (_, _) =>
             events.Add($"lost:{child.IsFocused}:{container.IsHovered}");
@@ -173,7 +173,7 @@ public sealed class UIElementInputStateTests
             events.Add($"exit:{child.IsFocused}:{container.IsHovered}");
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
         Assert.True(child.Focus());
         Assert.True(container.IsHovered);
         Assert.True(child.IsFocused);
@@ -182,7 +182,7 @@ public sealed class UIElementInputStateTests
 
         Assert.False(container.IsHovered);
         Assert.False(child.IsFocused);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.Equal(["lost:False:False", "exit:False:False"], events);
         manager.Close();
     }
@@ -194,21 +194,21 @@ public sealed class UIElementInputStateTests
         var branch = Place(root, new Canvas(), 0, 0, 40, 40);
         var leaf = Place(branch, new TestNode(), 0, 0, 20, 20);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var exits = new List<(UIElement Node, UIElement Source)>();
         leaf.PointerExited += (_, args) => exits.Add((leaf, args.Source));
         branch.PointerExited += (_, args) => exits.Add((branch, args.Source));
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
         Assert.True(branch.IsHovered);
         Assert.True(leaf.IsHovered);
 
         root.Children[0] = leaf;
 
         Assert.Same(leaf, root.Children[0]);
-        Assert.Null(branch.Scene);
-        Assert.Same(scene, leaf.Scene);
+        Assert.Null(branch.Window);
+        Assert.Same(scene, leaf.Window);
         Assert.False(branch.IsHovered);
         Assert.False(leaf.IsHovered);
         Assert.Equal([(leaf, leaf), (branch, branch)], exits);
@@ -223,7 +223,7 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas(), 0, 0, 40, 40);
         var child = Place(container, new TestControl { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var enabledNotifications = 0;
         using var subscription = container.Subscribe(
             UIElement.IsEnabledProperty,
@@ -237,13 +237,13 @@ public sealed class UIElementInputStateTests
                 Assert.False(child.IsHovered);
                 Assert.False(child.IsPressed);
                 Assert.False(child.IsFocused);
-                Assert.Null(scene.FocusedNode);
+                Assert.Null(scene.FocusedElement);
             });
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
         Assert.True(child.Focus());
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(container.IsHovered);
         Assert.True(child.IsHovered);
         Assert.True(child.IsPressed);
@@ -256,7 +256,7 @@ public sealed class UIElementInputStateTests
         Assert.False(child.IsHovered);
         Assert.False(child.IsPressed);
         Assert.False(child.IsFocused);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.Same(background, scene.HitTest(new Point(5, 5)));
 
         container.IsEnabled = true;
@@ -280,7 +280,7 @@ public sealed class UIElementInputStateTests
         var root = new Canvas();
         var node = Place(root, new TestNode { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         node.GotFocus += (_, _) =>
         {
@@ -295,7 +295,7 @@ public sealed class UIElementInputStateTests
 
         Assert.False(node.IsEnabled);
         Assert.False(node.IsFocused);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.Equal(["got:True", "lost:False"], events);
         manager.Close();
     }
@@ -314,12 +314,12 @@ public sealed class UIElementInputStateTests
         var child = Place(container, new TestControl { Focusable = true }, 0, 0, 40, 40);
         UIElement target = hideParent ? container : child;
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
 
         void AssertCleared()
         {
-            Assert.Null(scene.FocusedNode);
+            Assert.Null(scene.FocusedElement);
             Assert.False(child.IsFocused);
             Assert.False(child.IsPressed);
             Assert.False(child.IsHovered);
@@ -345,7 +345,7 @@ public sealed class UIElementInputStateTests
         });
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(child.IsFocused);
         Assert.True(child.IsHovered);
         Assert.True(child.IsPressed);
@@ -372,15 +372,15 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas(), 50, 0, 40, 40);
         var hovered = Place(container, new TestNode(), 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var lostFocusCalls = 0;
         var releaseCalls = 0;
         pressed.LostFocus += (_, _) => lostFocusCalls++;
         pressed.PointerReleased += (_, _) => releaseCalls++;
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerMoved(new Point(55, 5));
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerMoved(new Point(55, 5));
         Assert.True(hovered.IsHovered);
         Assert.True(pressed.IsPressed);
 
@@ -391,9 +391,9 @@ public sealed class UIElementInputStateTests
         Assert.True(root.IsHovered);
         Assert.True(pressed.IsPressed);
         Assert.True(pressed.IsFocused);
-        Assert.Same(pressed, scene.FocusedNode);
+        Assert.Same(pressed, scene.FocusedElement);
         Assert.Equal(0, lostFocusCalls);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(1, releaseCalls);
         Assert.False(pressed.IsPressed);
         manager.Close();
@@ -407,7 +407,7 @@ public sealed class UIElementInputStateTests
         var root = new Canvas();
         var button = Place(root, new Button(), 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var releaseCalls = 0;
         var pointerClickCalls = 0;
         var clickCalls = 0;
@@ -416,7 +416,7 @@ public sealed class UIElementInputStateTests
         button.Click += (_, _) => clickCalls++;
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(button.IsPressed);
         Assert.True(button.IsFocused);
 
@@ -430,13 +430,13 @@ public sealed class UIElementInputStateTests
         Assert.True(button.IsHovered);
         Assert.False(button.IsPressed);
         Assert.False(button.IsFocused);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, releaseCalls);
         Assert.Equal(0, pointerClickCalls);
         Assert.Equal(0, clickCalls);
 
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(1, clickCalls);
         manager.Close();
     }
@@ -449,7 +449,7 @@ public sealed class UIElementInputStateTests
         var root = new Canvas();
         var node = Place(root, new TestNode { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         node.GotFocus += (_, _) =>
         {
@@ -464,7 +464,7 @@ public sealed class UIElementInputStateTests
 
         Assert.Equal(visibility, node.Visibility);
         Assert.False(node.IsFocused);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.Equal(["got:True", "lost:False"], events);
         manager.Close();
     }
@@ -482,7 +482,7 @@ public sealed class UIElementInputStateTests
         var container = Place(root, new Canvas(), 0, 0, 40, 40);
         var child = Place(container, new TestControl { Focusable = true }, 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var events = new List<string>();
         child.LostFocus += (_, _) =>
         {
@@ -500,7 +500,7 @@ public sealed class UIElementInputStateTests
         container.PointerExited += (_, _) => events.Add("parent-exit");
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(child.IsFocused);
         Assert.True(child.IsPressed);
         Assert.True(child.IsHovered);
@@ -508,13 +508,13 @@ public sealed class UIElementInputStateTests
         container.Visibility = visibility;
 
         Assert.Equal(["lost", "child-exit", "parent-exit"], events);
-        Assert.Null(scene.FocusedNode);
+        Assert.Null(scene.FocusedElement);
         Assert.False(child.IsFocused);
         Assert.False(child.IsPressed);
         Assert.False(child.IsHovered);
         Assert.False(container.IsHovered);
         if (removeOnExit)
-            Assert.Null(container.Scene);
+            Assert.Null(container.Window);
         else
             Assert.Equal(visibility, container.Visibility);
         manager.Close();
@@ -527,7 +527,7 @@ public sealed class UIElementInputStateTests
         var root = new Canvas();
         var outer = Place(root, new Canvas(), 0, 0, 40, 40);
         var inner = Place(outer, new TestNode(), 0, 0, 40, 40);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var movedCalls = 0;
         using var subscription = outer.Subscribe(
             UIElement.IsHoveredProperty,
@@ -540,9 +540,9 @@ public sealed class UIElementInputStateTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
-        manager.ProcessPointerMoved(new Point(5, 5));
+        manager.Windows.ProcessPointerMoved(new Point(5, 5));
 
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
         Assert.False(outer.IsHovered);
         Assert.False(inner.IsHovered);
         Assert.Equal(0, movedCalls);
@@ -555,7 +555,7 @@ public sealed class UIElementInputStateTests
         var outer = Place(root, new Canvas(), 0, 0, 40, 40);
         var inner = Place(outer, new TestNode(), 0, 0, 40, 40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var outerError = new InvalidOperationException("outer hover");
         var innerError = new InvalidOperationException("inner hover");
         using var outerSubscription = outer.Subscribe(
@@ -579,7 +579,7 @@ public sealed class UIElementInputStateTests
         manager.UpdateFrame(new Size(100, 100), 0);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessPointerMoved(new Point(5, 5)));
+            manager.Windows.ProcessPointerMoved(new Point(5, 5)));
 
         Assert.Same(outerError, actual);
         Assert.True(outer.IsHovered);
@@ -592,8 +592,8 @@ public sealed class UIElementInputStateTests
     public void OrdinaryNodeEnabledWritesUseOpenSceneOwnerThreadOnly()
     {
         var node = new TestNode();
-        var scene = new UIScene(node);
-        scene.Open();
+        var scene = new Window(node);
+        scene.Show();
 
 #if DEBUG
         var openError = RunOnBackgroundThread(() =>

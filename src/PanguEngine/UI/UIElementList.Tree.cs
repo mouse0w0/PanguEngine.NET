@@ -4,7 +4,7 @@ namespace PanguEngine.UI;
 
 public sealed partial class UIElementList
 {
-    private void VerifyTreeAccess() => _owner.Scene?.VerifyTreeMutationAccess();
+    private void VerifyTreeAccess() => _owner.Window?.VerifyTreeMutationAccess();
 
     private void ReplaceChildren(int index, int count, IReadOnlyList<UIElement> newItems, Action updateStorage)
     {
@@ -46,26 +46,26 @@ public sealed partial class UIElementList
 
     private void VerifyIncomingChild(UIElement child)
     {
-        child.Scene?.VerifyTreeMutationAccess();
+        child.Window?.VerifyTreeMutationAccess();
         for (UIElement? ancestor = _owner; ancestor is not null; ancestor = ancestor.Parent)
         {
             if (ReferenceEquals(ancestor, child))
                 throw new InvalidOperationException("Adding the UI node would create a parent cycle.");
         }
 
-        if (child.Parent is null && child.Scene is not null)
-            throw new InvalidOperationException("A UI scene root must be cleared before it can become a child.");
+        if (child.Parent is null && child.Window is not null)
+            throw new InvalidOperationException("A window's content must be cleared before it can become a child.");
     }
 
     private void UpdateChildren(UIElement[] incoming, UIElement[] outgoing, Action updateStorage)
     {
         var changedNodes = outgoing.Concat(incoming)
-            .Select(child => (Child: child, OldScene: child.Scene)).ToArray();
-        var affectedScenes = new List<UIScene>();
-        AddAffectedScene(affectedScenes, _owner.Scene);
-        foreach (var (_, oldScene) in changedNodes)
-            AddAffectedScene(affectedScenes, oldScene);
-        var activeScenes = BeginRuntimeOperations(affectedScenes);
+            .Select(child => (Child: child, OldWindow: child.Window)).ToArray();
+        var affectedWindows = new List<Window>();
+        AddAffectedWindow(affectedWindows, _owner.Window);
+        foreach (var (_, oldWindow) in changedNodes)
+            AddAffectedWindow(affectedWindows, oldWindow);
+        var activeWindows = BeginRuntimeOperations(affectedWindows);
         try
         {
             updateStorage();
@@ -75,12 +75,12 @@ public sealed partial class UIElementList
             foreach (var child in incoming)
                 child.SetParent(_owner);
             foreach (var child in outgoing)
-                child.SetSceneRecursive(null);
+                child.SetWindowRecursive(null);
             foreach (var child in incoming)
-                child.SetSceneRecursive(_owner.Scene);
-            foreach (var (child, oldScene) in changedNodes)
+                child.SetWindowRecursive(_owner.Window);
+            foreach (var (child, oldWindow) in changedNodes)
             {
-                if (!ReferenceEquals(oldScene, child.Scene))
+                if (!ReferenceEquals(oldWindow, child.Window))
                     child.InvalidateMeasureSubtree();
             }
 
@@ -89,31 +89,31 @@ public sealed partial class UIElementList
 
             var styleEntries = new List<UIElement>();
             UIElement.AddRelationshipRefreshEntry(styleEntries, _owner,
-                _owner.Scene?.StyleResolver ?? StyleResolver.Default);
-            foreach (var (child, oldScene) in changedNodes)
+                _owner.Window?.StyleResolver ?? StyleResolver.Default);
+            foreach (var (child, oldWindow) in changedNodes)
             {
                 UIElement.AddSubtreeRefreshEntry(styleEntries, child,
-                    oldScene?.StyleResolver ?? StyleResolver.Default,
-                    child.Scene?.StyleResolver ?? StyleResolver.Default,
-                    sceneChanged: !ReferenceEquals(oldScene, child.Scene));
+                    oldWindow?.StyleResolver ?? StyleResolver.Default,
+                    child.Window?.StyleResolver ?? StyleResolver.Default,
+                    windowChanged: !ReferenceEquals(oldWindow, child.Window));
             }
 
-            CommitAndNotifyWithStyle(activeScenes, styleEntries);
+            CommitAndNotifyWithStyle(activeWindows, styleEntries);
         }
         finally
         {
-            EndRuntimeOperations(activeScenes);
+            EndRuntimeOperations(activeWindows);
         }
     }
 
     private void ReorderChildren(Action updateStorage)
     {
-        var resolver = _owner.Scene?.StyleResolver ?? StyleResolver.Default;
+        var resolver = _owner.Window?.StyleResolver ?? StyleResolver.Default;
         var refreshStyles = resolver.HasSiblingRelationships || resolver.HasChildIndexedPseudoClasses;
-        var affectedScenes = new List<UIScene>();
+        var affectedWindows = new List<Window>();
         if (refreshStyles)
-            AddAffectedScene(affectedScenes, _owner.Scene);
-        var activeScenes = BeginRuntimeOperations(affectedScenes);
+            AddAffectedWindow(affectedWindows, _owner.Window);
+        var activeWindows = BeginRuntimeOperations(affectedWindows);
         try
         {
             var preserveHitTestLayout = _owner.CanPreserveHitTestLayoutAfterChildOrderChange();
@@ -122,59 +122,59 @@ public sealed partial class UIElementList
             if (preserveHitTestLayout)
                 _owner.RestoreHitTestLayoutAfterChildOrderChange();
             if (refreshStyles)
-                CommitAndNotifyWithStyle(activeScenes, [_owner]);
+                CommitAndNotifyWithStyle(activeWindows, [_owner]);
         }
         finally
         {
-            EndRuntimeOperations(activeScenes);
+            EndRuntimeOperations(activeWindows);
         }
     }
 
-    private static void AddAffectedScene(List<UIScene> scenes, UIScene? scene)
+    private static void AddAffectedWindow(List<Window> windows, Window? window)
     {
-        if (scene is not null && !scenes.Contains(scene))
-            scenes.Add(scene);
+        if (window is not null && !windows.Contains(window))
+            windows.Add(window);
     }
 
-    private static List<UIScene> BeginRuntimeOperations(List<UIScene> scenes)
+    private static List<Window> BeginRuntimeOperations(List<Window> windows)
     {
-        var activeScenes = new List<UIScene>(scenes.Count);
+        var activeWindows = new List<Window>(windows.Count);
         try
         {
-            foreach (var scene in scenes)
+            foreach (var window in windows)
             {
-                if (scene.BeginRuntimeOperationIfOpen())
-                    activeScenes.Add(scene);
+                if (window.BeginRuntimeOperationIfOpen())
+                    activeWindows.Add(window);
             }
         }
         catch
         {
-            EndRuntimeOperations(activeScenes);
+            EndRuntimeOperations(activeWindows);
             throw;
         }
 
-        return activeScenes;
+        return activeWindows;
     }
 
-    private static void EndRuntimeOperations(List<UIScene> scenes)
+    private static void EndRuntimeOperations(List<Window> windows)
     {
-        for (var index = scenes.Count - 1; index >= 0; index--)
-            scenes[index].EndRuntimeOperation();
+        for (var index = windows.Count - 1; index >= 0; index--)
+            windows[index].EndRuntimeOperation();
     }
 
     private static void CommitAndNotifyWithStyle(
-        List<UIScene> scenes,
+        List<Window> windows,
         IReadOnlyList<UIElement> styleEntries)
     {
-        var snapshots = new List<(UIScene Scene, UIScene.InputStateCleanupSnapshot Snapshot)>();
-        foreach (var scene in scenes)
+        var snapshots = new List<(Window Window, Window.InputStateCleanupSnapshot Snapshot)>();
+        foreach (var window in windows)
         {
-            if (scene.CommitInputStateAfterTreeChange() is { } snapshot)
-                snapshots.Add((scene, snapshot));
+            if (window.CommitInputStateAfterTreeChange() is { } snapshot)
+                snapshots.Add((window, snapshot));
         }
 
         UIElement.InvalidateStyleSubtreeBatch(styleEntries);
-        foreach (var (scene, snapshot) in snapshots)
-            scene.NotifyInputStateLoss(snapshot);
+        foreach (var (window, snapshot) in snapshots)
+            window.NotifyInputStateLoss(snapshot);
     }
 }

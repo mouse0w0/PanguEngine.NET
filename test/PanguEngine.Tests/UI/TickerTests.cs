@@ -259,7 +259,7 @@ public sealed class TickerTests
             events.Add("tick");
             node.Width = 40;
         });
-        scene.Open();
+        scene.Show();
         try
         {
             UIToolkit.Post(() => events.Add("post"));
@@ -309,6 +309,7 @@ public sealed class TickerTests
             ticker.Start();
             ticker.Stop();
         }
+
         return new WeakReference<Ticker>(ticker);
     }
 
@@ -334,7 +335,7 @@ public sealed class TickerTests
         GC.Collect();
     }
 
-    private sealed class CallbackScene(UIElement root, List<string> events) : GameUIScene(root)
+    private sealed class CallbackScene(UIElement root, List<string> events) : GameMenu(root)
     {
         protected override void OnFrameUpdate(double alpha) => events.Add("frame");
     }

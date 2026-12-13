@@ -37,7 +37,8 @@ public sealed class UIToolkitSchedulingTests
         var node = new Panel();
         root.Children.Add(node);
         var ticker = UIToolkit.CreateTicker(ticks.Add);
-        var scene = new UIScene(root);
+        var scene = new Window(root);
+
         void SetUnavailable(bool unavailable)
         {
             if (closeScene)
@@ -45,7 +46,7 @@ public sealed class UIToolkitSchedulingTests
                 if (unavailable)
                     scene.Close();
                 else
-                    scene.Open();
+                    scene.Show();
             }
             else if (unavailable)
             {
@@ -61,7 +62,7 @@ public sealed class UIToolkitSchedulingTests
         Assert.True(ticker.IsActive);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         Assert.Equal([TimeSpan.Zero], ticks);
-        scene.Open();
+        scene.Show();
         try
         {
             UIToolkit.UpdateFrame(TimeSpan.FromSeconds(1));
@@ -93,11 +94,11 @@ public sealed class UIToolkitSchedulingTests
     public void PostIsIndependentOfSceneClosureAndRunsBeforeLayout()
     {
         var root = new Panel();
-        var scene = new UIScene(root);
-        scene.Open();
+        var scene = new Window(root);
+        scene.Show();
         UIToolkit.Post(() => root.Width = 30);
         scene.Close();
-        scene.Open();
+        scene.Show();
         scene.PrepareFrame(new Size(100, 100));
         Assert.NotEqual(30, root.Width);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
@@ -133,7 +134,8 @@ public sealed class UIToolkitSchedulingTests
         UIToolkit.Post(() =>
         {
             calls.Add("first");
-            var thread = new Thread(() => error = Record.Exception(() => UIToolkit.Post(() => calls.Add("background"))));
+            var thread = new Thread(() =>
+                error = Record.Exception(() => UIToolkit.Post(() => calls.Add("background"))));
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
         });
@@ -173,7 +175,8 @@ public sealed class UIToolkitSchedulingTests
     {
         var errors = new List<Exception?>();
         UIToolkit.Post(() => errors.Add(Record.Exception(() => UIToolkit.UpdateFrame(TimeSpan.Zero))));
-        var ticker = UIToolkit.CreateTicker(_ => errors.Add(Record.Exception(() => UIToolkit.UpdateFrame(TimeSpan.Zero))));
+        var ticker =
+            UIToolkit.CreateTicker(_ => errors.Add(Record.Exception(() => UIToolkit.UpdateFrame(TimeSpan.Zero))));
         ticker.Start();
 
         UIToolkit.UpdateFrame(TimeSpan.Zero);

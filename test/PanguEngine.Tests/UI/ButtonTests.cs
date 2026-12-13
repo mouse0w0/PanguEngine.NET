@@ -90,13 +90,13 @@ public sealed class ButtonTests
             VerticalAlignment = VerticalAlignment.Top
         };
         var button = new Button { Content = content };
-        _ = new UIScene(button) { Scale = scale };
+        _ = new Window(button) { Scale = scale };
         button.GetStyleRoot().UpdateStyles();
 
         button.Measure(new Size(200, 80));
         button.Arrange(new Rect(0, 0, 200, 80));
 
-        var origin = content.LocalToScene(Point.Zero);
+        var origin = content.LocalToWindow(Point.Zero);
         AssertCenteredWithinHalfPhysicalPixel(
             button.ContentBounds.X + button.ContentBounds.Width / 2,
             origin.X + content.LayoutBounds.Width / 2,
@@ -124,13 +124,13 @@ public sealed class ButtonTests
             Width = 10,
             Height = 8
         };
-        _ = new UIScene(button);
+        _ = new Window(button);
         button.GetStyleRoot().UpdateStyles();
 
         button.Measure(new Size(100, 100));
         button.Arrange(new Rect(0, 0, 10, 8));
 
-        var origin = content.LocalToScene(Point.Zero);
+        var origin = content.LocalToWindow(Point.Zero);
         Assert.True(origin.X < button.ContentBounds.X);
         Assert.True(origin.Y < button.ContentBounds.Y);
         Assert.False(button.ClipToBounds);
@@ -141,7 +141,7 @@ public sealed class ButtonTests
     public void StyleDrivenContentRemovalLeavesDetachedChildStylesPending()
     {
         var button = new StyledContentHost();
-        var scene = new UIScene(button);
+        var scene = new Window(button);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(
@@ -152,9 +152,9 @@ public sealed class ButtonTests
                     [StyleSetter.Create(UIElement.OpacityProperty, 0.4)])
             ])
         ]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
         var oldText = FindDescendant<Text>(button);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
         var opacityNotifications = 0;
         oldText.PropertyChanged += (_, e) =>
             opacityNotifications += ReferenceEquals(e.Property, UIElement.OpacityProperty) ? 1 : 0;
@@ -169,10 +169,10 @@ public sealed class ButtonTests
                     [StyleSetter.Create(UIElement.OpacityProperty, 0.8)])
             ])
         ]);
-        scene.Root!.UpdateStyles();
+        button.UpdateStyles();
 
         Assert.Null(button.Content);
-        Assert.Null(oldText.Scene);
+        Assert.Null(oldText.Window);
         Assert.Equal(0.4, oldText.Opacity);
         Assert.Equal(0, opacityNotifications);
         oldText.UpdateStyles();
@@ -186,7 +186,7 @@ public sealed class ButtonTests
         var root = new Canvas();
         var button = Place(root, new Button(), 10, 10, 80, 32);
         var manager = new UIManager();
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
+        var scene = new GameMenu(root) { UseLayoutRounding = false };
         manager.Open(scene);
         manager.UpdateFrame(new Size(120, 80), 0);
         var originalBounds = GetFills(scene).Select(command => command.Bounds).ToArray();
@@ -226,7 +226,8 @@ public sealed class ButtonTests
         var root = new Canvas();
         var button = Place(root, new Button { BorderThickness = new Thickness(1) }, 10, 10, 40, 20);
         var manager = new UIManager();
-        var scene = new GameUIScene(root) { Scale = 0.25 };
+        manager.Surface.Scale = 0.25;
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(30, 20), 0);
         Assert.True(button.Focus());
@@ -241,7 +242,7 @@ public sealed class ButtonTests
         var root = new Canvas();
         var button = Place(root, new Button { BorderThickness = Thickness.Zero }, 10, 10, 80, 32);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(120, 80), 0);
 
@@ -266,7 +267,7 @@ public sealed class ButtonTests
             100,
             40);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(140, 80), 0);
 
@@ -290,7 +291,7 @@ public sealed class ButtonTests
         _ = Place(root, new Button(), 0, 0, 80, 32);
         var button = Assert.IsType<Button>(root.Children[0]);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var calls = new List<string>();
         button.PointerClicked += (_, eventArgs) => calls.Add($"raw:{eventArgs.Handled}");
         button.Click += (_, _) => calls.Add("click");
@@ -365,29 +366,28 @@ public sealed class ButtonTests
     {
         var firstRoot = new Canvas();
         var button = Place(firstRoot, new Button(), 0, 0, 40, 40);
-        var firstManager = new UIManager();
-        var firstScene = new GameUIScene(firstRoot);
+        var manager = new UIManager();
+        var firstScene = new GameMenu(firstRoot);
         var secondRoot = new Canvas();
-        var secondManager = new UIManager();
-        var secondScene = new GameUIScene(secondRoot);
+        var secondScene = new Window(secondRoot) { Position = new Point(50, 0), Size = new Size(50, 50) };
         var clicks = 0;
         button.Click += (_, _) => clicks++;
-        firstManager.Open(firstScene);
-        secondManager.Open(secondScene);
-        firstManager.UpdateFrame(new Size(100, 100), 0);
-        secondManager.UpdateFrame(new Size(100, 100), 0);
+        manager.Open(firstScene);
+        secondScene.Show();
+        manager.UpdateFrame(new Size(100, 100), 0);
 
-        firstManager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        firstManager.ProcessPointerReleased(new Point(80, 80), MouseButton.Left, KeyModifiers.None);
-        firstManager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(80, 80), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        Assert.True(button.IsPressed);
         secondRoot.Children.Add(button);
-        firstManager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(0, clicks);
         Assert.False(button.IsPressed);
-        Assert.Same(secondScene, button.Scene);
-        firstManager.Close();
-        secondManager.Close();
+        Assert.Same(secondScene, button.Window);
+        manager.Destroy();
     }
 
     [Fact]
@@ -417,10 +417,10 @@ public sealed class ButtonTests
         var clicks = 0;
         button.PointerClicked += (_, _) => throw error;
         button.Click += (_, _) => clicks++;
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
+            manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
 
         Assert.Same(error, actual);
         Assert.Equal(0, clicks);
@@ -438,10 +438,10 @@ public sealed class ButtonTests
         button.PointerReleased += (_, _) => throw error;
         button.PointerClicked += (_, _) => rawClicks++;
         button.Click += (_, _) => clicks++;
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
+            manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
 
         Assert.Same(error, actual);
         Assert.Equal(0, rawClicks);
@@ -462,10 +462,11 @@ public sealed class ButtonTests
         root.KeyUp += (_, _) => calls.Add("root-up");
         Assert.True(button.Focus());
 
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
         Assert.Equal(
             ["down:False", "click", "down:False", "up:False", "down:False", "click"],
@@ -483,13 +484,13 @@ public sealed class ButtonTests
         button.Click += (_, _) => calls.Add("click");
         Assert.True(button.Focus());
 
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal(["down:False", "down:False"], calls);
         Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal(["down:False", "down:False", "up:False", "click"], calls);
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
@@ -501,7 +502,7 @@ public sealed class ButtonTests
     {
         var (manager, scene, _, button) = OpenButtonScene();
         Assert.True(button.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
         scene.ClearFocus();
@@ -515,13 +516,14 @@ public sealed class ButtonTests
     {
         var (manager, _, _, button) = OpenButtonScene();
         Assert.True(button.Focus());
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
-        manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
     }
@@ -537,10 +539,11 @@ public sealed class ButtonTests
         button.Click += (_, _) => clicks++;
         Assert.True(button.Focus());
 
-        manager.ProcessKeyDown(Key.A, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.A, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.A, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal([Key.A, Key.A], rootKeys);
         Assert.Equal(0, clicks);
@@ -554,11 +557,11 @@ public sealed class ButtonTests
         var clicks = 0;
         button.Click += (_, _) => clicks++;
         Assert.True(button.Focus());
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
         scene.ClearFocus();
         Assert.True(button.Focus());
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
         Assert.Equal(2, clicks);
         manager.Close();
@@ -576,7 +579,7 @@ public sealed class ButtonTests
         var clicks = 0;
         button.Click += (_, _) => clicks++;
         Assert.True(button.Focus());
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
         switch (cleanupKind)
         {
@@ -590,17 +593,17 @@ public sealed class ButtonTests
                 Assert.True(root.Children.Remove(button));
                 break;
             case 3:
-                scene.Root = new Canvas();
+                scene.Content = new Canvas();
                 break;
             case 4:
                 manager.Close();
                 break;
         }
 
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal(0, clicks);
-        if (manager.CurrentScene is not null)
+        if (manager.CurrentMenu is not null)
             manager.Close();
     }
 
@@ -617,10 +620,10 @@ public sealed class ButtonTests
         enterButton.Click += (_, _) => enterClicks++;
         Assert.True(enterButton.Focus());
 
-        enterManager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        enterManager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
         Assert.Equal(0, enterClicks);
-        enterManager.Close();
+        enterManager.Destroy();
 
         var (spaceManager, spaceScene, spaceRoot, spaceButton) = OpenButtonScene();
         var spaceClicks = 0;
@@ -631,12 +634,12 @@ public sealed class ButtonTests
         };
         spaceButton.Click += (_, _) => spaceClicks++;
         Assert.True(spaceButton.Focus());
-        spaceManager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        spaceManager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
-        spaceManager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        spaceManager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal(0, spaceClicks);
-        Assert.Null(spaceManager.CurrentScene);
+        Assert.Null(spaceManager.CurrentMenu);
     }
 
     [Fact]
@@ -661,24 +664,24 @@ public sealed class ButtonTests
         Assert.True(button.Focus());
 
         var actualEnter = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessKeyDown(Key.Enter, KeyModifiers.None));
+            manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false));
         Assert.Same(enterError, actualEnter);
         button.KeyDown -= enterHandler;
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Equal(0, clicks);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
+        manager.Windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
 
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         button.KeyUp += spaceHandler;
         var actualSpace = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessKeyUp(Key.Space, KeyModifiers.None));
+            manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false));
         Assert.Same(spaceError, actualSpace);
         button.KeyUp -= spaceHandler;
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(0, clicks);
 
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(1, clicks);
         manager.Close();
     }
@@ -702,8 +705,8 @@ public sealed class ButtonTests
             button.KeyUp += refocus;
         Assert.True(button.Focus());
 
-        manager.ProcessKeyDown(key, KeyModifiers.None);
-        manager.ProcessKeyUp(key, KeyModifiers.None);
+        manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
+        manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
 
         Assert.Equal(0, clicks);
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
@@ -728,7 +731,7 @@ public sealed class ButtonTests
 
         Assert.Equal(["first", "second"], calls);
         Assert.NotNull(reopenError);
-        Assert.Null(manager.CurrentScene);
+        Assert.Null(manager.CurrentMenu);
     }
 
     [Fact]
@@ -737,7 +740,7 @@ public sealed class ButtonTests
         var (manager, scene, root, button) = OpenButtonScene();
         InvalidOperationException? nestedError = null;
         button.Click += (_, _) => nestedError = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessKeyDown(Key.A, KeyModifiers.None));
+            manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false));
 
         Click(manager, new Point(5, 5), MouseButton.Left);
 
@@ -753,16 +756,16 @@ public sealed class ButtonTests
         var laterCalls = 0;
         button.Click += (_, _) => throw error;
         button.Click += (_, _) => laterCalls++;
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
+            manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
 
         Assert.Same(error, actual);
         Assert.Equal(0, laterCalls);
         Assert.False(button.IsPressed);
         Assert.True(button.IsFocused);
-        Assert.Same(scene, button.Scene);
+        Assert.Same(scene, button.Window);
         manager.Close();
     }
 
@@ -772,20 +775,21 @@ public sealed class ButtonTests
         var root = new Canvas();
         var button = Place(root, new ActivationButton(), 0, 0, 80, 32);
         var manager = new UIManager();
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         var clicks = 0;
         button.Click += (_, _) => clicks++;
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
 
         Click(manager, new Point(5, 5), MouseButton.Left);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Enter, KeyModifiers.None, isRepeat: true);
-        manager.ProcessKeyUp(Key.Enter, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        manager.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
+        var windows = manager.Windows;
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, isRepeat: true);
+        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, isRepeat: true);
         Assert.Equal(2, button.Activations);
-        manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
+        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
         Assert.Equal(3, button.Activations);
         Assert.Equal(3, clicks);
@@ -803,12 +807,12 @@ public sealed class ButtonTests
         }
     }
 
-    private static (UIManager Manager, GameUIScene Scene, Canvas Root, Button Button) OpenButtonScene()
+    private static (UIManager Manager, GameMenu Menu, Canvas Root, Button Button) OpenButtonScene()
     {
         var manager = new UIManager();
         var root = new Canvas();
         var button = Place(root, new Button(), 0, 0, 80, 32);
-        var scene = new GameUIScene(root);
+        var scene = new GameMenu(root);
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 100), 0);
         return (manager, scene, root, button);
@@ -833,13 +837,13 @@ public sealed class ButtonTests
 
     private static void Click(UIManager manager, Point point, MouseButton button)
     {
-        manager.ProcessPointerPressed(point, button, KeyModifiers.None);
-        manager.ProcessPointerReleased(point, button, KeyModifiers.None);
+        manager.Windows.ProcessPointerPressed(point, button, KeyModifiers.None);
+        manager.Windows.ProcessPointerReleased(point, button, KeyModifiers.None);
     }
 
-    private static IReadOnlyList<FillRectangleCommand> GetFills(UIScene scene)
+    private static IReadOnlyList<FillRectangleCommand> GetFills(Window scene)
     {
-        scene.Root!.UpdateStyles();
+        scene.Content!.UpdateStyles();
         return scene.CreateDrawCommandList().OfType<FillRectangleCommand>().ToArray();
     }
 
