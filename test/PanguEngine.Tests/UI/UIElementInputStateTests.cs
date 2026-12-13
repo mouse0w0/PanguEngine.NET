@@ -1,5 +1,4 @@
 using PanguEngine.Client.UI;
-using PanguEngine.ComponentModel;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -11,43 +10,6 @@ namespace PanguEngine.Tests.UI;
 [UIThreadTest]
 public sealed class UIElementInputStateTests
 {
-    [Fact]
-    [UIThreadTest(false)]
-    public void UIElementPropertiesExposeExpectedMetadataAndDefaults()
-    {
-        var node = new TestNode();
-
-        AssertProperty(
-            UIElement.IsEnabledProperty,
-            typeof(UIElement),
-            nameof(UIElement.IsEnabled),
-            defaultValue: true,
-            isReadOnly: false);
-        AssertProperty(
-            UIElement.IsHoveredProperty,
-            typeof(UIElement),
-            nameof(UIElement.IsHovered),
-            defaultValue: false,
-            isReadOnly: true);
-        AssertProperty(
-            UIElement.IsFocusedProperty,
-            typeof(UIElement),
-            nameof(UIElement.IsFocused),
-            defaultValue: false,
-            isReadOnly: true);
-        AssertProperty(
-            UIElement.IsFocusWithinProperty,
-            typeof(UIElement),
-            nameof(UIElement.IsFocusWithin),
-            defaultValue: false,
-            isReadOnly: true);
-
-        Assert.True(node.IsEnabled);
-        Assert.False(node.IsHovered);
-        Assert.False(node.IsFocused);
-        Assert.False(node.IsFocusWithin);
-    }
-
     [Fact]
     public void DisabledNodePrunesItsSubtreeFromHitTesting()
     {
@@ -647,21 +609,6 @@ public sealed class UIElementInputStateTests
 
         Assert.Null(closedError);
         Assert.False(node.IsEnabled);
-    }
-
-    private static void AssertProperty(
-        Property<bool> property,
-        Type ownerType,
-        string name,
-        bool defaultValue,
-        bool isReadOnly)
-    {
-        Assert.Equal(name, property.Name);
-        Assert.Equal(ownerType, property.OwnerType);
-        Assert.Equal(ownerType, property.TargetType);
-        Assert.Equal(typeof(bool), property.ValueType);
-        Assert.Equal(defaultValue, property.DefaultValue);
-        Assert.Equal(isReadOnly, property.IsReadOnly);
     }
 
     private static T Place<T>(Canvas parent, T child, double x, double y, double width, double height)

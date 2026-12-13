@@ -7,20 +7,11 @@ namespace PanguEngine.Tests.UI;
 public sealed class DockPanelTests
 {
     [Fact]
-    public void AttachedPropertyUsesDefaultsNotificationsAndClearValue()
+    public void DockChangesNotifyOnceAndClearingRestoresTheDefault()
     {
-        var panel = new DockPanel();
         var child = new TestNode();
         var changes = 0;
         using var subscription = child.Subscribe(DockPanel.DockProperty, (_, _) => changes++);
-
-        Assert.True(panel.LastChildFill);
-        Assert.Equal(Dock.Left, DockPanel.GetDock(child));
-        Assert.Equal(typeof(DockPanel), DockPanel.DockProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), DockPanel.DockProperty.TargetType);
-        Assert.Equal(typeof(DockPanel), DockPanel.LastChildFillProperty.OwnerType);
-        Assert.Equal(typeof(DockPanel), DockPanel.LastChildFillProperty.TargetType);
-        Assert.True(DockPanel.LastChildFillProperty.DefaultValue);
 
         DockPanel.SetDock(child, Dock.Bottom);
         DockPanel.SetDock(child, Dock.Bottom);

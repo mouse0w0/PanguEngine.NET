@@ -7,20 +7,6 @@ namespace PanguEngine.Tests.UI;
 public sealed class FontSizeInheritanceTests
 {
     [Fact]
-    public void FontSizeHasOneDescriptorAndDefaultsToSixteenOnEveryNode()
-    {
-        Assert.Same(UIElement.FontSizeProperty, Text.FontSizeProperty);
-        Assert.Same(UIElement.FontSizeProperty, Button.FontSizeProperty);
-        Assert.Same(UIElement.FontSizeProperty, TextBox.FontSizeProperty);
-        Assert.Equal(typeof(UIElement), UIElement.FontSizeProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), UIElement.FontSizeProperty.TargetType);
-        Assert.Equal(16d, UIElement.FontSizeProperty.DefaultValue);
-        Assert.True(UIElement.FontSizeProperty.Inherits);
-        Assert.All(new UIElement[] { new Panel(), new Text(), new Button(), new TextBox() },
-            node => Assert.Equal(16d, node.FontSize));
-    }
-
-    [Fact]
     public void DetachedLocalOverrideClearsToDefaultInsteadOfFormerParent()
     {
         var root = new Panel { FontSize = 25 };

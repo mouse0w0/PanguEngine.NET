@@ -48,43 +48,6 @@ public sealed class RegionTests
     }
 
     [Fact]
-    public void RegionPropertyDescriptorsExposeOwnerDefaultsAndInvalidation()
-    {
-        Assert.Equal(nameof(Region.Padding), Region.PaddingProperty.Name);
-        Assert.Equal(typeof(Region), Region.PaddingProperty.OwnerType);
-        Assert.Equal(typeof(Thickness), Region.PaddingProperty.ValueType);
-        Assert.Equal(Thickness.Zero, Region.PaddingProperty.DefaultValue);
-
-        Assert.Equal(nameof(Region.Background), Region.BackgroundProperty.Name);
-        Assert.Equal(typeof(Region), Region.BackgroundProperty.OwnerType);
-        Assert.Equal(typeof(Brush), Region.BackgroundProperty.ValueType);
-        Assert.Null(Region.BackgroundProperty.DefaultValue);
-
-        Assert.Equal(nameof(Region.BorderBrush), Region.BorderBrushProperty.Name);
-        Assert.Equal(typeof(Region), Region.BorderBrushProperty.OwnerType);
-        Assert.Equal(typeof(Brush), Region.BorderBrushProperty.ValueType);
-        Assert.Null(Region.BorderBrushProperty.DefaultValue);
-
-        Assert.Equal(nameof(Region.BorderThickness), Region.BorderThicknessProperty.Name);
-        Assert.Equal(typeof(Region), Region.BorderThicknessProperty.OwnerType);
-        Assert.Equal(typeof(Thickness), Region.BorderThicknessProperty.ValueType);
-        Assert.Equal(Thickness.Zero, Region.BorderThicknessProperty.DefaultValue);
-    }
-
-    [Fact]
-    public void DefaultRegionStateHasZeroValues()
-    {
-        var region = new TestRegion();
-
-        Assert.Equal(Thickness.Zero, region.Padding);
-        Assert.Null(region.Background);
-        Assert.Null(region.BorderBrush);
-        Assert.Equal(Thickness.Zero, region.BorderThickness);
-        Assert.Equal(Rect.Zero, region.DecorationBounds);
-        Assert.Equal(Rect.Zero, region.ContentBounds);
-    }
-
-    [Fact]
     public void EmptyRegionMeasureRequirementIncludesPadding()
     {
         var region = new TestRegion

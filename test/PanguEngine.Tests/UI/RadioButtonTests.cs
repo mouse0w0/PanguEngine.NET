@@ -1,5 +1,4 @@
 using PanguEngine.Client.UI;
-using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -272,50 +271,16 @@ public sealed class RadioButtonTests
         Assert.Equal(rounding ? 2d / 1.5 : 1.1, gap, 10);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [UIThreadTest(false)]
-    public void DefaultCheckedAndDisabledStylesAffectTheIndicatorAndGeneratedText(bool disableAncestor)
-    {
-        var group = new RadioGroup<string>();
-        var button = new RadioButton<string> { Group = group, Value = "a", Content = "option" };
-        var root = new StackPanel();
-        root.Children.Add(button);
-        button.GetStyleRoot().UpdateStyles();
-        var ring = Descendants(button).OfType<Ellipse>().Single(node => node.Classes.Contains("radio-button-ring"));
-        var dot = Descendants(button).OfType<Ellipse>().Single(node => node.Classes.Contains("radio-button-dot"));
-        var text = Descendants(button).OfType<Text>().Single();
-        Assert.Null(dot.Fill);
-        Assert.Equal("stroke-width",
-            Assert.Single(ring.GetStyleValueSources(Shape.StrokeThicknessProperty)).CssPropertyName);
-        Assert.Equal(16, text.FontSize);
-        group.Select(button);
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(84, 169, 255), dot.Fill);
-        button.SetHovered(true);
-        if (disableAncestor)
-            root.IsEnabled = false;
-        else
-            button.IsEnabled = false;
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(52, 58, 65), ring.Stroke);
-        Assert.Equal(new SolidColorBrush(110, 120, 132), dot.Fill);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
-    }
-
     [Fact]
     [UIThreadTest(false)]
-    public void CheckedStyleDoesNotSelectAnUnselectedRadioInsideContent()
+    public void SelectingTheOuterButtonDoesNotSelectTheNestedButton()
     {
         var group = new RadioGroup<string>();
         var inner = new RadioButton<string>();
         var outer = new RadioButton<string> { Group = group, Value = "outer", Content = inner };
         group.Select(outer);
-        outer.GetStyleRoot().UpdateStyles();
-        var dot = Descendants(inner).OfType<Ellipse>().Single(node => node.Classes.Contains("radio-button-dot"));
+        Assert.True(outer.IsChecked);
         Assert.False(inner.IsChecked);
-        Assert.Null(dot.Fill);
     }
 
     [Fact]

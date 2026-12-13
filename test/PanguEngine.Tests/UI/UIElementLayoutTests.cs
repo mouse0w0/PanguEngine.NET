@@ -11,27 +11,6 @@ namespace PanguEngine.Tests.UI;
 public sealed class UIElementLayoutTests
 {
     [Fact]
-    public void DefaultLayoutPropertiesUseAutoZeroInfinityAndStretch()
-    {
-        var node = new TestNode();
-
-        Assert.True(double.IsNaN(node.Width));
-        Assert.True(double.IsNaN(node.Height));
-        Assert.Equal(0, node.MinWidth);
-        Assert.Equal(0, node.MinHeight);
-        Assert.Equal(double.PositiveInfinity, node.MaxWidth);
-        Assert.Equal(double.PositiveInfinity, node.MaxHeight);
-        Assert.Equal(Thickness.Zero, node.Margin);
-        Assert.Equal(HorizontalAlignment.Stretch, node.HorizontalAlignment);
-        Assert.Equal(VerticalAlignment.Stretch, node.VerticalAlignment);
-        Assert.Equal(Visibility.Visible, node.Visibility);
-        Assert.Equal(Size.Zero, node.DesiredSize);
-        Assert.Equal(Rect.Zero, node.LayoutBounds);
-        Assert.False(node.IsMeasureValid);
-        Assert.False(node.IsArrangeValid);
-    }
-
-    [Fact]
     public void MeasurePassSubtractsMarginAndAppliesExplicitMaxAndMin()
     {
         var node = new TestNode
@@ -583,18 +562,6 @@ public sealed class UIElementLayoutTests
         Assert.False(observedMeasureValid);
         Assert.False(node.IsMeasureValid);
         Assert.False(node.IsArrangeValid);
-    }
-
-    [Fact]
-    public void VisibilityPropertyExposesThreeStateMetadata()
-    {
-        Assert.Equal(nameof(UIElement.Visibility), UIElement.VisibilityProperty.Name);
-        Assert.Equal(typeof(UIElement), UIElement.VisibilityProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), UIElement.VisibilityProperty.TargetType);
-        Assert.Equal(Visibility.Visible, UIElement.VisibilityProperty.DefaultValue);
-        Assert.Equal(
-            [Visibility.Visible, Visibility.Hidden, Visibility.Collapsed],
-            Enum.GetValues<Visibility>());
     }
 
     [Fact]

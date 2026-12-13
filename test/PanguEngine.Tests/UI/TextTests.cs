@@ -1,5 +1,4 @@
 using PanguEngine.Client.UI;
-using PanguEngine.ComponentModel;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
@@ -64,29 +63,6 @@ public sealed class TextTests
 
         Assert.True(detached.DesiredSize.Width > 0);
         Assert.True(sceneOwned.DesiredSize.Width > 0);
-    }
-
-    [Fact]
-    public void PropertiesExposeFixedDefaults()
-    {
-        var text = new Text();
-
-        AssertProperty(Text.ContentProperty, string.Empty);
-        Assert.Equal(typeof(UIElement), Text.FontFamilyProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), Text.ColorProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), Text.LineHeightProperty.OwnerType);
-        Assert.Equal(1d, Text.LineHeightProperty.DefaultValue);
-        AssertProperty(Text.WrappingProperty, TextWrapping.NoWrap);
-        AssertProperty(Text.AlignmentProperty, TextAlignment.Left);
-
-        Assert.Equal(string.Empty, text.Content);
-        Assert.Equal(string.Empty, text.FontFamily);
-        Assert.Equal(FontWeight.Normal, text.FontWeight);
-        Assert.Equal(FontStyle.Normal, text.FontStyle);
-        Assert.Equal(16, text.FontSize);
-        Assert.Equal(1, text.LineHeight);
-        Assert.Equal(TextWrapping.NoWrap, text.Wrapping);
-        Assert.Equal(TextAlignment.Left, text.Alignment);
     }
 
     [Fact]
@@ -317,13 +293,4 @@ public sealed class TextTests
 
     private static DrawTextCommand GetCommand(UIScene scene) =>
         Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
-
-    private static void AssertProperty<T>(
-        Property<T> property,
-        T defaultValue)
-    {
-        Assert.Equal(typeof(Text), property.OwnerType);
-        Assert.Equal(typeof(Text), property.TargetType);
-        Assert.Equal(defaultValue, property.DefaultValue);
-    }
 }

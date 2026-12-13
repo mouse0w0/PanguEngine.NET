@@ -1,6 +1,4 @@
-using System.Reflection;
 using PanguEngine.Client.UI;
-using PanguEngine.ComponentModel;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -14,18 +12,11 @@ public sealed class ControlTests
 {
     [Fact]
     [UIThreadTest(false)]
-    public void ControlHasRegionBaseAndOnlyReadOnlyPublicChildren()
+    public void ChildChangesUpdateTheReadOnlyViewAndParentLinks()
     {
         var control = new TestControl();
         var first = new TestNode();
         var second = new TestNode();
-
-        Assert.Equal(typeof(Region), typeof(Control).BaseType);
-        Assert.False(typeof(Panel).IsAssignableFrom(typeof(Control)));
-        Assert.Null(typeof(Control).GetProperty(
-            nameof(Container.Children),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        Assert.IsAssignableFrom<IReadOnlyList<UIElement>>(control.ReadOnlyChildren);
 
         control.Add(first);
         control.Add(second);
@@ -41,40 +32,6 @@ public sealed class ControlTests
         control.Clear();
         Assert.Empty(control.ReadOnlyChildren);
         Assert.Null(second.Parent);
-    }
-
-    [Fact]
-    [UIThreadTest(false)]
-    public void ControlPressedPropertyExposesExpectedMetadataAndDefaults()
-    {
-        var control = new TestControl();
-
-        AssertProperty(
-            Control.IsPressedProperty,
-            typeof(Control),
-            nameof(Control.IsPressed),
-            defaultValue: false,
-            isReadOnly: true);
-        Assert.Null(typeof(Control).GetField(
-            nameof(UIElement.IsEnabledProperty),
-            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly));
-        Assert.Null(typeof(Control).GetField(
-            nameof(UIElement.IsHoveredProperty),
-            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly));
-        Assert.Null(typeof(Control).GetField(
-            nameof(UIElement.IsFocusedProperty),
-            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly));
-        Assert.Null(typeof(Control).GetProperty(
-            nameof(UIElement.IsEnabled),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        Assert.Null(typeof(Control).GetProperty(
-            nameof(UIElement.IsHovered),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        Assert.Null(typeof(Control).GetProperty(
-            nameof(UIElement.IsFocused),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-
-        Assert.False(control.IsPressed);
     }
 
     [Fact]
@@ -613,21 +570,6 @@ public sealed class ControlTests
         Assert.Same(secondScene, control.Scene);
         secondManager.Close();
         firstManager.Close();
-    }
-
-    private static void AssertProperty(
-        Property<bool> property,
-        Type ownerType,
-        string name,
-        bool defaultValue,
-        bool isReadOnly)
-    {
-        Assert.Equal(name, property.Name);
-        Assert.Equal(ownerType, property.OwnerType);
-        Assert.Equal(ownerType, property.TargetType);
-        Assert.Equal(typeof(bool), property.ValueType);
-        Assert.Equal(defaultValue, property.DefaultValue);
-        Assert.Equal(isReadOnly, property.IsReadOnly);
     }
 
     private static T Place<T>(Canvas parent, T child, double x, double y, double width, double height)

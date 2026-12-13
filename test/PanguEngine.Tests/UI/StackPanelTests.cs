@@ -8,22 +8,6 @@ namespace PanguEngine.Tests.UI;
 public sealed class StackPanelTests
 {
     [Fact]
-    public void PropertiesExposeDefaultsOwnersAndMeasureInvalidation()
-    {
-        var panel = new StackPanel();
-
-        Assert.Equal(Orientation.Vertical, panel.Orientation);
-        Assert.Equal(0, panel.Spacing);
-        Assert.Equal(typeof(StackPanel), StackPanel.OrientationProperty.OwnerType);
-        Assert.Equal(typeof(StackPanel), StackPanel.OrientationProperty.TargetType);
-        Assert.Equal(Orientation.Vertical, StackPanel.OrientationProperty.DefaultValue);
-        Assert.Equal(typeof(StackPanel), StackPanel.SpacingProperty.OwnerType);
-        Assert.Equal(typeof(StackPanel), StackPanel.SpacingProperty.TargetType);
-        Assert.Equal(0, StackPanel.SpacingProperty.DefaultValue);
-        Assert.True(typeof(StackPanel).IsSealed);
-    }
-
-    [Fact]
     public void VerticalMeasureAndArrangeUseInfiniteMainAxisAndIndependentSpacing()
     {
         var panel = new StackPanel

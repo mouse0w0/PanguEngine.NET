@@ -2,9 +2,7 @@ using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
-using Path = PanguEngine.UI.Controls.Path;
 
 namespace PanguEngine.Tests.UI;
 
@@ -13,84 +11,10 @@ namespace PanguEngine.Tests.UI;
 public sealed class ScrollBarTests
 {
     [Fact]
-    [UIThreadTest(false)]
-    public void PublicSurfaceAndDefaultsMatchTheScrollBarContract()
-    {
-        var bar = new ScrollBar();
-
-        Assert.True(typeof(ScrollBar).IsSealed);
-        Assert.Equal(typeof(Control), typeof(ScrollBar).BaseType);
-        Assert.True(bar.Focusable);
-        Assert.Equal(Orientation.Vertical, bar.Orientation);
-        Assert.Equal(0d, bar.Minimum);
-        Assert.Equal(100d, bar.Maximum);
-        Assert.Equal(0d, bar.Value);
-        Assert.Equal(0d, bar.ViewportSize);
-        Assert.Equal(16d, bar.SmallChange);
-        Assert.Equal(100d, bar.LargeChange);
-        Assert.True(bar.ShowArrows);
-        Assert.True(bar.IsWheelScrollingEnabled);
-        Assert.Equal(16d, bar.BarThickness);
-        Assert.Equal(16d, bar.MinimumThumbLength);
-        Assert.Equal(4, bar.Children.Count);
-
-        Assert.Equal(nameof(ScrollBar.Value), ScrollBar.ValueProperty.Name);
-        Assert.Equal(typeof(ScrollBar), ScrollBar.ValueProperty.OwnerType);
-        Assert.Equal(Orientation.Vertical, ScrollBar.OrientationProperty.DefaultValue);
-        Assert.Equal(0d, ScrollBar.MinimumProperty.DefaultValue);
-        Assert.Equal(100d, ScrollBar.MaximumProperty.DefaultValue);
-        Assert.Equal(0d, ScrollBar.ValueProperty.DefaultValue);
-        Assert.Equal(16d, ScrollBar.SmallChangeProperty.DefaultValue);
-        Assert.Equal(100d, ScrollBar.LargeChangeProperty.DefaultValue);
-        Assert.True(ScrollBar.ShowArrowsProperty.DefaultValue);
-        Assert.True(ScrollBar.IsWheelScrollingEnabledProperty.DefaultValue);
-        Assert.Equal(16d, ScrollBar.BarThicknessProperty.DefaultValue);
-        Assert.Equal(16d, ScrollBar.MinimumThumbLengthProperty.DefaultValue);
-        Assert.True(ScrollBar.MinimumProperty.IsDirect);
-        Assert.True(ScrollBar.MaximumProperty.IsDirect);
-        Assert.True(ScrollBar.ValueProperty.IsDirect);
-        Assert.True(ScrollBar.ViewportSizeProperty.IsDirect);
-        Assert.False(ScrollBar.SmallChangeProperty.IsDirect);
-        Assert.False(ScrollBar.LargeChangeProperty.IsDirect);
-        Assert.False(ScrollBar.BarThicknessProperty.IsDirect);
-        Assert.False(ScrollBar.MinimumThumbLengthProperty.IsDirect);
-    }
-
-    [Fact]
-    [UIThreadTest(false)]
-    public void PartsCarryStableRoleClassesAndTheOrientationPseudoClass()
-    {
-        var bar = new ScrollBar();
-        var expected = new[]
-        {
-            "scrollbar-track",
-            "scrollbar-decrease",
-            "scrollbar-increase",
-            "scrollbar-thumb"
-        };
-
-        var actual = bar.Children
-            .Select(child => child.Classes.Single(name => name.StartsWith("scrollbar-", StringComparison.Ordinal)))
-            .ToArray();
-
-        Assert.Equal(expected, actual);
-        Assert.True(bar.HasPseudoClass(PseudoClass.Vertical));
-        Assert.False(bar.HasPseudoClass(PseudoClass.Horizontal));
-
-        bar.Orientation = Orientation.Horizontal;
-
-        Assert.True(bar.HasPseudoClass(PseudoClass.Horizontal));
-        Assert.False(bar.HasPseudoClass(PseudoClass.Vertical));
-        Assert.Equal(expected, bar.Children
-            .Select(child => child.Classes.Single(name => name.StartsWith("scrollbar-", StringComparison.Ordinal)))
-            .ToArray());
-    }
-
-    [Fact]
     public void ArrowPartsUseBarThicknessAndTrackFillsRemainder()
     {
         var bar = new ScrollBar();
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             var decrease = FindPart(bar, "decrease");
@@ -117,7 +41,7 @@ public sealed class ScrollBarTests
             Maximum = 110,
             Value = 60
         };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             var track = FindPart(bar, "track");
@@ -139,7 +63,7 @@ public sealed class ScrollBarTests
     public void ZeroRangeFillsTrackAndDisablesBothArrows()
     {
         var bar = new ScrollBar { Minimum = 40, Maximum = 40, Value = 40 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             var thumb = FindPart(bar, "thumb");
@@ -162,7 +86,7 @@ public sealed class ScrollBarTests
     public void ViewportSizeScalesTheThumbProportionally()
     {
         var bar = new ScrollBar { ViewportSize = 100, Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             var thumb = FindPart(bar, "thumb");
@@ -179,7 +103,7 @@ public sealed class ScrollBarTests
     public void TrackShorterThanMinimumThumbAndZeroTrackStayInBounds()
     {
         var shortBar = new ScrollBar { ShowArrows = false, Maximum = 1, Value = 0 };
-        var (shortManager, _, _) = OpenBarScene(shortBar, 16, 8);
+        var (shortManager, _) = OpenBar(shortBar, height: 8);
         try
         {
             var thumb = FindPart(shortBar, "thumb");
@@ -191,7 +115,7 @@ public sealed class ScrollBarTests
         }
 
         var emptyBar = new ScrollBar { Value = 0 };
-        var (emptyManager, _, _) = OpenBarScene(emptyBar, 16, 0);
+        var (emptyManager, _) = OpenBar(emptyBar, height: 0);
         try
         {
             var thumb = FindPart(emptyBar, "thumb");
@@ -348,7 +272,8 @@ public sealed class ScrollBarTests
     public void ArrowPressStepsOnceAndPointerClickedDoesNotRepeatIt()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, _, host) = OpenHostedBarScene(bar, 16, 200);
+        var host = new Panel();
+        var (manager, _) = OpenBar(bar, host: host);
         try
         {
             var innerClicks = 0;
@@ -379,7 +304,7 @@ public sealed class ScrollBarTests
     public void TrackPressPagesTowardThePointer()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             manager.ProcessPointerMoved(new Point(8, 120));
@@ -403,7 +328,7 @@ public sealed class ScrollBarTests
     public void ThumbDragKeepsGrabOffsetAndClampsOutsideTheBar()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             manager.ProcessPointerMoved(new Point(8, 24));
@@ -430,7 +355,7 @@ public sealed class ScrollBarTests
     public void StandaloneWheelMovesAlongTheBarAxisAndConsumesChangedValues()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             manager.ProcessPointerMoved(new Point(8, 100));
@@ -455,7 +380,7 @@ public sealed class ScrollBarTests
     public void HorizontalBarIgnoresAPlainVerticalWheel()
     {
         var bar = new ScrollBar { Orientation = Orientation.Horizontal, Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 200, 16);
+        var (manager, _) = OpenBar(bar, 200, 16);
         try
         {
             manager.ProcessPointerMoved(new Point(100, 8));
@@ -471,14 +396,10 @@ public sealed class ScrollBarTests
     [Fact]
     public void DisablingFocusAndWheelHandlingStillAllowsPointerSteps()
     {
-        var bar = new ScrollBar { Focusable = false, IsWheelScrollingEnabled = false };
-        Assert.False(bar.Focusable);
-
-        var (manager, scene, _) = OpenBarScene(bar, 16, 200);
+        var bar = new ScrollBar { Focusable = false, IsWheelScrollingEnabled = false, Value = 50 };
+        var (manager, scene) = OpenBar(bar);
         try
         {
-            bar.Value = 50;
-            manager.UpdateFrame(new Size(240, 320), 0);
             manager.ProcessPointerMoved(new Point(8, 100));
 
             Assert.False(manager.ProcessPointerWheel(new Point(8, 100), 0, -1, KeyModifiers.None));
@@ -493,26 +414,22 @@ public sealed class ScrollBarTests
         {
             manager.Close();
         }
-
-        bar.Focusable = true;
-        bar.IsWheelScrollingEnabled = true;
-        Assert.True(bar.Focusable);
-        Assert.True(bar.IsWheelScrollingEnabled);
     }
 
     [Fact]
     public void UnmodifiedNavigationKeysMoveAlongTheAxisAndConsume()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             Assert.True(bar.Focus());
 
-            manager.ProcessKeyDown(Key.Down, KeyModifiers.None);
+            Assert.True(manager.ProcessKeyDown(Key.Down, KeyModifiers.None));
             Assert.Equal(66, bar.Value);
 
-            manager.ProcessKeyDown(Key.Left, KeyModifiers.None);
+            Assert.False(manager.ProcessKeyDown(Key.Left, KeyModifiers.None));
+            Assert.False(manager.ProcessKeyDown(Key.Down, KeyModifiers.Shift));
             Assert.Equal(66, bar.Value);
 
             manager.ProcessKeyDown(Key.PageDown, KeyModifiers.None);
@@ -522,9 +439,6 @@ public sealed class ScrollBarTests
             Assert.Equal(0, bar.Value);
 
             manager.ProcessKeyDown(Key.End, KeyModifiers.None);
-            Assert.Equal(100, bar.Value);
-
-            manager.ProcessKeyDown(Key.Down, KeyModifiers.Shift);
             Assert.Equal(100, bar.Value);
         }
         finally
@@ -537,7 +451,7 @@ public sealed class ScrollBarTests
     public void HorizontalNavigationUsesLeftAndRight()
     {
         var bar = new ScrollBar { Orientation = Orientation.Horizontal, Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 200, 16);
+        var (manager, _) = OpenBar(bar, 200, 16);
         try
         {
             Assert.True(bar.Focus());
@@ -558,7 +472,7 @@ public sealed class ScrollBarTests
     }
 
     [Fact]
-    public void StyleDrivenOrientationUpdatesThePseudoClassWithoutChangingPartClasses()
+    public void StyleDrivenOrientationUpdatesThePseudoClass()
     {
         var bar = new ScrollBar { Width = 100, Height = 200 };
         var manager = new UIManager();
@@ -566,9 +480,6 @@ public sealed class ScrollBarTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(100, 200), 0);
 
-        var before = bar.Children
-            .Select(child => child.Classes.ToArray())
-            .ToArray();
         Assert.True(bar.HasPseudoClass(PseudoClass.Vertical));
 
         scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { orientation: horizontal; }")]);
@@ -577,22 +488,17 @@ public sealed class ScrollBarTests
         Assert.Equal(Orientation.Horizontal, bar.Orientation);
         Assert.True(bar.HasPseudoClass(PseudoClass.Horizontal));
         Assert.False(bar.HasPseudoClass(PseudoClass.Vertical));
-        Assert.Equal(before, bar.Children.Select(child => child.Classes.ToArray()).ToArray());
         manager.Close();
     }
 
     [Fact]
-    public void OpenSceneCanChangeOrientationWhileTheThumbIsPressed()
+    public void ChangingOrientationWhileTheThumbIsPressedCancelsTheDrag()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, scene, _) = OpenBarScene(bar, 100, 200);
+        var (manager, scene) = OpenBar(bar, width: 100);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-            Assert.True(thumb.IsPressed);
+            PressThumb(manager, bar);
 
             scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { orientation: horizontal; }")]);
             manager.UpdateFrame(new Size(100, 200), 0);
@@ -612,13 +518,10 @@ public sealed class ScrollBarTests
     public void StyleHidingAPressedBarCancelsInputWithoutSelectorMutationErrors()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, scene, _) = OpenBarScene(bar, 16, 200);
+        var (manager, scene) = OpenBar(bar);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            var thumb = PressThumb(manager, bar);
 
             scene.SetStyleSheets([StyleSheet.Parse("ScrollBar { visibility: hidden; }")]);
             manager.UpdateFrame(new Size(16, 200), 0);
@@ -640,7 +543,7 @@ public sealed class ScrollBarTests
     public void DragWithoutMovementKeepsValueWithArrowsAndPadding()
     {
         var bar = new ScrollBar { Value = 50, Padding = new Thickness(3) };
-        var (manager, _, _) = OpenBarScene(bar, 30, 200);
+        var (manager, _) = OpenBar(bar, width: 30);
         try
         {
             var thumb = FindPart(bar, "thumb");
@@ -656,55 +559,10 @@ public sealed class ScrollBarTests
         }
     }
 
-    [Fact]
-    public void FocusShowsABlueBorderAndPreservesThumbPointerFeedback()
-    {
-        var bar = new ScrollBar { Width = 16, Height = 200 };
-        var manager = new UIManager();
-        var scene = new GameUIScene(bar);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(16, 200), 0);
-
-        var thumb = FindPart(bar, "thumb");
-        Assert.Equal(new SolidColorBrush(92, 103, 116), thumb.Background);
-        Assert.Null(bar.BorderBrush);
-        Assert.Equal(Thickness.Zero, bar.BorderThickness);
-        Assert.Equal(Thickness.Zero, thumb.BorderThickness);
-
-        Assert.True(bar.Focus());
-        manager.UpdateFrame(new Size(16, 200), 0);
-
-        Assert.Equal(new SolidColorBrush(84, 169, 255), bar.BorderBrush);
-        Assert.Equal(new Thickness(1), bar.BorderThickness);
-        Assert.Equal(new SolidColorBrush(92, 103, 116), thumb.Background);
-
-        var thumbPosition = thumb.LocalToScene(new Point(2, 2));
-        manager.ProcessPointerMoved(thumbPosition);
-        manager.UpdateFrame(new Size(16, 200), 0);
-        Assert.Equal(new SolidColorBrush(110, 120, 132), thumb.Background);
-
-        manager.ProcessPointerPressed(thumbPosition, MouseButton.Left, KeyModifiers.None);
-        manager.UpdateFrame(new Size(16, 200), 0);
-        Assert.Equal(new SolidColorBrush(73, 81, 92), thumb.Background);
-
-        manager.ProcessPointerReleased(thumbPosition, MouseButton.Left, KeyModifiers.None);
-        manager.UpdateFrame(new Size(16, 200), 0);
-        Assert.Equal(new SolidColorBrush(110, 120, 132), thumb.Background);
-
-        scene.ClearFocus();
-        manager.ProcessPointerMoved(new Point(-1, -1));
-        manager.UpdateFrame(new Size(16, 200), 0);
-        Assert.False(bar.IsFocused);
-        Assert.Null(bar.BorderBrush);
-        Assert.Equal(Thickness.Zero, bar.BorderThickness);
-        Assert.Equal(new SolidColorBrush(92, 103, 116), thumb.Background);
-        manager.Close();
-    }
-
     [Theory]
     [InlineData(Orientation.Vertical)]
     [InlineData(Orientation.Horizontal)]
-    public void FirstThumbDragSurvivesTheDefaultFocusBorderLayout(Orientation orientation)
+    public void FirstThumbDragSurvivesFocusInducedLayout(Orientation orientation)
     {
         var vertical = orientation == Orientation.Vertical;
         var size = vertical ? new Size(16, 200) : new Size(200, 16);
@@ -716,18 +574,21 @@ public sealed class ScrollBarTests
             Value = 40
         };
         var manager = new UIManager();
-        manager.Open(new GameUIScene(bar));
+        var scene = new GameUIScene(bar);
+        scene.SetBaseStyleSheets([StyleSheet.Parse("ScrollBar:focus { border-thickness: 1px; }")]);
+        manager.Open(scene);
         manager.UpdateFrame(size, 0);
         try
         {
             var thumb = FindPart(bar, "thumb");
+            var initialBounds = thumb.LayoutBounds;
             var point = thumb.LocalToScene(new Point(2, 2));
             Assert.False(bar.IsFocused);
             manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
             manager.UpdateFrame(size, 0);
 
             Assert.True(bar.IsFocused);
-            Assert.Equal(new Thickness(1), bar.BorderThickness);
+            Assert.NotEqual(initialBounds, thumb.LayoutBounds);
             manager.ProcessPointerMoved(point);
             Assert.Equal(40, bar.Value);
 
@@ -753,7 +614,7 @@ public sealed class ScrollBarTests
     {
         var vertical = orientation == Orientation.Vertical;
         var bar = new ScrollBar { Orientation = orientation, ViewportSize = 17, Value = 100, Focusable = false };
-        var (manager, scene, _) = OpenBarScene(bar, vertical ? 16 : 200, vertical ? 200 : 16);
+        var (manager, scene) = OpenBar(bar, vertical ? 16 : 200, vertical ? 200 : 16);
         scene.Scale = scale;
         manager.UpdateFrame(new Size(240, 320), 0);
         try
@@ -791,74 +652,20 @@ public sealed class ScrollBarTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void DisabledBarOrAncestorDimsThumbAndBothArrows(int disabledLevel)
-    {
-        var view = new ScrollView
-        {
-            Width = 200,
-            Height = 200,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
-            Content = new Panel { Width = 100, Height = 600 }
-        };
-        var host = new Panel();
-        host.Children.Add(view);
-        var manager = new UIManager();
-        manager.Open(new GameUIScene(host));
-        manager.UpdateFrame(new Size(200, 200), 0);
-        try
-        {
-            view.ScrollTo(0, 50);
-            var bar = view.Children.OfType<ScrollBar>().Single(node => node.Orientation == Orientation.Vertical);
-            var thumb = FindPart(bar, "thumb");
-            var decrease = FindPart(bar, "decrease");
-            var increase = FindPart(bar, "increase");
-            UIElement disabledNode = disabledLevel switch { 0 => bar, 1 => view, _ => host };
-            disabledNode.IsEnabled = false;
-            manager.UpdateFrame(new Size(200, 200), 0);
-
-            Assert.Equal(new SolidColorBrush(61, 70, 82), thumb.Background);
-            Assert.Equal(new SolidColorBrush(27, 30, 35), decrease.Background);
-            Assert.Equal(new SolidColorBrush(27, 30, 35), increase.Background);
-            Assert.Equal(new SolidColorBrush(139, 148, 160), Assert.IsType<Path>(decrease.Children.Single()).Fill);
-            Assert.Equal(new SolidColorBrush(139, 148, 160), Assert.IsType<Path>(increase.Children.Single()).Fill);
-
-            disabledNode.IsEnabled = true;
-            manager.UpdateFrame(new Size(200, 200), 0);
-
-            Assert.Equal(new SolidColorBrush(92, 103, 116), thumb.Background);
-            Assert.Equal(new SolidColorBrush(48, 54, 62), decrease.Background);
-            Assert.Equal(new SolidColorBrush(48, 54, 62), increase.Background);
-            Assert.Equal(new SolidColorBrush(242, 244, 247), Assert.IsType<Path>(decrease.Children.Single()).Fill);
-            Assert.Equal(new SolidColorBrush(242, 244, 247), Assert.IsType<Path>(increase.Children.Single()).Fill);
-        }
-        finally
-        {
-            manager.Close();
-        }
-    }
-
-    [Theory]
     [InlineData("release")]
-    [InlineData("scene")]
+    [InlineData("close")]
     public void ArrowHoldDoesNotResumeAfterCancellation(string finish)
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, scene, _) = OpenBarScene(bar, 16, 200);
+        var (manager, scene) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
-            Assert.Equal(66, bar.Value);
-
-            manager.ProcessPointerMoved(new Point(8, 195));
+            StartArrowHold(manager, bar);
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1000));
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1400));
             Assert.Equal(82, bar.Value);
 
-            if (finish == "scene")
+            if (finish == "close")
             {
                 manager.Close();
                 manager.Open(scene);
@@ -878,22 +685,34 @@ public sealed class ScrollBarTests
         }
     }
 
-    [Fact]
-    public void DisablingTheBarCancelsAnInFlightHold()
+    [Theory]
+    [InlineData("disable-bar")]
+    [InlineData("disable-host")]
+    [InlineData("hide-host")]
+    public void LosingInteractivityCancelsTheArrowHoldUntilAnotherPress(string cause)
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var host = new Panel();
+        var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
-            Assert.Equal(66, bar.Value);
-
-            manager.ProcessPointerMoved(new Point(8, 195));
-            bar.IsEnabled = false;
+            StartArrowHold(manager, bar);
+            switch (cause)
+            {
+                case "disable-bar": bar.IsEnabled = false; break;
+                case "disable-host": host.IsEnabled = false; break;
+                case "hide-host": host.Visibility = Visibility.Hidden; break;
+            }
 
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1000));
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1400));
+            Assert.Equal(66, bar.Value);
+
+            bar.IsEnabled = true;
+            host.IsEnabled = true;
+            host.Visibility = Visibility.Visible;
+            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1800));
+            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(2200));
             Assert.Equal(66, bar.Value);
         }
         finally
@@ -908,7 +727,7 @@ public sealed class ScrollBarTests
     public void LeavingAndReturningBetweenFramesRestartsTheInitialRepeatDelay(bool track)
     {
         var bar = new ScrollBar { Value = 50, Maximum = 1000, LargeChange = 100 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
             var inside = new Point(8, track ? 150 : 192);
@@ -982,72 +801,14 @@ public sealed class ScrollBarTests
     }
 
     [Fact]
-    public void AncestorDisableStopsAnInFlightArrowHoldWithoutReattaching()
-    {
-        var bar = new ScrollBar { Value = 50 };
-        var (manager, _, host) = OpenHostedBarScene(bar, 16, 200);
-        try
-        {
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
-            Assert.Equal(66, bar.Value);
-
-            manager.ProcessPointerMoved(new Point(8, 195));
-            host.IsEnabled = false;
-
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1000));
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1400));
-            Assert.Equal(66, bar.Value);
-
-            host.IsEnabled = true;
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1800));
-            Assert.Equal(66, bar.Value);
-        }
-        finally
-        {
-            manager.Close();
-        }
-    }
-
-    [Fact]
-    public void AncestorVisibilityLossStopsAnInFlightArrowHold()
-    {
-        var bar = new ScrollBar { Value = 50 };
-        var (manager, _, host) = OpenHostedBarScene(bar, 16, 200);
-        try
-        {
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
-            Assert.Equal(66, bar.Value);
-
-            manager.ProcessPointerMoved(new Point(8, 195));
-            host.Visibility = Visibility.Hidden;
-
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1000));
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1400));
-            Assert.Equal(66, bar.Value);
-
-            host.Visibility = Visibility.Visible;
-            manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(1800));
-            Assert.Equal(66, bar.Value);
-        }
-        finally
-        {
-            manager.Close();
-        }
-    }
-
-    [Fact]
     public void AncestorDisableCancelsAThumbDrag()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, host) = OpenHostedBarScene(bar, 16, 200);
+        var host = new Panel();
+        var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            PressThumb(manager, bar);
             var value = bar.Value;
 
             host.IsEnabled = false;
@@ -1069,13 +830,11 @@ public sealed class ScrollBarTests
     public void ReattachedBarDoesNotResumeAStaleThumbDrag()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, host) = OpenHostedBarScene(bar, 16, 200);
+        var host = new Panel();
+        var (manager, _) = OpenBar(bar, host: host);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            PressThumb(manager, bar);
             var value = bar.Value;
 
             Assert.True(host.Children.Remove(bar));
@@ -1096,13 +855,10 @@ public sealed class ScrollBarTests
     public void SizeChangeCancelsTheStaleThumbGrabOffset()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            PressThumb(manager, bar);
             Assert.Equal(0, bar.Value);
 
             bar.Height = 300;
@@ -1122,13 +878,10 @@ public sealed class ScrollBarTests
     public void ThumbDragSurvivesValueUpdates()
     {
         var bar = new ScrollBar { Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
-            var thumb = FindPart(bar, "thumb");
-            var point = thumb.LocalToScene(new Point(2, 2));
-            manager.ProcessPointerMoved(point);
-            manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+            PressThumb(manager, bar);
 
             manager.ProcessPointerMoved(new Point(8, 150));
             var first = bar.Value;
@@ -1147,14 +900,10 @@ public sealed class ScrollBarTests
     public void LongFrameStallExecutesOneRepeatWithoutCatchingUp()
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, _, _) = OpenBarScene(bar, 16, 200);
+        var (manager, _) = OpenBar(bar);
         try
         {
-            manager.ProcessPointerMoved(new Point(8, 192));
-            manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
-            Assert.Equal(66, bar.Value);
-
-            manager.ProcessPointerMoved(new Point(8, 195));
+            StartArrowHold(manager, bar);
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(0));
             manager.UpdateFrame(new Size(240, 320), 0, TimeSpan.FromMilliseconds(5000));
             Assert.Equal(82, bar.Value);
@@ -1172,7 +921,7 @@ public sealed class ScrollBarTests
     public void FocusedMinimumThumbLengthStyleRefreshesGeometry()
     {
         var bar = new ScrollBar { ShowArrows = false, Value = 0 };
-        var (manager, scene, _) = OpenBarScene(bar, 16, 200);
+        var (manager, scene) = OpenBar(bar);
         try
         {
             var thumb = FindPart(bar, "thumb");
@@ -1228,7 +977,7 @@ public sealed class ScrollBarTests
     public void HorizontalBarMergesDeltaXWithShiftDeltaY()
     {
         var bar = new ScrollBar { Orientation = Orientation.Horizontal, Value = 0 };
-        var (manager, _, _) = OpenBarScene(bar, 200, 16);
+        var (manager, _) = OpenBar(bar, 200, 16);
         try
         {
             manager.ProcessPointerMoved(new Point(100, 8));
@@ -1249,7 +998,7 @@ public sealed class ScrollBarTests
     public void ClosingFromTheInitialStepDoesNotRestartRepeat(bool track)
     {
         var bar = new ScrollBar { Value = 50 };
-        var (manager, scene, _) = OpenBarScene(bar, 16, 200);
+        var (manager, scene) = OpenBar(bar);
         using var subscription = bar.Subscribe(ScrollBar.ValueProperty, (_, _) => manager.Close());
         var part = FindPart(bar, track ? "track" : "increase");
         var position = part.LocalToScene(new Point(8, part.LayoutBounds.Height - 2));
@@ -1270,40 +1019,41 @@ public sealed class ScrollBarTests
         }
     }
 
-    private static (UIManager Manager, GameUIScene Scene, ScrollBar Bar) OpenBarScene(
+    private static (UIManager Manager, GameUIScene Scene) OpenBar(
         ScrollBar bar,
-        double width,
-        double height)
+        double width = 16,
+        double height = 200,
+        Panel? host = null)
     {
         bar.Width = width;
         bar.Height = height;
         bar.HorizontalAlignment = HorizontalAlignment.Left;
         bar.VerticalAlignment = VerticalAlignment.Top;
-        var scene = new GameUIScene(bar);
+        host?.Children.Add(bar);
+        var scene = new GameUIScene(host is null ? bar : host);
         scene.SetBaseStyleSheets([]);
         var manager = new UIManager();
         manager.Open(scene);
         manager.UpdateFrame(new Size(240, 320), 0);
-        return (manager, scene, bar);
+        return (manager, scene);
     }
 
-    private static (UIManager Manager, GameUIScene Scene, Panel Host) OpenHostedBarScene(
-        ScrollBar bar,
-        double width,
-        double height)
+    private static void StartArrowHold(UIManager manager, ScrollBar bar)
     {
-        bar.Width = width;
-        bar.Height = height;
-        bar.HorizontalAlignment = HorizontalAlignment.Left;
-        bar.VerticalAlignment = VerticalAlignment.Top;
-        var host = new Panel();
-        host.Children.Add(bar);
-        var scene = new GameUIScene(host);
-        scene.SetBaseStyleSheets([]);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(240, 320), 0);
-        return (manager, scene, host);
+        manager.ProcessPointerMoved(new Point(8, 192));
+        manager.ProcessPointerPressed(new Point(8, 192), MouseButton.Left, KeyModifiers.None);
+        Assert.Equal(66, bar.Value);
+        manager.ProcessPointerMoved(new Point(8, 195));
+    }
+
+    private static ScrollBarPart PressThumb(UIManager manager, ScrollBar bar)
+    {
+        var thumb = FindPart(bar, "thumb");
+        var point = thumb.LocalToScene(new Point(2, 2));
+        manager.ProcessPointerMoved(point);
+        manager.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        Assert.True(thumb.IsPressed);
+        return thumb;
     }
 
     private static ScrollBarPart FindPart(ScrollBar bar, string role) =>

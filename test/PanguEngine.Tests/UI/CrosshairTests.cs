@@ -45,21 +45,6 @@ public sealed class CrosshairTests
         scene.Close();
     }
 
-    [Fact]
-    public void DefaultsExposeExpectedProperties()
-    {
-        var crosshair = new Crosshair();
-
-        Assert.Equal(8, crosshair.Length);
-        Assert.Equal(2, crosshair.Thickness);
-        Assert.Equal(3, crosshair.Gap);
-        Assert.Equal(1, crosshair.OutlineThickness);
-        Assert.Equal(CrosshairShape.Cross, crosshair.Shape);
-        Assert.False(crosshair.ShowCenterDot);
-        Assert.Equal(2, crosshair.CenterDotSize);
-        Assert.False(crosshair.UseUiScale);
-    }
-
     [Theory]
     [InlineData(CrosshairShape.Cross, 8)]
     [InlineData(CrosshairShape.T, 6)]

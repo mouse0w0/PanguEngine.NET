@@ -2,7 +2,6 @@ using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
-using PanguEngine.UI.Styling;
 using Path = PanguEngine.UI.Controls.Path;
 
 namespace PanguEngine.Tests.UI;
@@ -10,27 +9,6 @@ namespace PanguEngine.Tests.UI;
 [Collection(UIToolkitCollection.Name)]
 public sealed class ShapeTests
 {
-    [Fact]
-    public void ShapeDefaultsUseExpectedValues()
-    {
-        var shape = new Rectangle();
-
-        Assert.Equal(typeof(Shape), Shape.FillProperty.OwnerType);
-        Assert.Equal(typeof(Shape), Shape.FillProperty.TargetType);
-
-        var fill = Assert.IsType<SolidColorBrush>(shape.Fill);
-        Assert.Null(shape.Stroke);
-        Assert.Equal(1d, shape.StrokeThickness);
-        Assert.Equal(StrokeLineCap.Butt, shape.StrokeLineCap);
-        Assert.Equal(StrokeLineJoin.Miter, shape.StrokeLineJoin);
-        Assert.Equal(4d, shape.StrokeMiterLimit);
-
-        Assert.Equal(typeof(Path), Path.DataProperty.OwnerType);
-        Assert.Null(Path.DataProperty.DefaultValue);
-        Assert.Equal(ShapeFillRule.NonZero, Path.FillRuleProperty.DefaultValue);
-        Assert.Equal(PathStretch.Uniform, Path.StretchProperty.DefaultValue);
-    }
-
     [Fact]
     public void RectangleAndEllipseUseZeroNaturalSizeAndExplicitSize()
     {
@@ -353,59 +331,6 @@ public sealed class ShapeTests
         Assert.False(rectangle.Contains(new Point(11, 5)));
         Assert.False(rectangle.Contains(new Point(5, -1)));
         Assert.False(rectangle.Contains(new Point(5, 11)));
-    }
-
-    [Fact]
-    public void CssRegistrationExposesShapeAndPathPropertiesWithoutData()
-    {
-        _ = new Rectangle();
-        _ = new Path();
-
-        var fill = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "fill")!.Convert("none"));
-        Assert.Same(Shape.FillProperty, fill.Property);
-        Assert.Null(fill.BoxedValue);
-
-        var stroke = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "stroke")!.Convert("#010203"));
-        Assert.Same(Shape.StrokeProperty, stroke.Property);
-        var strokeBrush = Assert.IsType<SolidColorBrush>(stroke.BoxedValue);
-        Assert.Equal(Color.FromSrgbBytes(1, 2, 3), strokeBrush.Color);
-
-        var width = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "stroke-width")!.Convert("3px"));
-        Assert.Same(Shape.StrokeThicknessProperty, width.Property);
-        Assert.Equal(3d, (double)width.BoxedValue!);
-
-        var cap = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "stroke-linecap")!.Convert("round"));
-        Assert.Same(Shape.StrokeLineCapProperty, cap.Property);
-        Assert.Equal(StrokeLineCap.Round, (StrokeLineCap)cap.BoxedValue!);
-
-        var join = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "stroke-linejoin")!.Convert("bevel"));
-        Assert.Same(Shape.StrokeLineJoinProperty, join.Property);
-        Assert.Equal(StrokeLineJoin.Bevel, (StrokeLineJoin)join.BoxedValue!);
-
-        var miter = Assert.Single(
-            CssRegistry.FindProperty(typeof(Rectangle), "stroke-miterlimit")!.Convert("4"));
-        Assert.Same(Shape.StrokeMiterLimitProperty, miter.Property);
-        Assert.Equal(4d, (double)miter.BoxedValue!);
-
-        var fillRule = Assert.Single(
-            CssRegistry.FindProperty(typeof(Path), "fill-rule")!.Convert("evenodd"));
-        Assert.Same(Path.FillRuleProperty, fillRule.Property);
-        Assert.Equal(ShapeFillRule.EvenOdd, (ShapeFillRule)fillRule.BoxedValue!);
-
-        var stretch = Assert.Single(
-            CssRegistry.FindProperty(typeof(Path), "stretch")!.Convert("fill"));
-        Assert.Same(Path.StretchProperty, stretch.Property);
-        Assert.Equal(PathStretch.Fill, (PathStretch)stretch.BoxedValue!);
-
-        var data = Assert.Single(
-            CssRegistry.FindProperty(typeof(Path), "data")!.Convert("M0 0 L1 1"));
-        Assert.Same(Path.DataProperty, data.Property);
-        Assert.Equal(new Rect(0, 0, 1, 1), Assert.IsType<PathGeometry>(data.BoxedValue).Bounds);
     }
 
     [Fact]

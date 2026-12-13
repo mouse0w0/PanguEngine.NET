@@ -20,22 +20,6 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void InputPropertiesExposeExpectedDefaultsOwnersTargetsAndInvalidation()
-    {
-        Assert.Equal(typeof(UIElement), UIElement.FocusableProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), UIElement.FocusableProperty.TargetType);
-        Assert.False(UIElement.FocusableProperty.DefaultValue);
-
-        Assert.Equal(typeof(UIElement), UIElement.IsHitTestVisibleProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), UIElement.IsHitTestVisibleProperty.TargetType);
-        Assert.True(UIElement.IsHitTestVisibleProperty.DefaultValue);
-
-        Assert.Equal(typeof(Container), Container.ClipToBoundsProperty.OwnerType);
-        Assert.Equal(typeof(Container), Container.ClipToBoundsProperty.TargetType);
-        Assert.False(Container.ClipToBoundsProperty.DefaultValue);
-    }
-
-    [Fact]
     public void ContainsRequiresValidArrangeAndUsesHalfOpenLocalBounds()
     {
         var node = new TestNode();

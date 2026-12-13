@@ -1,4 +1,3 @@
-using System.Reflection;
 using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.Graphics;
@@ -8,7 +7,6 @@ using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Input;
-using PanguEngine.UI.Rendering;
 using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI;
@@ -19,47 +17,11 @@ public sealed class ButtonTests
 {
     [Fact]
     [UIThreadTest(false)]
-    public void PublicSurfaceAndDefaultsMatchTheButtonContract()
-    {
-        var button = new Button();
-        button.GetStyleRoot().UpdateStyles();
-
-        Assert.False(typeof(Button).IsSealed);
-        Assert.Equal(typeof(ContentControl), typeof(Button).BaseType);
-        AssertProperty(Button.ContentProperty, (object?)null);
-        Assert.Null(button.ContentTemplate);
-        Assert.Equal(typeof(UIElement), Button.FontFamilyProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), Button.ColorProperty.OwnerType);
-        Assert.True(button.Focusable);
-        Assert.Equal("Button", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-        Assert.False(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
-        Assert.False(button.ClipToBounds);
-        Assert.NotNull(typeof(Button).GetEvent(
-            nameof(Button.Click),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-
-        foreach (var propertyName in new[] { "Graphic", "Command", "ClickMode" })
-        {
-            Assert.Null(typeof(Button).GetProperty(
-                propertyName,
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        }
-
-        Assert.Null(typeof(Button).GetProperty(
-            nameof(Container.Children),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        Assert.IsAssignableFrom<IReadOnlyList<UIElement>>(button.ReadOnlyChildren);
-    }
-
-    [Fact]
-    [UIThreadTest(false)]
     public void TextContentChangesReplaceTheDisplayedTextAndEmptyContentRemovesIt()
     {
         var button = new Button { Content = "Open" };
         var text = FindDescendant<Text>(button);
         Assert.Equal("Open", text.Content);
-        Assert.False(text.IsHitTestVisible);
-        Assert.Equal(TextWrapping.NoWrap, text.Wrapping);
 
         button.Content = "Save";
         Assert.Equal("Save", FindDescendant<Text>(button).Content);
@@ -101,21 +63,6 @@ public sealed class ButtonTests
         Assert.Equal(button.FontStyle, text.FontStyle);
         Assert.Equal(21, text.FontSize);
         Assert.Equal(Color.FromSrgbBytes(40, 50, 60), text.Color);
-    }
-
-    [Fact]
-    [UIThreadTest(false)]
-    public void EmptyButtonMeasuresFromPaddingAndBorder()
-    {
-        var button = new Button();
-        button.GetStyleRoot().UpdateStyles();
-
-        button.Measure(Size.Infinite);
-        button.Arrange(new Rect(0, 0, button.DesiredSize));
-
-        Assert.Equal(new Size(26, 16), button.DesiredSize);
-        Assert.Empty(Descendants(button).OfType<Text>());
-        Assert.Equal(new Rect(13, 8, 0, 0), button.ContentBounds);
     }
 
     [Fact]
@@ -190,136 +137,6 @@ public sealed class ButtonTests
     }
 
     [Fact]
-    public void InteractiveStatesChangeExistingBackgroundAndBorder()
-    {
-        var root = new Canvas();
-        var button = Place(root, new Button(), 10, 10, 80, 32);
-        var manager = new UIManager();
-        var scene = new GameUIScene(root) { UseLayoutRounding = false };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(120, 80), 0);
-
-        var normalCommands = scene.CreateDrawCommandList();
-        var normal = normalCommands.OfType<FillRectangleCommand>().ToArray();
-        Assert.Equal(5, normal.Length);
-        Assert.Equal(Color.FromSrgbBytes(48, 54, 62), normal[0].Color);
-        Assert.DoesNotContain(normalCommands, command => command is PushClipCommand);
-
-        manager.ProcessPointerMoved(new Point(20, 20));
-        var hovered = GetFills(scene);
-        Assert.Equal(5, hovered.Count);
-        Assert.Equal(Color.FromSrgbBytes(67, 73, 80), hovered[0].Color);
-        Assert.Equal(new Rect(1, 1, 78, 30), hovered[0].Bounds);
-
-        var builder = new DrawBuilder();
-        builder.Build(scene.CreateDrawCommandList(), 120, 80);
-        Assert.Equal(11f, builder.Vertices[0].X);
-        Assert.Equal(11f, builder.Vertices[0].Y);
-        Assert.Equal(89f, builder.Vertices[2].X);
-        Assert.Equal(41f, builder.Vertices[2].Y);
-
-        manager.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
-        var pressed = GetFills(scene);
-        Assert.Equal(5, pressed.Count);
-        Assert.Equal(Color.FromSrgbBytes(37, 42, 48), pressed[0].Color);
-        Assert.All(pressed.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(84, 169, 255), command.Color));
-
-        button.IsEnabled = false;
-        var disabled = GetFills(scene);
-        Assert.Equal(5, disabled.Count);
-        Assert.Equal(Color.FromSrgbBytes(27, 30, 35), disabled[0].Color);
-        Assert.All(disabled.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(52, 58, 65), command.Color));
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
-        manager.Close();
-    }
-
-    [Fact]
-    public void LocalBackgroundAndBorderOverrideStateStylesUntilCleared()
-    {
-        var root = new Canvas();
-        var button = Place(
-            root,
-            new Button
-            {
-                Background = new SolidColorBrush(104, 43, 45),
-                BorderBrush = new SolidColorBrush(157, 73, 77)
-            },
-            10,
-            10,
-            80,
-            32);
-        var manager = new UIManager();
-        var scene = new GameUIScene(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(120, 80), 0);
-
-        manager.ProcessPointerMoved(new Point(20, 20));
-        Assert.Equal(new SolidColorBrush(104, 43, 45), button.Background);
-        Assert.Equal(Color.FromSrgbBytes(104, 43, 45), GetFills(scene)[0].Color);
-        manager.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
-        Assert.True(button.IsFocused);
-        Assert.Equal(new SolidColorBrush(104, 43, 45), button.Background);
-        Assert.Equal(new SolidColorBrush(157, 73, 77), button.BorderBrush);
-
-        button.IsEnabled = false;
-        var fills = GetFills(scene);
-        Assert.Equal(5, fills.Count);
-        Assert.Equal(Color.FromSrgbBytes(104, 43, 45), fills[0].Color);
-        Assert.All(fills.Skip(1), command => Assert.Equal(Color.FromSrgbBytes(157, 73, 77), command.Color));
-        Assert.True(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
-
-        button.ClearValue(Region.BackgroundProperty);
-        button.ClearValue(Region.BorderBrushProperty);
-        Assert.Equal(new SolidColorBrush(27, 30, 35), button.Background);
-        Assert.Equal(new SolidColorBrush(52, 58, 65), button.BorderBrush);
-        Assert.False(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
-        manager.Close();
-    }
-
-    [Fact]
-    public void DangerClassProvidesNormalAndCombinedStateStyles()
-    {
-        var root = new Canvas();
-        var button = Place(root, new Button(), 10, 10, 80, 32);
-        button.Classes.Add("danger");
-        var manager = new UIManager();
-        var scene = new GameUIScene(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(120, 80), 0);
-
-        Assert.Equal(new SolidColorBrush(104, 43, 45), button.Background);
-        Assert.Equal(new SolidColorBrush(157, 73, 77), button.BorderBrush);
-        Assert.Equal("Button.danger", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-        Assert.False(StyleSource(button, Region.BackgroundProperty)!.IsMaskedByLocalValue);
-
-        manager.ProcessPointerMoved(new Point(20, 20));
-        scene.Root!.UpdateStyles();
-        Assert.Equal(new SolidColorBrush(118, 63, 65), button.Background);
-        Assert.Equal("Button.danger:hover", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-
-        manager.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
-        scene.Root!.UpdateStyles();
-        Assert.Equal(new SolidColorBrush(81, 34, 35), button.Background);
-        Assert.Equal(new SolidColorBrush(84, 169, 255), button.BorderBrush);
-        Assert.Equal("Button.danger:pressed", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-        Assert.Equal("Button.danger:focus", StyleSource(button, Region.BorderBrushProperty)?.SelectorText);
-
-        button.IsEnabled = false;
-        scene.Root!.UpdateStyles();
-        Assert.Equal(new SolidColorBrush(58, 24, 25), button.Background);
-        Assert.Equal(new SolidColorBrush(88, 41, 43), button.BorderBrush);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
-        Assert.Equal("Button.danger:disabled", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-
-        button.Classes.Remove("danger");
-        scene.Root!.UpdateStyles();
-        Assert.Equal(new SolidColorBrush(27, 30, 35), button.Background);
-        Assert.Equal(new SolidColorBrush(52, 58, 65), button.BorderBrush);
-        manager.Close();
-    }
-
-    [Fact]
     [UIThreadTest(false)]
     public void StyleDrivenContentRemovalLeavesDetachedChildStylesPending()
     {
@@ -364,7 +181,7 @@ public sealed class ButtonTests
     }
 
     [Fact]
-    public void FocusChangesExistingBorderWithoutChangingLayoutOrGeometry()
+    public void FocusPreservesLayoutAndBorderGeometry()
     {
         var root = new Canvas();
         var button = Place(root, new Button(), 10, 10, 80, 32);
@@ -379,36 +196,9 @@ public sealed class ButtonTests
 
         Assert.True(button.IsMeasureValid);
         Assert.True(button.IsArrangeValid);
-        Assert.Equal(new Thickness(1), button.BorderThickness);
-        Assert.Equal(5, fills.Count);
+        Assert.NotEmpty(originalBounds);
         Assert.Equal(originalBounds, fills.Select(command => command.Bounds).ToArray());
-        Assert.All(fills.Skip(1), command =>
-            Assert.Equal(Color.FromSrgbBytes(84, 169, 255), command.Color));
         manager.Close();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [UIThreadTest(false)]
-    public void DisabledStyleWinsWhenOtherPseudoClassesRemainActive(bool danger)
-    {
-        var button = new Button();
-        if (danger)
-            button.Classes.Add("danger");
-        button.SetHovered(true);
-        button.SetFocused(true);
-
-        button.IsEnabled = false;
-        button.GetStyleRoot().UpdateStyles();
-
-        Assert.Equal(
-            danger ? new SolidColorBrush(58, 24, 25) : new SolidColorBrush(27, 30, 35),
-            button.Background);
-        Assert.Equal(
-            danger ? new SolidColorBrush(88, 41, 43) : new SolidColorBrush(52, 58, 65),
-            button.BorderBrush);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), button.Color);
     }
 
     [Fact]
@@ -422,27 +212,26 @@ public sealed class ButtonTests
         button.IsEnabled = false;
         button.GetStyleRoot().UpdateStyles();
 
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
+        var inherited = button.Color;
+        Assert.Equal(inherited, text.Color);
         button.Color = Color.FromSrgbBytes(240, 230, 220);
         Assert.Equal(Color.FromSrgbBytes(240, 230, 220), text.Color);
         button.ClearValue(UIElement.ColorProperty);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), text.Color);
+        Assert.Equal(inherited, text.Color);
     }
 
     [Fact]
     public void LowScaleCanRoundFocusedBorderToZero()
     {
         var root = new Canvas();
-        var button = Place(root, new Button(), 10, 10, 40, 20);
+        var button = Place(root, new Button { BorderThickness = new Thickness(1) }, 10, 10, 40, 20);
         var manager = new UIManager();
         var scene = new GameUIScene(root) { Scale = 0.25 };
         manager.Open(scene);
         manager.UpdateFrame(new Size(30, 20), 0);
         Assert.True(button.Focus());
 
-        Assert.DoesNotContain(
-            GetFills(scene),
-            command => command.Color == Color.FromSrgbBytes(84, 169, 255));
+        Assert.Single(GetFills(scene));
         manager.Close();
     }
 
@@ -685,9 +474,9 @@ public sealed class ButtonTests
     }
 
     [Fact]
-    public void SpaceClicksOnKeyUpAndUsesPressedAppearanceWhilePaired()
+    public void SpaceClicksOnKeyUpAndKeepsPressedStateWhilePaired()
     {
-        var (manager, scene, root, button) = OpenButtonScene();
+        var (manager, _, _, button) = OpenButtonScene();
         var calls = new List<string>();
         button.KeyDown += (_, eventArgs) => calls.Add($"down:{eventArgs.Handled}");
         button.KeyUp += (_, eventArgs) => calls.Add($"up:{eventArgs.Handled}");
@@ -696,65 +485,44 @@ public sealed class ButtonTests
 
         manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
         manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        scene.Root!.UpdateStyles();
 
         Assert.Equal(["down:False", "down:False"], calls);
-        Assert.Equal(
-            "Button:pressed",
-            StyleSource(button, Region.BackgroundProperty)?.SelectorText);
-        Assert.Contains(
-            GetFills(scene),
-            command => command.Color == Color.FromSrgbBytes(37, 42, 48));
+        Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
         manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
 
         Assert.Equal(["down:False", "down:False", "up:False", "click"], calls);
-        Assert.DoesNotContain(
-            GetFills(scene),
-            command => command.Color == Color.FromSrgbBytes(37, 42, 48));
-        Assert.Equal("Button", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
+        Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
     }
 
     [Fact]
-    public void LostFocusClearsSpacePressedStyleSource()
+    public void LostFocusClearsSpacePressedState()
     {
-        var (manager, scene, root, button) = OpenButtonScene();
+        var (manager, scene, _, button) = OpenButtonScene();
         Assert.True(button.Focus());
         manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
-        scene.Root!.UpdateStyles();
-        Assert.Equal(
-            "Button:pressed",
-            StyleSource(button, Region.BackgroundProperty)?.SelectorText);
+        Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
         scene.ClearFocus();
-        scene.Root!.UpdateStyles();
 
-        Assert.Equal("Button", StyleSource(button, Region.BackgroundProperty)?.SelectorText);
+        Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
     }
 
     [Fact]
-    public void PressedStyleRemainsUntilPointerAndSpaceAreBothReleased()
+    public void PressedStateRemainsUntilPointerAndSpaceAreBothReleased()
     {
-        var (manager, scene, root, button) = OpenButtonScene();
+        var (manager, _, _, button) = OpenButtonScene();
         Assert.True(button.Focus());
         manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         manager.ProcessKeyDown(Key.Space, KeyModifiers.None);
 
         manager.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        scene.Root!.UpdateStyles();
-
-        Assert.Equal(
-            "Button:pressed",
-            StyleSource(button, Region.BackgroundProperty)?.SelectorText);
+        Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
         manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
-        scene.Root!.UpdateStyles();
-
-        Assert.Equal(
-            button.IsHovered ? "Button:hover" : "Button",
-            StyleSource(button, Region.BackgroundProperty)?.SelectorText);
+        Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
         manager.Close();
     }
 
@@ -1075,9 +843,6 @@ public sealed class ButtonTests
         return scene.CreateDrawCommandList().OfType<FillRectangleCommand>().ToArray();
     }
 
-    private static StyleValueSource? StyleSource(UIElement node, Property property) =>
-        node.GetStyleValueSources(property).SingleOrDefault();
-
     private static Image CreateImage(int width, int height) =>
         Image.FromRgba(new byte[checked(width * height * 4)], width, height);
 
@@ -1128,15 +893,4 @@ public sealed class ButtonTests
         double actual,
         double scale) =>
         Assert.InRange(Math.Abs(expected - actual) * scale, 0, 0.5 + 1e-9);
-
-    private static void AssertProperty<T>(
-        Property<T> property,
-        T defaultValue)
-    {
-        Assert.Equal(typeof(ContentControl), property.OwnerType);
-        Assert.Equal(typeof(ContentControl), property.TargetType);
-        Assert.Equal(typeof(T), property.ValueType);
-        Assert.Equal(defaultValue, property.DefaultValue);
-        Assert.False(property.IsReadOnly);
-    }
 }

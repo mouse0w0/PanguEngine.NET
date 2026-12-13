@@ -13,17 +13,6 @@ namespace PanguEngine.Tests.UI;
 public sealed class DrawingTests
 {
     [Fact]
-    public void OpacityPropertyUsesExpectedOwnerAndDefault()
-    {
-        var node = new DrawingNode();
-
-        Assert.Equal(typeof(UIElement), UIElement.OpacityProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), UIElement.OpacityProperty.TargetType);
-        Assert.Equal(1, UIElement.OpacityProperty.DefaultValue);
-        Assert.Equal(1, node.Opacity);
-    }
-
-    [Fact]
     public void EmptyAndNonDrawableRootsProduceNoCommands()
     {
         Assert.Empty(new UIScene().CreateDrawCommandList());

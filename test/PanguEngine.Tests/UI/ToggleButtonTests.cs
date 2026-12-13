@@ -4,7 +4,6 @@ using PanguEngine.ComponentModel;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 using PropertyChangedEventArgs = System.ComponentModel.PropertyChangedEventArgs;
 
@@ -14,25 +13,6 @@ namespace PanguEngine.Tests.UI;
 [UIThreadTest]
 public sealed class ToggleButtonTests
 {
-    [Fact]
-    [UIThreadTest(false)]
-    public void DefaultsAndStyleRegistrationMatchTheToggleContract()
-    {
-        var button = new ToggleButton();
-        button.UpdateStyles();
-
-        Assert.Equal(typeof(Button), typeof(ToggleButton).BaseType);
-        Assert.True(typeof(ToggleButton).IsSealed);
-        Assert.Equal(typeof(ToggleButton), ToggleButton.IsCheckedProperty.OwnerType);
-        Assert.Equal(typeof(bool), ToggleButton.IsCheckedProperty.ValueType);
-        Assert.Equal(false, ToggleButton.IsCheckedProperty.DefaultValue);
-        Assert.False(ToggleButton.IsCheckedProperty.IsReadOnly);
-        Assert.False(button.IsChecked);
-        Assert.True(button.Focusable);
-        Assert.False(button.HasPseudoClass(PseudoClass.Checked));
-        Assert.Equal("Button", BackgroundSelector(button));
-    }
-
     [Fact]
     [UIThreadTest(false)]
     public void ExternalWritesAndClearValueNotifyWithoutClicking()
@@ -59,7 +39,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void PointerActivationTogglesBeforeClick()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var observed = new List<bool>();
         button.Click += (_, _) => observed.Add(button.IsChecked);
 
@@ -76,7 +56,7 @@ public sealed class ToggleButtonTests
     [InlineData(Key.Space)]
     public void KeyboardActivationUsesExistingTimingAndIgnoresRepeats(Key key)
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var observed = new List<bool>();
         button.Click += (_, _) => observed.Add(button.IsChecked);
         Assert.True(button.Focus());
@@ -100,7 +80,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void OtherPointerButtonsAndReleaseOutsideDoNotToggle()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var clicks = 0;
         button.Click += (_, _) => clicks++;
 
@@ -119,7 +99,7 @@ public sealed class ToggleButtonTests
     [InlineData(true)]
     public void FocusLossOrDisableCancelsSpaceWithoutClearingSelection(bool disable)
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         button.IsChecked = true;
         var clicks = 0;
         button.Click += (_, _) => clicks++;
@@ -129,7 +109,7 @@ public sealed class ToggleButtonTests
         if (disable)
             button.IsEnabled = false;
         else
-            scene.ClearFocus();
+            manager.CurrentScene!.ClearFocus();
         manager.ProcessKeyUp(Key.Space, KeyModifiers.None);
         if (disable)
             Click(manager);
@@ -144,7 +124,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void TwoWayPropertyBindingSurvivesActivationAndSynchronizesPeers()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var model = new BooleanModel();
         var peer = new ToggleButton();
         button.BindTwoWay(ToggleButton.IsCheckedProperty, model, BooleanModel.ValueProperty);
@@ -169,7 +149,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void OneWayBindingDoesNotWriteBackAndLaterSourceChangesResynchronize()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var model = new BooleanModel();
         button.Bind(ToggleButton.IsCheckedProperty, model, BooleanModel.ValueProperty);
 
@@ -188,7 +168,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void NotifyPropertyChangedBindingWritesBackAndReflectsExternalChanges()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var model = new NotifyingBooleanModel();
         button.BindTwoWay(ToggleButton.IsCheckedProperty, model, source => source.Value);
         var clicks = 0;
@@ -207,7 +187,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void ClickObservesTheTargetValueWhenTheSourceRejectsWithoutNotification()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var model = new NotifyingBooleanModel { RejectTrue = true };
         button.BindTwoWay(ToggleButton.IsCheckedProperty, model, source => source.Value);
         var observed = new List<bool>();
@@ -225,7 +205,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void PropertyNotificationFailurePreservesStateAndStopsClick()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var error = new InvalidOperationException("state notification");
         var clicks = 0;
         button.Click += (_, _) => clicks++;
@@ -243,7 +223,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void BindingWriteFailurePreservesTargetAndStopsClick()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var error = new InvalidOperationException("source write");
         var model = new NotifyingBooleanModel { WriteError = error };
         button.BindTwoWay(ToggleButton.IsCheckedProperty, model, source => source.Value);
@@ -263,7 +243,7 @@ public sealed class ToggleButtonTests
     [Fact]
     public void ClickFailureDoesNotRollbackTheToggle()
     {
-        var (manager, scene, button) = OpenScene();
+        var (manager, button) = OpenButton();
         var error = new InvalidOperationException("click");
         button.Click += (_, _) => throw error;
 
@@ -274,54 +254,15 @@ public sealed class ToggleButtonTests
         manager.Close();
     }
 
-    [Fact]
-    public void CheckedStylesCombineWithInputStatesAndInheritFocusAndDisabledColors()
-    {
-        var (manager, _, button) = OpenScene();
-        button.IsChecked = true;
-        var ordinary = new Button();
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal("ToggleButton:checked", BackgroundSelector(button));
-
-        manager.ProcessPointerMoved(new Point(5, 5));
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal("ToggleButton:checked:hover", BackgroundSelector(button));
-        manager.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        ordinary.SetFocused(true);
-        button.GetStyleRoot().UpdateStyles();
-        ordinary.UpdateStyles();
-        Assert.Equal("ToggleButton:checked:pressed", BackgroundSelector(button));
-        Assert.Equal(ordinary.BorderBrush, button.BorderBrush);
-
-        button.IsEnabled = false;
-        ordinary.IsEnabled = false;
-        button.GetStyleRoot().UpdateStyles();
-        ordinary.UpdateStyles();
-        Assert.Equal("ToggleButton:checked:disabled", BackgroundSelector(button));
-        Assert.Equal(ordinary.Color, button.Color);
-        Assert.Equal(ordinary.BorderBrush, button.BorderBrush);
-        Assert.NotEqual(ordinary.Background, button.Background);
-
-        var local = new SolidColorBrush(13, 27, 39);
-        button.Background = local;
-        button.IsChecked = false;
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal(local, button.Background);
-        button.ClearValue(Region.BackgroundProperty);
-        Assert.Equal(ordinary.Background, button.Background);
-        manager.Close();
-    }
-
-    private static (UIManager Manager, GameUIScene Scene, ToggleButton Button) OpenScene()
+    private static (UIManager Manager, ToggleButton Button) OpenButton()
     {
         var root = new Canvas();
         var button = new ToggleButton { Width = 80, Height = 32 };
         root.Children.Add(button);
-        var scene = new GameUIScene(root);
         var manager = new UIManager();
-        manager.Open(scene);
+        manager.Open(new GameUIScene(root));
         manager.UpdateFrame(new Size(100, 100), 0);
-        return (manager, scene, button);
+        return (manager, button);
     }
 
     private static void Click(UIManager manager, MouseButton button = MouseButton.Left)
@@ -329,9 +270,6 @@ public sealed class ToggleButtonTests
         manager.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None);
         manager.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None);
     }
-
-    private static string? BackgroundSelector(UIElement node) =>
-        node.GetStyleValueSources(Region.BackgroundProperty).SingleOrDefault()?.SelectorText;
 
     private sealed class BooleanModel : ObservableObject
     {

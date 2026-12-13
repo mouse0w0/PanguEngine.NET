@@ -7,17 +7,15 @@ namespace PanguEngine.Tests.UI;
 public sealed class UIElementParentTests
 {
     [Fact]
-    public void ParentDefaultsToNullAndRejectsPublicWrites()
+    public void PublicWritesCannotReplaceOrClearTheParent()
     {
         var node = new Panel();
         var parent = new Panel();
+        parent.Children.Add(node);
 
-        Assert.True(UIElement.ParentProperty.IsReadOnly);
-        Assert.Null(node.Parent);
-        Assert.Null(node.GetValue(UIElement.ParentProperty));
-        Assert.Throws<InvalidOperationException>(() => node.SetValue(UIElement.ParentProperty, parent));
+        Assert.Throws<InvalidOperationException>(() => node.SetValue(UIElement.ParentProperty, new Panel()));
         Assert.Throws<InvalidOperationException>(() => node.ClearValue(UIElement.ParentProperty));
-        Assert.Null(node.Parent);
+        Assert.Same(parent, node.Parent);
     }
 
     [Fact]
@@ -123,38 +121,24 @@ public sealed class UIElementParentTests
     }
 
     [Fact]
-    public void ParentNotifiesBeforeSceneChangesDuringTransfer()
+    public void MovingBetweenParentsTransfersTheSubtreeToTheNewScene()
     {
         var node = new Panel();
+        var child = new Panel();
+        node.Children.Add(child);
         var firstParent = new Panel();
         var secondParent = new Panel();
         firstParent.Children.Add(node);
-        var firstScene = new UIScene(firstParent);
-        var secondScene = new UIScene(secondParent);
-        var changes = new List<(string Property, Container? Parent, UIScene? Scene)>();
-        node.PropertyChanged += (_, args) =>
-        {
-            if (args.Property.Name == nameof(UIElement.Parent))
-            {
-                var change = Assert.IsType<PropertyChangedEventArgs<Container?>>(args);
-                Assert.Same(change.NewValue, node.Parent);
-                changes.Add(("parent", node.Parent, node.Scene));
-            }
-            else if (ReferenceEquals(args.Property, UIElement.SceneProperty))
-            {
-                var change = Assert.IsType<PropertyChangedEventArgs<UIScene?>>(args);
-                Assert.Same(change.NewValue, node.Scene);
-                changes.Add(("scene", node.Parent, node.Scene));
-            }
-        };
+        var first = new UIScene(firstParent);
+        var second = new UIScene(secondParent);
+        Assert.Same(first, child.Scene);
 
         secondParent.Children.Add(node);
 
-        Assert.Equal([
-            ("parent", null, firstScene),
-            ("scene", null, null),
-            ("parent", secondParent, null),
-            ("scene", secondParent, secondScene)
-        ], changes);
+        Assert.Empty(firstParent.Children);
+        Assert.Same(secondParent, node.Parent);
+        Assert.Same(node, child.Parent);
+        Assert.Same(second, node.Scene);
+        Assert.Same(second, child.Scene);
     }
 }

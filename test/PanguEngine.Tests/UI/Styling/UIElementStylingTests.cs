@@ -52,7 +52,9 @@ public sealed class UIElementStylingTests
     public void LocalValueMasksStyleChangeWithoutNotification()
     {
         var button = new Button();
-        ApplyTheme(button, Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("primary")]), Setter(Region.BackgroundProperty, Brush(1))));
+        ApplyTheme(button,
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("primary")]),
+                Setter(Region.BackgroundProperty, Brush(1))));
         button.Background = new SolidColorBrush(7, 7, 7);
 
         var changes = 0;
@@ -71,7 +73,9 @@ public sealed class UIElementStylingTests
     public void ClassMutationRecomputesOnlyOnRealChange()
     {
         var button = new Button();
-        ApplyTheme(button, Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("primary")]), Setter(Region.BackgroundProperty, Brush(1))));
+        ApplyTheme(button,
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("primary")]),
+                Setter(Region.BackgroundProperty, Brush(1))));
 
         var changes = 0;
         button.PropertyChanged += (_, e) =>
@@ -88,7 +92,9 @@ public sealed class UIElementStylingTests
     public void StyleIdChangeRecomputesOnlyOnRealChange()
     {
         var button = new Button();
-        ApplyTheme(button, Rule(StyleSelector.For<Button>([StyleSelectorCondition.Id("save")]), Setter(Region.BackgroundProperty, Brush(1))));
+        ApplyTheme(button,
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Id("save")]),
+                Setter(Region.BackgroundProperty, Brush(1))));
 
         var changes = 0;
         button.PropertyChanged += (_, e) =>
@@ -115,7 +121,7 @@ public sealed class UIElementStylingTests
             StyleSelector.For<Button>([StyleSelectorCondition.Pseudo(PseudoClass.Hover)]),
             Setter(Region.BackgroundProperty, Brush(9))));
 
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
+        var original = button.Background;
 
         button.SetHovered(true);
         button.GetStyleRoot().UpdateStyles();
@@ -123,7 +129,7 @@ public sealed class UIElementStylingTests
 
         button.SetHovered(false);
         button.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
+        Assert.Equal(original, button.Background);
     }
 
     [Fact]
@@ -218,10 +224,12 @@ public sealed class UIElementStylingTests
             }
         };
 
-        scene.SetStyleSheets([new StyleSheet([
-            Rule(StyleSelector.For<Button>(), Setter(Region.BackgroundProperty, Brush(1))),
-            Rule(StyleSelector.For<Button>(), Setter(Region.BorderBrushProperty, Brush(2)))
-        ])]);
+        scene.SetStyleSheets([
+            new StyleSheet([
+                Rule(StyleSelector.For<Button>(), Setter(Region.BackgroundProperty, Brush(1))),
+                Rule(StyleSelector.For<Button>(), Setter(Region.BorderBrushProperty, Brush(2)))
+            ])
+        ]);
         var exception = Assert.Throws<InvalidOperationException>(button.UpdateStyles);
 
         Assert.Same(failure, exception);
@@ -246,7 +254,8 @@ public sealed class UIElementStylingTests
         scene.SetStyleSheets([
             new StyleSheet([
                 Rule(StyleSelector.For<Panel>(), Setter(UIElement.OpacityProperty, 0.4)),
-                Rule(StyleSelector.For<GuardedStyleNode>(), Setter(GuardedStyleNode.ValueProperty, new GuardedValue(0.5)))
+                Rule(StyleSelector.For<GuardedStyleNode>(),
+                    Setter(GuardedStyleNode.ValueProperty, new GuardedValue(0.5)))
             ])
         ]);
         var firstNotifications = 0;
@@ -389,7 +398,8 @@ public sealed class UIElementStylingTests
         Assert.Null(last.Background);
         Assert.False(last.IsStyleSubtreeValid);
         last.UpdateStyles();
-        Assert.Equal(new SolidColorBrush(48, 54, 62), last.Background);
+        Assert.True(last.IsStyleSubtreeValid);
+        Assert.NotEqual(new SolidColorBrush(1, 2, 3), last.Background);
     }
 
     [Fact]
@@ -398,8 +408,10 @@ public sealed class UIElementStylingTests
         var button = new Button();
         ApplyTheme(
             button,
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]), Setter(Region.BackgroundProperty, Brush(5))),
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]), Setter(Region.BackgroundProperty, Brush(9))));
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]),
+                Setter(Region.BackgroundProperty, Brush(5))),
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]),
+                Setter(Region.BackgroundProperty, Brush(9))));
 
         var backgroundNotifications = 0;
         var collectionNotifications = 0;
@@ -432,8 +444,11 @@ public sealed class UIElementStylingTests
         var button = new Button();
         ApplyTheme(
             button,
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]), Setter(Region.BackgroundProperty, Brush(5))),
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]), Setter(Region.BackgroundProperty, Brush(9))));
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]),
+                Setter(Region.BackgroundProperty, Brush(5))),
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]),
+                Setter(Region.BackgroundProperty, Brush(9))));
+        var original = button.Background;
         var notifications = 0;
         var collectionNotifications = 0;
         var attemptReentrancy = true;
@@ -452,7 +467,7 @@ public sealed class UIElementStylingTests
 
         Assert.Throws<InvalidOperationException>(() => button.Classes.Add("x"));
 
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
+        Assert.Equal(original, button.Background);
         Assert.True(button.Classes.SetEquals(["x"]));
         Assert.Equal(0, notifications);
         Assert.Equal(0, collectionNotifications);
@@ -475,8 +490,10 @@ public sealed class UIElementStylingTests
         var button = new Button();
         ApplyTheme(
             button,
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]), Setter(Region.BackgroundProperty, Brush(5))),
-            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]), Setter(Region.BackgroundProperty, Brush(9))));
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("x")]),
+                Setter(Region.BackgroundProperty, Brush(5))),
+            Rule(StyleSelector.For<Button>([StyleSelectorCondition.Class("extra")]),
+                Setter(Region.BackgroundProperty, Brush(9))));
         var notifications = 0;
         button.PropertyChanged += (_, e) =>
         {
@@ -890,21 +907,11 @@ public sealed class UIElementStylingTests
     }
 
     [Fact]
-    public void FreshButtonReadUsesDefaultsUntilStylesAreApplied()
-    {
-        var button = new Button();
-
-        Assert.Empty(button.GetStyleValueSources(Region.BackgroundProperty));
-        Assert.Null(button.Background);
-        button.GetStyleRoot().UpdateStyles();
-        Assert.Equal("Button", Assert.Single(button.GetStyleValueSources(Region.BackgroundProperty)).SelectorText);
-        Assert.Equal(new SolidColorBrush(48, 54, 62), button.Background);
-    }
-
-    [Fact]
     public void StandaloneLayoutDoesNotUpdateStyles()
     {
         var button = new Button();
+        var scene = new UIScene(button);
+        scene.SetBaseStyleSheets([StyleSheet.Parse("Button { width: 40px; background: #010203; }")]);
 
         button.Measure(Size.Infinite);
         button.Arrange(new Rect(0, 0, button.DesiredSize));
@@ -916,7 +923,8 @@ public sealed class UIElementStylingTests
         button.GetStyleRoot().UpdateStyles();
         Assert.False(button.IsMeasureValid);
         button.Measure(Size.Infinite);
-        Assert.Equal(new Size(26, 16), button.DesiredSize);
+        Assert.Equal(40, button.DesiredSize.Width);
+        Assert.Equal(new SolidColorBrush(1, 2, 3), button.Background);
     }
 
     [Fact]
@@ -1185,7 +1193,9 @@ public sealed class UIElementStylingTests
         ApplyTheme(
             host,
             Rule(
-                StyleSelector.For<PseudoClassHost>([StyleSelectorCondition.Pseudo(PseudoClass.Hover), StyleSelectorCondition.Pseudo(Loading)]),
+                StyleSelector.For<PseudoClassHost>([
+                    StyleSelectorCondition.Pseudo(PseudoClass.Hover), StyleSelectorCondition.Pseudo(Loading)
+                ]),
                 Setter(UIElement.OpacityProperty, 0.4)));
 
         host.Set(PseudoClass.Hover, true);

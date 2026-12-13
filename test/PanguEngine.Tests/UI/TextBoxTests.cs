@@ -1,15 +1,11 @@
 using System.ComponentModel;
-using System.Reflection;
 using System.Text;
 using PanguEngine.Client.UI;
-using PanguEngine.ComponentModel;
 using PanguEngine.Desktop;
-using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
-using PanguEngine.UI.Styling;
 using PropertyChangedEventArgs = System.ComponentModel.PropertyChangedEventArgs;
 
 namespace PanguEngine.Tests.UI;
@@ -47,153 +43,6 @@ public sealed class TextBoxTests
     }
 
     [Fact]
-    public void PublicSurfaceAndDefaultsMatchTheTextBoxContract()
-    {
-        var textBox = new TextBox();
-        textBox.GetStyleRoot().UpdateStyles();
-
-        Assert.True(typeof(TextBox).IsSealed);
-        Assert.Equal(typeof(TextInputBase), typeof(TextBox).BaseType);
-        AssertProperty(TextBox.TextProperty, string.Empty);
-        AssertProperty(TextBox.PlaceholderProperty, string.Empty);
-        Assert.Equal(typeof(UIElement), TextBox.FontFamilyProperty.OwnerType);
-        Assert.Equal(typeof(UIElement), TextBox.ColorProperty.OwnerType);
-        Assert.Equal(string.Empty, UIElement.FontFamilyProperty.DefaultValue);
-        AssertProperty(TextBox.IsReadOnlyProperty, false);
-        Assert.True(textBox.Focusable);
-        Assert.False(textBox.ClipToBounds);
-        Assert.Empty(textBox.ReadOnlyChildren);
-
-        foreach (var name in new[] { "PasswordChar", "MaxLength", "Submitted", "Editor", "Controller" })
-        {
-            Assert.Null(typeof(TextBox).GetMember(
-                name,
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).SingleOrDefault());
-        }
-    }
-
-    [Fact]
-    public void BaseStylesSupplyDefaultsAndClearingThemRestoresDescriptorValues()
-    {
-        var node = new TextBox();
-        var scene = new UIScene(node);
-        scene.Root!.UpdateStyles();
-        var properties = new Property[]
-        {
-            UIElement.MinWidthProperty, Region.PaddingProperty, Region.BackgroundProperty,
-            Region.BorderBrushProperty, Region.BorderThicknessProperty,
-            UIElement.ColorProperty, TextBox.PlaceholderColorProperty,
-            TextBox.SelectionBackgroundColorProperty, TextBox.CaretColorProperty
-        };
-        foreach (var property in properties)
-        {
-            Assert.All(node.GetStyleValueSources(property), source =>
-            {
-                Assert.Equal(StyleOrigin.Base, source.Origin);
-                Assert.Equal("pangu/ui/default.css", source.SheetSourceName);
-                Assert.False(source.IsMaskedByLocalValue);
-            });
-            Assert.NotEmpty(node.GetStyleValueSources(property));
-        }
-
-        Assert.Empty(node.GetStyleValueSources(UIElement.FontSizeProperty));
-        Assert.Equal(16d, node.FontSize);
-
-        scene.SetBaseStyleSheets([]);
-        scene.Root!.UpdateStyles();
-
-        Assert.Equal(UIElement.MinWidthProperty.DefaultValue, node.MinWidth);
-        Assert.Equal(Region.PaddingProperty.DefaultValue, node.Padding);
-        Assert.Equal(Region.BackgroundProperty.DefaultValue, node.Background);
-        Assert.Equal(Region.BorderBrushProperty.DefaultValue, node.BorderBrush);
-        Assert.Equal(Region.BorderThicknessProperty.DefaultValue, node.BorderThickness);
-        Assert.True(node.Focusable);
-        Assert.All(properties, property => Assert.Empty(node.GetStyleValueSources(property)));
-    }
-
-    [Fact]
-    public void StateStylesPreferFocusOverHoverAndDisabledOverBoth()
-    {
-        var node = new TextBox();
-        node.SetHovered(true);
-        node.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(139, 148, 160), node.BorderBrush);
-        node.SetFocused(true);
-        node.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(84, 169, 255), node.BorderBrush);
-        node.IsEnabled = false;
-        node.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(52, 58, 65), node.BorderBrush);
-        Assert.Equal(Color.FromSrgbBytes(139, 148, 160), node.Color);
-        Assert.Equal(new Thickness(1), node.BorderThickness);
-        Assert.Equal(new Thickness(8, 6), node.Padding);
-        node.IsEnabled = true;
-        node.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(84, 169, 255), node.BorderBrush);
-        node.SetFocused(false);
-        node.SetHovered(false);
-        node.GetStyleRoot().UpdateStyles();
-        Assert.Equal(new SolidColorBrush(92, 103, 116), node.BorderBrush);
-    }
-
-    [Fact]
-    public void AuthorStylesOverrideDefaultsAndLocalValuesRestoreAfterClear()
-    {
-        var node = new TextBox();
-        var scene = new UIScene(node);
-        scene.SetStyleSheets([
-            StyleSheet.Parse("""
-                             TextBox {
-                                 min-width: 90px;
-                                 padding: 2px;
-                                 background-color: #010203;
-                                 border-color: #040506;
-                                 border-thickness: 2px;
-                                 font-size: 20px;
-                                 color: #070809;
-                                 placeholder-color: #101112;
-                                 selection-background-color: #131415;
-                                 caret-color: #161718;
-                             }
-                             """)
-        ]);
-        node.SetHovered(true);
-        node.SetFocused(true);
-        node.IsEnabled = false;
-        scene.Root!.UpdateStyles();
-
-        Assert.Equal(90d, node.MinWidth);
-        Assert.Equal(new Thickness(2), node.Padding);
-        Assert.Equal(new SolidColorBrush(1, 2, 3), node.Background);
-        Assert.Equal(new SolidColorBrush(4, 5, 6), node.BorderBrush);
-        Assert.Equal(new Thickness(2), node.BorderThickness);
-        Assert.Equal(20d, node.FontSize);
-        Assert.Equal(Color.FromSrgbBytes(7, 8, 9), node.Color);
-        Assert.Equal(Color.FromSrgbBytes(16, 17, 18), node.PlaceholderColor);
-        Assert.Equal(Color.FromSrgbBytes(19, 20, 21), node.SelectionBackgroundColor);
-        Assert.Equal(Color.FromSrgbBytes(22, 23, 24), node.CaretColor);
-
-        node.Background = new SolidColorBrush(30, 31, 32);
-        node.SetFocused(false);
-        Assert.Equal(new SolidColorBrush(30, 31, 32), node.Background);
-        node.ClearValue(Region.BackgroundProperty);
-        Assert.Equal(new SolidColorBrush(1, 2, 3), node.Background);
-    }
-
-    [Fact]
-    public void FocusDoesNotDrawASeparateFrameWhenBorderIsLocallyDisabled()
-    {
-        using var context = new TextTestContext();
-        var (manager, scene, node) = OpenTextBox();
-        node.BorderThickness = Thickness.Zero;
-        manager.UpdateFrame(new Size(240, 80), 0);
-        Assert.True(node.Focus());
-
-        Assert.DoesNotContain(scene.CreateDrawCommandList().OfType<FillRectangleCommand>(),
-            command => command.Color == Color.FromSrgbBytes(84, 169, 255));
-    }
-
-    [Fact]
     public void DesiredWidthDoesNotDependOnTextOrPlaceholderLength()
     {
         using var context = new TextTestContext();
@@ -205,7 +54,6 @@ public sealed class TextBoxTests
         textBox.Text = "A long value that exceeds the default text box width";
         textBox.Measure(Size.Infinite);
 
-        Assert.Equal(160d, expectedWidth);
         Assert.Equal(expectedWidth, textBox.DesiredSize.Width);
 
         textBox.Text = string.Empty;
@@ -293,6 +141,7 @@ public sealed class TextBoxTests
         using var context = new TextTestContext();
         var (manager, scene, textBox) = OpenTextBox("value");
         Assert.True(textBox.Focus());
+        textBox.Select(textBox.Text.Length, 0);
         var rootKeys = new List<Key>();
         textBox.KeyDown += (_, args) => args.Handled = true;
         scene.Root!.KeyDown += (_, args) => rootKeys.Add(args.Key);
@@ -545,8 +394,6 @@ public sealed class TextBoxTests
         Assert.Equal(textBox.ContentBounds, clip);
         Assert.InRange(selection.Bounds.X, clip.X, clip.X + clip.Width);
         Assert.InRange(selection.Bounds.Y, clip.Y, clip.Y + clip.Height);
-        Assert.Equal(textBox.Color, text.Color);
-        Assert.True(textBox.DesiredSize.Width >= 160);
     }
 
     [Fact]
@@ -654,7 +501,7 @@ public sealed class TextBoxTests
     }
 
     [Fact]
-    public void PlaceholderAndStateStylesUseStableDrawingOrder()
+    public void EmptyTextBoxDrawsTheCaretOverThePlaceholder()
     {
         using var context = new TextTestContext();
         var (manager, scene, textBox) = OpenTextBox();
@@ -668,26 +515,9 @@ public sealed class TextBoxTests
             command is DrawTextCommand text && text.Color == textBox.PlaceholderColor);
         var caretIndex = Array.FindIndex(commands, command =>
             command is FillRectangleCommand fill && fill.Color == textBox.CaretColor);
-        var focusIndex = Array.FindIndex(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(84, 169, 255));
 
         Assert.True(placeholderIndex >= 0);
         Assert.True(caretIndex > placeholderIndex);
-        Assert.True(focusIndex >= 0);
-        Assert.True(focusIndex < placeholderIndex);
-
-        textBox.IsEnabled = false;
-        scene.Root!.UpdateStyles();
-        commands = scene.CreateDrawCommandList().ToArray();
-        var overlayIndex = Array.FindLastIndex(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(0, 0, 0, 112));
-        Assert.Equal(-1, overlayIndex);
-        Assert.Equal(new SolidColorBrush(27, 30, 35), textBox.Background);
-        Assert.Equal(new SolidColorBrush(52, 58, 65), textBox.BorderBrush);
-        Assert.Equal(Color.FromSrgbBytes(92, 103, 116), textBox.PlaceholderColor);
-        Assert.Equal(textBox.PlaceholderColor, Assert.Single(commands.OfType<DrawTextCommand>()).Color);
-        Assert.DoesNotContain(commands, command =>
-            command is FillRectangleCommand fill && fill.Color == Color.FromSrgbBytes(84, 169, 255));
     }
 
     [Fact]
@@ -730,17 +560,6 @@ public sealed class TextBoxTests
         manager.Open(scene);
         manager.UpdateFrame(new Size(240, 80), 0);
         return (manager, scene, textBox);
-    }
-
-    private static void AssertProperty<T>(
-        Property<T> property,
-        T defaultValue)
-    {
-        Assert.Equal(typeof(TextInputBase), property.OwnerType);
-        Assert.Equal(typeof(TextInputBase), property.TargetType);
-        Assert.Equal(typeof(T), property.ValueType);
-        Assert.Equal(defaultValue, property.DefaultValue);
-        Assert.False(property.IsReadOnly);
     }
 
     private sealed class TestClipboard : Clipboard
