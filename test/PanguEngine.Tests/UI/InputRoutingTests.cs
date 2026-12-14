@@ -1596,7 +1596,7 @@ public sealed class InputRoutingTests
         var (oldManager, oldScene, oldRoot) = OpenScene();
         var leaf = Place(oldRoot, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var newRoot = new Canvas();
-        var newScene = new Window(newRoot) { Position = new Point(50, 0), Size = new Size(50, 50) };
+        var newScene = new Window(newRoot) { X = 50, Width = 50, Height = 50 };
         newScene.Show();
         oldScene.Focus();
         oldManager.UpdateFrame(new Size(100, 100), 0);

@@ -424,7 +424,8 @@ public sealed class NumericUpDownTests
         using var context = new TextTestContext();
         using var scene = new Scene<int>(new() { Value = 10 });
         var otherRoot = new Canvas();
-        var otherScene = new Window(otherRoot) { Size = scene.Manager.Surface.Bounds.Size };
+        var bounds = scene.Manager.Surface.Bounds;
+        var otherScene = new Window(otherRoot) { Width = bounds.Width, Height = bounds.Height };
         var transferred = false;
         using var subscription = scene.Editor.Subscribe(UIElement.IsFocusWithinProperty, (_, args) =>
         {

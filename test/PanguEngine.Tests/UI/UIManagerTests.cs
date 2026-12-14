@@ -48,8 +48,10 @@ public sealed class UIManagerTests
         manager.Windows.SynchronizePointerPosition(new Point(5, 5));
         Assert.Equal(CursorShape.Crosshair, manager.Windows.PointerCursor);
         first.FillSurface = false;
-        first.Position = new Point(50, 50);
-        first.Size = new Size(40, 40);
+        first.X = 50;
+        first.Y = 50;
+        first.Width = 40;
+        first.Height = 40;
         first.Show();
         manager.UpdateFrame(new Size(100, 100), 0);
         var beforeOldSceneChanges = notifications;
@@ -108,7 +110,7 @@ public sealed class UIManagerTests
     public void WindowMeasuresContentAndPublishesActualBoundsSeparatelyFromRequests()
     {
         var ui = new UIManager();
-        var content = new Panel { Width = 24, Height = 12 };
+        var content = new TestNode { CoreDesiredSize = new Size(24, 12) };
         var window = new Window(content);
         var changes = new List<Rect>();
         using var subscription = window.Subscribe(Window.BoundsProperty, (_, args) => changes.Add(args.NewValue));
@@ -116,23 +118,31 @@ public sealed class UIManagerTests
         window.Show();
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(0, 0, 24, 12), Assert.Single(changes));
-        Assert.Null(window.Size);
-        Assert.Null(window.Position);
 
-        window.Position = new Point(10.2, 15.2);
-        window.Size = new Size(50.2, 30.2);
+        window.X = 10.2;
+        window.Y = 15.2;
+        window.Width = 50.2;
+        window.Height = 30.2;
         Assert.Single(changes);
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(10, 15, 51, 31), window.Bounds);
-        Assert.Equal(new Point(10.2, 15.2), window.Position);
-        Assert.Equal(new Size(50.2, 30.2), window.Size);
+        Assert.Equal(10.2, window.X);
+        Assert.Equal(15.2, window.Y);
+        Assert.Equal(50.2, window.Width);
+        Assert.Equal(30.2, window.Height);
+        window.ClearValue(Window.HeightProperty);
+        ui.UpdateFrame(new Size(200, 120), 0);
+        Assert.Equal(new Size(51, 120), content.LastMeasureConstraint);
+        Assert.Equal(new Rect(10, 15, 51, 12), window.Bounds);
         content.Width = 36;
-        window.ClearValue(Window.SizeProperty);
+        window.ClearValue(Window.WidthProperty);
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(10, 15, 36, 12), window.Bounds);
-        window.Position = null;
+        window.X = null;
+        window.Y = null;
         window.Content = null;
-        window.Size = new Size(30, 10);
+        window.Width = 30;
+        window.Height = 10;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(0, 0, 30, 10), window.Bounds);
         ui.Destroy();
@@ -143,7 +153,7 @@ public sealed class UIManagerTests
     {
         var ui = new UIManager();
         var content = new TestNode();
-        var tool = new Window(content) { Position = new Point(10, 15), Size = new Size(50, 30) };
+        var tool = new Window(content) { X = 10, Y = 15, Width = 50, Height = 30 };
         var changes = new List<bool>();
         using var subscription = tool.Subscribe(Window.FillSurfaceProperty, (_, args) => changes.Add(args.NewValue));
         tool.Show();
@@ -156,9 +166,10 @@ public sealed class UIManagerTests
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(ui.Surface.Bounds, tool.Bounds);
         Assert.Equal(new Size(200, 120), content.LastMeasureConstraint);
-        Assert.Equal(new Point(10, 15), tool.Position);
-        Assert.Equal(new Size(50, 30), tool.Size);
-        tool.Position = new Point(6, 8);
+        Assert.Equal(10, tool.X);
+        Assert.Equal(15, tool.Y);
+        tool.X = 6;
+        tool.Y = 8;
         ui.Surface.Scale = 2;
         ui.UpdateFrame(new Size(301, 181), 0);
         Assert.Equal(new Rect(0, 0, 150.5, 90.5), tool.Bounds);
@@ -178,13 +189,13 @@ public sealed class UIManagerTests
     {
         var ui = new UIManager();
         var anchor = new Panel();
-        var owner = new Window(anchor) { Position = new Point(10, 20), Size = new Size(40, 20) };
+        var owner = new Window(anchor) { X = 10, Y = 20, Width = 40, Height = 20 };
         owner.Show();
         var popup = new Popup
         {
             Content = new Panel { Width = 16, Height = 12 },
-            Position = new Point(80, 60),
-            Size = new Size(50, 30),
+            X = 80, Y = 60,
+            Width = 50, Height = 30,
             OffsetX = 3,
             OffsetY = 4
         };
@@ -193,9 +204,8 @@ public sealed class UIManagerTests
         Assert.Equal(new Rect(50, 50, 50, 30), popup.Bounds);
         ui.UpdateFrame(new Size(40, 20), 0);
         Assert.Equal(new Rect(0, 0, 40, 20), popup.Bounds);
-        Assert.Equal(new Point(80, 60), popup.Position);
-        Assert.Equal(new Size(50, 30), popup.Size);
-        owner.Position = new Point(30, 40);
+        owner.X = 30;
+        owner.Y = 40;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(80, 60, 50, 30), popup.Bounds);
         popup.FillSurface = true;
@@ -204,10 +214,12 @@ public sealed class UIManagerTests
         popup.FillSurface = false;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(80, 60, 50, 30), popup.Bounds);
-        popup.Position = null;
+        popup.X = null;
+        popup.Y = null;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(33, 44, 50, 30), popup.Bounds);
-        popup.Size = null;
+        popup.Width = null;
+        popup.Height = null;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(33, 44, 16, 12), popup.Bounds);
         popup.Close();
@@ -218,13 +230,40 @@ public sealed class UIManagerTests
     }
 
     [Fact]
+    public void PopupAnchorsAndFlipsOnlyOnTheAxisWithoutAnExplicitCoordinate()
+    {
+        var ui = new UIManager();
+        var owner = new Window { X = 60, Y = 60, Width = 20, Height = 10 };
+        owner.Show();
+        var content = new TestNode { CoreDesiredSize = new Size(30, 20) };
+        var popup = new Popup
+        {
+            Content = content, X = 0,
+            TargetLocation = AnchorLocation.BottomRight, OffsetX = 3, OffsetY = 4
+        };
+        popup.Show(owner);
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Size(100, 56), content.LastMeasureConstraint);
+        Assert.Equal(new Rect(0, 36, 30, 20), popup.Bounds);
+
+        popup.ClearValue(Window.XProperty);
+        popup.Y = 75;
+        popup.OffsetY = double.MaxValue;
+        ui.Surface.Scale = 2;
+        ui.UpdateFrame(new Size(200, 160), 0);
+        Assert.Equal(new Size(57, 80), content.LastMeasureConstraint);
+        Assert.Equal(new Rect(27, 60, 30, 20), popup.Bounds);
+        ui.Destroy();
+    }
+
+    [Fact]
     public void WindowInstanceUsesTheAttachedSurfaceUntilClosedAndCanReopen()
     {
         var manager = new UIManager();
         try
         {
             var editor = new Button();
-            var window = new Window(editor) { Position = new Point(2, 4), Size = new Size(30, 20) };
+            var window = new Window(editor) { X = 2, Y = 4, Width = 30, Height = 20 };
             var surfaces = new List<Surface?>();
             var visibility = new List<bool>();
             using var observeSurface =
@@ -303,7 +342,7 @@ public sealed class UIManagerTests
             var updates = 0;
             var candidate = new RecordingScene(new Panel())
             {
-                Position = new Point(bounds.X, bounds.Y), Size = bounds.Size,
+                X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height,
                 FrameAction = _ => updates++
             };
             ui.Open(current);
@@ -354,8 +393,11 @@ public sealed class UIManagerTests
         var surface = windows.CreateSurface();
         surface.Resize(new Size(200, 100));
         var bounds = new Rect(10, 10, 100, 60);
-        var background = new Window(new Panel()) { Position = new Point(bounds.X, bounds.Y), Size = bounds.Size };
-        var tool = new Window(new Button()) { Position = new Point(20, 20), Size = new Size(40, 30) };
+        var background = new Window(new Panel())
+        {
+            X = bounds.X, Y = bounds.Y, Width = bounds.Width, Height = bounds.Height
+        };
+        var tool = new Window(new Button()) { X = 20, Y = 20, Width = 40, Height = 30 };
         var child = new Window();
         try
         {
@@ -465,8 +507,8 @@ public sealed class UIManagerTests
     public void OwnerCannotCoverChildOrBeReplacedWhileChildIsOpen()
     {
         var ui = new UIManager();
-        var owner = new Window(new Button()) { Size = new Size(80, 80) };
-        var child = new Window(new Button()) { Position = new Point(20, 20), Size = new Size(60, 60) };
+        var owner = new Window(new Button()) { Width = 80, Height = 80 };
+        var child = new Window(new Button()) { X = 20, Y = 20, Width = 60, Height = 60 };
         var other = new Window();
         ui.Windows.Show(owner);
         child.Show(owner);
@@ -493,11 +535,10 @@ public sealed class UIManagerTests
     {
         var ui = new UIManager();
         var draws = new List<string>();
-        var size = new Size(60, 40);
         var pin = new TestNode { DrawAction = _ => draws.Add("pin") };
         var editor = new TestNode { Focusable = true, DrawAction = _ => draws.Add("editor") };
-        var tool = new Window(pin) { Size = size };
-        var active = new Window(editor) { Size = size };
+        var tool = new Window(pin) { Width = 60, Height = 40 };
+        var active = new Window(editor) { Width = 60, Height = 40 };
         var changes = new List<bool>();
         using var subscription = tool.Subscribe(Window.TopMostProperty, (_, args) => changes.Add(args.NewValue));
         Assert.False(tool.TopMost);
@@ -531,11 +572,10 @@ public sealed class UIManagerTests
     public void TopMostBranchesKeepOwnerOrderAndLocalSettingsAcrossActivationAndReopening()
     {
         var ui = new UIManager();
-        var size = new Size(60, 40);
-        var owner = new Window(new Button()) { Size = size, TopMost = true };
-        var child = new Window(new Button()) { Size = size };
-        var peer = new Window(new Button()) { Size = size, TopMost = true };
-        var regular = new Window(new Button()) { Size = size };
+        var owner = new Window(new Button()) { Width = 60, Height = 40, TopMost = true };
+        var child = new Window(new Button()) { Width = 60, Height = 40 };
+        var peer = new Window(new Button()) { Width = 60, Height = 40, TopMost = true };
+        var regular = new Window(new Button()) { Width = 60, Height = 40 };
         owner.Show();
         child.Show(owner);
         peer.Show();
@@ -625,7 +665,7 @@ public sealed class UIManagerTests
         Canvas.SetLeft(anchor, 40);
         Canvas.SetTop(anchor, 20);
         var source = new Canvas { Children = { anchor } };
-        var tool = new Window(source) { Position = new Point(20, 10), Size = new Size(80, 60) };
+        var tool = new Window(source) { X = 20, Y = 10, Width = 80, Height = 60 };
         var target = new Panel();
         var menu = new GameMenu(target);
         ui.Open(menu);
@@ -793,7 +833,7 @@ public sealed class UIManagerTests
             Height = 20,
             DrawAction = context => context.FillRectangle(new Rect(0, 0, 10, 10), Color.Red)
         };
-        var tool = new Window(toolContent) { Size = new Size(20, 20), TopMost = topMost };
+        var tool = new Window(toolContent) { Width = 20, Height = 20, TopMost = topMost };
         var pointerEvents = new List<string>();
         toolContent.PointerPressed += (_, _) => pointerEvents.Add("tool press");
         toolContent.PointerReleased += (_, _) => pointerEvents.Add("tool release");
@@ -830,7 +870,7 @@ public sealed class UIManagerTests
         {
             DrawAction = context => context.FillRectangle(new Rect(0, 0, 20, 20), Color.White)
         };
-        var window = new Window(content) { Position = new Point(10, 8), Size = new Size(12, 10) };
+        var window = new Window(content) { X = 10, Y = 8, Width = 12, Height = 10 };
         manager.Surface.Scale = 1.5;
         manager.Open(new GameMenu(new TestNode()));
         manager.Windows.Show(window);
@@ -1104,7 +1144,7 @@ public sealed class UIManagerTests
         };
         parent.Show(trigger);
         child.Show(parentItem);
-        var tool = new Window(new Panel()) { Size = new Size(160, 100) };
+        var tool = new Window(new Panel()) { Width = 160, Height = 100 };
         ui.Windows.Show(tool);
         ui.UpdateFrame(new Size(160, 100), 0);
         Assert.Equal(new Rect(expectedX, 10, 30, 20), child.Bounds);
@@ -1176,6 +1216,7 @@ public sealed class UIManagerTests
             ui.Windows.ProcessFocusChanged(false);
             Assert.False(root.IsOpen);
         }
+
         ui.Destroy();
     }
 
@@ -1317,8 +1358,8 @@ public sealed class UIManagerTests
         Canvas.SetTop(leftButton, 5);
         panel.Children.Add(leftButton);
         var rightButton = new Button();
-        var left = new Window(panel) { Position = new Point(30, 20), Size = new Size(60, 40) };
-        var right = new Window(rightButton) { Position = new Point(45, 20), Size = new Size(60, 40) };
+        var left = new Window(panel) { X = 30, Y = 20, Width = 60, Height = 40 };
+        var right = new Window(rightButton) { X = 45, Y = 20, Width = 60, Height = 40 };
         var clicks = 0;
         leftButton.Click += (_, _) => clicks++;
         manager.Open(new GameMenu(new Panel()));
@@ -1350,7 +1391,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var editor = new Button();
-        var window = new Window(editor) { Position = new Point(20, 20), Size = new Size(60, 40) };
+        var window = new Window(editor) { X = 20, Y = 20, Width = 60, Height = 40 };
         manager.Open(new GameMenu(new Panel()));
         manager.Windows.Show(window);
         Assert.True(editor.Focus());
@@ -1390,7 +1431,7 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var trigger = new Button();
-        var parent = new Window(trigger) { Position = new Point(30, 40), Size = new Size(40, 30) };
+        var parent = new Window(trigger) { X = 30, Y = 40, Width = 40, Height = 30 };
         var option = new Button { Width = 30, Height = 20 };
         var popup = new Popup { Content = option, UseWindowBounds = true, OffsetX = 5, OffsetY = 30 };
         manager.Open(new GameMenu(new Panel()));
@@ -1423,8 +1464,8 @@ public sealed class UIManagerTests
     public void ClosingAnInactiveWindowDoesNotTakeFocusBackFromTheGame()
     {
         var manager = new UIManager();
-        var first = new Window(new Panel()) { Position = new Point(10, 10), Size = new Size(30, 30) };
-        var second = new Window(new Panel()) { Position = new Point(20, 20), Size = new Size(30, 30) };
+        var first = new Window(new Panel()) { X = 10, Y = 10, Width = 30, Height = 30 };
+        var second = new Window(new Panel()) { X = 20, Y = 20, Width = 30, Height = 30 };
         manager.Windows.Show(first);
         manager.Windows.Show(second);
         manager.UpdateFrame(new Size(100, 100), 0);
@@ -1451,11 +1492,11 @@ public sealed class UIManagerTests
         var releases = 0;
         button.Click += (_, _) => clicks++;
         button.PointerReleased += (_, _) => releases++;
-        var window = new Window(button) { Position = new Point(80, 20), Size = new Size(40, 30) };
+        var window = new Window(button) { X = 80, Y = 20, Width = 40, Height = 30 };
         manager.Open(new GameMenu(new Panel()));
         manager.Windows.Show(window);
         if (covered)
-            new Window { TopMost = true, Position = new Point(100, 20), Size = new Size(20, 30) }.Show();
+            new Window { X = 100, Y = 20, Width = 20, Height = 30, TopMost = true }.Show();
         manager.UpdateFrame(new Size(covered ? 120 : 100, 100), 0);
 
         manager.Windows.ProcessPointerPressed(new Point(90, 30), MouseButton.Left, KeyModifiers.None);
@@ -1473,8 +1514,8 @@ public sealed class UIManagerTests
     {
         var manager = new UIManager();
         var node = new Panel { Cursor = CursorShape.Hand };
-        var window = new Window(node) { Position = new Point(10, 10), Size = new Size(20, 20) };
-        node.PointerEntered += (_, _) => window.Position = new Point(50, 50);
+        var window = new Window(node) { X = 10, Y = 10, Width = 20, Height = 20 };
+        node.PointerEntered += (_, _) => window.X = 50;
         manager.Open(new GameMenu(new Panel()));
         manager.Windows.Show(window);
         manager.Windows.SynchronizePointerPosition(new Point(15, 15));
@@ -1516,7 +1557,7 @@ public sealed class UIManagerTests
         var scene = new GameMenu(new TestNode { DrawAction = _ => draws.Add("menu") });
         var tool = new Window(new TestNode { DrawAction = _ => draws.Add("tool") })
         {
-            Position = new Point(4, 4), Size = new Size(40, 20)
+            X = 4, Y = 4, Width = 40, Height = 20
         };
 
         manager.Open(scene);

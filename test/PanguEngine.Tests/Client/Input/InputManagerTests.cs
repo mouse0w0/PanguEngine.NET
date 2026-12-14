@@ -157,7 +157,7 @@ public sealed class InputManagerTests
         var (input, window, ui) = CreateManager();
         input.Start();
         OpenScene(ui, new GameMenu(new Panel { Cursor = CursorShape.Hand }));
-        var tool = new Window { Position = new Point(50, 50), Size = new Size(30, 30) };
+        var tool = new Window { X = 50, Y = 50, Width = 30, Height = 30 };
         tool.Show();
         ui.UpdateFrame(new Size(100, 100), 0);
         window.RaiseMouseMove(new MouseMoveEventArgs(5, 5));
@@ -332,8 +332,10 @@ public sealed class InputManagerTests
                 InputContext = new InputContext(InputScope.Ui, pointerCapturePolicy: PointerCapturePolicy.Preserve)
             }
             : new Window(editor);
-        tool.Position = new Point(15, 20);
-        tool.Size = new Size(45, 30);
+        tool.X = 15;
+        tool.Y = 20;
+        tool.Width = 45;
+        tool.Height = 30;
         var receivedText = string.Empty;
         editor.TextInput += (_, args) => receivedText += args.Text;
         ui.Windows.Show(tool);
@@ -365,7 +367,7 @@ public sealed class InputManagerTests
         input.Start();
         Assert.True(input.TryCapturePointer());
         var button = new Button();
-        var tool = new Window(button) { Size = new Size(40, 30) };
+        var tool = new Window(button) { Width = 40, Height = 30 };
         tool.Show();
         ui.UpdateFrame(new Size(100, 100), 0);
         window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 80, 80));

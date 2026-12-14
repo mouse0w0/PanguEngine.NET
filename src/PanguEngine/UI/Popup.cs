@@ -131,12 +131,12 @@ public sealed class Popup : Window
             return null;
 
         var available = viewport;
-        if (Position is null)
+        if (X is null || Y is null)
         {
             var element = UseWindowBounds ? null : OwnerElement;
             var bounds = GetTargetBounds(element);
             var target = TargetLocation ?? (element is null ? AnchorLocation.TopLeft : AnchorLocation.BottomLeft);
-            var offset = new Point(OffsetX, OffsetY);
+            var offset = new Point(X is null ? OffsetX : 0, Y is null ? OffsetY : 0);
             if (UseLayoutRounding)
                 offset = LayoutHelper.RoundLayoutPoint(offset, Scale);
 
@@ -144,11 +144,11 @@ public sealed class Popup : Window
                 IsRight(target), IsRight(PopupLocation), offset.X);
             _verticalPlacement = new PlacementAxis(bounds.Y, bounds.Y + bounds.Height, viewport.Height,
                 IsBottom(target), IsBottom(PopupLocation), offset.Y);
-            available = new Size(_horizontalPlacement.Available, _verticalPlacement.Available);
+            available = new Size(X is null ? _horizontalPlacement.Available : viewport.Width,
+                Y is null ? _verticalPlacement.Available : viewport.Height);
         }
 
-        if (RequestedLayoutSize is not { } requested)
-            return available;
+        var requested = GetRequestedLayoutSize(available);
         return new Size(Math.Min(requested.Width, available.Width), Math.Min(requested.Height, available.Height));
     }
 
@@ -177,17 +177,19 @@ public sealed class Popup : Window
     internal override Rect PlaceWindow(Size desired, Size viewport)
     {
         var requested = base.PlaceWindow(desired, viewport);
-        if (Position is not null)
-        {
-            var extent = new Size(Math.Min(requested.Width, viewport.Width),
-                Math.Min(requested.Height, viewport.Height));
-            return new Rect(Math.Clamp(requested.X, 0, viewport.Width - extent.Width),
-                Math.Clamp(requested.Y, 0, viewport.Height - extent.Height), extent);
-        }
-
-        var (x, width) = _horizontalPlacement.Place(requested.Width);
-        var (y, height) = _verticalPlacement.Place(requested.Height);
+        var (x, width) = X is null
+            ? _horizontalPlacement.Place(requested.Width)
+            : PlaceAt(requested.X, requested.Width, viewport.Width);
+        var (y, height) = Y is null
+            ? _verticalPlacement.Place(requested.Height)
+            : PlaceAt(requested.Y, requested.Height, viewport.Height);
         return new Rect(x, y, width, height);
+    }
+
+    private static (double Origin, double Extent) PlaceAt(double origin, double desired, double viewport)
+    {
+        var extent = Math.Min(desired, viewport);
+        return (Math.Clamp(origin, 0, viewport - extent), extent);
     }
 
     private static bool IsRight(AnchorLocation location) =>
@@ -196,8 +198,13 @@ public sealed class Popup : Window
     private static bool IsBottom(AnchorLocation location) =>
         location is AnchorLocation.BottomLeft or AnchorLocation.BottomRight;
 
-    private readonly record struct PlacementAxis(double Leading, double Trailing, double Viewport,
-        bool TargetEnd, bool PopupEnd, double Offset)
+    private readonly record struct PlacementAxis(
+        double Leading,
+        double Trailing,
+        double Viewport,
+        bool TargetEnd,
+        bool PopupEnd,
+        double Offset)
     {
         private bool CanFlip => TargetEnd != PopupEnd;
         private double Before => Math.Clamp(Leading + (TargetEnd ? -Offset : Offset), 0, Viewport);

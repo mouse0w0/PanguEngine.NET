@@ -553,7 +553,7 @@ public sealed class ControlTests
         Assert.Null(firstScene.FocusedElement);
 
         var secondRoot = new Canvas();
-        var secondScene = new Window(secondRoot) { Position = new Point(50, 0), Size = new Size(50, 50) };
+        var secondScene = new Window(secondRoot) { X = 50, Width = 50, Height = 50 };
         secondScene.Show();
         firstScene.Focus();
         firstScene.Content = firstRoot;

@@ -20,16 +20,28 @@ public partial class Window : ObservableObject
     public static readonly DirectProperty<Window, Window?> OwnerProperty =
         Property.RegisterDirect<Window, Window?>(nameof(Owner), static window => window.Owner);
 
-    /// <summary>Identifies the requested position in surface coordinates.</summary>
-    public static readonly DirectProperty<Window, Point?> PositionProperty =
-        Property.RegisterDirect<Window, Point?>(nameof(Position),
-            static window => window.Position, static (window, value) => window.Position = value,
+    /// <summary>Identifies the requested horizontal position on the surface.</summary>
+    public static readonly DirectProperty<Window, double?> XProperty =
+        Property.RegisterDirect<Window, double?>(nameof(X),
+            static window => window.X, static (window, value) => window.X = value,
             onChanged: static (window, _, _) => window.InvalidatePlacement());
 
-    /// <summary>Identifies the requested logical size.</summary>
-    public static readonly DirectProperty<Window, Size?> SizeProperty =
-        Property.RegisterDirect<Window, Size?>(nameof(Size),
-            static window => window.Size, static (window, value) => window.Size = value,
+    /// <summary>Identifies the requested vertical position on the surface.</summary>
+    public static readonly DirectProperty<Window, double?> YProperty =
+        Property.RegisterDirect<Window, double?>(nameof(Y),
+            static window => window.Y, static (window, value) => window.Y = value,
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the requested logical width.</summary>
+    public static readonly DirectProperty<Window, double?> WidthProperty =
+        Property.RegisterDirect<Window, double?>(nameof(Width),
+            static window => window.Width, static (window, value) => window.Width = value,
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the requested logical height.</summary>
+    public static readonly DirectProperty<Window, double?> HeightProperty =
+        Property.RegisterDirect<Window, double?>(nameof(Height),
+            static window => window.Height, static (window, value) => window.Height = value,
             onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the <see cref="FillSurface"/> property.</summary>
@@ -76,28 +88,36 @@ public partial class Window : ObservableObject
     /// <summary>Gets the surface assigned while the window is open.</summary>
     public Surface? Surface { get; private set; }
 
-    /// <summary>Gets or sets the desired surface position, or null for the origin or automatic popup placement.</summary>
-    public Point? Position
+    /// <summary>Gets or sets the horizontal surface coordinate, or null for zero or automatic horizontal popup placement.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is not finite.</exception>
+    public double? X
     {
         get;
-        set
-        {
-            VerifyPlacementChange();
-            SetField(PositionProperty, ref field, value);
-        }
+        set => SetCoordinate(XProperty, ref field, value);
     }
 
-    /// <summary>Gets or sets the desired logical size, or null to measure the window's content.</summary>
-    public Size? Size
+    /// <summary>Gets or sets the vertical surface coordinate, or null for zero or automatic vertical popup placement.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is not finite.</exception>
+    public double? Y
     {
         get;
-        set
-        {
-            VerifyPlacementChange();
-            if (value is { } size && (!double.IsFinite(size.Width) || !double.IsFinite(size.Height)))
-                throw new ArgumentOutOfRangeException(nameof(value), "Window dimensions must be finite.");
-            SetField(SizeProperty, ref field, value);
-        }
+        set => SetCoordinate(YProperty, ref field, value);
+    }
+
+    /// <summary>Gets or sets the desired logical width, or null to use the measured content width.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified width is negative or not finite.</exception>
+    public double? Width
+    {
+        get;
+        set => SetDimension(WidthProperty, ref field, value);
+    }
+
+    /// <summary>Gets or sets the desired logical height, or null to use the measured content height.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified height is negative or not finite.</exception>
+    public double? Height
+    {
+        get;
+        set => SetDimension(HeightProperty, ref field, value);
     }
 
     /// <summary>Gets or sets whether this window fills its entire presentation surface.</summary>
@@ -187,6 +207,22 @@ public partial class Window : ObservableObject
         if (Manager is null && Surface is not null)
             throw new InvalidOperationException("The window is controlled by its host.");
         return Manager;
+    }
+
+    private void SetCoordinate(DirectProperty<Window, double?> property, ref double? coordinate, double? value)
+    {
+        VerifyPlacementChange();
+        if (value is { } position && !double.IsFinite(position))
+            throw new ArgumentOutOfRangeException(nameof(value), "Window coordinates must be finite.");
+        SetField(property, ref coordinate, value);
+    }
+
+    private void SetDimension(DirectProperty<Window, double?> property, ref double? dimension, double? value)
+    {
+        VerifyPlacementChange();
+        if (value is { } length && (!double.IsFinite(length) || length < 0))
+            throw new ArgumentOutOfRangeException(nameof(value), "Window dimensions must be finite and non-negative.");
+        SetField(property, ref dimension, value);
     }
 
     private protected void VerifyPlacementChange()

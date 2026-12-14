@@ -65,11 +65,11 @@ public sealed class DialogTests
         ui.Open(menu);
         var button = new Button();
         var parent = new Panel { Children = { button } };
-        var owner = new Window(parent) { Size = new Size(50, 50) };
-        var sibling = new Window(new Panel()) { Position = new Point(50, 0), Size = new Size(50, 50) };
+        var owner = new Window(parent) { Width = 50, Height = 50 };
+        var sibling = new Window(new Panel()) { X = 50, Width = 50, Height = 50 };
         owner.Show(menu);
         sibling.Show(owner);
-        var dialog = new Window { Position = new Point(100, 0), Size = new Size(50, 50) };
+        var dialog = new Window { X = 100, Width = 50, Height = 50 };
         ui.UpdateFrame(new Size(200, 100), 0);
         var point = new Point(10, 10);
         var canceled = 0;
@@ -132,7 +132,7 @@ public sealed class DialogTests
     {
         var ui = new UIManager();
         var owner = new Window();
-        var pinned = new Window(new Button()) { Size = new Size(60, 40), TopMost = true };
+        var pinned = new Window(new Button()) { Width = 60, Height = 40, TopMost = true };
         var button = new Button { Width = 60, Height = 40 };
         var dialog = new Window(button);
         owner.Show();

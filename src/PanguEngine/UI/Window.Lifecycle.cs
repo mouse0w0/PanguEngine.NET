@@ -169,15 +169,20 @@ public partial class Window
         AssignBounds(bounds);
     }
 
-    private protected Size? RequestedLayoutSize =>
-        Size is { } size && UseLayoutRounding ? LayoutHelper.RoundLayoutSizeUp(size, Scale) : Size;
+    private protected Size GetRequestedLayoutSize(Size available)
+    {
+        return new Size(Round(Width) ?? available.Width, Round(Height) ?? available.Height);
 
-    private protected virtual Size? GetWindowConstraint(Size viewport) => RequestedLayoutSize ?? viewport;
+        double? Round(double? value) => value is { } length && UseLayoutRounding
+            ? LayoutHelper.RoundLayoutValueUp(length, Scale)
+            : value;
+    }
+
+    private protected virtual Size? GetWindowConstraint(Size viewport) => GetRequestedLayoutSize(viewport);
 
     internal virtual Rect PlaceWindow(Size desired, Size viewport)
     {
-        var position = Position ?? Point.Zero;
-        var bounds = new Rect(position.X, position.Y, Size ?? desired);
+        var bounds = new Rect(X ?? 0, Y ?? 0, Width ?? desired.Width, Height ?? desired.Height);
         return UseLayoutRounding ? LayoutHelper.RoundLayoutRect(bounds, Scale) : bounds;
     }
 

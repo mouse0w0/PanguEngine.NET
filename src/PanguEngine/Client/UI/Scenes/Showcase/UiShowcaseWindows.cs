@@ -59,9 +59,9 @@ internal sealed class UiShowcaseWindows
     internal void FitToSurface()
     {
         foreach (var window in OpenWindows)
-            Place(window, window.Position);
+            Place(window, window.X, window.Y);
         if (_dialog.IsOpen)
-            Place(_dialog, _dialog.Position);
+            Place(_dialog, _dialog.X, _dialog.Y);
     }
 
     private Button WindowButton(string id, string title, SolidColorBrush accent, string message, bool topMost = false)
@@ -79,15 +79,24 @@ internal sealed class UiShowcaseWindows
         });
     }
 
-    private void Place(Window window, Point? position = null)
+    private void Place(Window window, double? x = null, double? y = null)
     {
         var surface = _menu.Surface!.Bounds;
-        var size = new Size(Math.Min(304, surface.Width), Math.Min(window == _dialog ? 152 : 112, surface.Height));
-        var x = surface.Width - size.Width;
-        var y = surface.Height - size.Height;
-        var origin = position ?? (window is DemoWindow demo ? Cascade(demo, x, y) : new Point(x / 2, y / 2));
-        window.Size = size;
-        window.Position = new Point(Math.Clamp(origin.X, 0, x), Math.Clamp(origin.Y, 0, y));
+        var width = Math.Min(304, surface.Width);
+        var height = Math.Min(window == _dialog ? 152 : 112, surface.Height);
+        var maxX = surface.Width - width;
+        var maxY = surface.Height - height;
+        if (x is null || y is null)
+        {
+            var origin = window is DemoWindow demo ? Cascade(demo, maxX, maxY) : new Point(maxX / 2, maxY / 2);
+            x ??= origin.X;
+            y ??= origin.Y;
+        }
+
+        window.Width = width;
+        window.Height = height;
+        window.X = Math.Clamp(x.Value, 0, maxX);
+        window.Y = Math.Clamp(y.Value, 0, maxY);
     }
 
     private static Point Cascade(DemoWindow window, double maxX, double maxY)
@@ -148,8 +157,8 @@ internal sealed class UiShowcaseWindows
         grip.PointerMoved += (_, args) =>
         {
             if (grab is { } offset && window.OutputBounds is { } bounds)
-                Place(window, new Point(bounds.X / window.Scale + args.WindowPosition.X - offset.X,
-                    bounds.Y / window.Scale + args.WindowPosition.Y - offset.Y));
+                Place(window, bounds.X / window.Scale + args.WindowPosition.X - offset.X,
+                    bounds.Y / window.Scale + args.WindowPosition.Y - offset.Y);
         };
         grip.PointerReleased += (_, args) =>
         {
