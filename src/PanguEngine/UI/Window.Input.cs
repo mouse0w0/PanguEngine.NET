@@ -89,7 +89,7 @@ public partial class Window
 
     private bool RequestElementFocus(UIElement target) => IsFocused
         ? ChangeFocus(target)
-        : Manager!.TryFocusElement(this, target);
+        : UIToolkit.WindowManager.TryFocusElement(this, target);
 
     internal bool FocusElement(UIElement target) => AcceptsFocusedInput() && CanFocus(target) && ChangeFocus(target);
 
@@ -293,7 +293,8 @@ public partial class Window
                 return CompleteInput(handled);
 
             if (OutputBounds is { } bounds &&
-                !ReferenceEquals(Manager!.HitWindow(new Point(bounds.X + position.X, bounds.Y + position.Y)), this))
+                !ReferenceEquals(UIToolkit.WindowManager.HitWindow(
+                    new Point(bounds.X + position.X, bounds.Y + position.Y)), this))
                 return CompleteInput(handled);
 
             var currentPath = BuildHitPath(logicalPosition);
@@ -629,12 +630,12 @@ public partial class Window
             return [];
 
         VerifyTreeAccess();
-        if (OutputBounds is { } bounds && Manager is { } manager)
+        if (OutputBounds is { } bounds)
         {
             var x = windowPoint.X * Scale;
             var y = windowPoint.Y * Scale;
             if (x < 0 || x >= bounds.Width || y < 0 || y >= bounds.Height ||
-                !manager.ContainsOutputPoint(bounds.X + x, bounds.Y + y))
+                !UIToolkit.WindowManager.ContainsOutputPoint(bounds.X + x, bounds.Y + y))
                 return [];
         }
 
@@ -1089,7 +1090,7 @@ public partial class Window
 
     private void VerifyCanBeginInputRouting()
     {
-        if (!IsWindowActive() || Manager is null || WindowManager.IsBlocked(this))
+        if (!IsWindowActive() || !UIToolkit.WindowManager.IsRegistered(this) || WindowManager.IsBlocked(this))
         {
             throw new InvalidOperationException("The UI window is not active.");
         }

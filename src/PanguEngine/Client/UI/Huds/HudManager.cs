@@ -103,6 +103,9 @@ public sealed class HudManager
         internal override void VerifyCanRegister() =>
             throw new InvalidOperationException("The HUD lifetime is controlled by its client.");
 
+        internal override void VerifyCanClose() =>
+            throw new InvalidOperationException("The HUD lifetime is controlled by its client.");
+
         internal void Update(double? alpha)
         {
             BeginUpdate();

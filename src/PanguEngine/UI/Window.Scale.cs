@@ -42,7 +42,7 @@ public partial class Window
     {
         if (Surface is { } surface)
         {
-            if (Manager is not { IsDirect: true } || Owner is not null)
+            if (!UIToolkit.WindowManager.IsDirect || Owner is not null)
                 throw new InvalidOperationException("Set the scale on the shared UI surface.");
             surface.Scale = value;
             _scale = value;
@@ -73,7 +73,7 @@ public partial class Window
 
     private void AttachSurface(Surface surface)
     {
-        if (Manager is { IsDirect: true } && Owner is null && _hasExplicitScale)
+        if (UIToolkit.WindowManager.IsDirect && Owner is null && _hasExplicitScale)
             surface.Scale = _scale;
         var previousScale = Scale;
         Surface = surface;

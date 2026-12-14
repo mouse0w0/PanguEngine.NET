@@ -143,12 +143,13 @@ public partial class Window : ObservableObject
         get => _topMost;
         set
         {
-            if (this is Popup || ReferenceEquals(this, Manager?.BackgroundWindow))
+            var manager = Surface is null ? null : UIToolkit.WindowManager;
+            if (this is Popup || ReferenceEquals(this, manager?.BackgroundWindow))
                 throw new InvalidOperationException("The window has a fixed stacking order.");
             if (_topMost == value)
                 return;
 
-            if (GetAttachedManager() is { } manager)
+            if (manager is not null)
                 manager.SetTopMost(this, value);
             else
                 AssignTopMost(value);
@@ -165,9 +166,8 @@ public partial class Window : ObservableObject
     public bool IsVisible { get; internal set; }
 
     /// <summary>Gets whether the window has input focus.</summary>
-    public bool IsFocused => IsOpen && IsVisible && ReferenceEquals(Manager?.FocusedWindow, this);
+    public bool IsFocused => IsOpen && IsVisible && ReferenceEquals(UIToolkit.WindowManager.FocusedWindow, this);
 
-    internal WindowManager? Manager { get; private set; }
     internal DialogSession? ModalSession { get; private set; }
     internal bool WantsToBeVisible { get; private set; }
     internal Window? RequestedDialog { get; private set; }
@@ -176,37 +176,31 @@ public partial class Window : ObservableObject
     internal bool NeedsPlacement { get; private set; }
 
     /// <summary>Opens an independent window, restores a hidden window or activates a visible window.</summary>
-    public void Show() => (Manager ?? UIToolkit.WindowManager).Show(this);
+    public void Show() => UIToolkit.WindowManager.Show(this);
 
     /// <summary>Shows this window on its owner's surface. Ownership lasts until the window closes.</summary>
     /// <param name="owner">The window that owns this window.</param>
-    public void Show(Window owner) => GetOwnerManager(owner).Show(this, owner);
+    public void Show(Window owner) => UIToolkit.WindowManager.Show(this, owner);
 
     /// <summary>Shows this window modally and waits asynchronously for it to close.</summary>
     /// <param name="owner">The window whose input is blocked while this dialog is visible.</param>
-    public virtual Task ShowModal(Window owner) => GetOwnerManager(owner).ShowModal<object?>(this, owner);
-
-    private protected static WindowManager GetOwnerManager(Window owner)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        return owner.Manager ??
-               throw new InvalidOperationException("The owner must be registered with a window manager.");
-    }
+    public virtual Task ShowModal(Window owner) => UIToolkit.WindowManager.ShowModal<object?>(this, owner);
 
     /// <summary>Hides the window without closing it.</summary>
-    public void Hide() => GetAttachedManager()?.Hide(this);
+    public void Hide()
+    {
+        if (Surface is not null)
+            UIToolkit.WindowManager.Hide(this);
+    }
 
     /// <summary>Requests keyboard focus for the visible window.</summary>
-    public void Focus() => (Manager ?? UIToolkit.WindowManager).Focus(this);
+    public void Focus() => UIToolkit.WindowManager.Focus(this);
 
     /// <summary>Closes the window while retaining its content.</summary>
-    public void Close() => GetAttachedManager()?.Close(this);
-
-    private WindowManager? GetAttachedManager()
+    public void Close()
     {
-        if (Manager is null && Surface is not null)
-            throw new InvalidOperationException("The window is controlled by its host.");
-        return Manager;
+        if (Surface is not null)
+            UIToolkit.WindowManager.Close(this);
     }
 
     private void SetCoordinate(DirectProperty<Window, double?> property, ref double? coordinate, double? value)
@@ -227,7 +221,8 @@ public partial class Window : ObservableObject
 
     private protected void VerifyPlacementChange()
     {
-        Manager?.VerifyCanChange();
+        if (Surface is not null && UIToolkit.WindowManager.IsRegistered(this))
+            UIToolkit.WindowManager.VerifyCanChange();
         VerifyNotTransitioningOrUpdatingLayout();
     }
 

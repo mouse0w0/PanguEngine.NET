@@ -57,7 +57,6 @@ public sealed class HudManagerTests
             var hud = manager.Hud.Window;
             Assert.Same(hud, leaf.Window);
             Assert.Same(manager.Surface, hud.Surface);
-            Assert.Null(hud.Manager);
             Assert.False(leaf.Focus());
             Assert.Throws<InvalidOperationException>(() => hud.ProcessPointerMoved(new Point(5, 5)));
 

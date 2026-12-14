@@ -7,7 +7,7 @@ public class Dialog<TResult>(UIElement? content = null) : Window(content)
 {
     /// <summary>Shows the dialog and returns its result, or the default value if closed without a result.</summary>
     /// <param name="owner">The window whose input is blocked while this dialog is visible.</param>
-    public override Task<TResult> ShowModal(Window owner) => GetOwnerManager(owner).ShowModal<TResult>(this, owner);
+    public override Task<TResult> ShowModal(Window owner) => UIToolkit.WindowManager.ShowModal<TResult>(this, owner);
 
     /// <summary>Closes the current modal dialog with the specified result.</summary>
     /// <param name="result">The value returned to the caller.</param>
@@ -16,7 +16,7 @@ public class Dialog<TResult>(UIElement? content = null) : Window(content)
         if (ModalSession is not DialogSession<TResult> session)
             throw new InvalidOperationException("The window is not being shown as a dialog.");
 
-        Manager!.CloseDialog(this, session, result);
+        UIToolkit.WindowManager.CloseDialog(this, session, result);
     }
 }
 

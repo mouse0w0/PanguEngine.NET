@@ -69,6 +69,20 @@ public sealed partial class WindowManager
 
     internal bool Hosts(Surface surface) => ReferenceEquals(Surface, surface);
 
+    internal bool IsRegistered(Window window)
+    {
+        if (ReferenceEquals(BackgroundWindow, window))
+            return true;
+
+        foreach (var candidate in _windows)
+        {
+            if (ReferenceEquals(candidate, window))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Shows a window, preserving its owner if it is already open.</summary>
     public void Show(Window window)
     {
@@ -93,7 +107,7 @@ public sealed partial class WindowManager
             throw new InvalidOperationException("A popup can only own another popup.");
         if (window.IsOpen && dialog is not null)
             throw new InvalidOperationException("Close the window before starting another dialog.");
-        if (window.IsOpen && (!ReferenceEquals(window.Manager, this) || !ReferenceEquals(window.Owner, owner)))
+        if (window.IsOpen && (!IsRegistered(window) || !ReferenceEquals(window.Owner, owner)))
             throw new InvalidOperationException("Close the window before changing its owner or host.");
 
         if (window.IsOpen)
@@ -123,7 +137,7 @@ public sealed partial class WindowManager
 
     private void VerifyOwner(Window owner)
     {
-        if (!ReferenceEquals(owner.Manager, this) || !CanActivate(owner))
+        if (!IsRegistered(owner) || !CanActivate(owner))
             throw new InvalidOperationException("The owner must be a visible, unblocked window of this manager.");
     }
 
@@ -183,8 +197,6 @@ public sealed partial class WindowManager
         if (window.Surface is null)
             return;
         VerifyCanChange();
-        if (!ReferenceEquals(window.Manager, this))
-            throw new InvalidOperationException("The window is not registered with this manager.");
         if (ReferenceEquals(window, BackgroundWindow))
         {
             if (BackgroundCloseRequested is { } requestClose)
@@ -197,7 +209,12 @@ public sealed partial class WindowManager
         ChangeWindows(() => CloseWindow(window, restoreFocus: true));
     }
 
-    internal void SetTopMost(Window window, bool value) => ChangeWindows(() => window.AssignTopMost(value));
+    internal void SetTopMost(Window window, bool value)
+    {
+        if (!IsRegistered(window))
+            throw new InvalidOperationException("The window is not registered with this manager.");
+        ChangeWindows(() => window.AssignTopMost(value));
+    }
 
     /// <summary>Requests keyboard focus for a visible window and raises it within its layer.</summary>
     public void Focus(Window window)
@@ -229,7 +246,7 @@ public sealed partial class WindowManager
 
     private bool CanFocusWindow(Window window)
     {
-        if (!ReferenceEquals(window.Manager, this) || !CanActivate(window))
+        if (!IsRegistered(window) || !CanActivate(window))
             return false;
 
         for (var current = window; current is Popup popup; current = popup.Owner!)
@@ -245,7 +262,8 @@ public sealed partial class WindowManager
     public void OpenPopup(Popup popup, UIElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var owner = element.Window ?? throw new InvalidOperationException("The popup owner element must belong to a window.");
+        var owner = element.Window ??
+                    throw new InvalidOperationException("The popup owner element must belong to a window.");
         OpenPopupCore(popup, owner, element);
     }
 
@@ -308,7 +326,7 @@ public sealed partial class WindowManager
         InputWindow ??= window;
         try
         {
-            window.OpenCore(Surface!, this);
+            window.OpenCore(Surface!);
         }
         catch
         {
@@ -382,7 +400,7 @@ public sealed partial class WindowManager
         if (activate)
             InputWindow = window;
         var surface = owner?.Surface ?? Surface ?? new Surface();
-        window.OpenCore(surface, this, owner, dialog);
+        window.OpenCore(surface, owner, dialog);
         window.PointerCursorChanged += OnWindowPointerCursorChanged;
     }
 
@@ -642,7 +660,7 @@ public sealed partial class WindowManager
     {
         ArgumentNullException.ThrowIfNull(window);
         VerifyCanChange();
-        if (!ReferenceEquals(window.Manager, this) || window is Popup)
+        if (!IsRegistered(window) || window is Popup)
             throw new InvalidOperationException("The window is not a regular window of this manager.");
     }
 

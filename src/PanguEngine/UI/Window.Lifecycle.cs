@@ -66,10 +66,8 @@ public partial class Window
     {
     }
 
-    internal void OpenCore(Surface surface, WindowManager? manager = null, Window? owner = null,
-        DialogSession? dialog = null)
+    internal void OpenCore(Surface surface, Window? owner = null, DialogSession? dialog = null)
     {
-        Manager = manager;
         _isTransitioning = true;
         try
         {
@@ -139,7 +137,6 @@ public partial class Window
         Owner?._ownedWindows.Remove(this);
         Owner = null;
         ModalSession = null;
-        Manager = null;
         DetachSurface(Surface!);
         ResetOpenState();
     }
@@ -195,7 +192,7 @@ public partial class Window
             if (!IsWindowActive())
                 return null;
 
-            if (Manager is { IsDirect: true } && Owner is null)
+            if (UIToolkit.WindowManager.IsDirect && Owner is null)
                 Surface!.Resize(viewportSize);
 
             return UpdateLayout(viewportSize, usePlacement);
@@ -231,7 +228,7 @@ public partial class Window
             if (!IsWindowActive())
                 return Rect.Zero;
 
-            if (Manager is { IsDirect: true } && Owner is null)
+            if (UIToolkit.WindowManager.IsDirect && Owner is null)
                 AssignBounds(Surface!.Bounds);
 
             var scale = Scale;
@@ -266,7 +263,7 @@ public partial class Window
             if (!root.IsStyleSubtreeValid || !root.IsMeasureValid || !root.IsArrangeValid)
                 continue;
 
-            if (Manager is { IsDirect: true })
+            if (UIToolkit.WindowManager.IsDirect)
                 RefreshPointerAfterLayout();
             if (!IsWindowActive() || Content is null || ReferenceEquals(Content, root) && root.IsStyleSubtreeValid &&
                 root.IsMeasureValid && root.IsArrangeValid)
@@ -292,7 +289,7 @@ public partial class Window
             VerifyOwnerThreadCore();
     }
 
-    internal void VerifyCanClose()
+    internal virtual void VerifyCanClose()
     {
         VerifyOwnerThread();
         VerifyNotTransitioningOrUpdatingLayout();
@@ -374,7 +371,8 @@ public partial class Window
     {
         _windowFocus = null;
         NeedsPlacement = true;
-        Manager?.OnContentChanged(this);
+        if (Surface is not null)
+            UIToolkit.WindowManager.OnContentChanged(this);
         RaisePropertyChanged(ContentProperty, previous, current);
     }
 

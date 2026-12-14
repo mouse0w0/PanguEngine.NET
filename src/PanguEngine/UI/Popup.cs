@@ -100,7 +100,7 @@ public sealed class Popup : Window
     public void Show(UIElement element) => UIToolkit.WindowManager.OpenPopup(this, element);
 
     /// <summary>Shows the popup relative to the owner window without an associated element.</summary>
-    public new void Show(Window owner) => GetOwnerManager(owner).OpenPopup(this, owner);
+    public new void Show(Window owner) => UIToolkit.WindowManager.OpenPopup(this, owner);
 
     internal bool HasAvailableOwner => Owner is { IsVisible: true } owner &&
                                        (OwnerElement is not { } element || owner.IsInputStateCurrent(element));

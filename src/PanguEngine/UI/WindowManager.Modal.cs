@@ -6,6 +6,7 @@ public sealed partial class WindowManager
 
     internal Task<TResult> ShowModal<TResult>(Window window, Window owner)
     {
+        ArgumentNullException.ThrowIfNull(owner);
         var session = new DialogSession<TResult>();
         ShowCore(window, owner, session);
         return session.Task;
