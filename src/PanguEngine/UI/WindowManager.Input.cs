@@ -35,10 +35,10 @@ public sealed partial class WindowManager
         var window = GetPointerTarget(position, allowDrag: true, out var blocked);
         SelectHoverWindow(window);
         if (window is not { IsOpen: true } || !ReferenceEquals(_hoverWindow, window))
-            return blocked || ActivePopup is not null;
+            return blocked || HasAutoClosingPopup();
 
         var handled = window.ProcessPointerMoved(window.ToLocalOutput(position));
-        return handled || ConsumesUnhandledInput(window);
+        return handled || ConsumesUnhandledPointerInput(window);
     }
 
     internal bool ProcessPointerPressed(Point position, MouseButton button, KeyModifiers modifiers)
@@ -55,12 +55,23 @@ public sealed partial class WindowManager
             return true;
         }
 
-        if (ActivePopup is { } popup && window is null)
+        var content = window?.Content;
+        Popup? closing = null;
+        for (var popup = ActivePopup; popup is not null; popup = popup.Owner as Popup)
         {
-            if (popup.OutputBounds is not null)
-                Close(RootPopup!);
+            if (ReferenceEquals(window, popup) ||
+                ReferenceEquals(window, popup.Owner) && popup.HitsFocusedOwnerElement(position))
+                break;
+            if (popup.AutoClose)
+                closing = popup;
+        }
 
-            return true;
+        if (closing is not null)
+        {
+            Close(closing);
+
+            if (window is null)
+                return true;
         }
 
         if (window is null)
@@ -74,23 +85,15 @@ public sealed partial class WindowManager
             return true;
         }
 
-        var content = window.Content;
-        var switched = !ReferenceEquals(window, InputWindow);
+        var switched = window is not Popup && !ReferenceEquals(window, InputWindow);
         if (switched)
-        {
-            ChangeWindows(() =>
-            {
-                if (window is Popup && FindChildPopup(window) is { } child)
-                    CloseWindow(child, restoreFocus: false);
-                ActivateCore(window, restoreFocus: false);
-            });
-        }
+            ChangeWindows(() => ActivateCore(window, restoreFocus: false));
 
-        if (!ReferenceEquals(window, InputWindow) || !ReferenceEquals(window.Content, content))
+        if (!StillReceivesPress())
             return true;
 
         SelectHoverWindow(window);
-        if (!ReferenceEquals(window, InputWindow) || !ReferenceEquals(window.Content, content))
+        if (!StillReceivesPress())
             return true;
 
         _pressedWindows[GetButtonIndex(button)] = window;
@@ -100,7 +103,10 @@ public sealed partial class WindowManager
             window.RestoreWindowFocus();
         }
 
-        return handled || ConsumesUnhandledInput(window);
+        return handled || ConsumesUnhandledPointerInput(window);
+
+        bool StillReceivesPress() => ReferenceEquals(window.Content, content) &&
+                                     ReferenceEquals(HitWindow(position), window) && !IsBlocked(window);
     }
 
     internal bool ProcessPointerReleased(Point position, MouseButton button, KeyModifiers modifiers)
@@ -109,9 +115,6 @@ public sealed partial class WindowManager
         _pointerPosition = position;
         if (CloseUnavailablePopup())
             return true;
-
-        if (InputWindow is null)
-            return false;
 
         var index = GetButtonIndex(button);
         var window = _pressedWindows[index];
@@ -124,7 +127,7 @@ public sealed partial class WindowManager
 
         var handled = window?.ProcessPointerReleased(window.ToLocalOutput(position), button, modifiers) ?? false;
         RefreshPointer();
-        return handled || ConsumesUnhandledInput(window);
+        return handled || ConsumesUnhandledPointerInput(window);
     }
 
     internal bool ProcessPointerWheel(Point position, double deltaX, double deltaY, KeyModifiers modifiers)
@@ -134,7 +137,7 @@ public sealed partial class WindowManager
         if (CloseUnavailablePopup())
             return true;
 
-        var window = GetPointerTarget(position, allowDrag: false, out var blocked);
+        var window = GetPointerTarget(position, allowDrag: false, out var blocked, allowOutsidePopups: false);
         SelectHoverWindow(window);
         if (window is not { IsOpen: true } || !ReferenceEquals(_hoverWindow, window))
             return blocked || ActivePopup is not null;
@@ -216,36 +219,66 @@ public sealed partial class WindowManager
     }
 
     private bool ConsumesUnhandledInput(Window? window) =>
-        ActivePopup is not null || (window is not null && !ReferenceEquals(window, BackgroundWindow));
+        ActivePopup is not null || IsForegroundWindow(window);
 
-    private Window? GetPointerTarget(Point position, bool allowDrag, out bool blocked)
+    private bool ConsumesUnhandledPointerInput(Window? window) =>
+        IsForegroundWindow(window) || HasAutoClosingPopup();
+
+    private bool IsForegroundWindow(Window? window) => window is not null && !ReferenceEquals(window, BackgroundWindow);
+
+    private bool HasAutoClosingPopup()
     {
-        var target = (allowDrag ? GetDragWindow() : null) ?? HitWindow(position);
+        for (var popup = ActivePopup; popup is not null; popup = popup.Owner as Popup)
+        {
+            if (popup.AutoClose)
+                return true;
+        }
+
+        return false;
+    }
+
+    private Window? GetPointerTarget(Point position, bool allowDrag, out bool blocked, bool allowOutsidePopups = true)
+    {
+        var target = (allowDrag ? GetDragWindow() : null) ?? HitWindow(position, allowOutsidePopups);
         blocked = target is not null && IsBlocked(target);
         return blocked ? null : target;
     }
 
-    internal Window? HitWindow(Point position)
+    internal Window? HitWindow(Point position, bool allowOutsidePopups = true)
     {
         if (Surface is null || (Surface.OutputSize != Size.Zero && !ContainsOutputPoint(position.X, position.Y)))
         {
             return null;
         }
 
-        var popup = ActivePopup;
-        if (popup is { OutputBounds: null })
-            return null;
-
-        var backIndex = popup is null ? 0 : PopupStart;
+        var popupStart = PopupStart;
         var windows = StackingOrder;
-        for (var index = windows.Length - 1; index >= backIndex; index--)
+        if (HitLayer(popupStart, windows.Length) is { } popupHit)
+            return popupHit;
+
+        for (var popup = ActivePopup; popup is not null; popup = popup.Owner as Popup)
         {
-            var window = windows[index];
-            if (window.IsVisible && window.IsOpen && window.Contains(position))
-                return window;
+            if (popup.HitsFocusedOwnerElement(position))
+                return popup.Owner;
         }
 
-        return popup is null && BackgroundWindow is { } background && background.Contains(position) ? background : null;
+        if (ActivePopup is not null && (!allowOutsidePopups || HasAutoClosingPopup()))
+            return null;
+
+        return HitLayer(0, popupStart) ??
+               (BackgroundWindow is { } background && background.Contains(position) ? background : null);
+
+        Window? HitLayer(int start, int end)
+        {
+            for (var index = end - 1; index >= start; index--)
+            {
+                var window = windows[index];
+                if (window.IsVisible && window.IsOpen && window.Contains(position))
+                    return window;
+            }
+
+            return null;
+        }
     }
 
     internal bool ContainsOutputPoint(double x, double y) =>

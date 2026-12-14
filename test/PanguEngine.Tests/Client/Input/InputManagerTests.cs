@@ -293,6 +293,7 @@ public sealed class InputManagerTests
         Assert.True(editor.Focus());
         var popup = new Popup { Content = new Button() };
         ui.Windows.OpenPopup(popup, editor);
+        popup.Focus();
         var restored = false;
         editor.GotFocus += (_, _) => restored = true;
 

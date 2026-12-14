@@ -191,7 +191,7 @@ public abstract partial class UIElement
     public event EventHandler<FocusChangedEventArgs>? LostFocus;
 
     /// <summary>
-    /// Requests keyboard focus for this element.
+    /// Requests keyboard focus for this element, transferring it to the containing window if needed.
     /// </summary>
     /// <returns>Whether the focus request was accepted.</returns>
     /// <remarks>Notification callbacks may make the resolved target unavailable before this method returns.</remarks>

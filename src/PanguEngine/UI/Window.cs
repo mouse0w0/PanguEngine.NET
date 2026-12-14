@@ -24,19 +24,19 @@ public partial class Window : ObservableObject
     public static readonly DirectProperty<Window, Point?> PositionProperty =
         Property.RegisterDirect<Window, Point?>(nameof(Position),
             static window => window.Position, static (window, value) => window.Position = value,
-            onChanged: static (window, _, _) => window.NeedsPlacement = true);
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the requested logical size.</summary>
     public static readonly DirectProperty<Window, Size?> SizeProperty =
         Property.RegisterDirect<Window, Size?>(nameof(Size),
             static window => window.Size, static (window, value) => window.Size = value,
-            onChanged: static (window, _, _) => window.NeedsPlacement = true);
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the <see cref="FillSurface"/> property.</summary>
     public static readonly DirectProperty<Window, bool> FillSurfaceProperty =
         Property.RegisterDirect<Window, bool>(nameof(FillSurface),
             static window => window.FillSurface, static (window, value) => window.FillSurface = value,
-            onChanged: static (window, _, _) => window.NeedsPlacement = true);
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the read-only layout bounds.</summary>
     public static readonly DirectProperty<Window, Rect> BoundsProperty =
@@ -189,11 +189,13 @@ public partial class Window : ObservableObject
         return Manager;
     }
 
-    private void VerifyPlacementChange()
+    private protected void VerifyPlacementChange()
     {
         Manager?.VerifyCanChange();
         VerifyNotTransitioningOrUpdatingLayout();
     }
+
+    private protected void InvalidatePlacement() => NeedsPlacement = true;
 
     private void AssignBounds(Rect bounds)
     {

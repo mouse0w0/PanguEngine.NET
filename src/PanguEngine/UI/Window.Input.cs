@@ -76,7 +76,7 @@ public partial class Window
 
     internal bool TryFocus(UIElement node)
     {
-        if (!AcceptsFocusedInput())
+        if (!IsWindowActive())
             return false;
 
         VerifyOwnerThread();
@@ -84,7 +84,32 @@ public partial class Window
             return false;
 
         var target = node.GetFocusTarget();
-        return CanFocus(target) && ChangeFocus(target);
+        return CanFocus(target) && RequestElementFocus(target);
+    }
+
+    private bool RequestElementFocus(UIElement target) => IsFocused
+        ? ChangeFocus(target)
+        : Manager!.TryFocusElement(this, target);
+
+    internal bool FocusElement(UIElement target) => AcceptsFocusedInput() && CanFocus(target) && ChangeFocus(target);
+
+    private void FocusPointerTarget(HitPathEntry[] path)
+    {
+        for (var pathIndex = path.Length - 1; pathIndex >= 0; pathIndex--)
+        {
+            if (CanFocus(path[pathIndex].Node))
+            {
+                var targetNode = path[pathIndex].Node.GetFocusTarget();
+                if (CanFocus(targetNode))
+                {
+                    _ = RequestElementFocus(targetNode);
+                    return;
+                }
+            }
+        }
+
+        if (this is not Popup)
+            _ = ChangeFocus(null);
     }
 
     internal void RefreshPointerAfterLayout()
@@ -168,7 +193,7 @@ public partial class Window
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
 
-            if (!AcceptsFocusedInput())
+            if (!AcceptsPointerInput())
                 return CompleteInput(false);
 
             var path = _hoverPath.ToArray();
@@ -185,25 +210,12 @@ public partial class Window
                 ProjectPressedDifference(oldPressedControls, newPressedControls);
             }
 
-            if (!AcceptsFocusedInput())
+            if (!AcceptsPointerInput())
                 return CompleteInput(false);
 
-            UIElement? focusCandidate = null;
-            for (var pathIndex = path.Length - 1; pathIndex >= 0; pathIndex--)
-            {
-                if (CanFocus(path[pathIndex].Node))
-                {
-                    var targetNode = path[pathIndex].Node.GetFocusTarget();
-                    if (CanFocus(targetNode))
-                    {
-                        focusCandidate = targetNode;
-                        break;
-                    }
-                }
-            }
+            FocusPointerTarget(path);
 
-            _ = ChangeFocus(focusCandidate);
-            if (!AcceptsFocusedInput() || path.Length == 0)
+            if (!AcceptsPointerInput() || path.Length == 0)
                 return CompleteInput(false);
 
             var args = new PointerButtonEventArgs(
@@ -245,7 +257,7 @@ public partial class Window
             var logicalPosition = UpdatePointerPosition(position);
             UpdateHover(logicalPosition);
 
-            if (!AcceptsFocusedInput())
+            if (!AcceptsPointerInput())
                 return CompleteInput(false);
 
             var buttonIndex = GetButtonIndex(button);
@@ -258,7 +270,7 @@ public partial class Window
                 ClearPressedControls(pressedControls);
             }
 
-            if (target is null || !IsActive(target) || !IsFocused)
+            if (target is null || !IsActive(target) || !AcceptsPointerInput())
                 return CompleteInput(false);
 
             var path = BuildPathForNode(target, logicalPosition);
@@ -277,7 +289,7 @@ public partial class Window
                 static (node, eventArgs) => node.RaisePointerReleased(eventArgs));
             var handled = args.Handled;
 
-            if (!IsActive(target) || !IsFocused)
+            if (!IsActive(target) || !AcceptsPointerInput())
                 return CompleteInput(handled);
 
             if (OutputBounds is { } bounds &&
@@ -1047,6 +1059,9 @@ public partial class Window
         IsOpen && IsVisible && _isInteractionActive;
 
     private bool AcceptsFocusedInput() => IsWindowActive() && IsFocused;
+
+    private bool AcceptsPointerInput() => IsWindowActive() && !WindowManager.IsBlocked(this) &&
+        (this is Popup popup ? popup.HasAvailableOwner : IsFocused);
 
     private bool IsActive(UIElement node) =>
         IsWindowActive() && ReferenceEquals(node.Window, this);

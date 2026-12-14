@@ -19,6 +19,7 @@ internal sealed class UiShowcaseShell : Region
 
     private readonly Text _escapeHint;
     private readonly StackPanel _header;
+    private readonly UIElement _pageAction;
     private readonly TabView _pageTabs;
     private readonly Text _feedback;
     private readonly Text _warning;
@@ -29,8 +30,9 @@ internal sealed class UiShowcaseShell : Region
     private bool _isCompact;
     private bool _showWarning;
 
-    internal UiShowcaseShell()
+    internal UiShowcaseShell(UIElement pageAction)
     {
+        _pageAction = pageAction;
         Classes.Add("showcase-shell");
         ClipToBounds = true;
         Background = new SolidColorBrush(12, 14, 18);
@@ -65,6 +67,7 @@ internal sealed class UiShowcaseShell : Region
         _scaleRow.Children.Add(_restoreScale);
         _returnButton = new Button { Content = "返回主菜单", MinHeight = 36, StyleId = "showcase-return" };
         Children.Add(_header);
+        Children.Add(_pageAction);
         Children.Add(_pageTabs);
         Children.Add(_feedback);
         Children.Add(_warning);
@@ -136,7 +139,7 @@ internal sealed class UiShowcaseShell : Region
     protected override Size MeasureContent(Size availableSize)
     {
         var width = availableSize.Width;
-        foreach (var node in new UIElement[] { _header, _feedback, _warning, _scaleRow, _returnButton })
+        foreach (var node in new[] { _header, _pageAction, _feedback, _warning, _scaleRow, _returnButton })
             node.Measure(new Size(width, double.PositiveInfinity));
         var footerHeight = _isCompact
             ? _returnButton.DesiredSize.Height + Gap + _scaleRow.DesiredSize.Height
@@ -145,6 +148,8 @@ internal sealed class UiShowcaseShell : Region
         if (!_isCompact)
             informationHeight += _feedback.DesiredSize.Height + Gap;
         var reservedHeight = _header.DesiredSize.Height + footerHeight + informationHeight + Gap * 2;
+        if (_pageAction.Visibility == Visibility.Visible)
+            reservedHeight += _pageAction.DesiredSize.Height + Gap;
         var pageHeight = double.IsPositiveInfinity(availableSize.Height)
             ? double.PositiveInfinity
             : Math.Max(0, availableSize.Height - reservedHeight);
@@ -152,7 +157,7 @@ internal sealed class UiShowcaseShell : Region
         return new Size(
             double.IsFinite(width)
                 ? width
-                : Math.Max(_header.DesiredSize.Width,
+                : Math.Max(Math.Max(_header.DesiredSize.Width, _pageAction.DesiredSize.Width),
                     Math.Max(_pageTabs.DesiredSize.Width, _scaleRow.DesiredSize.Width)),
             double.IsFinite(availableSize.Height)
                 ? availableSize.Height
@@ -168,6 +173,25 @@ internal sealed class UiShowcaseShell : Region
         var bottom = top + contentBounds.Height;
         ArrangeNode(_header, left, top, width, _header.DesiredSize.Height);
         var middleTop = top + _header.DesiredSize.Height + Gap;
+        if (_pageAction.Visibility == Visibility.Visible)
+        {
+            var actionHeight = _pageAction.DesiredSize.Height;
+            if (_pageAction.VerticalAlignment == VerticalAlignment.Bottom)
+            {
+                ArrangeNode(_pageAction, left, bottom - actionHeight, width, actionHeight);
+                bottom -= actionHeight + Gap;
+            }
+            else
+            {
+                ArrangeNode(_pageAction, left, middleTop, width, actionHeight);
+                middleTop += actionHeight + Gap;
+            }
+        }
+        else
+        {
+            _pageAction.Arrange(Rect.Zero);
+        }
+
         double middleBottom;
         if (_isCompact)
         {

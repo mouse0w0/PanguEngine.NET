@@ -88,7 +88,7 @@ public sealed partial class WindowManager
     {
         VerifyCanChange();
         if (window is Popup)
-            throw new InvalidOperationException("Open a popup with an anchor using Popup.Show or OpenPopup.");
+            throw new InvalidOperationException("Open a popup using Popup.Show or OpenPopup.");
         if (owner is Popup)
             throw new InvalidOperationException("A popup can only own another popup.");
         if (window.IsOpen && dialog is not null)
@@ -210,6 +210,23 @@ public sealed partial class WindowManager
         ChangeWindows(() => ActivateCore(window, restoreFocus: true));
     }
 
+    internal bool TryFocusElement(Window window, UIElement target)
+    {
+        if (!_hostFocused || !CanChangeWindows || !CanFocusWindow(window))
+            return false;
+
+        var previous = InputWindow;
+        var focused = false;
+        ChangeWindows(() =>
+        {
+            ActivateCore(window, restoreFocus: false);
+            focused = CanFocusWindow(window) && window.FocusElement(target);
+            if (!focused)
+                SelectWindow(previous, restoreFocus: true);
+        }, refreshPointer: false);
+        return focused;
+    }
+
     private bool CanFocusWindow(Window window)
     {
         if (!ReferenceEquals(window.Manager, this) || !CanActivate(window))
@@ -217,52 +234,42 @@ public sealed partial class WindowManager
 
         for (var current = window; current is Popup popup; current = popup.Owner!)
         {
-            if (!popup.HasAvailableAnchor)
+            if (!popup.HasAvailableOwner)
                 return false;
         }
 
         return RootPopup is not { } root || window is Popup || ReferenceEquals(root.Owner, window);
     }
 
-    /// <summary>Opens a popup owned by the anchor's window, which may itself be a popup.</summary>
-    public void OpenPopup(Popup popup, UIElement anchor, UIElement? initialFocus = null) =>
-        OpenPopupCore(popup, anchor, null, initialFocus);
+    /// <summary>Opens a popup with the given owner element without taking keyboard focus.</summary>
+    public void OpenPopup(Popup popup, UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        var owner = element.Window ?? throw new InvalidOperationException("The popup owner element must belong to a window.");
+        OpenPopupCore(popup, owner, element);
+    }
 
-    /// <summary>Opens a popup at a fixed point in the anchor window's logical coordinates.</summary>
-    public void OpenPopup(Popup popup, UIElement anchor, Point position, UIElement? initialFocus = null) =>
-        OpenPopupCore(popup, anchor, position, initialFocus);
+    /// <summary>Opens a popup relative to the owner window without taking keyboard focus.</summary>
+    public void OpenPopup(Popup popup, Window owner) => OpenPopupCore(popup, owner, null);
 
-    private void OpenPopupCore(Popup popup, UIElement anchor, Point? position, UIElement? initialFocus)
+    private void OpenPopupCore(Popup popup, Window owner, UIElement? ownerElement)
     {
         ArgumentNullException.ThrowIfNull(popup);
-        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(owner);
         VerifyCanChange();
-        var owner = anchor.Window ?? throw new InvalidOperationException("The popup anchor must belong to a window.");
         VerifyTargets();
         ChangeWindows(() =>
         {
             var previous = owner is Popup ? FindChildPopup(owner) : RootPopup;
-            var previousTarget = previous?.Owner ?? InputWindow;
             if (previous is not null)
-                CloseWindow(previous, restoreFocus: false);
-
-            SelectWindow(null);
-            try
             {
+                CloseWindow(previous, restoreFocus: true);
                 VerifyTargets();
             }
-            catch
-            {
-                SelectWindow(previousTarget, restoreFocus: true);
-                throw;
-            }
 
-            popup.Anchor = anchor;
-            popup.AnchorPosition = position;
+            popup.OwnerElement = ownerElement;
             popup.SetHostedRounding(owner.UseLayoutRounding);
-            RegisterWindow(popup, owner, activate: true);
-            if (_hostFocused && initialFocus is not null)
-                popup.TryFocus(initialFocus);
+            RegisterWindow(popup, owner, activate: false);
         });
         return;
 
@@ -270,11 +277,8 @@ public sealed partial class WindowManager
         {
             popup.VerifyCanRegister();
             VerifyOwner(owner);
-            if (!owner.IsInputStateCurrent(anchor))
-                throw new InvalidOperationException("The popup anchor must be available in the owner window.");
-
-            if (initialFocus is not null && !ReferenceEquals(initialFocus.Window, popup))
-                throw new InvalidOperationException("The initial focus must belong to the popup.");
+            if (ownerElement is not null && !owner.IsInputStateCurrent(ownerElement))
+                throw new InvalidOperationException("The popup owner element must be available in the owner window.");
         }
     }
 
@@ -328,7 +332,7 @@ public sealed partial class WindowManager
 
     internal void OnContentChanged(Window window)
     {
-        if (FindChildPopup(window) is { } popup)
+        if (FindChildPopup(window) is { OwnerElement: not null } popup)
             Close(popup);
     }
 
@@ -599,7 +603,7 @@ public sealed partial class WindowManager
         for (var index = PopupStart; index < _windows.Count; index++)
         {
             var popup = (Popup)_windows[index];
-            if (popup.HasAvailableAnchor)
+            if (popup.HasAvailableOwner)
                 continue;
 
             ChangeWindows(() => CloseWindow(popup, restoreFocus: true));
@@ -642,11 +646,13 @@ public sealed partial class WindowManager
             throw new InvalidOperationException("The window is not a regular window of this manager.");
     }
 
+    internal bool CanChangeWindows => !_changingWindows && !_preparingLayout && !_drawing;
+
     internal void VerifyCanChange()
     {
         ObjectDisposedException.ThrowIf(_destroyed, this);
         UIToolkit.VerifyAccess();
-        if (_changingWindows || _preparingLayout || _drawing)
+        if (!CanChangeWindows)
             throw new InvalidOperationException("The UI window manager is performing another window operation.");
     }
 }

@@ -6,15 +6,11 @@ using PanguEngine.Windowing;
 
 namespace PanguEngine.Client.UI.Scenes.Showcase;
 
-/// <summary>Demonstrates draggable windows, topmost stacking, a modal dialog and nested popups.</summary>
+/// <summary>Demonstrates draggable windows, topmost stacking and a modal dialog.</summary>
 internal sealed class UiShowcaseWindows
 {
-    private static readonly SolidColorBrush InactiveChrome = new(56, 68, 88);
-    private static readonly SolidColorBrush FocusedBorder = new(139, 202, 255);
-
     private readonly UIShowcaseMenu _menu;
     private readonly Dialog<bool> _dialog = new();
-    private readonly Popup _popup = new();
 
     private sealed class DemoWindow(int number) : Window
     {
@@ -47,31 +43,14 @@ internal sealed class UiShowcaseWindows
                 menu.Shell.SetFeedback(confirmed ? "模态窗口：已确定" : "模态窗口：已取消");
         });
 
-        var first = Option("showcase-popup-first", "选项一");
-        var third = Option("showcase-popup-third", "选项三");
-        var submenu = new Popup();
-        SetFrame(submenu, UiShowcaseWidgets.Preview(third, Option("showcase-popup-fourth", "选项四")));
-        var more = new Button { StyleId = "showcase-popup-more", Content = "更多选项  ›" };
-        more.Click += (_, _) => submenu.Show(more, third);
-        SetFrame(_popup, UiShowcaseWidgets.Preview(first, Option("showcase-popup-second", "选项二"), more));
-        var openPopup = new Button { StyleId = "showcase-windows-popup", Content = "打开弹出窗口" };
-        openPopup.Click += (_, _) => _popup.Show(openPopup, first);
-
-        Example = new UiShowcaseExample("窗口与弹窗", "重复点击可打开多个普通窗口和置顶窗口。拖动标题栏比较层级，按 Esc 逐层关闭弹出菜单。",
-            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { open, topMost, modal, openPopup } });
-
-        Button Option(string id, string label) => UiShowcaseWidgets.ActionButton(id, label, () =>
-        {
-            _popup.Close();
-            menu.Shell.SetFeedback($"弹出窗口：已选择{label}");
-        });
+        Example = new UiShowcaseExample("窗口", "可重复打开普通窗口和置顶窗口。拖动标题栏比较层级，打开模态窗口后尝试操作背景。",
+            new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { open, topMost, modal } });
     }
 
     internal UiShowcaseExample Example { get; }
 
     internal void Close()
     {
-        _popup.Close();
         _dialog.Close();
         foreach (var window in OpenWindows.ToArray())
             window.Close();
@@ -142,23 +121,15 @@ internal sealed class UiShowcaseWindows
             Children = { close, CreateDragHandle(window, title) }
         };
         header.Bind(Region.BackgroundProperty, window, Window.IsFocusedProperty,
-            focused => focused ? accent : InactiveChrome);
+            focused => focused ? accent : UiShowcaseWidgets.InactiveWindowChrome);
         DockPanel.SetDock(header, Dock.Top);
         var body = UiShowcaseWidgets.Column(content);
         body.Padding = new Thickness(12);
-        SetFrame(window, new DockPanel
+        UiShowcaseWidgets.SetWindowFrame(_menu, window, new DockPanel
         {
             Background = new SolidColorBrush(26, 32, 43), BorderThickness = new Thickness(borderWidth),
             CornerRadius = new CornerRadius(frameRadius), ClipToBounds = true, Children = { header, body }
         });
-    }
-
-    private void SetFrame(Window window, Region frame)
-    {
-        frame.Bind(Region.BorderBrushProperty, window, Window.IsFocusedProperty,
-            static focused => focused ? FocusedBorder : InactiveChrome);
-        window.SetStyleSheets(_menu.StyleSheets);
-        window.Content = frame;
     }
 
     private Panel CreateDragHandle(Window window, string title)

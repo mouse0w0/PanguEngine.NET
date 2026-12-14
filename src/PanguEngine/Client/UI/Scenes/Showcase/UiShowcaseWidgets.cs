@@ -1,11 +1,15 @@
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
+using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Client.UI.Scenes.Showcase;
 
 internal static class UiShowcaseWidgets
 {
+    internal static readonly SolidColorBrush InactiveWindowChrome = new(56, 68, 88);
+    private static readonly SolidColorBrush FocusedWindowBorder = new(139, 202, 255);
+
     internal static Text Label(string text, string? id = null) =>
         new() { Content = text, StyleId = id, Wrapping = TextWrapping.Wrap };
 
@@ -41,6 +45,14 @@ internal static class UiShowcaseWidgets
         preview.Classes.Add("showcase-preview");
         preview.Padding = new Thickness(12);
         return preview;
+    }
+
+    internal static void SetWindowFrame(UIShowcaseMenu menu, Window window, Region frame)
+    {
+        frame.Bind(Region.BorderBrushProperty, window, Window.IsFocusedProperty,
+            static focused => focused ? FocusedWindowBorder : InactiveWindowChrome);
+        window.SetStyleSheets(menu.StyleSheets);
+        window.Content = frame;
     }
 
     internal static StackPanel ExampleCard(UiShowcaseExample example)

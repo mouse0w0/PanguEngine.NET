@@ -20,11 +20,13 @@ internal sealed class UIShowcaseMenu : GameMenu
     {
         _returnToMainMenu = returnToMainMenu;
 
-        _shell = new UiShowcaseShell();
         SetStyleSheets([sheet, overrides]);
         _windows = new UiShowcaseWindows(this);
+        var popups = new UiShowcasePopups(this, Report);
+        _shell = new UiShowcaseShell(popups.PlacementTrigger);
         _shell.SetPages([
             _windows.Example,
+            popups.Example,
             .. UiShowcaseControls.CreateExamples(Report),
             new UiShowcaseExample("圆角", "比较圆角背景、边框、形状和内容裁剪；顶部可切换缩放。",
                 UiShowcaseWidgets.Examples(UiShowcaseRoundedRectangles.CreateExamples(Report))),
@@ -36,10 +38,15 @@ internal sealed class UIShowcaseMenu : GameMenu
         ]);
 
         var windowsTab = _shell.PageTabs.Items[0];
+        var popupsTab = _shell.PageTabs.Items[1];
         _shell.PageTabs.SelectionChanged += (_, args) =>
         {
             if (ReferenceEquals(args.OldItem, windowsTab))
                 _windows.Close();
+            if (ReferenceEquals(args.OldItem, popupsTab))
+                popups.Close();
+            popups.PlacementTrigger.Visibility = ReferenceEquals(args.NewItem, popupsTab)
+                ? Visibility.Visible : Visibility.Collapsed;
         };
         _shell.ReturnButton.Click += (_, _) => Return();
         _shell.ScaleEditor.Subscribe(NumericUpDown<double>.ValueProperty, (_, args) =>
