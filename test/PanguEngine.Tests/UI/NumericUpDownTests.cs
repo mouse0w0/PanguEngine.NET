@@ -432,11 +432,11 @@ public sealed class NumericUpDownTests
                 return;
             transferred = true;
             otherRoot.Children.Add(scene.Node);
-            otherScene.Activate();
+            otherScene.Focus();
             Assert.True(scene.Node.Focus());
         });
         otherScene.Show();
-        scene.Menu.Activate();
+        scene.Menu.Focus();
         try
         {
             Assert.True(scene.Node.Focus());

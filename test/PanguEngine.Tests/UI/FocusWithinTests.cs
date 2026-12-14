@@ -543,7 +543,7 @@ public sealed class FocusWithinTests
                 return;
             transferred = true;
             otherRoot.Children.Add(group);
-            otherScene.Activate();
+            otherScene.Focus();
             Assert.True(child.Focus());
         });
         otherScene.Show();
@@ -591,7 +591,7 @@ public sealed class FocusWithinTests
                 return;
             transferred = true;
             otherRoot.Children.Add(group);
-            otherScene.Activate();
+            otherScene.Focus();
             Assert.True(child.Focus());
         });
         otherScene.Show();

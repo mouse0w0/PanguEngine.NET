@@ -1598,7 +1598,7 @@ public sealed class InputRoutingTests
         var newRoot = new Canvas();
         var newScene = new Window(newRoot) { Position = new Point(50, 0), Size = new Size(50, 50) };
         newScene.Show();
-        oldScene.Activate();
+        oldScene.Focus();
         oldManager.UpdateFrame(new Size(100, 100), 0);
         var events = new List<string>();
         leaf.LostFocus += (_, _) => events.Add("lost");

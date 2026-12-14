@@ -555,7 +555,7 @@ public sealed class ControlTests
         var secondRoot = new Canvas();
         var secondScene = new Window(secondRoot) { Position = new Point(50, 0), Size = new Size(50, 50) };
         secondScene.Show();
-        firstScene.Activate();
+        firstScene.Focus();
         firstScene.Content = firstRoot;
         firstManager.UpdateFrame(new Size(100, 100), 0);
         firstManager.Windows.ProcessPointerMoved(new Point(5, 5));

@@ -359,7 +359,7 @@ public sealed class UIManagerTests
             windows.SetBackgroundWindow(background);
             child.Show(background);
             tool.Show();
-            background.Activate();
+            background.Focus();
             windows.PrepareFrame();
             Assert.Equal(bounds, background.Bounds);
             Assert.Same(background, windows.FocusedWindow);
@@ -372,7 +372,7 @@ public sealed class UIManagerTests
             windows.ProcessPointerPressed(outside, MouseButton.Left, KeyModifiers.None);
             windows.ProcessPointerReleased(outside, MouseButton.Left, KeyModifiers.None);
             Assert.Null(windows.FocusedWindow);
-            tool.Activate();
+            tool.Focus();
 
             windows.SetBackgroundWindow(new Window());
             Assert.False(background.IsOpen);
@@ -470,13 +470,13 @@ public sealed class UIManagerTests
         ui.Windows.Show(other);
         Assert.Throws<InvalidOperationException>(() => child.Show(other));
         Assert.Same(owner, child.Owner);
-        owner.Activate();
+        owner.Focus();
         ui.UpdateFrame(new Size(100, 100), 0);
         ui.Windows.ProcessPointerPressed(new Point(30, 30), MouseButton.Left, KeyModifiers.None);
         ui.Windows.ProcessPointerReleased(new Point(30, 30), MouseButton.Left, KeyModifiers.None);
         Assert.Same(child, ui.Windows.FocusedWindow);
-        other.Activate();
-        child.Activate();
+        other.Focus();
+        child.Focus();
         child.Close();
         Assert.Same(owner, ui.Windows.FocusedWindow);
         child.Show(other);
@@ -510,7 +510,7 @@ public sealed class UIManagerTests
         Assert.True(pin.IsHovered);
         Assert.False(editor.IsHovered);
         Assert.True(editor.IsFocused);
-        active.Activate();
+        active.Focus();
         ui.AppendDrawCommands(new DrawCommandList());
         Assert.Equal(["editor", "pin"], draws);
 
@@ -542,16 +542,16 @@ public sealed class UIManagerTests
         temporary.Show();
         temporary.Close();
         Assert.Same(peer, ui.Windows.FocusedWindow);
-        regular.Activate();
+        regular.Focus();
         ClickAndExpect(peer);
-        owner.Activate();
-        regular.Activate();
+        owner.Focus();
+        regular.Focus();
         ClickAndExpect(child);
         Assert.False(child.TopMost);
 
         child.TopMost = true;
         owner.TopMost = false;
-        regular.Activate();
+        regular.Focus();
         regular.Close();
         Assert.Same(child, ui.Windows.FocusedWindow);
         child.TopMost = false;

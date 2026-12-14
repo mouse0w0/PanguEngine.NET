@@ -108,14 +108,17 @@ public sealed class DialogTests
 
         Assert.Equal(0, events);
         Assert.False(button.Focus());
-        Assert.Throws<InvalidOperationException>(owner.Activate);
-        Assert.Throws<InvalidOperationException>(sibling.Activate);
+        Assert.Throws<InvalidOperationException>(owner.Focus);
+        Assert.Throws<InvalidOperationException>(sibling.Focus);
         Assert.Throws<InvalidOperationException>(() => ui.Windows.OpenPopup(new Popup(), button));
         Assert.Same(dialog, ui.Windows.FocusedWindow);
 
         ui.Windows.ProcessPointerPressed(new Point(180, 10), MouseButton.Left, KeyModifiers.None);
         Assert.Same(menu, ui.Windows.FocusedWindow);
         Assert.Equal(1, events);
+        dialog.Focus();
+        Assert.Same(dialog, ui.Windows.FocusedWindow);
+        menu.Focus();
         dialog.Close();
         Assert.True(wait.IsCompletedSuccessfully);
         Assert.Same(menu, ui.Windows.FocusedWindow);
@@ -251,7 +254,7 @@ public sealed class DialogTests
         owner.Hide();
         owner.Show();
         Assert.Same(inner, ui.Windows.FocusedWindow);
-        Assert.Throws<InvalidOperationException>(outer.Activate);
+        Assert.Throws<InvalidOperationException>(outer.Focus);
         Assert.False(first.IsCompleted);
         Assert.False(second.IsCompleted);
         owner.Close();

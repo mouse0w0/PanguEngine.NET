@@ -177,7 +177,7 @@ public partial class Window : ObservableObject
     public void Hide() => GetAttachedManager()?.Hide(this);
 
     /// <summary>Requests keyboard focus for the visible window.</summary>
-    public void Activate() => (Manager ?? UIToolkit.WindowManager).Activate(this);
+    public void Focus() => (Manager ?? UIToolkit.WindowManager).Focus(this);
 
     /// <summary>Closes the window while retaining its content.</summary>
     public void Close() => GetAttachedManager()?.Close(this);

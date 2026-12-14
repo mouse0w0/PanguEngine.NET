@@ -86,7 +86,7 @@ public sealed class HudManagerTests
         Assert.Throws<InvalidOperationException>(() => ui.Windows.Close(hud));
         Assert.Throws<InvalidOperationException>(hud.Hide);
         Assert.Throws<InvalidOperationException>(hud.Close);
-        Assert.Throws<InvalidOperationException>(hud.Activate);
+        Assert.Throws<InvalidOperationException>(hud.Focus);
         Assert.Throws<InvalidOperationException>(() => hud.TopMost = true);
         Assert.Throws<InvalidOperationException>(() => new Window().Show(hud));
         Assert.Throws<InvalidOperationException>(() => ui.Windows.SetBackgroundWindow(hud));

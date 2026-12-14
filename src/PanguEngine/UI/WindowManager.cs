@@ -199,14 +199,29 @@ public sealed partial class WindowManager
 
     internal void SetTopMost(Window window, bool value) => ChangeWindows(() => window.AssignTopMost(value));
 
-    /// <summary>Activates a visible window and raises it within its layer.</summary>
-    public void Activate(Window window)
+    /// <summary>Requests keyboard focus for a visible window and raises it within its layer.</summary>
+    public void Focus(Window window)
     {
-        VerifyRegularWindow(window);
-        if (ActivePopup is not null || !CanActivate(window))
-            throw new InvalidOperationException("The UI window cannot be activated.");
+        ArgumentNullException.ThrowIfNull(window);
+        VerifyCanChange();
+        if (!CanFocusWindow(window))
+            throw new InvalidOperationException("The UI window cannot receive focus.");
 
         ChangeWindows(() => ActivateCore(window, restoreFocus: true));
+    }
+
+    private bool CanFocusWindow(Window window)
+    {
+        if (!ReferenceEquals(window.Manager, this) || !CanActivate(window))
+            return false;
+
+        for (var current = window; current is Popup popup; current = popup.Owner!)
+        {
+            if (!popup.HasAvailableAnchor)
+                return false;
+        }
+
+        return RootPopup is not { } root || window is Popup || ReferenceEquals(root.Owner, window);
     }
 
     /// <summary>Opens a popup owned by the anchor's window, which may itself be a popup.</summary>
