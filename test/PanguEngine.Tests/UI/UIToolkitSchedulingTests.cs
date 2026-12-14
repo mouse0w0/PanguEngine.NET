@@ -103,7 +103,7 @@ public sealed class UIToolkitSchedulingTests
         Assert.NotEqual(30, root.Width);
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         scene.PrepareFrame(new Size(100, 100));
-        Assert.Equal(30, root.LayoutBounds.Width);
+        Assert.Equal(30, root.Bounds.Width);
         scene.Close();
     }
 

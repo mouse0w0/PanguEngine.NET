@@ -46,9 +46,9 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 200, 300));
 
-        Assert.Equal(new Rect(11, 22, 156, 10), first.LayoutBounds);
-        Assert.Equal(new Rect(15, 49, 148, 15), hidden.LayoutBounds);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(new Rect(11, 22, 156, 10), first.Bounds);
+        Assert.Equal(new Rect(15, 49, 148, 15), hidden.Bounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
         Assert.True(collapsed.IsArrangeValid);
         Assert.Equal(0, collapsed.ArrangeCount);
     }
@@ -82,8 +82,8 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 80));
 
-        Assert.Equal(new Rect(1, 2, 10, 74), first.LayoutBounds);
-        Assert.Equal(new Rect(24, 6, 15, 66), second.LayoutBounds);
+        Assert.Equal(new Rect(1, 2, 10, 74), first.Bounds);
+        Assert.Equal(new Rect(24, 6, 15, 66), second.Bounds);
     }
 
     [Fact]
@@ -150,8 +150,8 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(new Rect(78, 2, 20, 10), explicitChild.LayoutBounds);
-        Assert.Equal(new Rect(35, 14, 30, 10), constrainedChild.LayoutBounds);
+        Assert.Equal(new Rect(78, 2, 20, 10), explicitChild.Bounds);
+        Assert.Equal(new Rect(35, 14, 30, 10), constrainedChild.Bounds);
     }
 
     [Fact]
@@ -320,10 +320,10 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(new Rect(0, 0, 100, 12), first.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 12), first.Bounds);
         Assert.Equal(new Size(100, 12), first.LastArrangeSize);
-        Assert.Equal(12.8, second.LayoutBounds.Y, 10);
-        var verticalGap = second.LayoutBounds.Y - (first.LayoutBounds.Y + first.LayoutBounds.Height);
+        Assert.Equal(12.8, second.Bounds.Y, 10);
+        var verticalGap = second.Bounds.Y - (first.Bounds.Y + first.Bounds.Height);
         Assert.Equal(0.8, verticalGap, 10);
         Assert.Equal(1, verticalGap * 1.25, 10);
         Assert.Equal(first.DesiredSize.Height, first.LastArrangeSize.Height, 10);
@@ -348,9 +348,9 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(new Rect(0, 0, 12, 100), first.LayoutBounds);
-        Assert.Equal(12.8, second.LayoutBounds.X, 10);
-        var horizontalGap = second.LayoutBounds.X - (first.LayoutBounds.X + first.LayoutBounds.Width);
+        Assert.Equal(new Rect(0, 0, 12, 100), first.Bounds);
+        Assert.Equal(12.8, second.Bounds.X, 10);
+        var horizontalGap = second.Bounds.X - (first.Bounds.X + first.Bounds.Width);
         Assert.Equal(0.8, horizontalGap, 10);
         Assert.Equal(1, horizontalGap * 1.25, 10);
         Assert.Equal(first.DesiredSize.Width, first.LastArrangeSize.Width, 10);
@@ -373,7 +373,7 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        var gap = second.LayoutBounds.Y - (first.LayoutBounds.Y + first.LayoutBounds.Height);
+        var gap = second.Bounds.Y - (first.Bounds.Y + first.Bounds.Height);
         Assert.Equal(0.6, gap, 10);
         Assert.Equal(0.75, gap * 1.25, 10);
 
@@ -381,7 +381,7 @@ public sealed class StackPanelTests
         panel.Measure(new Size(100, 100));
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        gap = second.LayoutBounds.Y - (first.LayoutBounds.Y + first.LayoutBounds.Height);
+        gap = second.Bounds.Y - (first.Bounds.Y + first.Bounds.Height);
         Assert.Equal(0.8, gap, 10);
     }
 
@@ -409,9 +409,9 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
         Assert.Equal(0, collapsed.ArrangeCount);
-        var gap = last.LayoutBounds.Y - (first.LayoutBounds.Y + first.LayoutBounds.Height);
+        var gap = last.Bounds.Y - (first.Bounds.Y + first.Bounds.Height);
         Assert.Equal(0.8, gap, 10);
         Assert.Equal(1, gap * 1.25, 10);
     }
@@ -444,8 +444,8 @@ public sealed class StackPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        var firstGap = second.LayoutBounds.X - (first.LayoutBounds.X + first.LayoutBounds.Width);
-        var secondGap = third.LayoutBounds.X - (second.LayoutBounds.X + second.LayoutBounds.Width);
+        var firstGap = second.Bounds.X - (first.Bounds.X + first.Bounds.Width);
+        var secondGap = third.Bounds.X - (second.Bounds.X + second.Bounds.Width);
         Assert.Equal(0.8, firstGap, 10);
         Assert.Equal(0.8, secondGap, 10);
         Assert.Equal(1, firstGap * 1.25, 10);

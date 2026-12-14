@@ -48,9 +48,9 @@ public sealed class ItemView : UIElement
     {
         if (_entry is null)
             return;
-        var size = Math.Min(LayoutBounds.Width, LayoutBounds.Height);
-        var bounds = new Rect((LayoutBounds.Width - size) / 2, (LayoutBounds.Height - size) / 2, size, size);
-        using (context.PushClip(new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height)))
+        var size = Math.Min(Bounds.Width, Bounds.Height);
+        var bounds = new Rect((Bounds.Width - size) / 2, (Bounds.Height - size) / 2, size, size);
+        using (context.PushClip(new Rect(0, 0, Bounds.Width, Bounds.Height)))
             context.DrawTexture(bounds, _entry, ImageSamplingMode.Nearest);
     }
 

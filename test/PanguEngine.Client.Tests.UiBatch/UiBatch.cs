@@ -461,9 +461,9 @@ internal sealed class UiBatchScene : IClientTestScene
 
         protected override void DrawCore(DrawingContext context)
         {
-            var layoutScale = Math.Min(LayoutBounds.Width / DesignWidth, LayoutBounds.Height / DesignHeight);
-            var offsetX = (LayoutBounds.Width - DesignWidth * layoutScale) / 2;
-            var offsetY = (LayoutBounds.Height - DesignHeight * layoutScale) / 2;
+            var layoutScale = Math.Min(Bounds.Width / DesignWidth, Bounds.Height / DesignHeight);
+            var offsetX = (Bounds.Width - DesignWidth * layoutScale) / 2;
+            var offsetY = (Bounds.Height - DesignHeight * layoutScale) / 2;
 
             using (context.PushClip(Scale(new Rect(40, 40, 300, 180), layoutScale, offsetX, offsetY)))
             {
@@ -536,7 +536,7 @@ internal sealed class UiBatchScene : IClientTestScene
         {
             protected override void DrawCore(DrawingContext context) =>
                 context.FillRectangle(
-                    new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height),
+                    new Rect(0, 0, Bounds.Width, Bounds.Height),
                     Color.FromSrgbBytes(245, 245, 245, 210));
         }
 
@@ -626,8 +626,8 @@ internal sealed class UiBatchScene : IClientTestScene
             private static Point GetOutputCenter(Button button)
             {
                 var logicalCenter = button.LocalToWindow(new Point(
-                    button.LayoutBounds.Width / 2,
-                    button.LayoutBounds.Height / 2));
+                    button.Bounds.Width / 2,
+                    button.Bounds.Height / 2));
                 var scale = button.Window!.Scale;
                 return new Point(logicalCenter.X * scale, logicalCenter.Y * scale);
             }

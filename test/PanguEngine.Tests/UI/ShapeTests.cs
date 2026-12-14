@@ -326,7 +326,7 @@ public sealed class ShapeTests
         };
         Arrange(rectangle, new Rect(0, 0, 10, 10));
 
-        Assert.Equal(new Rect(0, 0, 10, 10), rectangle.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 10, 10), rectangle.Bounds);
         Assert.False(rectangle.Contains(new Point(-1, 5)));
         Assert.False(rectangle.Contains(new Point(11, 5)));
         Assert.False(rectangle.Contains(new Point(5, -1)));

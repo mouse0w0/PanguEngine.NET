@@ -24,7 +24,7 @@ public sealed class GridStyleTests
         grid.Measure(new Size(120, 40));
         grid.Arrange(new Rect(0, 0, 120, 40));
 
-        Assert.Equal(new Rect(25, 4, 95, 36), child.LayoutBounds);
+        Assert.Equal(new Rect(25, 4, 95, 36), child.Bounds);
         Assert.Equal(2, Grid.GetColumnSpan(child));
         Assert.Equal(3, grid.ColumnDefinitions.Count);
     }
@@ -75,7 +75,7 @@ public sealed class GridStyleTests
         grid.UpdateStyles();
         grid.Measure(new Size(100, 20));
         grid.Arrange(new Rect(0, 0, 100, 20));
-        Assert.Equal(new Rect(0, 0, 20, 20), child.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 20), child.Bounds);
 
         child.Classes.Add("second");
         Assert.True(grid.IsMeasureValid);
@@ -83,7 +83,7 @@ public sealed class GridStyleTests
         Assert.False(grid.IsMeasureValid);
         grid.Measure(new Size(100, 20));
         grid.Arrange(new Rect(0, 0, 100, 20));
-        Assert.Equal(new Rect(20, 0, 80, 20), child.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 80, 20), child.Bounds);
     }
 
     [Theory]

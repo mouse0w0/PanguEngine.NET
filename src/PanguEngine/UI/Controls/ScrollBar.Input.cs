@@ -202,8 +202,8 @@ public sealed partial class ScrollBar
 
     private bool TryStartThumbDrag(Point position)
     {
-        var track = _track.LayoutBounds;
-        var thumb = _thumb.LayoutBounds;
+        var track = _track.Bounds;
+        var thumb = _thumb.Bounds;
         var travel = GetMain(track, Orientation) - GetMain(thumb, Orientation);
         if (travel <= 0)
             return false;
@@ -216,7 +216,7 @@ public sealed partial class ScrollBar
 
     private void StartTrackRepeat(Point position)
     {
-        var thumb = _thumb.LayoutBounds;
+        var thumb = _thumb.Bounds;
         var main = GetMainPoint(position, Orientation);
         var direction = main < GetMainOrigin(thumb, Orientation) ? -1 : 1;
         Step(LargeChange * direction);
@@ -236,8 +236,8 @@ public sealed partial class ScrollBar
 
     private void UpdateThumbDrag(Point position)
     {
-        var track = _track.LayoutBounds;
-        var thumb = _thumb.LayoutBounds;
+        var track = _track.Bounds;
+        var thumb = _thumb.Bounds;
         var travel = GetMain(track, Orientation) - GetMain(thumb, Orientation);
         if (travel <= 0)
             return;
@@ -344,7 +344,7 @@ public sealed partial class ScrollBar
         if (!part.IsEnabled)
             return false;
 
-        var bounds = part.LayoutBounds;
+        var bounds = part.Bounds;
         return _lastPointerPosition.X >= bounds.X &&
                _lastPointerPosition.Y >= bounds.Y &&
                _lastPointerPosition.X < bounds.X + bounds.Width &&
@@ -356,7 +356,7 @@ public sealed partial class ScrollBar
         if (!_track.IsEnabled || !IsPointerInside(_track))
             return false;
 
-        var thumb = _thumb.LayoutBounds;
+        var thumb = _thumb.Bounds;
         var main = GetMainPoint(_lastPointerPosition, Orientation);
         var thumbStart = GetMainOrigin(thumb, Orientation);
         var thumbEnd = thumbStart + GetMain(thumb, Orientation);

@@ -586,8 +586,8 @@ public sealed class ScrollViewTests
         var verticalBar = view.Children.OfType<ScrollBar>()
             .Single(bar => bar.Orientation == Orientation.Vertical);
         var barPosition = verticalBar.LocalToWindow(new Point(
-            verticalBar.LayoutBounds.Width / 2,
-            verticalBar.LayoutBounds.Height / 2));
+            verticalBar.Bounds.Width / 2,
+            verticalBar.Bounds.Height / 2));
         Assert.True(manager.Windows.ProcessPointerWheel(barPosition, 0, -1, KeyModifiers.Shift));
         Assert.Equal(48, view.Offset.X);
         Assert.Equal(24, view.Offset.Y);
@@ -699,7 +699,7 @@ public sealed class ScrollViewTests
 
         Assert.True(view.IsArrangeValid);
         Assert.True(content.IsArrangeValid);
-        Assert.Equal(-100, content.LayoutBounds.Y);
+        Assert.Equal(-100, content.Bounds.Y);
         manager.Close();
     }
 
@@ -960,13 +960,13 @@ public sealed class ScrollViewTests
             var viewport = Assert.IsType<ScrollViewport>(view.Children[0]);
             var corner = view.Children.Single(node => node.Classes.Contains("scrollview-corner"));
 
-            Assert.Equal(viewport.LayoutBounds.Size, view.Viewport);
-            Assert.Equal(view.Viewport.Width, vertical.LayoutBounds.X, 8);
-            Assert.Equal(view.Viewport.Height, horizontal.LayoutBounds.Y, 8);
-            Assert.Equal(200, vertical.LayoutBounds.X + vertical.LayoutBounds.Width, 8);
-            Assert.Equal(200, horizontal.LayoutBounds.Y + horizontal.LayoutBounds.Height, 8);
-            Assert.Equal(new Rect(vertical.LayoutBounds.X, horizontal.LayoutBounds.Y,
-                vertical.LayoutBounds.Width, horizontal.LayoutBounds.Height), corner.LayoutBounds);
+            Assert.Equal(viewport.Bounds.Size, view.Viewport);
+            Assert.Equal(view.Viewport.Width, vertical.Bounds.X, 8);
+            Assert.Equal(view.Viewport.Height, horizontal.Bounds.Y, 8);
+            Assert.Equal(200, vertical.Bounds.X + vertical.Bounds.Width, 8);
+            Assert.Equal(200, horizontal.Bounds.Y + horizontal.Bounds.Height, 8);
+            Assert.Equal(new Rect(vertical.Bounds.X, horizontal.Bounds.Y,
+                vertical.Bounds.Width, horizontal.Bounds.Height), corner.Bounds);
 
             view.ScrollTo(600, 600);
             Assert.Equal(new Point(view.Extent.Width - view.Viewport.Width, view.Extent.Height - view.Viewport.Height),

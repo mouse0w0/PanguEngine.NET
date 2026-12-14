@@ -319,7 +319,7 @@ public sealed class SliderTests
         var (manager, _) = Open(slider);
         try
         {
-            var thumb = Part(slider, "thumb").LayoutBounds;
+            var thumb = Part(slider, "thumb").Bounds;
             var press = new Point(thumb.X + thumb.Width - 2, thumb.Y + thumb.Height / 2);
             var windows = manager.Windows;
             windows.ProcessPointerPressed(press, MouseButton.Left, KeyModifiers.None);
@@ -600,15 +600,15 @@ public sealed class SliderTests
             var labels = slider.Children.OfType<Text>().Where(label => label.Visibility == Visibility.Visible)
                 .ToArray();
             Assert.Contains(labels, label => label.Content == "choice 5");
-            var ordered = labels.OrderBy(label => label.LayoutBounds.X).ToArray();
+            var ordered = labels.OrderBy(label => label.Bounds.X).ToArray();
             for (var index = 1; index < ordered.Length; index++)
-                Assert.True(ordered[index - 1].LayoutBounds.X + ordered[index - 1].LayoutBounds.Width <=
-                            ordered[index].LayoutBounds.X);
+                Assert.True(ordered[index - 1].Bounds.X + ordered[index - 1].Bounds.Width <=
+                            ordered[index].Bounds.X);
             Assert.DoesNotContain(slider.Children,
                 node => node.Classes.Contains("slider-tick") && node.Visibility == Visibility.Visible);
             foreach (var label in labels)
                 Assert.NotSame(label,
-                    scene.HitTest(slider.LocalToWindow(new Point(label.LayoutBounds.X, label.LayoutBounds.Y))));
+                    scene.HitTest(slider.LocalToWindow(new Point(label.Bounds.X, label.Bounds.Y))));
         }
         finally
         {

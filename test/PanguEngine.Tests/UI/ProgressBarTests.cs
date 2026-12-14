@@ -28,21 +28,21 @@ public sealed class ProgressBarTests
         try
         {
             Prepare(scene);
-            Assert.Equal(120, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(120, Fill(bar).Bounds.Width);
             bar.Maximum = 300;
             Prepare(scene);
-            Assert.Equal(60, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(60, Fill(bar).Bounds.Width);
             bar.Minimum = 400;
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             bar.Minimum = 150;
             bar.Maximum = 150;
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             bar.Minimum = 0;
             bar.Maximum = 200;
             Prepare(scene);
-            Assert.Equal(90, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(90, Fill(bar).Bounds.Width);
             Assert.Equal(150, bar.Value);
             Assert.Equal(150, source.Value);
         }
@@ -97,7 +97,7 @@ public sealed class ProgressBarTests
         try
         {
             Prepare(scene);
-            Assert.Equal(120 * proportion, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(120 * proportion, Fill(bar).Bounds.Width, 8);
         }
         finally
         {
@@ -122,15 +122,15 @@ public sealed class ProgressBarTests
         try
         {
             Prepare(scene);
-            Assert.Equal(new Rect(x, y, width, height), Fill(bar).LayoutBounds);
+            Assert.Equal(new Rect(x, y, width, height), Fill(bar).Bounds);
             bar.Value = -20;
             Prepare(scene);
             Assert.Equal(0, orientation == Orientation.Horizontal
-                ? Fill(bar).LayoutBounds.Width
-                : Fill(bar).LayoutBounds.Height);
+                ? Fill(bar).Bounds.Width
+                : Fill(bar).Bounds.Height);
             bar.Value = 200;
             Prepare(scene);
-            Assert.Equal(bar.ContentBounds, Fill(bar).LayoutBounds);
+            Assert.Equal(bar.ContentBounds, Fill(bar).Bounds);
         }
         finally
         {
@@ -148,7 +148,7 @@ public sealed class ProgressBarTests
         try
         {
             Prepare(scene);
-            Assert.Equal(Size.Zero, Fill(bar).LayoutBounds.Size);
+            Assert.Equal(Size.Zero, Fill(bar).Bounds.Size);
         }
         finally
         {
@@ -182,11 +182,11 @@ public sealed class ProgressBarTests
             Assert.Equal(new SolidColorBrush(17, 34, 51), fill.Background);
             var clip = Assert.Single(scene.CreateDrawCommandList().OfType<PushRoundedClipCommand>());
             Assert.Equal(bar.DecorationBounds, clip.Geometry.Outer.Bounds);
-            Assert.Equal(new Rect(3, 6, 114, 3), fill.LayoutBounds);
+            Assert.Equal(new Rect(3, 6, 114, 3), fill.Bounds);
             bar.Orientation = Orientation.Horizontal;
             Prepare(scene);
             Assert.Equal(Orientation.Horizontal, bar.Orientation);
-            Assert.Equal(new Rect(3, 3, 57, 6), fill.LayoutBounds);
+            Assert.Equal(new Rect(3, 3, 57, 6), fill.Bounds);
             Assert.Equal(new SolidColorBrush(68, 85, 102), fill.Background);
         }
         finally

@@ -209,7 +209,7 @@ public sealed class TreeViewTests
         tree.HorizontalAlignment = HorizontalAlignment.Left;
         tree.ItemTemplate = template;
         var scene = Open(tree);
-        Assert.True(tree.LayoutBounds.Width > 0);
+        Assert.True(tree.Bounds.Width > 0);
         Assert.InRange(template.Active.Count, 1, 30);
         Assert.True(tree.Focus());
         scene.ProcessKeyDown(Key.Home, KeyModifiers.None);
@@ -285,10 +285,10 @@ public sealed class TreeViewTests
 
         foreach (var bar in Descendants(tree).OfType<ScrollBar>().Where(bar => bar.Visibility == Visibility.Visible))
         {
-            Assert.InRange(bar.LayoutBounds.X, 0, tree.LayoutBounds.Width);
-            Assert.InRange(bar.LayoutBounds.Y, 0, tree.LayoutBounds.Height);
-            Assert.InRange(bar.LayoutBounds.X + bar.LayoutBounds.Width, 0, tree.LayoutBounds.Width);
-            Assert.InRange(bar.LayoutBounds.Y + bar.LayoutBounds.Height, 0, tree.LayoutBounds.Height);
+            Assert.InRange(bar.Bounds.X, 0, tree.Bounds.Width);
+            Assert.InRange(bar.Bounds.Y, 0, tree.Bounds.Height);
+            Assert.InRange(bar.Bounds.X + bar.Bounds.Width, 0, tree.Bounds.Width);
+            Assert.InRange(bar.Bounds.Y + bar.Bounds.Height, 0, tree.Bounds.Height);
         }
 
         scene.Close();

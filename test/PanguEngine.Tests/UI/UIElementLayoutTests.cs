@@ -113,7 +113,7 @@ public sealed class UIElementLayoutTests
         node.Arrange(new Rect(0.5, 1.5, 100, 100));
 
         Assert.Equal(new Size(11, 6), node.DesiredSize);
-        Assert.Equal(new Rect(0, 2, 11, 6), node.LayoutBounds);
+        Assert.Equal(new Rect(0, 2, 11, 6), node.Bounds);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public sealed class UIElementLayoutTests
         node.Arrange(new Rect(0.5, 1.5, 100, 100));
 
         Assert.Equal(new Size(10.25, 5.25), node.DesiredSize);
-        Assert.Equal(new Rect(0.5, 1.5, 10.25, 5.25), node.LayoutBounds);
+        Assert.Equal(new Rect(0.5, 1.5, 10.25, 5.25), node.Bounds);
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class UIElementLayoutTests
         Assert.Equal(20, node.LastMeasureConstraint.Height, 12);
         Assert.Equal(10.4, node.DesiredSize.Width, 12);
         Assert.Equal(5.6, node.DesiredSize.Height, 12);
-        Assert.Equal(new Rect(0, 0, 10.4, 5.6), node.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 10.4, 5.6), node.Bounds);
         Assert.Equal(new Size(10.4, 5.6), node.LastArrangeSize);
     }
 
@@ -172,7 +172,7 @@ public sealed class UIElementLayoutTests
 
         node.Arrange(new Rect(0.25, -0.25, 10, 10));
 
-        Assert.Equal(new Rect(0, 0, 2.5, 0.5), node.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 2.5, 0.5), node.Bounds);
         Assert.Equal(new Size(2.5, 0.5), node.LastArrangeSize);
     }
 
@@ -211,7 +211,7 @@ public sealed class UIElementLayoutTests
         Assert.Equal(0, node.MeasureCoreCalls);
         Assert.Equal(0, node.ArrangeCoreCalls);
         Assert.Equal(Size.Zero, node.DesiredSize);
-        Assert.Equal(Rect.Zero, node.LayoutBounds);
+        Assert.Equal(Rect.Zero, node.Bounds);
     }
 
     [Fact]
@@ -228,6 +228,46 @@ public sealed class UIElementLayoutTests
         node.Arrange(finalRect);
 
         Assert.Equal(1, node.ArrangeCoreCalls);
+        Assert.True(node.IsArrangeValid);
+    }
+
+    [Fact]
+    public void BoundsNotifyOnlyWhenTheArrangedRectangleChanges()
+    {
+        var node = new TestNode();
+        var changes = new List<(Rect, Rect)>();
+        using var subscription = node.Subscribe(UIElement.BoundsProperty, (_, args) =>
+            changes.Add((args.OldValue, args.NewValue)));
+        var first = new Rect(1, 2, 20, 30);
+        var moved = new Rect(5, 2, 20, 30);
+        var resized = new Rect(5, 2, 25, 30);
+
+        node.Measure(new Size(100, 100));
+        node.Arrange(first);
+        node.Arrange(new Rect(1.1, 2, 20, 30));
+        node.Arrange(moved);
+        node.Arrange(resized);
+
+        Assert.Equal(new[] { (Rect.Zero, first), (first, moved), (moved, resized) }, changes);
+    }
+
+    [Fact]
+    public void BoundsNotificationCanInvalidateTheCommittedArrangement()
+    {
+        var node = new TestNode();
+        using var subscription = node.Subscribe(UIElement.BoundsProperty, (_, args) =>
+        {
+            Assert.True(node.IsArrangeValid);
+            Assert.Equal(args.NewValue, node.Bounds);
+            Assert.Same(node, node.HitTest(Point.Zero));
+            node.InvalidateArrange();
+        });
+
+        ValidateLayout(node);
+        Assert.False(node.IsArrangeValid);
+        Assert.Null(node.HitTest(Point.Zero));
+
+        node.Arrange(node.Bounds);
         Assert.True(node.IsArrangeValid);
     }
 
@@ -250,7 +290,7 @@ public sealed class UIElementLayoutTests
 
         node.Arrange(new Rect(10, 20, 100, 50));
 
-        Assert.Equal(new Rect(expectedX, 23, 20, 10), node.LayoutBounds);
+        Assert.Equal(new Rect(expectedX, 23, 20, 10), node.Bounds);
         Assert.Equal(new Size(20, 10), node.LastArrangeSize);
     }
 
@@ -273,7 +313,7 @@ public sealed class UIElementLayoutTests
 
         node.Arrange(new Rect(10, 20, 100, 50));
 
-        Assert.Equal(new Rect(12, expectedY, 20, 10), node.LayoutBounds);
+        Assert.Equal(new Rect(12, expectedY, 20, 10), node.Bounds);
     }
 
     [Fact]
@@ -288,7 +328,7 @@ public sealed class UIElementLayoutTests
 
         node.Arrange(new Rect(10, 20, 100, 50));
 
-        Assert.Equal(new Rect(12, 23, 90, 40), node.LayoutBounds);
+        Assert.Equal(new Rect(12, 23, 90, 40), node.Bounds);
         Assert.Equal(new Size(90, 40), node.LastArrangeSize);
     }
 
@@ -304,7 +344,7 @@ public sealed class UIElementLayoutTests
         explicitNode.Measure(new Size(100, 50));
         explicitNode.Arrange(new Rect(0, 0, 100, 50));
 
-        Assert.Equal(new Rect(40, 20, 20, 10), explicitNode.LayoutBounds);
+        Assert.Equal(new Rect(40, 20, 20, 10), explicitNode.Bounds);
 
         var maxNode = new TestNode
         {
@@ -315,7 +355,7 @@ public sealed class UIElementLayoutTests
         maxNode.Measure(new Size(100, 50));
         maxNode.Arrange(new Rect(0, 0, 100, 50));
 
-        Assert.Equal(new Rect(35, 15, 30, 20), maxNode.LayoutBounds);
+        Assert.Equal(new Rect(35, 15, 30, 20), maxNode.Bounds);
     }
 
     [Fact]
@@ -331,7 +371,7 @@ public sealed class UIElementLayoutTests
 
         node.Arrange(new Rect(5, 7, 10, 10));
 
-        Assert.Equal(new Rect(-5, 2, 30, 20), node.LayoutBounds);
+        Assert.Equal(new Rect(-5, 2, 30, 20), node.Bounds);
     }
 
     [Fact]
@@ -361,7 +401,7 @@ public sealed class UIElementLayoutTests
         zeroNode.Arrange(Rect.Zero);
 
         Assert.Equal(Size.Zero, zeroNode.LastMeasureConstraint);
-        Assert.Equal(Rect.Zero, zeroNode.LayoutBounds);
+        Assert.Equal(Rect.Zero, zeroNode.Bounds);
     }
 
     [Fact]
@@ -386,17 +426,18 @@ public sealed class UIElementLayoutTests
         Assert.False(measureNode.IsMeasureValid);
 
         var arrangeException = new InvalidOperationException("arrange failed");
-        var arrangeNode = new TestNode
-        {
-            CoreDesiredSize = new Size(10, 10),
-            ArrangeException = arrangeException
-        };
-        arrangeNode.Measure(new Size(100, 100));
+        var arrangeNode = new TestNode();
+        ValidateLayout(arrangeNode);
+        var committed = arrangeNode.Bounds;
+        var notified = false;
+        using var subscription = arrangeNode.Subscribe(UIElement.BoundsProperty, (_, _) => notified = true);
+        arrangeNode.ArrangeException = arrangeException;
 
         var actualArrangeException = Assert.Throws<InvalidOperationException>(() =>
             arrangeNode.Arrange(new Rect(1, 2, 20, 30)));
         Assert.Same(arrangeException, actualArrangeException);
-        Assert.Equal(Rect.Zero, arrangeNode.LayoutBounds);
+        Assert.False(notified);
+        Assert.Equal(committed, arrangeNode.Bounds);
         Assert.False(arrangeNode.IsArrangeValid);
     }
 
@@ -412,13 +453,17 @@ public sealed class UIElementLayoutTests
         Assert.False(measureNode.IsMeasureValid);
         Assert.False(measureNode.IsArrangeValid);
 
-        var arrangeNode = new TestNode { CoreDesiredSize = new Size(10, 10) };
-        arrangeNode.Measure(new Size(100, 100));
+        var arrangeNode = new TestNode();
+        ValidateLayout(arrangeNode);
+        var committed = arrangeNode.Bounds;
         arrangeNode.ArrangeAction = arrangeNode.InvalidateArrange;
+        var notified = false;
+        using var subscription = arrangeNode.Subscribe(UIElement.BoundsProperty, (_, _) => notified = true);
 
         arrangeNode.Arrange(new Rect(1, 2, 20, 30));
 
-        Assert.Equal(Rect.Zero, arrangeNode.LayoutBounds);
+        Assert.False(notified);
+        Assert.Equal(committed, arrangeNode.Bounds);
         Assert.True(arrangeNode.IsMeasureValid);
         Assert.False(arrangeNode.IsArrangeValid);
 
@@ -431,7 +476,7 @@ public sealed class UIElementLayoutTests
 
         measureInvalidatedArrangeNode.Arrange(new Rect(1, 2, 20, 30));
 
-        Assert.Equal(Rect.Zero, measureInvalidatedArrangeNode.LayoutBounds);
+        Assert.Equal(Rect.Zero, measureInvalidatedArrangeNode.Bounds);
         Assert.False(measureInvalidatedArrangeNode.IsMeasureValid);
         Assert.False(measureInvalidatedArrangeNode.IsArrangeValid);
     }
@@ -451,7 +496,7 @@ public sealed class UIElementLayoutTests
         node.Arrange(new Rect(1, 2, 20, 30));
 
         Assert.Equal(new Size(5, 5), node.DesiredSize);
-        Assert.Equal(Rect.Zero, node.LayoutBounds);
+        Assert.Equal(Rect.Zero, node.Bounds);
         Assert.True(node.IsMeasureValid);
         Assert.False(node.IsArrangeValid);
     }
@@ -585,7 +630,7 @@ public sealed class UIElementLayoutTests
         hidden.Arrange(new Rect(5, 7, 60, 40));
 
         Assert.Equal(visible.DesiredSize, hidden.DesiredSize);
-        Assert.Equal(visible.LayoutBounds, hidden.LayoutBounds);
+        Assert.Equal(visible.Bounds, hidden.Bounds);
         Assert.Equal(1, hidden.MeasureCoreCalls);
         Assert.Equal(1, hidden.ArrangeCoreCalls);
     }
@@ -600,7 +645,10 @@ public sealed class UIElementLayoutTests
         };
         node.Measure(new Size(100, 80));
         node.Arrange(new Rect(5, 7, 60, 40));
-        Assert.NotEqual(Rect.Zero, node.LayoutBounds);
+        var committed = node.Bounds;
+        var changes = new List<(Rect, Rect)>();
+        using var subscription = node.Subscribe(UIElement.BoundsProperty, (_, args) =>
+            changes.Add((args.OldValue, args.NewValue)));
 
         node.Visibility = Visibility.Collapsed;
         Assert.False(node.IsMeasureValid);
@@ -608,12 +656,14 @@ public sealed class UIElementLayoutTests
 
         node.Measure(new Size(100, 80));
         Assert.Equal(Size.Zero, node.DesiredSize);
+        Assert.Equal(committed, node.Bounds);
         Assert.True(node.IsMeasureValid);
         Assert.False(node.IsArrangeValid);
         Assert.Equal(1, node.MeasureCoreCalls);
 
         node.Arrange(new Rect(5, 7, 60, 40));
-        Assert.Equal(Rect.Zero, node.LayoutBounds);
+        Assert.Equal(new[] { (committed, Rect.Zero) }, changes);
+        Assert.Equal(Rect.Zero, node.Bounds);
         Assert.True(node.IsArrangeValid);
         Assert.Equal(1, node.ArrangeCoreCalls);
     }

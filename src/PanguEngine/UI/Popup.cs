@@ -163,7 +163,7 @@ public sealed class Popup : Window
         if (UseLayoutRounding)
             origin = LayoutHelper.RoundLayoutPoint(origin, Scale);
 
-        return new Rect(origin.X, origin.Y, element.LayoutBounds.Size);
+        return new Rect(origin.X, origin.Y, element.Bounds.Size);
     }
 
     private void SetOffset(DirectProperty<Popup, double> property, ref double offset, double value)

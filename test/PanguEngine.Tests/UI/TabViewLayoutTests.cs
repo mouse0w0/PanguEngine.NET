@@ -15,10 +15,10 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 400, 200);
 
-        Assert.Equal(0d, strip.LayoutBounds.Y, 3);
-        Assert.Equal(strip.LayoutBounds.Height, content.LayoutBounds.Y, 3);
-        Assert.Equal(400d, strip.LayoutBounds.Width, 3);
-        Assert.Equal(200d, content.LayoutBounds.Y + content.LayoutBounds.Height, 3);
+        Assert.Equal(0d, strip.Bounds.Y, 3);
+        Assert.Equal(strip.Bounds.Height, content.Bounds.Y, 3);
+        Assert.Equal(400d, strip.Bounds.Width, 3);
+        Assert.Equal(200d, content.Bounds.Y + content.Bounds.Height, 3);
     }
 
     [Fact]
@@ -28,9 +28,9 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 400, 200);
 
-        Assert.Equal(0d, content.LayoutBounds.Y, 3);
-        Assert.Equal(content.LayoutBounds.Height, strip.LayoutBounds.Y, 3);
-        Assert.Equal(200d, strip.LayoutBounds.Y + strip.LayoutBounds.Height, 3);
+        Assert.Equal(0d, content.Bounds.Y, 3);
+        Assert.Equal(content.Bounds.Height, strip.Bounds.Y, 3);
+        Assert.Equal(200d, strip.Bounds.Y + strip.Bounds.Height, 3);
     }
 
     [Fact]
@@ -40,10 +40,10 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 400, 200);
 
-        Assert.Equal(0d, strip.LayoutBounds.X, 3);
-        Assert.Equal(strip.LayoutBounds.Width, content.LayoutBounds.X, 3);
-        Assert.Equal(200d, strip.LayoutBounds.Width, 3);
-        Assert.Equal(200d, content.LayoutBounds.Width, 3);
+        Assert.Equal(0d, strip.Bounds.X, 3);
+        Assert.Equal(strip.Bounds.Width, content.Bounds.X, 3);
+        Assert.Equal(200d, strip.Bounds.Width, 3);
+        Assert.Equal(200d, content.Bounds.Width, 3);
     }
 
     [Fact]
@@ -53,10 +53,10 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 400, 200);
 
-        Assert.Equal(0d, content.LayoutBounds.X, 3);
-        Assert.Equal(content.LayoutBounds.Width, strip.LayoutBounds.X, 3);
-        Assert.Equal(200d, content.LayoutBounds.Width, 3);
-        Assert.Equal(200d, strip.LayoutBounds.Width, 3);
+        Assert.Equal(0d, content.Bounds.X, 3);
+        Assert.Equal(content.Bounds.Width, strip.Bounds.X, 3);
+        Assert.Equal(200d, content.Bounds.Width, 3);
+        Assert.Equal(200d, strip.Bounds.Width, 3);
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public sealed class TabViewLayoutTests
         Layout(view, 900, 100);
 
         Assert.False(strip.Viewport.HasOverflow);
-        Assert.All(items, item => Assert.Equal(240d, item.LayoutBounds.Width, 3));
-        Assert.Equal(720d, items[2].LayoutBounds.X + items[2].LayoutBounds.Width, 3);
+        Assert.All(items, item => Assert.Equal(240d, item.Bounds.Width, 3));
+        Assert.Equal(720d, items[2].Bounds.X + items[2].Bounds.Width, 3);
     }
 
     [Fact]
@@ -78,10 +78,10 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 600, 100);
 
-        Assert.All(items, item => Assert.Equal(200d, item.LayoutBounds.Width, 3));
-        Assert.Equal(0d, items[0].LayoutBounds.X, 3);
-        Assert.Equal(200d, items[1].LayoutBounds.X, 3);
-        Assert.Equal(400d, items[2].LayoutBounds.X, 3);
+        Assert.All(items, item => Assert.Equal(200d, item.Bounds.Width, 3));
+        Assert.Equal(0d, items[0].Bounds.X, 3);
+        Assert.Equal(200d, items[1].Bounds.X, 3);
+        Assert.Equal(400d, items[2].Bounds.X, 3);
     }
 
     [Fact]
@@ -92,11 +92,11 @@ public sealed class TabViewLayoutTests
         Layout(view, 200, 100);
 
         Assert.True(strip.Viewport.HasOverflow);
-        Assert.All(items, item => Assert.Equal(96d, item.LayoutBounds.Width, 3));
+        Assert.All(items, item => Assert.Equal(96d, item.Bounds.Width, 3));
         var buttons = ScrollButtons(strip);
         Assert.Equal(2, buttons.Count);
-        Assert.All(buttons, button => Assert.True(button.LayoutBounds.Width > 0));
-        Assert.All(buttons, button => Assert.True(button.LayoutBounds.Height > 0));
+        Assert.All(buttons, button => Assert.True(button.Bounds.Width > 0));
+        Assert.All(buttons, button => Assert.True(button.Bounds.Height > 0));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class TabViewLayoutTests
             Assert.Equal(24d, buttons[1].Width);
 
             scene.ProcessPointerMoved(buttons[1].LocalToWindow(new Point(
-                buttons[1].LayoutBounds.Width / 2, buttons[1].LayoutBounds.Height / 2)));
+                buttons[1].Bounds.Width / 2, buttons[1].Bounds.Height / 2)));
             Assert.True(buttons[1].IsHovered);
 
             viewport.ScrollBy(viewport.GetMaxOffset());
@@ -203,19 +203,19 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 600, 100);
 
-        Assert.Equal(200d, items[0].LayoutBounds.Width, 3);
-        Assert.Equal(200d, items[1].LayoutBounds.Width, 3);
-        Assert.Equal(200d, items[2].LayoutBounds.Width, 3);
-        Assert.Equal(400d, items[2].LayoutBounds.X, 3);
+        Assert.Equal(200d, items[0].Bounds.Width, 3);
+        Assert.Equal(200d, items[1].Bounds.Width, 3);
+        Assert.Equal(200d, items[2].Bounds.Width, 3);
+        Assert.Equal(400d, items[2].Bounds.X, 3);
 
         items[1].Visibility = Visibility.Collapsed;
 
         Layout(view, 600, 100);
 
-        Assert.Equal(240d, items[0].LayoutBounds.Width, 3);
-        Assert.Equal(Rect.Zero, items[1].LayoutBounds);
-        Assert.Equal(240d, items[2].LayoutBounds.Width, 3);
-        Assert.Equal(240d, items[2].LayoutBounds.X, 3);
+        Assert.Equal(240d, items[0].Bounds.Width, 3);
+        Assert.Equal(Rect.Zero, items[1].Bounds);
+        Assert.Equal(240d, items[2].Bounds.Width, 3);
+        Assert.Equal(240d, items[2].Bounds.X, 3);
     }
 
     [Fact]
@@ -225,11 +225,11 @@ public sealed class TabViewLayoutTests
 
         Layout(view, 400, 300);
 
-        Assert.Equal(200d, strip.LayoutBounds.Width, 3);
-        Assert.All(items, item => Assert.Equal(200d, item.LayoutBounds.Width, 3));
-        Assert.True(items[0].LayoutBounds.Height > 0);
-        Assert.True(items[1].LayoutBounds.Y >= items[0].LayoutBounds.Y + items[0].LayoutBounds.Height);
-        Assert.Equal(strip.LayoutBounds.Width, content.LayoutBounds.Width, 3);
+        Assert.Equal(200d, strip.Bounds.Width, 3);
+        Assert.All(items, item => Assert.Equal(200d, item.Bounds.Width, 3));
+        Assert.True(items[0].Bounds.Height > 0);
+        Assert.True(items[1].Bounds.Y >= items[0].Bounds.Y + items[0].Bounds.Height);
+        Assert.Equal(strip.Bounds.Width, content.Bounds.Width, 3);
     }
 
     [Fact]
@@ -242,8 +242,8 @@ public sealed class TabViewLayoutTests
         Assert.True(strip.Viewport.HasOverflow);
         var buttons = ScrollButtons(strip);
         Assert.Equal(2, buttons.Count);
-        Assert.All(buttons, button => Assert.True(button.LayoutBounds.Height > 0));
-        Assert.All(buttons, button => Assert.True(button.LayoutBounds.Width > 0));
+        Assert.All(buttons, button => Assert.True(button.Bounds.Height > 0));
+        Assert.All(buttons, button => Assert.True(button.Bounds.Width > 0));
     }
 
     [Fact]
@@ -298,8 +298,8 @@ public sealed class TabViewLayoutTests
 
         var selected = items[^1];
         Assert.Same(selected, view.Selection.SelectedItem);
-        Assert.True(selected.LayoutBounds.X >= -0.001);
-        Assert.True(selected.LayoutBounds.X + selected.LayoutBounds.Width <= viewport.ViewportLength + 0.001);
+        Assert.True(selected.Bounds.X >= -0.001);
+        Assert.True(selected.Bounds.X + selected.Bounds.Width <= viewport.ViewportLength + 0.001);
     }
 
     [Fact]
@@ -316,8 +316,8 @@ public sealed class TabViewLayoutTests
 
         var selected = items[3];
         Assert.Same(selected, view.Selection.SelectedItem);
-        Assert.True(selected.LayoutBounds.X >= -0.001);
-        Assert.True(selected.LayoutBounds.X + selected.LayoutBounds.Width <= viewport.ViewportLength + 0.001);
+        Assert.True(selected.Bounds.X >= -0.001);
+        Assert.True(selected.Bounds.X + selected.Bounds.Width <= viewport.ViewportLength + 0.001);
     }
 
     [Fact]

@@ -73,8 +73,8 @@ public sealed class Rectangle : Shape
     /// <inheritdoc />
     private protected override bool DrawAnalyticFill(DrawingContext context, Color color)
     {
-        var width = IsArrangeValid ? LayoutBounds.Width : 0;
-        var height = IsArrangeValid ? LayoutBounds.Height : 0;
+        var width = IsArrangeValid ? Bounds.Width : 0;
+        var height = IsArrangeValid ? Bounds.Height : 0;
         var thickness = Stroke is not null ? Math.Min(StrokeThickness, Math.Min(width, height)) : 0;
         var bounds = new Rect(thickness / 2, thickness / 2, width - thickness, height - thickness);
         var radius = new Point(RadiusX, RadiusY);
@@ -88,8 +88,8 @@ public sealed class Rectangle : Shape
     {
         if (stroke is null)
             return false;
-        var width = IsArrangeValid ? LayoutBounds.Width : 0;
-        var height = IsArrangeValid ? LayoutBounds.Height : 0;
+        var width = IsArrangeValid ? Bounds.Width : 0;
+        var height = IsArrangeValid ? Bounds.Height : 0;
         var thickness = Math.Min(StrokeThickness, Math.Min(width, height));
         if (thickness == 0)
         {

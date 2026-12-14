@@ -80,8 +80,8 @@ public sealed class ToggleSwitchTests
         {
             var thumb = FindThumb(control);
             var point = control.LocalToWindow(new Point(
-                thumb.LayoutBounds.X + thumb.LayoutBounds.Width / 2,
-                thumb.LayoutBounds.Y + thumb.LayoutBounds.Height / 2));
+                thumb.Bounds.X + thumb.Bounds.Width / 2,
+                thumb.Bounds.Y + thumb.Bounds.Height / 2));
             UIElement? source = null;
             var changes = 0;
             control.PointerClicked += (_, args) => source = args.Source;
@@ -568,7 +568,7 @@ public sealed class ToggleSwitchTests
             scene.UseLayoutRounding = rounding;
             manager.UpdateFrame(new Size(120, 80), 0);
             var thumb = FindThumb(control);
-            var off = thumb.LayoutBounds;
+            var off = thumb.Bounds;
             var tolerance = rounding ? 1 / scale : 1e-9;
             Assert.InRange(Math.Abs(off.X - control.ContentBounds.X), 0, tolerance);
             AssertCentered(control.ContentBounds, off, tolerance);
@@ -576,7 +576,7 @@ public sealed class ToggleSwitchTests
             control.IsOn = true;
             Assert.False(control.IsArrangeValid);
             manager.UpdateFrame(new Size(120, 80), 0);
-            var on = thumb.LayoutBounds;
+            var on = thumb.Bounds;
 
             Assert.True(on.X > off.X);
             Assert.InRange(Math.Abs(on.X + on.Width -
@@ -609,7 +609,7 @@ public sealed class ToggleSwitchTests
             {
                 control.IsOn = isOn;
                 manager.UpdateFrame(new Size(120, 80), 0);
-                var thumb = FindThumb(control).LayoutBounds;
+                var thumb = FindThumb(control).Bounds;
 
                 Assert.InRange(thumb.Width, 0, control.ContentBounds.Width + tolerance);
                 Assert.InRange(thumb.Height, 0, control.ContentBounds.Height + tolerance);
@@ -638,7 +638,7 @@ public sealed class ToggleSwitchTests
                                  """)
             ]);
             manager.UpdateFrame(new Size(120, 80), 0);
-            Assert.Equal(60, control.LayoutBounds.Width);
+            Assert.Equal(60, control.Bounds.Width);
             Assert.Equal(new SolidColorBrush(17, 34, 51), control.Background);
             var thumb = FindThumb(control);
             Assert.Equal(new Thickness(5), thumb.Padding);

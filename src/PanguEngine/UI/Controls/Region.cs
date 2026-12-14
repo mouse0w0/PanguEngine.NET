@@ -279,7 +279,7 @@ public abstract class Region : Container
     }
 
     internal override bool ContainsDescendantClip(Point point) =>
-        new RoundedRectangle(new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height), CornerRadius).Contains(point);
+        new RoundedRectangle(new Rect(0, 0, Bounds.Width, Bounds.Height), CornerRadius).Contains(point);
 
     private void EnsureRoundedGeometry()
     {

@@ -30,7 +30,7 @@ public sealed class ContentActivationTests
         root.PointerClicked += (_, _) => ancestorClicks++;
         control.Content = slider;
         var (manager, _) = Open(control, root);
-        var point = slider.LocalToWindow(new Point(slider.LayoutBounds.Width / 2, slider.LayoutBounds.Height / 2));
+        var point = slider.LocalToWindow(new Point(slider.Bounds.Width / 2, slider.Bounds.Height / 2));
 
         manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
         manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);

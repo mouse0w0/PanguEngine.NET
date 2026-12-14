@@ -172,9 +172,9 @@ public sealed class TabItemTests
         var close = Assert.Single(item.Children.OfType<TabCloseButton>());
 
         Assert.True(host.ClipToBounds);
-        Assert.True(host.LayoutBounds.X + host.LayoutBounds.Width <= close.LayoutBounds.X);
+        Assert.True(host.Bounds.X + host.Bounds.Width <= close.Bounds.X);
         Assert.Same(close, item.HitTest(new Point(
-            close.LayoutBounds.X + close.LayoutBounds.Width / 2,
-            close.LayoutBounds.Y + close.LayoutBounds.Height / 2)));
+            close.Bounds.X + close.Bounds.Width / 2,
+            close.Bounds.Y + close.Bounds.Height / 2)));
     }
 }

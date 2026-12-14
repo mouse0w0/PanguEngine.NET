@@ -21,9 +21,9 @@ public sealed class ScrollBarTests
             var track = FindPart(bar, "track");
             var increase = FindPart(bar, "increase");
 
-            Assert.Equal(new Rect(0, 0, 16, 16), decrease.LayoutBounds);
-            Assert.Equal(new Rect(0, 16, 16, 168), track.LayoutBounds);
-            Assert.Equal(new Rect(0, 184, 16, 16), increase.LayoutBounds);
+            Assert.Equal(new Rect(0, 0, 16, 16), decrease.Bounds);
+            Assert.Equal(new Rect(0, 16, 16, 168), track.Bounds);
+            Assert.Equal(new Rect(0, 184, 16, 16), increase.Bounds);
         }
         finally
         {
@@ -47,9 +47,9 @@ public sealed class ScrollBarTests
             var track = FindPart(bar, "track");
             var thumb = FindPart(bar, "thumb");
 
-            Assert.Equal(new Rect(0, 0, 16, 200), track.LayoutBounds);
-            Assert.Equal(16, thumb.LayoutBounds.Height);
-            Assert.Equal(92, thumb.LayoutBounds.Y);
+            Assert.Equal(new Rect(0, 0, 16, 200), track.Bounds);
+            Assert.Equal(16, thumb.Bounds.Height);
+            Assert.Equal(92, thumb.Bounds.Y);
             Assert.Equal(Visibility.Collapsed, FindPart(bar, "decrease").Visibility);
             Assert.Equal(Visibility.Collapsed, FindPart(bar, "increase").Visibility);
         }
@@ -71,8 +71,8 @@ public sealed class ScrollBarTests
             var increase = FindPart(bar, "increase");
 
             Assert.Equal(40, bar.Value);
-            Assert.Equal(168, thumb.LayoutBounds.Height);
-            Assert.Equal(16, thumb.LayoutBounds.Y);
+            Assert.Equal(168, thumb.Bounds.Height);
+            Assert.Equal(16, thumb.Bounds.Y);
             Assert.False(decrease.IsEnabled);
             Assert.False(increase.IsEnabled);
         }
@@ -90,8 +90,8 @@ public sealed class ScrollBarTests
         try
         {
             var thumb = FindPart(bar, "thumb");
-            Assert.Equal(84, thumb.LayoutBounds.Height);
-            Assert.Equal(16, thumb.LayoutBounds.Y);
+            Assert.Equal(84, thumb.Bounds.Height);
+            Assert.Equal(16, thumb.Bounds.Y);
         }
         finally
         {
@@ -107,7 +107,7 @@ public sealed class ScrollBarTests
         try
         {
             var thumb = FindPart(shortBar, "thumb");
-            Assert.Equal(8, thumb.LayoutBounds.Height);
+            Assert.Equal(8, thumb.Bounds.Height);
         }
         finally
         {
@@ -120,8 +120,8 @@ public sealed class ScrollBarTests
         {
             var thumb = FindPart(emptyBar, "thumb");
             var track = FindPart(emptyBar, "track");
-            Assert.Equal(0, track.LayoutBounds.Height);
-            Assert.Equal(0, thumb.LayoutBounds.Height);
+            Assert.Equal(0, track.Bounds.Height);
+            Assert.Equal(0, thumb.Bounds.Height);
         }
         finally
         {
@@ -588,7 +588,7 @@ public sealed class ScrollBarTests
         try
         {
             var thumb = FindPart(bar, "thumb");
-            var initialBounds = thumb.LayoutBounds;
+            var initialBounds = thumb.Bounds;
             var point = thumb.LocalToWindow(new Point(2, 2));
             Assert.False(bar.IsFocused);
             var windows = manager.Windows;
@@ -596,7 +596,7 @@ public sealed class ScrollBarTests
             manager.UpdateFrame(size, 0);
 
             Assert.True(bar.IsFocused);
-            Assert.NotEqual(initialBounds, thumb.LayoutBounds);
+            Assert.NotEqual(initialBounds, thumb.Bounds);
             windows.ProcessPointerMoved(point);
             Assert.Equal(40, bar.Value);
 
@@ -630,11 +630,11 @@ public sealed class ScrollBarTests
             var track = FindPart(bar, "track");
             var thumb = FindPart(bar, "thumb");
             var trackEnd = vertical
-                ? track.LayoutBounds.Y + track.LayoutBounds.Height
-                : track.LayoutBounds.X + track.LayoutBounds.Width;
+                ? track.Bounds.Y + track.Bounds.Height
+                : track.Bounds.X + track.Bounds.Width;
             var thumbEnd = vertical
-                ? thumb.LayoutBounds.Y + thumb.LayoutBounds.Height
-                : thumb.LayoutBounds.X + thumb.LayoutBounds.Width;
+                ? thumb.Bounds.Y + thumb.Bounds.Height
+                : thumb.Bounds.X + thumb.Bounds.Width;
             Assert.Equal(trackEnd, thumbEnd, 8);
 
             bar.Value = 50;
@@ -781,13 +781,13 @@ public sealed class ScrollBarTests
         bar.Arrange(new Rect(0, 0, 16, 200));
         var thumb = FindPart(bar, "thumb");
         Assert.True(bar.IsArrangeValid);
-        Assert.Equal(0, thumb.LayoutBounds.Y);
+        Assert.Equal(0, thumb.Bounds.Y);
 
         bar.Value = 50;
 
         Assert.True(bar.IsArrangeValid);
         Assert.Equal(50, bar.Value);
-        Assert.Equal(92, thumb.LayoutBounds.Y);
+        Assert.Equal(92, thumb.Bounds.Y);
     }
 
     [Fact]
@@ -937,12 +937,12 @@ public sealed class ScrollBarTests
             var thumb = FindPart(bar, "thumb");
             scene.SetStyleSheets([StyleSheet.Parse("ScrollBar:focus { minimum-thumb-length: 60; }")]);
             manager.UpdateFrame(new Size(16, 200), 0);
-            Assert.Equal(16, thumb.LayoutBounds.Height);
+            Assert.Equal(16, thumb.Bounds.Height);
 
             Assert.True(bar.Focus());
             manager.UpdateFrame(new Size(16, 200), 0);
 
-            Assert.Equal(60, thumb.LayoutBounds.Height);
+            Assert.Equal(60, thumb.Bounds.Height);
             Assert.True(bar.IsArrangeValid);
         }
         finally
@@ -1011,7 +1011,7 @@ public sealed class ScrollBarTests
         var (manager, scene) = OpenBar(bar);
         using var subscription = bar.Subscribe(ScrollBar.ValueProperty, (_, _) => manager.Close());
         var part = FindPart(bar, track ? "track" : "increase");
-        var position = part.LocalToWindow(new Point(8, part.LayoutBounds.Height - 2));
+        var position = part.LocalToWindow(new Point(8, part.Bounds.Height - 2));
 
         manager.Windows.ProcessPointerPressed(position, MouseButton.Left, KeyModifiers.None);
         var value = bar.Value;

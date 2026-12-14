@@ -30,7 +30,7 @@ public sealed class CssKeywordTests
         Assert.True(double.IsNaN(panel.Width));
         Assert.True(double.IsNaN(panel.Height));
         Assert.Equal(new Size(120, 40), panel.DesiredSize);
-        Assert.Equal(new Rect(0, 0, 120, 40), panel.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 120, 40), panel.Bounds);
     }
 
     [Theory]
@@ -49,7 +49,7 @@ public sealed class CssKeywordTests
 
         Assert.Equal(double.PositiveInfinity, panel.MaxWidth);
         Assert.Equal(double.PositiveInfinity, panel.MaxHeight);
-        Assert.Equal(new Rect(0, 0, 200, 100), panel.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 200, 100), panel.Bounds);
     }
 
     [Theory]
@@ -163,8 +163,8 @@ public sealed class CssKeywordTests
         Assert.Equal(0d, panel.MinWidth);
         Assert.Equal(0d, panel.MinHeight);
         Assert.Equal(new Size(20, 10), panel.DesiredSize);
-        Assert.Equal(20d, panel.LayoutBounds.Width);
-        Assert.Equal(10d, panel.LayoutBounds.Height);
+        Assert.Equal(20d, panel.Bounds.Width);
+        Assert.Equal(10d, panel.Bounds.Height);
     }
 
     [Theory]

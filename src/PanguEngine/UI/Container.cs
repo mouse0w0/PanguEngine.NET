@@ -58,10 +58,10 @@ public abstract class Container : UIElement
     }
 
     internal virtual DrawCommand CreateDescendantClip() =>
-        new PushClipCommand(new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height));
+        new PushClipCommand(new Rect(0, 0, Bounds.Width, Bounds.Height));
 
     internal virtual bool ContainsDescendantClip(Point point) =>
-        point.X >= 0 && point.Y >= 0 && point.X < LayoutBounds.Width && point.Y < LayoutBounds.Height;
+        point.X >= 0 && point.Y >= 0 && point.X < Bounds.Width && point.Y < Bounds.Height;
 
     internal void MoveChildToFront(UIElement child) => Children.Move(GetChildIndex(child), Children.Count - 1);
     internal void MoveChildToBack(UIElement child) => Children.Move(GetChildIndex(child), 0);

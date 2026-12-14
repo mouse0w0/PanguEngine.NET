@@ -221,7 +221,7 @@ public sealed class RadioButtonTests
         button.Measure(Size.Infinite);
         var withContent = button.DesiredSize;
         button.Arrange(new Rect(0, 0, withContent));
-        Assert.True(content.LayoutBounds.Width > 0);
+        Assert.True(content.Bounds.Width > 0);
         button.Content = null;
         button.Measure(Size.Infinite);
         Assert.Equal(39, withContent.Width - button.DesiredSize.Width, 10);
@@ -242,12 +242,12 @@ public sealed class RadioButtonTests
         button.Arrange(new Rect(0, 0, 40, 20));
 
         Assert.Equal(new Size(13, 20), content.AvailableSize);
-        Assert.Equal(13, content.LayoutBounds.Width, 10);
+        Assert.Equal(13, content.Bounds.Width, 10);
         button.Measure(Size.Zero);
         button.Arrange(Rect.Zero);
         Assert.Equal(Size.Zero, content.AvailableSize);
-        Assert.Equal(0, button.LayoutBounds.Width);
-        Assert.True(content.LayoutBounds.Width >= 0);
+        Assert.Equal(0, button.Bounds.Width);
+        Assert.True(content.Bounds.Width >= 0);
     }
 
     [Theory]
@@ -267,7 +267,7 @@ public sealed class RadioButtonTests
         button.Arrange(new Rect(0, 0, 100, 30));
         var indicator = Descendants(button).Single(node => node.Classes.Contains("radio-button-indicator"));
         var gap = content.LocalToWindow(new Point(0, 0)).X -
-                  indicator.LocalToWindow(new Point(0, 0)).X - indicator.LayoutBounds.Width;
+                  indicator.LocalToWindow(new Point(0, 0)).X - indicator.Bounds.Width;
         Assert.Equal(rounding ? 2d / 1.5 : 1.1, gap, 10);
     }
 
@@ -535,7 +535,7 @@ public sealed class RadioButtonTests
     private static Point ToScene(UIElement node, Point local)
     {
         for (UIElement? current = node; current is not null; current = current.Parent)
-            local = new Point(local.X + current.LayoutBounds.X, local.Y + current.LayoutBounds.Y);
+            local = new Point(local.X + current.Bounds.X, local.Y + current.Bounds.Y);
         return local;
     }
 

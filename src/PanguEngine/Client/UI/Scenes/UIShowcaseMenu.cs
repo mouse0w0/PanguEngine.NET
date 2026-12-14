@@ -46,7 +46,8 @@ internal sealed class UIShowcaseMenu : GameMenu
             if (ReferenceEquals(args.OldItem, popupsTab))
                 popups.Close();
             popups.PlacementTrigger.Visibility = ReferenceEquals(args.NewItem, popupsTab)
-                ? Visibility.Visible : Visibility.Collapsed;
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         };
         _shell.ReturnButton.Click += (_, _) => Return();
         _shell.ScaleEditor.Subscribe(NumericUpDown<double>.ValueProperty, (_, args) =>
@@ -101,7 +102,7 @@ internal sealed class UIShowcaseMenu : GameMenu
         }
 
         if (_shell.IsArrangeValid)
-            _shell.ApplyViewportMode(new Size(_shell.LayoutBounds.Width, _shell.LayoutBounds.Height));
+            _shell.ApplyViewportMode(new Size(_shell.Bounds.Width, _shell.Bounds.Height));
     }
 
     private void Report(string message) => _shell.SetFeedback(message);

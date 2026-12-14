@@ -417,7 +417,7 @@ public sealed class ItemsViewTests
         var (manager, _) = Open(view, new Size(120, 160));
         Assert.True(view.IsMeasureValid);
         Assert.True(view.IsArrangeValid);
-        Assert.Equal(240, view.LayoutBounds.Width);
+        Assert.Equal(240, view.Bounds.Width);
         var builds = template.Builds;
         manager.UpdateFrame(new Size(100, 160), 0);
         Assert.True(view.IsArrangeValid);
@@ -439,10 +439,10 @@ public sealed class ItemsViewTests
             ItemHeight = 40
         };
         var (manager, _) = Open(view, new Size(240, 160));
-        var initialWidth = view.LayoutBounds.Width;
+        var initialWidth = view.Bounds.Width;
         source.AddRange(Enumerable.Range(1, 99));
         manager.UpdateFrame(new Size(240, 160), 0);
-        Assert.True(view.LayoutBounds.Width > initialWidth);
+        Assert.True(view.Bounds.Width > initialWidth);
         manager.Close();
     }
 
@@ -471,11 +471,11 @@ public sealed class ItemsViewTests
         manager.UpdateFrame(size, 0);
         var first = FindContainer(view, 0);
         var second = FindContainer(view, 1);
-        Assert.Equal(first.LayoutBounds.Height, second.LayoutBounds.Y);
+        Assert.Equal(first.Bounds.Height, second.Bounds.Y);
         view.ScrollIntoView(99);
         manager.UpdateFrame(size, 0);
         var last = FindContainer(view, 99);
-        var bottom = ScenePosition(last).Y + last.LayoutBounds.Height;
+        var bottom = ScenePosition(last).Y + last.Bounds.Height;
         Assert.Equal(160, bottom, 8);
         view.ItemsSource = null;
         manager.Close();
@@ -653,8 +653,8 @@ public sealed class ItemsViewTests
         var y = 0d;
         for (UIElement? node = element; node is not null; node = node.Parent)
         {
-            x += node.LayoutBounds.X;
-            y += node.LayoutBounds.Y;
+            x += node.Bounds.X;
+            y += node.Bounds.Y;
         }
 
         return new Point(x, y);

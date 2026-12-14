@@ -229,8 +229,8 @@ public abstract partial class UIElement
         for (var current = this; current is not null; current = current.Parent)
         {
             point = new Point(
-                point.X - current.LayoutBounds.X,
-                point.Y - current.LayoutBounds.Y);
+                point.X - current.Bounds.X,
+                point.Y - current.Bounds.Y);
         }
 
         return point;
@@ -256,8 +256,8 @@ public abstract partial class UIElement
         for (var current = this; current is not null; current = current.Parent)
         {
             point = new Point(
-                point.X + current.LayoutBounds.X,
-                point.Y + current.LayoutBounds.Y);
+                point.X + current.Bounds.X,
+                point.Y + current.Bounds.Y);
         }
 
         return point;
@@ -446,8 +446,8 @@ public abstract partial class UIElement
             {
                 var child = parent.ReadOnlyChildren[index];
                 var childPoint = new Point(
-                    localPoint.X - child.LayoutBounds.X,
-                    localPoint.Y - child.LayoutBounds.Y);
+                    localPoint.X - child.Bounds.X,
+                    localPoint.Y - child.Bounds.Y);
                 if (child.TryBuildHitPath(childPoint, path))
                     return true;
             }
@@ -469,8 +469,8 @@ public abstract partial class UIElement
     private bool IsWithinLayoutBounds(Point localPoint) =>
         localPoint.X >= 0 &&
         localPoint.Y >= 0 &&
-        localPoint.X < LayoutBounds.Width &&
-        localPoint.Y < LayoutBounds.Height;
+        localPoint.X < Bounds.Width &&
+        localPoint.Y < Bounds.Height;
 }
 
 internal readonly record struct HitPathEntry(UIElement Node, Point LocalPosition);

@@ -641,8 +641,8 @@ public partial class Window
         var path = new List<HitPathEntry>();
         _ = root.TryBuildHitPath(
             new Point(
-                windowPoint.X - root.LayoutBounds.X,
-                windowPoint.Y - root.LayoutBounds.Y),
+                windowPoint.X - root.Bounds.X,
+                windowPoint.Y - root.Bounds.Y),
             path);
         return path;
     }
@@ -667,14 +667,14 @@ public partial class Window
         nodes.Reverse();
         var path = new List<HitPathEntry>(nodes.Count);
         var localPoint = new Point(
-            windowPoint.X - root.LayoutBounds.X,
-            windowPoint.Y - root.LayoutBounds.Y);
+            windowPoint.X - root.Bounds.X,
+            windowPoint.Y - root.Bounds.Y);
         path.Add(new HitPathEntry(root, localPoint));
         for (var index = 1; index < nodes.Count; index++)
         {
             localPoint = new Point(
-                localPoint.X - nodes[index].LayoutBounds.X,
-                localPoint.Y - nodes[index].LayoutBounds.Y);
+                localPoint.X - nodes[index].Bounds.X,
+                localPoint.Y - nodes[index].Bounds.Y);
             path.Add(new HitPathEntry(nodes[index], localPoint));
         }
 
@@ -1061,7 +1061,7 @@ public partial class Window
     private bool AcceptsFocusedInput() => IsWindowActive() && IsFocused;
 
     private bool AcceptsPointerInput() => IsWindowActive() && !WindowManager.IsBlocked(this) &&
-        (this is Popup popup ? popup.HasAvailableOwner : IsFocused);
+                                          (this is Popup popup ? popup.HasAvailableOwner : IsFocused);
 
     private bool IsActive(UIElement node) =>
         IsWindowActive() && ReferenceEquals(node.Window, this);

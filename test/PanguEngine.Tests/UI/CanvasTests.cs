@@ -103,7 +103,7 @@ public sealed class CanvasTests
 
         canvas.Arrange(new Rect(0, 0, 200, 100));
 
-        Assert.Equal(new Rect(7, 30, 30, 15), child.LayoutBounds);
+        Assert.Equal(new Rect(7, 30, 30, 15), child.Bounds);
         Assert.Equal(new Size(30, 15), child.LastArrangeSize);
         Assert.Equal(new Size(10, 20), canvas.DesiredSize);
     }
@@ -122,8 +122,8 @@ public sealed class CanvasTests
 
         canvas.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(new Rect(0, 0, 10, 5), unspecified.LayoutBounds);
-        Assert.Equal(new Rect(150, -40, 20, 10), outside.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 10, 5), unspecified.Bounds);
+        Assert.Equal(new Rect(150, -40, 20, 10), outside.Bounds);
         Assert.Equal(Size.Zero, canvas.DesiredSize);
     }
 
@@ -143,7 +143,7 @@ public sealed class CanvasTests
 
         canvas.Arrange(new Rect(0, 0, 200, 100));
 
-        Assert.Equal(new Rect(139, 41, 20, 10), child.LayoutBounds);
+        Assert.Equal(new Rect(139, 41, 20, 10), child.Bounds);
         Assert.Equal(new Size(20, 10), child.LastArrangeSize);
     }
 
@@ -161,7 +161,7 @@ public sealed class CanvasTests
 
         canvas.Arrange(new Rect(0, 0, 100, 50));
 
-        Assert.Equal(new Rect(7, 9, 10, 5), child.LayoutBounds);
+        Assert.Equal(new Rect(7, 9, 10, 5), child.Bounds);
         Assert.Equal(new Size(10, 5), child.LastArrangeSize);
     }
 
@@ -175,14 +175,14 @@ public sealed class CanvasTests
         canvas.Children.Add(child);
         canvas.Measure(new Size(100, 50));
         canvas.Arrange(new Rect(0, 0, 100, 50));
-        var previousBounds = child.LayoutBounds;
+        var previousBounds = child.Bounds;
 
         Assert.Throws<ArgumentException>(() => Canvas.SetRight(child, double.PositiveInfinity));
         Assert.Throws<ArgumentException>(() => Canvas.SetBottom(child, double.NegativeInfinity));
 
         Assert.True(double.IsNaN(Canvas.GetRight(child)));
         Assert.True(double.IsNaN(Canvas.GetBottom(child)));
-        Assert.Equal(previousBounds, child.LayoutBounds);
+        Assert.Equal(previousBounds, child.Bounds);
         Assert.True(child.IsArrangeValid);
         Assert.True(canvas.IsArrangeValid);
     }
@@ -199,7 +199,7 @@ public sealed class CanvasTests
 
         canvas.Arrange(new Rect(0, 0, 100, 50));
 
-        Assert.Equal(new Rect(100, 50, 10, 5), child.LayoutBounds);
+        Assert.Equal(new Rect(100, 50, 10, 5), child.Bounds);
         Assert.Equal(Size.Zero, canvas.DesiredSize);
     }
 
@@ -313,7 +313,7 @@ public sealed class CanvasTests
 
         Assert.Equal(1, first.ArrangeCount);
         Assert.Equal(1, second.ArrangeCount);
-        Assert.Equal(70, second.LayoutBounds.X);
+        Assert.Equal(70, second.Bounds.X);
     }
 
     [Fact]

@@ -1574,7 +1574,7 @@ public sealed class UIElementStylingTests
 
             Assert.Equal(new[] { 10d, 20d }, measuredWidths);
             Assert.Equal(duringArrange ? new[] { 10d, 20d } : new[] { 20d }, arrangedWidths);
-            Assert.Equal(20, second.LayoutBounds.Width);
+            Assert.Equal(20, second.Bounds.Width);
             Assert.True(root.IsMeasureValid);
             Assert.True(root.IsArrangeValid);
         }

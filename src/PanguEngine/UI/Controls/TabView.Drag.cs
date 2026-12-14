@@ -169,15 +169,15 @@ public sealed partial class TabView
     {
         var horizontal = IsHorizontalPlacement;
         return horizontal
-            ? item.LayoutBounds.X + item.LayoutBounds.Width / 2
-            : item.LayoutBounds.Y + item.LayoutBounds.Height / 2;
+            ? item.Bounds.X + item.Bounds.Width / 2
+            : item.Bounds.Y + item.Bounds.Height / 2;
     }
 
     private double GetItemStartMain(TabItem item) =>
-        IsHorizontalPlacement ? item.LayoutBounds.X : item.LayoutBounds.Y;
+        IsHorizontalPlacement ? item.Bounds.X : item.Bounds.Y;
 
     private double GetItemMainLength(TabItem item) =>
-        IsHorizontalPlacement ? item.LayoutBounds.Width : item.LayoutBounds.Height;
+        IsHorizontalPlacement ? item.Bounds.Width : item.Bounds.Height;
 
     private double GetMain(Point point) => IsHorizontalPlacement ? point.X : point.Y;
 }

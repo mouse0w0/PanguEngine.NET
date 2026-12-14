@@ -165,12 +165,12 @@ public sealed class TreeViewInputTests
 
     private static void Click(Window scene, UIElement target, KeyModifiers modifiers = KeyModifiers.None)
     {
-        var x = target.LayoutBounds.Width / 2;
-        var y = target.LayoutBounds.Height / 2;
+        var x = target.Bounds.Width / 2;
+        var y = target.Bounds.Height / 2;
         for (UIElement? node = target; node is not null; node = node.Parent)
         {
-            x += node.LayoutBounds.X;
-            y += node.LayoutBounds.Y;
+            x += node.Bounds.X;
+            y += node.Bounds.Y;
         }
 
         var point = new Point(x, y);

@@ -66,7 +66,7 @@ public sealed class DockPanelStylingTests
 
         Assert.False(panel.LastChildFill);
         Assert.Equal(Dock.Top, DockPanel.GetDock(edge));
-        Assert.Equal(new Rect(0, 0, 100, 10), edge.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 10), edge.Bounds);
 
         edge.Classes.Add("bottom");
         panel.UpdateStyles();
@@ -75,30 +75,30 @@ public sealed class DockPanelStylingTests
         Assert.False(panel.IsMeasureValid);
         Assert.Equal(Dock.Bottom, DockPanel.GetDock(edge));
         ValidateLayout(panel);
-        Assert.Equal(new Rect(0, 50, 100, 10), edge.LayoutBounds);
+        Assert.Equal(new Rect(0, 50, 100, 10), edge.Bounds);
 
         DockPanel.SetDock(edge, Dock.Right);
         ValidateLayout(panel);
-        Assert.Equal(new Rect(80, 0, 20, 60), edge.LayoutBounds);
+        Assert.Equal(new Rect(80, 0, 20, 60), edge.Bounds);
 
         edge.ClearValue(DockPanel.DockProperty);
         Assert.False(panel.IsMeasureValid);
         Assert.Equal(Dock.Bottom, DockPanel.GetDock(edge));
         ValidateLayout(panel);
-        Assert.Equal(new Rect(0, 50, 100, 10), edge.LayoutBounds);
+        Assert.Equal(new Rect(0, 50, 100, 10), edge.Bounds);
 
         panel.LastChildFill = true;
         Assert.True(panel.IsMeasureValid);
         Assert.False(panel.IsArrangeValid);
         panel.Arrange(new Rect(0, 0, 100, 60));
-        Assert.Equal(new Rect(0, 0, 100, 50), fill.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 50), fill.Bounds);
 
         panel.ClearValue(DockPanel.LastChildFillProperty);
         Assert.True(panel.IsMeasureValid);
         Assert.False(panel.LastChildFill);
         Assert.False(panel.IsArrangeValid);
         panel.Arrange(new Rect(0, 0, 100, 60));
-        Assert.Equal(new Rect(0, 0, 0, 50), fill.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 0, 50), fill.Bounds);
     }
 
     private static void ValidateLayout(UIElement node)

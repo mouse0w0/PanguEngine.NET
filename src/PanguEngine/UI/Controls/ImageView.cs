@@ -146,7 +146,7 @@ public sealed class ImageView : UIElement
         if (sourceRect.Width == 0 || sourceRect.Height == 0)
             return;
 
-        var viewBounds = new Rect(0, 0, LayoutBounds.Width, LayoutBounds.Height);
+        var viewBounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
         var window = Window;
         var useLayoutRounding = window?.UseLayoutRounding ?? true;
         var scale = window?.Scale ?? 1;

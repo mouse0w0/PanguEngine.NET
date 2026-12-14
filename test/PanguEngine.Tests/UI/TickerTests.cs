@@ -269,7 +269,7 @@ public sealed class TickerTests
             scene.PrepareFrame(new Size(100, 100));
 
             Assert.Equal(["post", "tick", "frame", "measure", "measure", "measure"], events);
-            Assert.Equal(40, node.LayoutBounds.Width);
+            Assert.Equal(40, node.Bounds.Width);
             Assert.True(node.IsArrangeValid);
         }
         finally

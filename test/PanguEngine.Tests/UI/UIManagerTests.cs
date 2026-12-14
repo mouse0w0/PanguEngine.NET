@@ -2145,7 +2145,7 @@ public sealed class UIManagerTests
         manager.UpdateFrame(new Size(100, 80), 0);
 
         Assert.Equal(new Size(50, 40), root.LastMeasureConstraint);
-        Assert.Equal(new Rect(0, 0, 50, 40), root.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 50, 40), root.Bounds);
 
         manager.Surface.Scale = 4;
         Assert.Equal(new Size(50, 40), root.LastMeasureConstraint);
@@ -2155,7 +2155,7 @@ public sealed class UIManagerTests
         manager.UpdateFrame(new Size(100, 80), 0);
 
         Assert.Equal(new Size(25, 20), root.LastMeasureConstraint);
-        Assert.Equal(new Rect(0, 0, 25, 20), root.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 25, 20), root.Bounds);
         manager.Close();
     }
 
@@ -2341,7 +2341,7 @@ public sealed class UIManagerTests
 
         Assert.Equal(new Size(20, 10), root.LastMeasureConstraint);
         Assert.Equal(new Size(20, 10), root.LastArrangeSize);
-        Assert.Equal(new Rect(0, 0, 20, 10), root.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 10), root.Bounds);
         Assert.Equal(1, root.MeasureCalls);
         Assert.Equal(1, root.ArrangeCalls);
 
@@ -2352,7 +2352,7 @@ public sealed class UIManagerTests
         manager.UpdateFrame(new Size(30, 15), 0);
         Assert.Equal(2, root.MeasureCalls);
         Assert.Equal(2, root.ArrangeCalls);
-        Assert.Equal(new Rect(0, 0, 30, 15), root.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 30, 15), root.Bounds);
         manager.Close();
     }
 

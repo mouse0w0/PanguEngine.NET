@@ -18,24 +18,24 @@ public sealed class UiShowcaseGalleryTests
         gallery.Children.Add(third);
 
         Arrange(gallery, 500);
-        Assert.Equal(first.LayoutBounds.Y, second.LayoutBounds.Y);
-        Assert.Equal(70d, first.LayoutBounds.Height);
-        Assert.Equal(70d, second.LayoutBounds.Height);
-        Assert.True(second.LayoutBounds.X >= first.LayoutBounds.X + first.LayoutBounds.Width);
-        Assert.True(third.LayoutBounds.Y >= second.LayoutBounds.Y + second.LayoutBounds.Height);
+        Assert.Equal(first.Bounds.Y, second.Bounds.Y);
+        Assert.Equal(70d, first.Bounds.Height);
+        Assert.Equal(70d, second.Bounds.Height);
+        Assert.True(second.Bounds.X >= first.Bounds.X + first.Bounds.Width);
+        Assert.True(third.Bounds.Y >= second.Bounds.Y + second.Bounds.Height);
         Assert.Equal(116d, gallery.DesiredSize.Height);
 
         Arrange(gallery, 300);
-        Assert.Equal(first.LayoutBounds.X, second.LayoutBounds.X);
-        Assert.Equal(40d, first.LayoutBounds.Height);
-        Assert.Equal(70d, second.LayoutBounds.Height);
-        Assert.Equal(30d, third.LayoutBounds.Height);
-        Assert.True(second.LayoutBounds.Y >= first.LayoutBounds.Y + first.LayoutBounds.Height);
-        Assert.True(third.LayoutBounds.Y >= second.LayoutBounds.Y + second.LayoutBounds.Height);
+        Assert.Equal(first.Bounds.X, second.Bounds.X);
+        Assert.Equal(40d, first.Bounds.Height);
+        Assert.Equal(70d, second.Bounds.Height);
+        Assert.Equal(30d, third.Bounds.Height);
+        Assert.True(second.Bounds.Y >= first.Bounds.Y + first.Bounds.Height);
+        Assert.True(third.Bounds.Y >= second.Bounds.Y + second.Bounds.Height);
         Assert.Equal(172d, gallery.DesiredSize.Height);
 
         Arrange(gallery, 500);
-        Assert.Equal(first.LayoutBounds.Y, second.LayoutBounds.Y);
+        Assert.Equal(first.Bounds.Y, second.Bounds.Y);
         Assert.Equal(116d, gallery.DesiredSize.Height);
     }
 
@@ -48,8 +48,8 @@ public sealed class UiShowcaseGalleryTests
         gallery.Children.Add(collapsed);
         gallery.Children.Add(visible);
         Arrange(gallery, 500);
-        Assert.Equal(0d, visible.LayoutBounds.X);
-        Assert.Equal(0d, visible.LayoutBounds.Y);
+        Assert.Equal(0d, visible.Bounds.X);
+        Assert.Equal(0d, visible.Bounds.Y);
         Assert.Equal(30d, gallery.DesiredSize.Height);
 
         gallery.Children.Clear();
@@ -65,7 +65,7 @@ public sealed class UiShowcaseGalleryTests
         gallery.Measure(Size.Infinite);
         Assert.Equal(new Size(80, 40), gallery.DesiredSize);
         gallery.Arrange(new Rect(0, 0, gallery.DesiredSize));
-        Assert.Equal(80d, gallery.Children[0].LayoutBounds.Width);
+        Assert.Equal(80d, gallery.Children[0].Bounds.Width);
     }
 
     private static void Arrange(UiShowcaseGallery gallery, double width)

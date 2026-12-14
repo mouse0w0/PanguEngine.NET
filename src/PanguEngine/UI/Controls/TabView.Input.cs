@@ -299,7 +299,7 @@ public sealed partial class TabView
 
     private bool IsWithinStrip(Point position)
     {
-        var bounds = _strip.LayoutBounds;
+        var bounds = _strip.Bounds;
         return position.X >= bounds.X &&
                position.Y >= bounds.Y &&
                position.X < bounds.X + bounds.Width &&

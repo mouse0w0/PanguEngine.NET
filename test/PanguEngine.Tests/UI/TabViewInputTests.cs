@@ -344,7 +344,7 @@ public sealed class TabViewInputTests
         view.PointerClicked += (_, _) => clickCount++;
         var start = ItemCenter(items[0]);
         manager.Windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        var end = items[^1].LocalToWindow(new Point(items[^1].LayoutBounds.Width, 0));
+        var end = items[^1].LocalToWindow(new Point(items[^1].Bounds.Width, 0));
         manager.Windows.ProcessPointerMoved(new Point(end.X + 10, start.Y));
         Assert.True(items[0].IsDragging);
         manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.Zero);
@@ -519,7 +519,7 @@ public sealed class TabViewInputTests
         var strip = Assert.IsType<TabStripPanel>(view.Children[0]);
         var viewport = strip.Viewport;
         var start = ItemCenter(items[0]);
-        var edge = viewport.LocalToWindow(new Point(viewport.LayoutBounds.Width - 2, viewport.LayoutBounds.Height / 2));
+        var edge = viewport.LocalToWindow(new Point(viewport.Bounds.Width - 2, viewport.Bounds.Height / 2));
         var windows = manager.Windows;
         windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
         windows.ProcessPointerMoved(edge);
@@ -646,8 +646,8 @@ public sealed class TabViewInputTests
         view.Selection.SelectedItem = items[1];
         manager.UpdateFrame(new Size(300, 100), 0);
 
-        Assert.True(items[1].LayoutBounds.X >= 0);
-        Assert.True(items[1].LayoutBounds.X + items[1].LayoutBounds.Width <= viewport.ViewportLength);
+        Assert.True(items[1].Bounds.X >= 0);
+        Assert.True(items[1].Bounds.X + items[1].Bounds.Width <= viewport.ViewportLength);
         manager.Close();
     }
 
@@ -764,13 +764,13 @@ public sealed class TabViewInputTests
 
     private static Point ItemCenter(TabItem item)
     {
-        var bounds = item.LayoutBounds;
+        var bounds = item.Bounds;
         return item.LocalToWindow(new Point(bounds.Width / 2, bounds.Height / 2));
     }
 
     private static Point CloseCenter(TabCloseButton close)
     {
-        var bounds = close.LayoutBounds;
+        var bounds = close.Bounds;
         return close.LocalToWindow(new Point(bounds.Width / 2, bounds.Height / 2));
     }
 

@@ -41,18 +41,18 @@ public sealed class TextAreaTests
             ? LayoutHelper.RoundLayoutThickness(area.BorderThickness, scale)
             : area.BorderThickness;
         var textPadding = useLayoutRounding ? LayoutHelper.RoundLayoutThickness(padding, scale) : padding;
-        Assert.Equal(border.Left, scroll.LayoutBounds.X, 6);
-        Assert.Equal(border.Top, scroll.LayoutBounds.Y, 6);
-        Assert.Equal(area.LayoutBounds.Width - border.Right,
-            scroll.LayoutBounds.X + scroll.LayoutBounds.Width, 6);
-        Assert.Equal(area.LayoutBounds.Height - border.Bottom,
-            scroll.LayoutBounds.Y + scroll.LayoutBounds.Height, 6);
+        Assert.Equal(border.Left, scroll.Bounds.X, 6);
+        Assert.Equal(border.Top, scroll.Bounds.Y, 6);
+        Assert.Equal(area.Bounds.Width - border.Right,
+            scroll.Bounds.X + scroll.Bounds.Width, 6);
+        Assert.Equal(area.Bounds.Height - border.Bottom,
+            scroll.Bounds.Y + scroll.Bounds.Height, 6);
         Assert.True(vertical.IsHitTestVisible);
-        Assert.Equal(scroll.LayoutBounds.Width, vertical.LayoutBounds.X + vertical.LayoutBounds.Width, 6);
+        Assert.Equal(scroll.Bounds.Width, vertical.Bounds.X + vertical.Bounds.Width, 6);
         if (wrapping == TextWrapping.NoWrap)
         {
             Assert.True(horizontal.IsHitTestVisible);
-            Assert.Equal(scroll.LayoutBounds.Height, horizontal.LayoutBounds.Y + horizontal.LayoutBounds.Height, 6);
+            Assert.Equal(scroll.Bounds.Height, horizontal.Bounds.Y + horizontal.Bounds.Height, 6);
         }
         else
             Assert.False(horizontal.IsHitTestVisible);

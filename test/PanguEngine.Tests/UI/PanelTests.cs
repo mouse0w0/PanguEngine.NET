@@ -43,8 +43,8 @@ public sealed class PanelTests
         panel.Measure(new Size(200, 120));
         panel.Arrange(new Rect(0, 0, 200, 120));
 
-        Assert.Equal(new Rect(10, 20, 160, 60), stretched.LayoutBounds);
-        Assert.Equal(new Rect(80, 45, 20, 10), centered.LayoutBounds);
+        Assert.Equal(new Rect(10, 20, 160, 60), stretched.Bounds);
+        Assert.Equal(new Rect(80, 45, 20, 10), centered.Bounds);
     }
 
     [Fact]

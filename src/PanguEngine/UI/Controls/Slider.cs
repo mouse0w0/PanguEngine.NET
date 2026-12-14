@@ -406,7 +406,7 @@ public sealed class Slider<T> : Slider
         var pointer = Main(eventArgs.GetPosition(this));
         _lastDragPointer = pointer;
         _pointerOffset = ReferenceEquals(eventArgs.Source, _thumb)
-            ? pointer - (MainOrigin(_thumb.LayoutBounds) + Main(_thumb.LayoutBounds) / 2)
+            ? pointer - (MainOrigin(_thumb.Bounds) + Main(_thumb.Bounds) / 2)
             : 0;
         if (!ReferenceEquals(eventArgs.Source, _thumb))
             UpdatePointerValue(pointer, true);

@@ -126,7 +126,7 @@ public sealed class TextArea : TextInputBase
             var margin = _scrollView.Margin;
             if (Window?.UseLayoutRounding ?? true)
                 margin = LayoutHelper.RoundLayoutThickness(margin, Window?.Scale ?? 1);
-            var size = _scrollView.LayoutBounds.Size;
+            var size = _scrollView.Bounds.Size;
             _scrollView.Measure(new Size(size.Width + margin.Left + margin.Right,
                 size.Height + margin.Top + margin.Bottom));
         }
@@ -142,7 +142,7 @@ public sealed class TextArea : TextInputBase
         var bounds = _presenter.ContentBounds;
         var x = bounds.X + map.GetX(lineIndex, CaretIndex);
         var y = bounds.Y + line.Y;
-        var offset = new Point(-_presenter.LayoutBounds.X, -_presenter.LayoutBounds.Y);
+        var offset = new Point(-_presenter.Bounds.X, -_presenter.Bounds.Y);
         var requestedOffset = _scrollView.Offset;
         var viewport = _scrollView.Viewport;
         var offsetX = Wrapping == TextWrapping.NoWrap
@@ -173,8 +173,8 @@ public sealed class TextArea : TextInputBase
     }
 
     private Rect GetTextViewport() => new(
-        _scrollView.LayoutBounds.X + _scrollView.ContentBounds.X,
-        _scrollView.LayoutBounds.Y + _scrollView.ContentBounds.Y,
+        _scrollView.Bounds.X + _scrollView.ContentBounds.X,
+        _scrollView.Bounds.Y + _scrollView.ContentBounds.Y,
         _scrollView.Viewport);
 
     private bool IsInsideTextViewport(Point position)
@@ -400,7 +400,7 @@ public sealed class TextArea : TextInputBase
         }
 
         private double VisibleMarkerX(double x) => owner.Wrapping == TextWrapping.Wrap
-            ? Math.Min(x, owner._scrollView.Viewport.Width - LayoutBounds.X -
+            ? Math.Min(x, owner._scrollView.Viewport.Width - Bounds.X -
                           ContentBounds.X - owner.CaretWidth)
             : x;
     }

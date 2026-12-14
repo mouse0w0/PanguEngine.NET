@@ -63,8 +63,8 @@ public class PointerEventArgs : InputEventArgs
         for (var index = ancestors.Count - 1; index >= 0; index--)
         {
             localPoint = new Point(
-                localPoint.X - ancestors[index].LayoutBounds.X,
-                localPoint.Y - ancestors[index].LayoutBounds.Y);
+                localPoint.X - ancestors[index].Bounds.X,
+                localPoint.Y - ancestors[index].Bounds.Y);
         }
 
         return localPoint;

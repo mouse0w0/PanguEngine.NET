@@ -69,7 +69,7 @@ public sealed class CrosshairTests
         Assert.Equal(commandCount / 2, commands.Count(command => command.Color == Color.White));
         Assert.Equal(24, crosshair.DesiredSize.Width);
         Assert.Equal(24, crosshair.DesiredSize.Height);
-        Assert.Equal(new Rect(88, 38, 24, 24), crosshair.LayoutBounds);
+        Assert.Equal(new Rect(88, 38, 24, 24), crosshair.Bounds);
 
         var verticalCommands = commands.Where(command => command.Bounds.Width <= 4).ToArray();
         if (shape == CrosshairShape.T)
@@ -119,7 +119,7 @@ public sealed class CrosshairTests
 
         Assert.Equal(38, crosshair.DesiredSize.Width);
         Assert.Equal(38, crosshair.DesiredSize.Height);
-        Assert.Equal(new Rect(81, 31, 38, 38), crosshair.LayoutBounds);
+        Assert.Equal(new Rect(81, 31, 38, 38), crosshair.Bounds);
 
         scene.Close();
     }
@@ -158,8 +158,8 @@ public sealed class CrosshairTests
 
         scene.PrepareFrame(new Size(240, 160));
 
-        Assert.Equal(60, crosshair.LayoutBounds.X + crosshair.LayoutBounds.Width / 2);
-        Assert.Equal(40, crosshair.LayoutBounds.Y + crosshair.LayoutBounds.Height / 2);
+        Assert.Equal(60, crosshair.Bounds.X + crosshair.Bounds.Width / 2);
+        Assert.Equal(40, crosshair.Bounds.Y + crosshair.Bounds.Height / 2);
 
         scene.Close();
     }

@@ -53,7 +53,7 @@ public abstract partial class UIElement
             return;
 
         var transformIndex = DrawingContext.PushTransform(
-            commands, new Point(LayoutBounds.X, LayoutBounds.Y), 1);
+            commands, new Point(Bounds.X, Bounds.Y), 1);
         var opacityIndex = DrawingContext.PushOpacity(commands, opacity);
         var context = new DrawingContext(commands);
         try

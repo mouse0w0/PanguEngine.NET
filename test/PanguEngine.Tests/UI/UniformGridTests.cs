@@ -34,7 +34,7 @@ public sealed class UniformGridTests
 
         for (var index = 0; index < count; index++)
         {
-            var bounds = children[index].LayoutBounds;
+            var bounds = children[index].Bounds;
             Assert.Equal(index % resolvedColumns * cellWidth, bounds.X, 10);
             Assert.Equal(index / resolvedColumns * cellHeight, bounds.Y, 10);
             Assert.Equal(cellWidth, bounds.Width, 10);
@@ -69,10 +69,10 @@ public sealed class UniformGridTests
 
         grid.Arrange(new Rect(0, 0, 124, 104));
 
-        Assert.Equal(new Rect(14, 14, 44, 33), first.LayoutBounds);
-        Assert.Equal(new Rect(64, 12, 48, 37), hidden.LayoutBounds);
-        Assert.Equal(new Rect(12, 55, 48, 37), last.LayoutBounds);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(new Rect(14, 14, 44, 33), first.Bounds);
+        Assert.Equal(new Rect(64, 12, 48, 37), hidden.Bounds);
+        Assert.Equal(new Rect(12, 55, 48, 37), last.Bounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
         Assert.True(collapsed.IsMeasureValid);
         Assert.True(collapsed.IsArrangeValid);
     }
@@ -111,7 +111,7 @@ public sealed class UniformGridTests
         grid.Arrange(new Rect(0, 0, 100, 80));
 
         Assert.Equal(new Size(10, 5), grid.DesiredSize);
-        Assert.Equal(new Rect(0, 0, 100, 80), visible.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 80), visible.Bounds);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class UniformGridTests
 
         Assert.All(grid.Children, child => Assert.Equal(Size.Zero, ((TestNode)child).LastMeasureConstraint));
         Assert.Equal(new Size(7, 5), grid.DesiredSize);
-        Assert.Equal(new Rect(7, 5, 0, 0), grid.Children[3].LayoutBounds);
+        Assert.Equal(new Rect(7, 5, 0, 0), grid.Children[3].Bounds);
     }
 
     [Fact]
@@ -158,8 +158,8 @@ public sealed class UniformGridTests
         grid.Arrange(new Rect(0, 0, 100, 80));
 
         Assert.Equal(new Size(60, 14), grid.DesiredSize);
-        Assert.Equal(new Rect(28, 68, 20, 10), first.LayoutBounds);
-        Assert.Equal(new Rect(60, 0, 30, 80), grid.Children[1].LayoutBounds);
+        Assert.Equal(new Rect(28, 68, 20, 10), first.Bounds);
+        Assert.Equal(new Rect(60, 0, 30, 80), grid.Children[1].Bounds);
     }
 
     [Theory]
@@ -175,16 +175,16 @@ public sealed class UniformGridTests
         grid.Measure(new Size(80, 16));
         grid.Arrange(new Rect(0, 0, 80, 16));
 
-        Assert.Equal(rounding ? 26.4 : 80d / 3, grid.Children[0].LayoutBounds.Width, 10);
-        Assert.Equal(rounding ? 27.2 : 80d / 3, grid.Children[1].LayoutBounds.Width, 10);
-        Assert.Equal(rounding ? 26.4 : 80d / 3, grid.Children[2].LayoutBounds.Width, 10);
+        Assert.Equal(rounding ? 26.4 : 80d / 3, grid.Children[0].Bounds.Width, 10);
+        Assert.Equal(rounding ? 27.2 : 80d / 3, grid.Children[1].Bounds.Width, 10);
+        Assert.Equal(rounding ? 26.4 : 80d / 3, grid.Children[2].Bounds.Width, 10);
         for (var index = 1; index < 3; index++)
         {
-            var previous = grid.Children[index - 1].LayoutBounds;
-            Assert.Equal(previous.X + previous.Width, grid.Children[index].LayoutBounds.X, 10);
+            var previous = grid.Children[index - 1].Bounds;
+            Assert.Equal(previous.X + previous.Width, grid.Children[index].Bounds.X, 10);
         }
 
-        var last = grid.Children[2].LayoutBounds;
+        var last = grid.Children[2].Bounds;
         Assert.Equal(80, last.X + last.Width, 10);
     }
 
@@ -200,10 +200,10 @@ public sealed class UniformGridTests
         grid.Measure(new Size(extent, extent));
         grid.Arrange(new Rect(0, 0, extent, extent));
 
-        var first = grid.Children[0].LayoutBounds;
-        var next = grid.Children[1].LayoutBounds;
-        var below = grid.Children[2].LayoutBounds;
-        var last = grid.Children[3].LayoutBounds;
+        var first = grid.Children[0].Bounds;
+        var next = grid.Children[1].Bounds;
+        var below = grid.Children[2].Bounds;
+        var last = grid.Children[3].Bounds;
         Assert.Equal(1, next.X - first.X - first.Width, 10);
         Assert.Equal(1, below.Y - first.Y - first.Height, 10);
         Assert.Equal(extent, last.X + last.Width, 10);
@@ -225,10 +225,10 @@ public sealed class UniformGridTests
         Assert.Equal(8 + expectedGap, grid.DesiredSize.Height, 10);
         grid.Arrange(new Rect(0, 0, 80, 40));
 
-        var first = grid.Children[0].LayoutBounds;
-        var next = grid.Children[1].LayoutBounds;
-        var below = grid.Children[3].LayoutBounds;
-        var last = grid.Children[5].LayoutBounds;
+        var first = grid.Children[0].Bounds;
+        var next = grid.Children[1].Bounds;
+        var below = grid.Children[3].Bounds;
+        var last = grid.Children[5].Bounds;
         Assert.Equal(expectedGap, next.X - first.X - first.Width, 10);
         Assert.Equal(expectedGap, below.Y - first.Y - first.Height, 10);
         Assert.Equal(80, last.X + last.Width, 10);
@@ -271,7 +271,7 @@ public sealed class UniformGridTests
         grid.ColumnSpacing = 0;
         grid.Children.RemoveAt(2);
         Layout(root);
-        Assert.Equal(new Rect(0, 0, 100, 100), first.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 100), first.Bounds);
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public sealed class UniformGridTests
         Assert.Equal(3, grid.Columns);
         Assert.False(grid.IsMeasureValid);
         Layout(grid);
-        Assert.Equal(0, grid.Children[2].LayoutBounds.Y);
+        Assert.Equal(0, grid.Children[2].Bounds.Y);
     }
 
     [Fact]
@@ -313,8 +313,8 @@ public sealed class UniformGridTests
         Layout(grid);
         Assert.True(grid.IsMeasureValid);
         Assert.True(grid.IsArrangeValid);
-        Assert.Equal(new Rect(0, 0, 100, 100), first.LayoutBounds);
-        Assert.Equal(Rect.Zero, second.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 100), first.Bounds);
+        Assert.Equal(Rect.Zero, second.Bounds);
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class UniformGridTests
         Layout(grid);
         Assert.True(grid.IsMeasureValid);
         Assert.True(grid.IsArrangeValid);
-        Assert.Equal(new Rect(67, 0, 33, 100), grid.Children[2].LayoutBounds);
+        Assert.Equal(new Rect(67, 0, 33, 100), grid.Children[2].Bounds);
     }
 
     [Theory]

@@ -445,7 +445,7 @@ public sealed partial class ScrollBar : Control
             plan.TrackLength,
             thickness);
         _track.Arrange(trackBounds);
-        DetectTrackGeometryChange(_track.LayoutBounds);
+        DetectTrackGeometryChange(_track.Bounds);
         _thumb.Arrange(CreateRect(
             orientation,
             mainOrigin + plan.ArrowLength + plan.ThumbOffset,

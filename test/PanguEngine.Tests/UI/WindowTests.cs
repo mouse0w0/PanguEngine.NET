@@ -252,7 +252,7 @@ public sealed class WindowTests
 
         Assert.True(incoming.IsMeasureValid);
         Assert.True(incoming.IsArrangeValid);
-        Assert.Equal(new Rect(25, 25, 50, 50), incoming.LayoutBounds);
+        Assert.Equal(new Rect(25, 25, 50, 50), incoming.Bounds);
         Assert.Equal(2, incoming.ArrangeCalls);
         manager.Close();
     }
@@ -737,7 +737,7 @@ public sealed class WindowTests
 
         Assert.Equal(new Size(100, 80), root.LastMeasureConstraint);
         Assert.Equal(new Size(100, 80), root.LastArrangeSize);
-        Assert.Equal(new Rect(0, 0, 100, 80), root.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 80), root.Bounds);
         scene.Close();
     }
 

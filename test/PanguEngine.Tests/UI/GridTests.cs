@@ -17,10 +17,10 @@ public sealed class GridTests
 
         Layout(grid, 400, 50);
 
-        Assert.Equal(new Rect(0, 0, 100, 50), nodes[0].LayoutBounds);
-        Assert.Equal(new Rect(110, 0, 30, 50), nodes[1].LayoutBounds);
-        Assert.Equal(new Rect(150, 0, 80, 50), nodes[2].LayoutBounds);
-        Assert.Equal(new Rect(240, 0, 160, 50), nodes[3].LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 50), nodes[0].Bounds);
+        Assert.Equal(new Rect(110, 0, 30, 50), nodes[1].Bounds);
+        Assert.Equal(new Rect(150, 0, 80, 50), nodes[2].Bounds);
+        Assert.Equal(new Rect(240, 0, 160, 50), nodes[3].Bounds);
         Assert.Equal(220, grid.DesiredSize.Width);
     }
 
@@ -36,8 +36,8 @@ public sealed class GridTests
         };
         var nodes = AddColumns(grid, 0, 0);
         Layout(grid, width, 20);
-        Assert.Equal(firstWidth, nodes[0].LayoutBounds.Width);
-        Assert.Equal(secondWidth, nodes[1].LayoutBounds.Width);
+        Assert.Equal(firstWidth, nodes[0].Bounds.Width);
+        Assert.Equal(secondWidth, nodes[1].Bounds.Width);
     }
 
     [Theory]
@@ -53,8 +53,8 @@ public sealed class GridTests
         };
         var nodes = AddColumns(grid, 0, 0);
         Layout(grid, width, 20);
-        Assert.Equal(firstWidth, nodes[0].LayoutBounds.Width);
-        Assert.Equal(secondWidth, nodes[1].LayoutBounds.Width);
+        Assert.Equal(firstWidth, nodes[0].Bounds.Width);
+        Assert.Equal(secondWidth, nodes[1].Bounds.Width);
     }
 
     [Fact]
@@ -68,9 +68,9 @@ public sealed class GridTests
         };
         var nodes = AddColumns(grid, 0, 0, 0);
         Layout(grid, 320, 10);
-        Assert.Equal(20, nodes[0].LayoutBounds.Width);
-        Assert.Equal(200, nodes[1].LayoutBounds.Width);
-        Assert.Equal(100, nodes[2].LayoutBounds.Width);
+        Assert.Equal(20, nodes[0].Bounds.Width);
+        Assert.Equal(200, nodes[1].Bounds.Width);
+        Assert.Equal(100, nodes[2].Bounds.Width);
     }
 
     [Fact]
@@ -84,8 +84,8 @@ public sealed class GridTests
         };
         var nodes = AddColumns(grid, 0, 0);
         Layout(grid, 100, 10);
-        Assert.Equal(new Rect(0, 0, 60, 10), nodes[0].LayoutBounds);
-        Assert.Equal(new Rect(65, 0, 60, 10), nodes[1].LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 60, 10), nodes[0].Bounds);
+        Assert.Equal(new Rect(65, 0, 60, 10), nodes[1].Bounds);
         Assert.Equal(125, grid.DesiredSize.Width);
     }
 
@@ -99,8 +99,8 @@ public sealed class GridTests
         };
         var nodes = AddColumns(grid, 0, 0);
         Layout(grid, 200, 10);
-        Assert.Equal(20, nodes[0].LayoutBounds.Width);
-        Assert.Equal(new Rect(20, 0, 40, 10), nodes[1].LayoutBounds);
+        Assert.Equal(20, nodes[0].Bounds.Width);
+        Assert.Equal(new Rect(20, 0, 40, 10), nodes[1].Bounds);
     }
 
     [Fact]
@@ -115,8 +115,8 @@ public sealed class GridTests
         grid.Measure(Size.Infinite);
         Assert.Equal(new Size(65, 10), grid.DesiredSize);
         grid.Arrange(new Rect(0, 0, 65, 10));
-        Assert.Equal(20, nodes[0].LayoutBounds.Width);
-        Assert.Equal(40, nodes[1].LayoutBounds.Width);
+        Assert.Equal(20, nodes[0].Bounds.Width);
+        Assert.Equal(40, nodes[1].Bounds.Width);
     }
 
     [Fact]
@@ -132,8 +132,8 @@ public sealed class GridTests
         grid.Arrange(new Rect(0, 0, 100, 10));
 
         Assert.Equal(100, grid.DesiredSize.Width);
-        Assert.Equal(30, label.LayoutBounds.Width);
-        Assert.Equal(100, spanning.LayoutBounds.Width);
+        Assert.Equal(30, label.Bounds.Width);
+        Assert.Equal(100, spanning.Bounds.Width);
     }
 
     [Fact]
@@ -150,10 +150,10 @@ public sealed class GridTests
         grid.Children.Add(spanning);
         grid.Measure(Size.Infinite);
         grid.Arrange(new Rect(0, 0, 100, 10));
-        Assert.Equal(20, nodes[0].LayoutBounds.Width);
-        Assert.Equal(25, nodes[1].LayoutBounds.Width);
-        Assert.Equal(45, nodes[2].LayoutBounds.Width);
-        Assert.Equal(100, spanning.LayoutBounds.Width);
+        Assert.Equal(20, nodes[0].Bounds.Width);
+        Assert.Equal(25, nodes[1].Bounds.Width);
+        Assert.Equal(45, nodes[2].Bounds.Width);
+        Assert.Equal(100, spanning.Bounds.Width);
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class GridTests
         Grid.SetColumnSpan(child, int.MaxValue);
         grid.Children.Add(child);
         Layout(grid, 70, 30);
-        Assert.Equal(new Rect(30, 10, 40, 20), child.LayoutBounds);
+        Assert.Equal(new Rect(30, 10, 40, 20), child.Bounds);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class GridTests
         Grid.SetRowSpan(child, 2);
         grid.Children.Add(child);
         Layout(grid, 40, 70);
-        Assert.Equal(new Rect(0, 15, 40, 55), child.LayoutBounds);
+        Assert.Equal(new Rect(0, 15, 40, 55), child.Bounds);
     }
 
     [Fact]
@@ -191,12 +191,12 @@ public sealed class GridTests
         grid.Children.Add(child);
         Layout(grid, 80, 100);
         Assert.Equal(new Size(80, 20), grid.DesiredSize);
-        Assert.Equal(new Rect(20, 0, 60, 20), child.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 60, 20), child.Bounds);
         Assert.Equal(new Size(60, 20), child.Constraint);
 
         Layout(grid, 60, 100);
         Assert.Equal(30, grid.DesiredSize.Height);
-        Assert.Equal(new Rect(20, 0, 40, 30), child.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 40, 30), child.Bounds);
     }
 
     [Fact]
@@ -208,8 +208,8 @@ public sealed class GridTests
         nodes[1].Visibility = Visibility.Collapsed;
         Layout(grid, 100, 20);
         Assert.Equal(new Size(25, 10), grid.DesiredSize);
-        Assert.Equal(new Rect(0, 0, 20, 20), nodes[0].LayoutBounds);
-        Assert.Equal(Rect.Zero, nodes[1].LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 20), nodes[0].Bounds);
+        Assert.Equal(Rect.Zero, nodes[1].Bounds);
         Assert.True(nodes[1].IsArrangeValid);
 
         grid.Children.Clear();
@@ -229,7 +229,7 @@ public sealed class GridTests
         grid.Children.Add(child);
         Layout(grid, 100, 50);
         Assert.Equal(new Size(34, 24), grid.DesiredSize);
-        Assert.Equal(new Rect(73, 33, 20, 10), child.LayoutBounds);
+        Assert.Equal(new Rect(73, 33, 20, 10), child.Bounds);
     }
 
     [Fact]
@@ -270,9 +270,9 @@ public sealed class GridTests
         _ = new Window(grid) { Scale = scale };
         var nodes = AddColumns(grid, 0, 0, 0);
         Layout(grid, 100, 10);
-        Assert.Equal(nodes[0].LayoutBounds.X + nodes[0].LayoutBounds.Width, nodes[1].LayoutBounds.X, 8);
-        Assert.Equal(nodes[1].LayoutBounds.X + nodes[1].LayoutBounds.Width, nodes[2].LayoutBounds.X, 8);
-        Assert.Equal(100, nodes[2].LayoutBounds.X + nodes[2].LayoutBounds.Width, 8);
+        Assert.Equal(nodes[0].Bounds.X + nodes[0].Bounds.Width, nodes[1].Bounds.X, 8);
+        Assert.Equal(nodes[1].Bounds.X + nodes[1].Bounds.Width, nodes[2].Bounds.X, 8);
+        Assert.Equal(100, nodes[2].Bounds.X + nodes[2].Bounds.Width, 8);
     }
 
     [Theory]
@@ -289,9 +289,9 @@ public sealed class GridTests
         var nodes = AddColumns(grid, 0, 0);
         Grid.SetRow(nodes[1], 1);
         Layout(grid, width, width);
-        Assert.Equal(1, nodes[1].LayoutBounds.X - nodes[0].LayoutBounds.X - nodes[0].LayoutBounds.Width, 8);
-        Assert.Equal(1, nodes[1].LayoutBounds.Y - nodes[0].LayoutBounds.Y - nodes[0].LayoutBounds.Height, 8);
-        Assert.Equal(width, nodes[1].LayoutBounds.X + nodes[1].LayoutBounds.Width, 8);
+        Assert.Equal(1, nodes[1].Bounds.X - nodes[0].Bounds.X - nodes[0].Bounds.Width, 8);
+        Assert.Equal(1, nodes[1].Bounds.Y - nodes[0].Bounds.Y - nodes[0].Bounds.Height, 8);
+        Assert.Equal(width, nodes[1].Bounds.X + nodes[1].Bounds.Width, 8);
     }
 
     [Fact]
@@ -305,10 +305,10 @@ public sealed class GridTests
             new Size(Math.Min(100.5, size.Width), Math.Ceiling(100.5 / size.Width) * 10));
         grid.Children.Add(child);
         Layout(grid, 101, 100);
-        Assert.Equal(50, child.LayoutBounds.Width);
+        Assert.Equal(50, child.Bounds.Width);
         Assert.Equal(30, grid.DesiredSize.Height);
-        Assert.Equal(30, child.LayoutBounds.Height);
-        Assert.Equal(child.LayoutBounds.Width, child.Constraint.Width);
+        Assert.Equal(30, child.Bounds.Height);
+        Assert.Equal(child.Bounds.Width, child.Constraint.Width);
     }
 
     [Fact]
@@ -324,7 +324,7 @@ public sealed class GridTests
         grid.Children.Add(spanning);
         grid.Children.Add(adjacent);
         Layout(grid, 2, 2);
-        Assert.Equal(adjacent.LayoutBounds.X, spanning.LayoutBounds.X + spanning.LayoutBounds.Width, 8);
+        Assert.Equal(adjacent.Bounds.X, spanning.Bounds.X + spanning.Bounds.Width, 8);
     }
 
     [Fact]
@@ -334,8 +334,8 @@ public sealed class GridTests
         _ = new Window(grid) { Scale = 1.1 };
         var nodes = AddColumns(grid, 0, 0, 0);
         Layout(grid, 60, 10);
-        Assert.Equal(nodes[1].LayoutBounds.X + nodes[1].LayoutBounds.Width, nodes[2].LayoutBounds.X, 8);
-        Assert.Equal(55, nodes[1].LayoutBounds.Width * 1.1, 8);
+        Assert.Equal(nodes[1].Bounds.X + nodes[1].Bounds.Width, nodes[2].Bounds.X, 8);
+        Assert.Equal(55, nodes[1].Bounds.Width * 1.1, 8);
     }
 
     [Theory]
@@ -364,7 +364,7 @@ public sealed class GridTests
             Layout(grid, 1e300, 20);
         }
 
-        Assert.InRange(nodes[0].LayoutBounds.Width / 1e-100, 0.999999999999, 1.000000000001);
+        Assert.InRange(nodes[0].Bounds.Width / 1e-100, 0.999999999999, 1.000000000001);
     }
 
     [Fact]
@@ -374,9 +374,9 @@ public sealed class GridTests
         _ = new Window(grid) { UseLayoutRounding = false };
         var nodes = AddColumns(grid, 0, 0);
         Layout(grid, 10, 10);
-        Assert.Equal(4.875, nodes[0].LayoutBounds.Width);
-        Assert.Equal(5.125, nodes[1].LayoutBounds.X);
-        Assert.Equal(4.875, nodes[1].LayoutBounds.Width);
+        Assert.Equal(4.875, nodes[0].Bounds.Width);
+        Assert.Equal(5.125, nodes[1].Bounds.X);
+        Assert.Equal(4.875, nodes[1].Bounds.Width);
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public sealed class GridTests
         var nodes = AddColumns(grid, 0, 0);
         grid.Measure(new Size(100, 20));
         grid.Arrange(new Rect(0, 0, 200, 20));
-        Assert.Equal(180, nodes[1].LayoutBounds.Width);
+        Assert.Equal(180, nodes[1].Bounds.Width);
         Assert.Equal(new Size(80, 20), nodes[1].Constraint);
     }
 

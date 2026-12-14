@@ -99,11 +99,11 @@ public sealed class ButtonTests
         var origin = content.LocalToWindow(Point.Zero);
         AssertCenteredWithinHalfPhysicalPixel(
             button.ContentBounds.X + button.ContentBounds.Width / 2,
-            origin.X + content.LayoutBounds.Width / 2,
+            origin.X + content.Bounds.Width / 2,
             scale);
         AssertCenteredWithinHalfPhysicalPixel(
             button.ContentBounds.Y + button.ContentBounds.Height / 2,
-            origin.Y + content.LayoutBounds.Height / 2,
+            origin.Y + content.Bounds.Height / 2,
             scale);
     }
 
@@ -277,7 +277,7 @@ public sealed class ButtonTests
         var image = FindDescendant<ImageView>(button);
 
         Assert.Equal(
-            new Rect(0, 0, image.LayoutBounds.Width, image.LayoutBounds.Height),
+            new Rect(0, 0, image.Bounds.Width, image.Bounds.Height),
             Assert.Single(commands.OfType<PushClipCommand>()).Clip);
         var ordered = commands.ToArray();
         Assert.True(Array.IndexOf(ordered, imageCommand) < Array.IndexOf(ordered, textCommand));

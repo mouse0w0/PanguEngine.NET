@@ -384,12 +384,12 @@ public sealed class ItemsViewInputTests
 
     private static Point Center(UIElement root)
     {
-        var x = root.LayoutBounds.Width / 2;
-        var y = root.LayoutBounds.Height / 2;
+        var x = root.Bounds.Width / 2;
+        var y = root.Bounds.Height / 2;
         for (UIElement? node = root; node is not null; node = node.Parent)
         {
-            x += node.LayoutBounds.X;
-            y += node.LayoutBounds.Y;
+            x += node.Bounds.X;
+            y += node.Bounds.Y;
         }
 
         return new Point(x, y);

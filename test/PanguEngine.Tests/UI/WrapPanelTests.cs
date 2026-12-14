@@ -27,9 +27,9 @@ public sealed class WrapPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(AxisRect(orientation, 0, 0, 40, 20), first.LayoutBounds);
-        Assert.Equal(AxisRect(orientation, 50, 0, 40, 20), second.LayoutBounds);
-        Assert.Equal(AxisRect(orientation, 0, 25, 40, 15), third.LayoutBounds);
+        Assert.Equal(AxisRect(orientation, 0, 0, 40, 20), first.Bounds);
+        Assert.Equal(AxisRect(orientation, 50, 0, 40, 20), second.Bounds);
+        Assert.Equal(AxisRect(orientation, 0, 25, 40, 15), third.Bounds);
     }
 
     [Theory]
@@ -48,12 +48,12 @@ public sealed class WrapPanelTests
 
         panel.Arrange(AxisRect(orientation, 0, 0, 140, 100));
 
-        Assert.Equal(AxisRect(orientation, 100, 0, 40, 10), third.LayoutBounds);
+        Assert.Equal(AxisRect(orientation, 100, 0, 40, 10), third.Bounds);
 
         panel.Arrange(AxisRect(orientation, 0, 0, 80, 100));
 
-        Assert.Equal(AxisRect(orientation, 0, 15, 40, 10), second.LayoutBounds);
-        Assert.Equal(AxisRect(orientation, 0, 30, 40, 10), third.LayoutBounds);
+        Assert.Equal(AxisRect(orientation, 0, 15, 40, 10), second.Bounds);
+        Assert.Equal(AxisRect(orientation, 0, 30, 40, 10), third.Bounds);
         Assert.Equal(1, first.MeasureCount);
         Assert.Equal(1, second.MeasureCount);
         Assert.Equal(1, third.MeasureCount);
@@ -88,10 +88,10 @@ public sealed class WrapPanelTests
 
         panel.Arrange(new Rect(0, 0, 80, 100));
 
-        Assert.Equal(new Rect(7, 7, 30, 16), first.LayoutBounds);
-        Assert.Equal(new Rect(45, 5, 30, 20), hidden.LayoutBounds);
-        Assert.Equal(new Rect(5, 29, 30, 15), last.LayoutBounds);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(new Rect(7, 7, 30, 16), first.Bounds);
+        Assert.Equal(new Rect(45, 5, 30, 20), hidden.Bounds);
+        Assert.Equal(new Rect(5, 29, 30, 15), last.Bounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
         Assert.True(collapsed.IsArrangeValid);
         Assert.Equal(0, collapsed.ArrangeCount);
     }
@@ -107,8 +107,8 @@ public sealed class WrapPanelTests
         panel.Measure(new Size(100, 100));
         panel.Arrange(new Rect(0, 0, 100, 100));
 
-        Assert.Equal(new Rect(0, 20, 20, 10), first.LayoutBounds);
-        Assert.Equal(new Rect(25, 0, 20, 30), second.LayoutBounds);
+        Assert.Equal(new Rect(0, 20, 20, 10), first.Bounds);
+        Assert.Equal(new Rect(25, 0, 20, 30), second.Bounds);
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class WrapPanelTests
         Assert.Equal(Size.Zero, panel.DesiredSize);
         Assert.True(collapsed.IsMeasureValid);
         Assert.True(collapsed.IsArrangeValid);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
     }
 
     [Fact]
@@ -143,13 +143,13 @@ public sealed class WrapPanelTests
         panel.Arrange(new Rect(0, 0, 100, 100));
 
         Assert.Equal(new Size(10, 0), panel.DesiredSize);
-        Assert.Equal(new Rect(10, 0, 0, 0), second.LayoutBounds);
+        Assert.Equal(new Rect(10, 0, 0, 0), second.Bounds);
 
         panel.Measure(Size.Zero);
         panel.Arrange(Rect.Zero);
 
         Assert.Equal(new Size(0, 5), panel.DesiredSize);
-        Assert.Equal(new Rect(0, 5, 0, 0), second.LayoutBounds);
+        Assert.Equal(new Rect(0, 5, 0, 0), second.Bounds);
     }
 
     [Theory]
@@ -168,9 +168,9 @@ public sealed class WrapPanelTests
         panel.Arrange(new Rect(0, 0, 100, 100));
 
         Assert.Equal(AxisSize(orientation, 120, 30), panel.DesiredSize);
-        Assert.Equal(AxisRect(orientation, 0, 0, 120, 10), oversized.LayoutBounds);
-        Assert.Equal(AxisRect(orientation, 0, 15, 0, 15), zero.LayoutBounds);
-        Assert.Equal(AxisRect(orientation, 0, 15, 20, 15), last.LayoutBounds);
+        Assert.Equal(AxisRect(orientation, 0, 0, 120, 10), oversized.Bounds);
+        Assert.Equal(AxisRect(orientation, 0, 15, 0, 15), zero.Bounds);
+        Assert.Equal(AxisRect(orientation, 0, 15, 20, 15), last.Bounds);
     }
 
     [Theory]
@@ -254,7 +254,7 @@ public sealed class WrapPanelTests
         Assert.Equal(10, panel.ItemSpacing);
         Assert.Equal(5, panel.LineSpacing);
         Assert.Equal(new Size(40, 90), panel.DesiredSize);
-        Assert.Equal(new Rect(25, 0, 15, 40), panel.Children[2].LayoutBounds);
+        Assert.Equal(new Rect(25, 0, 15, 40), panel.Children[2].Bounds);
     }
 
     [Theory]
@@ -275,9 +275,9 @@ public sealed class WrapPanelTests
 
         Assert.Equal(13.6, Main(panel.DesiredSize, orientation), 10);
         Assert.Equal(20.8, Cross(panel.DesiredSize, orientation), 10);
-        Assert.Equal(7.2, MainOrigin(second.LayoutBounds, orientation), 10);
-        Assert.Equal(0, CrossOrigin(second.LayoutBounds, orientation), 10);
-        Assert.Equal(12.8, CrossOrigin(third.LayoutBounds, orientation), 10);
+        Assert.Equal(7.2, MainOrigin(second.Bounds, orientation), 10);
+        Assert.Equal(0, CrossOrigin(second.Bounds, orientation), 10);
+        Assert.Equal(12.8, CrossOrigin(third.Bounds, orientation), 10);
 
         scene.UseLayoutRounding = false;
         panel.Measure(AxisSize(orientation, 13.6, 100));
@@ -285,8 +285,8 @@ public sealed class WrapPanelTests
 
         Assert.Equal(12.6, Main(panel.DesiredSize, orientation), 10);
         Assert.Equal(20.6, Cross(panel.DesiredSize, orientation), 10);
-        Assert.Equal(6.6, MainOrigin(second.LayoutBounds, orientation), 10);
-        Assert.Equal(12.6, CrossOrigin(third.LayoutBounds, orientation), 10);
+        Assert.Equal(6.6, MainOrigin(second.Bounds, orientation), 10);
+        Assert.Equal(12.6, CrossOrigin(third.Bounds, orientation), 10);
     }
 
     [Fact]
@@ -324,8 +324,8 @@ public sealed class WrapPanelTests
 
         Assert.Equal(13.6, Main(panel.DesiredSize, orientation), 10);
         Assert.Equal(8, Cross(panel.DesiredSize, orientation), 10);
-        Assert.Equal(7.2, MainOrigin(second.LayoutBounds, orientation), 10);
-        Assert.Equal(0, CrossOrigin(second.LayoutBounds, orientation), 10);
+        Assert.Equal(7.2, MainOrigin(second.Bounds, orientation), 10);
+        Assert.Equal(0, CrossOrigin(second.Bounds, orientation), 10);
     }
 
     [Theory]
@@ -344,16 +344,16 @@ public sealed class WrapPanelTests
 
         Assert.Equal(0.3, Main(panel.DesiredSize, orientation), 10);
         Assert.Equal(1, Cross(panel.DesiredSize, orientation));
-        Assert.Equal(0.1, MainOrigin(second.LayoutBounds, orientation), 10);
-        Assert.Equal(0, CrossOrigin(second.LayoutBounds, orientation));
+        Assert.Equal(0.1, MainOrigin(second.Bounds, orientation), 10);
+        Assert.Equal(0, CrossOrigin(second.Bounds, orientation));
 
         panel.Measure(AxisSize(orientation, 0.3 - 1e-8, 100));
         panel.Arrange(AxisRect(orientation, 0, 0, 0.3 - 1e-8, 100));
 
         Assert.Equal(0.2, Main(panel.DesiredSize, orientation), 10);
         Assert.Equal(2, Cross(panel.DesiredSize, orientation));
-        Assert.Equal(0, MainOrigin(second.LayoutBounds, orientation));
-        Assert.Equal(1, CrossOrigin(second.LayoutBounds, orientation));
+        Assert.Equal(0, MainOrigin(second.Bounds, orientation));
+        Assert.Equal(1, CrossOrigin(second.Bounds, orientation));
     }
 
     [Theory]
@@ -376,7 +376,7 @@ public sealed class WrapPanelTests
         panel.Arrange(AxisRect(orientation, 0, 0, 0, 100));
 
         Assert.Equal(wraps ? 2 : 1, Cross(panel.DesiredSize, orientation));
-        Assert.Equal(wraps ? 1 : 0, CrossOrigin(second.LayoutBounds, orientation));
+        Assert.Equal(wraps ? 1 : 0, CrossOrigin(second.Bounds, orientation));
     }
 
     [Theory]
@@ -406,17 +406,17 @@ public sealed class WrapPanelTests
         Assert.Equal(0.8, Cross(panel.DesiredSize, orientation), 10);
         for (var index = 0; index < panel.Children.Count; index++)
         {
-            Assert.Equal(index * (0.8 + itemSpacing), MainOrigin(panel.Children[index].LayoutBounds, orientation), 10);
-            Assert.Equal(0, CrossOrigin(panel.Children[index].LayoutBounds, orientation));
+            Assert.Equal(index * (0.8 + itemSpacing), MainOrigin(panel.Children[index].Bounds, orientation), 10);
+            Assert.Equal(0, CrossOrigin(panel.Children[index].Bounds, orientation));
         }
 
         panel.Measure(AxisSize(orientation, availableMain - 0.8, 100));
         panel.Arrange(AxisRect(orientation, 0, 0, availableMain - 0.8, 100));
 
         Assert.Equal(2.4, Cross(panel.DesiredSize, orientation), 10);
-        Assert.Equal(0, MainOrigin(panel.Children[199].LayoutBounds, orientation));
-        Assert.Equal(1.6, CrossOrigin(panel.Children[199].LayoutBounds, orientation), 10);
-        Assert.Equal(0, CrossOrigin(panel.Children[198].LayoutBounds, orientation));
+        Assert.Equal(0, MainOrigin(panel.Children[199].Bounds, orientation));
+        Assert.Equal(1.6, CrossOrigin(panel.Children[199].Bounds, orientation), 10);
+        Assert.Equal(0, CrossOrigin(panel.Children[198].Bounds, orientation));
     }
 
     [Theory]
@@ -435,8 +435,8 @@ public sealed class WrapPanelTests
         panel.Arrange(AxisRect(orientation, 0, 0, 0.3, 100));
 
         Assert.Equal(2, Cross(panel.DesiredSize, orientation));
-        Assert.Equal(0, MainOrigin(second.LayoutBounds, orientation));
-        Assert.Equal(1, CrossOrigin(second.LayoutBounds, orientation));
+        Assert.Equal(0, MainOrigin(second.Bounds, orientation));
+        Assert.Equal(1, CrossOrigin(second.Bounds, orientation));
     }
 
     [Theory]
@@ -458,9 +458,9 @@ public sealed class WrapPanelTests
         panel.Measure(AxisSize(orientation, 1e16 + 32, 100));
         panel.Arrange(AxisRect(orientation, 0, 0, 1e16 + 32, 100));
 
-        Assert.Equal(1e16, MainOrigin(panel.Children[0].LayoutBounds, orientation));
-        Assert.Equal(1e16 + 20, MainOrigin(panel.Children[199].LayoutBounds, orientation));
-        Assert.Equal(0, CrossOrigin(panel.Children[199].LayoutBounds, orientation));
+        Assert.Equal(1e16, MainOrigin(panel.Children[0].Bounds, orientation));
+        Assert.Equal(1e16 + 20, MainOrigin(panel.Children[199].Bounds, orientation));
+        Assert.Equal(0, CrossOrigin(panel.Children[199].Bounds, orientation));
     }
 
     [Theory]
@@ -479,8 +479,8 @@ public sealed class WrapPanelTests
         panel.Arrange(AxisRect(orientation, 0, 0, double.MaxValue, 100));
 
         Assert.Equal(AxisSize(orientation, double.MaxValue, 2), panel.DesiredSize);
-        Assert.Equal(0, MainOrigin(second.LayoutBounds, orientation));
-        Assert.Equal(1, CrossOrigin(second.LayoutBounds, orientation));
+        Assert.Equal(0, MainOrigin(second.Bounds, orientation));
+        Assert.Equal(1, CrossOrigin(second.Bounds, orientation));
         Assert.Throws<InvalidOperationException>(() => panel.Measure(Size.Infinite));
         Assert.False(panel.IsMeasureValid);
     }

@@ -101,12 +101,12 @@ public sealed class RegionTests
         var region = new TestRegion();
         ValidateLayout(region);
         var desiredSize = region.DesiredSize;
-        var layoutBounds = region.LayoutBounds;
+        var layoutBounds = region.Bounds;
 
         region.Background = new SolidColorBrush(1, 2, 3);
 
         Assert.Equal(desiredSize, region.DesiredSize);
-        Assert.Equal(layoutBounds, region.LayoutBounds);
+        Assert.Equal(layoutBounds, region.Bounds);
         Assert.True(region.IsMeasureValid);
         Assert.True(region.IsArrangeValid);
     }
@@ -319,8 +319,8 @@ public sealed class RegionTests
         region.Arrange(new Rect(0, 0, 100, 120));
 
         var expected = new Rect(10, 20, 60, 60);
-        Assert.Equal(expected, first.LayoutBounds);
-        Assert.Equal(expected, second.LayoutBounds);
+        Assert.Equal(expected, first.Bounds);
+        Assert.Equal(expected, second.Bounds);
         Assert.Equal(1, first.ArrangeCount);
         Assert.Equal(1, second.ArrangeCount);
     }
@@ -346,7 +346,7 @@ public sealed class RegionTests
 
         region.Arrange(new Rect(0, 0, 100, 120));
 
-        Assert.Equal(new Rect(43, 62, 20, 10), child.LayoutBounds);
+        Assert.Equal(new Rect(43, 62, 20, 10), child.Bounds);
         Assert.Equal(new Size(20, 10), child.LastArrangeSize);
     }
 

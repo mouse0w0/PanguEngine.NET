@@ -115,9 +115,9 @@ public sealed class WindowLayoutStabilityTests
             scene.PrepareFrame(new Size(400, 300));
             Assert.Same(replacement, scene.Content);
             Assert.True(replacement.IsArrangeValid);
-            Assert.Equal(200, replacement.LayoutBounds.Width);
-            Assert.Equal(150, replacement.LayoutBounds.Height);
-            Assert.Equal(replacement.LayoutBounds, scene.Bounds);
+            Assert.Equal(200, replacement.Bounds.Width);
+            Assert.Equal(150, replacement.Bounds.Height);
+            Assert.Equal(replacement.Bounds, scene.Bounds);
             Assert.True(replacement.IsHovered);
         }
         finally

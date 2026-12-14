@@ -125,6 +125,12 @@ public abstract partial class UIElement
         Property.RegisterDirect<UIElement, bool>(nameof(IsEffectivelyVisible),
             static node => node.IsEffectivelyVisible, unsetValue: true);
 
+    /// <summary>
+    /// Identifies the read-only <see cref="Bounds"/> property.
+    /// </summary>
+    public static readonly DirectProperty<UIElement, Rect> BoundsProperty =
+        Property.RegisterDirect<UIElement, Rect>(nameof(Bounds), static node => node.Bounds);
+
     private Size _lastMeasureConstraint;
     private Size _desiredContentSize;
     private Rect _lastArrangeRect;
@@ -256,12 +262,16 @@ public abstract partial class UIElement
     public Size DesiredSize { get; private set; }
 
     /// <summary>
-    /// Gets the arranged boundary in parent coordinates, excluding margin.
+    /// Gets the last committed arrangement in parent coordinates, excluding margin.
     /// </summary>
     /// <remarks>
     /// A root element uses the coordinate system supplied by its arrange caller.
+    /// Layout invalidation retains the previous bounds. Changes are reported synchronously after
+    /// this element commits its arrangement, which may precede completion of its parent's arrangement.
+    /// If a binding invalidates a sibling's measurement, that sibling must be measured again before
+    /// it can be arranged, even within the same layout pass.
     /// </remarks>
-    public Rect LayoutBounds { get; private set; }
+    public Rect Bounds { get; private set; }
 
     /// <summary>
     /// Gets whether measurement is valid for the last constraint.
@@ -378,10 +388,7 @@ public abstract partial class UIElement
 
         if (Visibility == Visibility.Collapsed)
         {
-            _lastArrangeRect = finalRect;
-            LayoutBounds = Rect.Zero;
-            IsArrangeValid = true;
-            _isHitTestLayoutValid = true;
+            CommitArrange(finalRect, Rect.Zero);
             return;
         }
 
@@ -442,10 +449,7 @@ public abstract partial class UIElement
         if (_arrangeInvalidationVersion != invalidationVersion)
             return;
 
-        _lastArrangeRect = finalRect;
-        LayoutBounds = layoutBounds;
-        IsArrangeValid = true;
-        _isHitTestLayoutValid = true;
+        CommitArrange(finalRect, layoutBounds);
     }
 
     /// <summary>
@@ -518,6 +522,17 @@ public abstract partial class UIElement
             if (ReferenceEquals(child.Parent, this))
                 child.UpdateEffectiveVisibility();
         }
+    }
+
+    private void CommitArrange(Rect finalRect, Rect bounds)
+    {
+        var oldBounds = Bounds;
+        _lastArrangeRect = finalRect;
+        Bounds = bounds;
+        IsArrangeValid = true;
+        _isHitTestLayoutValid = true;
+        if (oldBounds != bounds)
+            RaisePropertyChanged(BoundsProperty, oldBounds, bounds);
     }
 
     private void InvalidateMeasureCore()

@@ -196,7 +196,7 @@ public sealed class Crosshair : UIElement
     protected override void DrawCore(DrawingContext context)
     {
         using var origin = context.PushTranslate(
-            new Point(LayoutBounds.Width / 2, LayoutBounds.Height / 2));
+            new Point(Bounds.Width / 2, Bounds.Height / 2));
         using var scale = UseUiScale ? default : context.SetScale(1);
 
         DrawHorizontalArm(context, left: true);

@@ -33,20 +33,20 @@ public sealed class ProgressBarAnimationTests
         try
         {
             Prepare(scene);
-            Assert.Equal(48, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(48, Fill(bar).Bounds.Width);
             mode.IsOn = true;
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 10);
             Frame(scene, 10.6);
             source.Value = 70;
             Prepare(scene);
-            Assert.Equal(36, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(36, Fill(bar).Bounds.Width, 8);
             Assert.Equal(70, source.Value);
 
             mode.IsOn = false;
             Prepare(scene);
-            Assert.Equal(84, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(84, Fill(bar).Bounds.Width);
             Assert.Equal(70, bar.Value);
         }
         finally
@@ -73,7 +73,7 @@ public sealed class ProgressBarAnimationTests
         {
             Frame(scene, 10);
             Frame(scene, 10.6);
-            var bounds = Fill(bar).LayoutBounds;
+            var bounds = Fill(bar).Bounds;
             Assert.Equal(x, bounds.X, 8);
             Assert.Equal(y, bounds.Y, 8);
             Assert.Equal(width, bounds.Width, 8);
@@ -96,20 +96,20 @@ public sealed class ProgressBarAnimationTests
         try
         {
             Frame(scene, 10);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             var desiredSize = bar.DesiredSize;
             Frame(scene, 10.15);
-            Assert.Equal(0, Fill(bar).LayoutBounds.X);
-            Assert.Equal(15.6, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(0, Fill(bar).Bounds.X);
+            Assert.Equal(15.6, Fill(bar).Bounds.Width, 8);
             Frame(scene, 10.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
-            Assert.Equal(36, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
+            Assert.Equal(36, Fill(bar).Bounds.Width, 8);
             Frame(scene, 11.35);
-            Assert.Equal(104.4, Fill(bar).LayoutBounds.X, 8);
-            Assert.Equal(15.6, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(104.4, Fill(bar).Bounds.X, 8);
+            Assert.Equal(15.6, Fill(bar).Bounds.Width, 8);
             Frame(scene, 16.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
-            Assert.Equal(36, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
+            Assert.Equal(36, Fill(bar).Bounds.Width, 8);
             Assert.Equal(desiredSize, bar.DesiredSize);
         }
         finally
@@ -133,20 +133,20 @@ public sealed class ProgressBarAnimationTests
         {
             Frame(scene, 10);
             Frame(scene, 10.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
-            Assert.Equal(36, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
+            Assert.Equal(36, Fill(bar).Bounds.Width, 8);
             bar.Orientation = Orientation.Vertical;
             Prepare(scene);
-            Assert.Equal(38.4, Fill(bar).LayoutBounds.Y, 8);
-            Assert.Equal(24, Fill(bar).LayoutBounds.Height, 8);
+            Assert.Equal(38.4, Fill(bar).Bounds.Y, 8);
+            Assert.Equal(24, Fill(bar).Bounds.Height, 8);
             bar.Height = 40;
             Prepare(scene);
-            Assert.Equal(19.2, Fill(bar).LayoutBounds.Y, 8);
-            Assert.Equal(12, Fill(bar).LayoutBounds.Height, 8);
+            Assert.Equal(19.2, Fill(bar).Bounds.Y, 8);
+            Assert.Equal(12, Fill(bar).Bounds.Height, 8);
             bar.Width = 0;
             bar.Height = 0;
             Prepare(scene);
-            Assert.Equal(Size.Zero, Fill(bar).LayoutBounds.Size);
+            Assert.Equal(Size.Zero, Fill(bar).Bounds.Size);
         }
         finally
         {
@@ -169,35 +169,35 @@ public sealed class ProgressBarAnimationTests
             scene.Close();
             scene.Show();
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 100);
             Frame(scene, 100.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
 
             scene.Content = null;
             scene.Content = bar;
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 200);
             Frame(scene, 200.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
 
             bar.IsIndeterminate = false;
             bar.IsIndeterminate = true;
             Prepare(scene);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 300);
             Frame(scene, 300.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
 
             bar.Visibility = Visibility.Hidden;
             scene.Close();
             bar.Visibility = Visibility.Visible;
             scene.Show();
             Frame(scene, 400);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 400.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
         }
         finally
         {
@@ -221,13 +221,13 @@ public sealed class ProgressBarAnimationTests
             Frame(first, 10.6);
             second.Content = bar;
             Frame(second, 100);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(second, 100.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
 
             first.Close();
             Frame(second, 100.75);
-            Assert.Equal(42, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(42, Fill(bar).Bounds.X, 8);
         }
         finally
         {
@@ -257,7 +257,7 @@ public sealed class ProgressBarAnimationTests
             Frame(scene, 10);
             Frame(scene, 10.6);
             Assert.False(bar.IsIndeterminate);
-            Assert.Equal(72, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(72, Fill(bar).Bounds.Width);
         }
         finally
         {
@@ -295,9 +295,9 @@ public sealed class ProgressBarAnimationTests
             hidden.Visibility = Visibility.Visible;
             Prepare(scene);
             Frame(scene, 200);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
             Frame(scene, 200.15);
-            Assert.Equal(42, Fill(bar).LayoutBounds.X, 8);
+            Assert.Equal(42, Fill(bar).Bounds.X, 8);
         }
         finally
         {
@@ -324,10 +324,10 @@ public sealed class ProgressBarAnimationTests
             Frame(scene, 10);
             hidden.Visibility = Visibility.Visible;
             Frame(scene, 100);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Frame(scene, 100.6);
-            Assert.Equal(26.4, Fill(bar).LayoutBounds.X, 8);
-            Assert.Equal(36, Fill(bar).LayoutBounds.Width, 8);
+            Assert.Equal(26.4, Fill(bar).Bounds.X, 8);
+            Assert.Equal(36, Fill(bar).Bounds.Width, 8);
         }
         finally
         {
@@ -352,12 +352,12 @@ public sealed class ProgressBarAnimationTests
         try
         {
             Prepare(scene);
-            Assert.Equal(72, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(72, Fill(bar).Bounds.Width);
             Assert.Equal(new SolidColorBrush(68, 85, 102), Assert.IsType<Panel>(Fill(bar)).Background);
             bar.SetValue(ProgressBar.IsIndeterminateProperty, true);
             Prepare(scene);
             Assert.True(bar.IsIndeterminate);
-            Assert.Equal(0, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(0, Fill(bar).Bounds.Width);
             Assert.Equal(new SolidColorBrush(17, 34, 51), Assert.IsType<Panel>(Fill(bar)).Background);
             Frame(scene, 10);
             Frame(scene, 10.6);
@@ -367,7 +367,7 @@ public sealed class ProgressBarAnimationTests
             UIToolkit.UpdateFrame(TimeSpan.FromSeconds(11));
             UIToolkit.UpdateFrame(TimeSpan.FromSeconds(11.6));
             Assert.True(bar.IsArrangeValid);
-            Assert.Equal(72, Fill(bar).LayoutBounds.Width);
+            Assert.Equal(72, Fill(bar).Bounds.Width);
             Assert.Equal(new SolidColorBrush(68, 85, 102), Assert.IsType<Panel>(Fill(bar)).Background);
         }
         finally

@@ -873,7 +873,7 @@ public sealed class NumericUpDownTests
         internal Point PartCenter(string role)
         {
             var part = Node.ReadOnlyChildren.Single(child => child.Classes.Contains($"numeric-up-down-{role}"));
-            return part.LocalToWindow(new Point(part.LayoutBounds.Width / 2, part.LayoutBounds.Height / 2));
+            return part.LocalToWindow(new Point(part.Bounds.Width / 2, part.Bounds.Height / 2));
         }
 
         public void Dispose() => Manager.Destroy();

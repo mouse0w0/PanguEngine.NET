@@ -250,8 +250,8 @@ public abstract partial class Shape : UIElement
             StrokeLineCap,
             StrokeLineJoin,
             StrokeMiterLimit,
-            arranged ? LayoutBounds.Width : 0,
-            arranged ? LayoutBounds.Height : 0,
+            arranged ? Bounds.Width : 0,
+            arranged ? Bounds.Height : 0,
             Window?.Scale ?? 1,
             radii.X,
             radii.Y);

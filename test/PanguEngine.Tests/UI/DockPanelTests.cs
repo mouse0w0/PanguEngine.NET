@@ -49,11 +49,11 @@ public sealed class DockPanelTests
 
         panel.Arrange(new Rect(0, 0, 100, 60));
 
-        Assert.Equal(new Rect(0, 0, 100, 10), top.LayoutBounds);
-        Assert.Equal(new Rect(0, 10, 20, 50), left.LayoutBounds);
-        Assert.Equal(new Rect(85, 10, 15, 50), right.LayoutBounds);
-        Assert.Equal(new Rect(20, 55, 65, 5), bottom.LayoutBounds);
-        Assert.Equal(new Rect(20, 10, 65, 45), fill.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 10), top.Bounds);
+        Assert.Equal(new Rect(0, 10, 20, 50), left.Bounds);
+        Assert.Equal(new Rect(85, 10, 15, 50), right.Bounds);
+        Assert.Equal(new Rect(20, 55, 65, 5), bottom.Bounds);
+        Assert.Equal(new Rect(20, 10, 65, 45), fill.Bounds);
     }
 
     [Theory]
@@ -70,14 +70,14 @@ public sealed class DockPanelTests
         panel.Children.Add(child);
         ValidateLayout(panel);
 
-        Assert.Equal(new Rect(x, y, width, height), child.LayoutBounds);
+        Assert.Equal(new Rect(x, y, width, height), child.Bounds);
         var desiredSize = panel.DesiredSize;
 
         panel.LastChildFill = true;
         Assert.True(panel.IsMeasureValid);
         panel.Arrange(new Rect(0, 0, 100, 60));
 
-        Assert.Equal(new Rect(0, 0, 100, 60), child.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 60), child.Bounds);
         Assert.Equal(desiredSize, panel.DesiredSize);
     }
 
@@ -97,7 +97,7 @@ public sealed class DockPanelTests
         ValidateLayout(panel);
 
         Assert.Equal(new Size(60, 30), panel.DesiredSize);
-        Assert.Equal(new Rect(20, 0, 80, 60), fill.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 80, 60), fill.Bounds);
     }
 
     [Fact]
@@ -111,22 +111,22 @@ public sealed class DockPanelTests
         panel.Children.AddRange([left, top, fill]);
         ValidateLayout(panel);
 
-        Assert.Equal(new Rect(20, 0, 80, 10), top.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 80, 10), top.Bounds);
         Assert.Equal(new Size(100, 30), panel.DesiredSize);
 
         panel.Children.Move(1, 0);
         Assert.False(panel.IsMeasureValid);
         ValidateLayout(panel);
 
-        Assert.Equal(new Rect(0, 0, 100, 10), top.LayoutBounds);
-        Assert.Equal(new Rect(0, 10, 20, 50), left.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 10), top.Bounds);
+        Assert.Equal(new Rect(0, 10, 20, 50), left.Bounds);
         Assert.Equal(new Size(80, 40), panel.DesiredSize);
 
         panel.Children.Move(2, 0);
         ValidateLayout(panel);
 
-        Assert.Equal(new Rect(0, 0, 0, 60), fill.LayoutBounds);
-        Assert.Equal(new Rect(0, 10, 100, 50), left.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 0, 60), fill.Bounds);
+        Assert.Equal(new Rect(0, 10, 100, 50), left.Bounds);
     }
 
     [Fact]
@@ -149,8 +149,8 @@ public sealed class DockPanelTests
         ValidateLayout(panel);
 
         Assert.Equal(new Size(20, 10), panel.DesiredSize);
-        Assert.Equal(new Rect(0, 0, 20, 60), hidden.LayoutBounds);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 60), hidden.Bounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
         Assert.True(collapsed.IsMeasureValid);
         Assert.True(collapsed.IsArrangeValid);
         Assert.Equal(0, collapsed.MeasureCount);
@@ -159,8 +159,8 @@ public sealed class DockPanelTests
         collapsed.Visibility = Visibility.Visible;
         ValidateLayout(panel);
 
-        Assert.Equal(new Rect(0, 0, 20, 60), hidden.LayoutBounds);
-        Assert.Equal(new Rect(30, 10, 60, 40), collapsed.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 60), hidden.Bounds);
+        Assert.Equal(new Rect(30, 10, 60, 40), collapsed.Bounds);
     }
 
     [Theory]
@@ -181,7 +181,7 @@ public sealed class DockPanelTests
 
         Assert.Equal(Size.Zero, panel.DesiredSize);
         Assert.True(panel.IsArrangeValid);
-        Assert.All(panel.Children, child => Assert.Equal(Rect.Zero, child.LayoutBounds));
+        Assert.All(panel.Children, child => Assert.Equal(Rect.Zero, child.Bounds));
     }
 
     [Fact]
@@ -206,9 +206,9 @@ public sealed class DockPanelTests
         Assert.Equal(new Size(80, 60), top.LastMeasureConstraint);
         Assert.Equal(new Size(80, 45), fill.LastMeasureConstraint);
         Assert.Equal(new Size(90, 20), panel.DesiredSize);
-        Assert.Equal(Rect.Zero, collapsed.LayoutBounds);
-        Assert.Equal(new Rect(20, 0, 80, 15), top.LayoutBounds);
-        Assert.Equal(new Rect(20, 15, 80, 45), fill.LayoutBounds);
+        Assert.Equal(Rect.Zero, collapsed.Bounds);
+        Assert.Equal(new Rect(20, 0, 80, 15), top.Bounds);
+        Assert.Equal(new Rect(20, 15, 80, 45), fill.Bounds);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class DockPanelTests
         ValidateLayout(panel);
 
         Assert.Equal(new Size(25, 10), panel.DesiredSize);
-        Assert.Equal(new Rect(20, 0, 80, 60), hiddenFill.LayoutBounds);
+        Assert.Equal(new Rect(20, 0, 80, 60), hiddenFill.Bounds);
         Assert.Equal(1, hiddenFill.MeasureCount);
         Assert.Equal(1, hiddenFill.ArrangeCount);
     }
@@ -259,8 +259,8 @@ public sealed class DockPanelTests
         Assert.Equal(new Size(58, 40), fill.LastMeasureConstraint);
         Assert.Equal(new Size(52, 38), panel.DesiredSize);
         Assert.Equal(new Rect(6, 8, 84, 40), panel.ContentBounds);
-        Assert.Equal(new Rect(8, 11, 20, 32), left.LayoutBounds);
-        Assert.Equal(new Rect(80, 38, 10, 10), fill.LayoutBounds);
+        Assert.Equal(new Rect(8, 11, 20, 32), left.Bounds);
+        Assert.Equal(new Rect(80, 38, 10, 10), fill.Bounds);
     }
 
     [Fact]
@@ -278,9 +278,9 @@ public sealed class DockPanelTests
         Assert.Equal(new Size(0, 60), top.LastMeasureConstraint);
         Assert.Equal(Size.Zero, fill.LastMeasureConstraint);
         Assert.Equal(new Size(210, 90), panel.DesiredSize);
-        Assert.Equal(new Rect(0, 0, 100, 60), left.LayoutBounds);
-        Assert.Equal(new Rect(100, 0, 0, 60), top.LayoutBounds);
-        Assert.Equal(new Rect(100, 60, 0, 0), fill.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 100, 60), left.Bounds);
+        Assert.Equal(new Rect(100, 0, 0, 60), top.Bounds);
+        Assert.Equal(new Rect(100, 60, 0, 0), fill.Bounds);
     }
 
     [Theory]
@@ -335,7 +335,7 @@ public sealed class DockPanelTests
         Assert.False(panel.IsArrangeValid);
         Assert.False(root.IsArrangeValid);
         root.Arrange(new Rect(0, 0, 100, 60));
-        Assert.Equal(new Rect(0, 0, 20, 60), child.LayoutBounds);
+        Assert.Equal(new Rect(0, 0, 20, 60), child.Bounds);
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public sealed class DockPanelTests
         Assert.Equal(Dock.Bottom, DockPanel.GetDock(child));
         Assert.False(panel.IsMeasureValid);
         ValidateLayout(panel);
-        Assert.Equal(new Rect(0, 50, 100, 10), child.LayoutBounds);
+        Assert.Equal(new Rect(0, 50, 100, 10), child.Bounds);
     }
 
     [Theory]
@@ -420,10 +420,10 @@ public sealed class DockPanelTests
         ValidateLayout(panel);
 
         var thickness = rounding ? 10.4 : 10.1;
-        Assert.Equal(thickness, edge.LayoutBounds.Width, 10);
-        Assert.Equal(100 - thickness, fill.LayoutBounds.Width, 10);
-        Assert.Equal(dock == Dock.Left ? 0 : 100 - thickness, edge.LayoutBounds.X, 10);
-        Assert.Equal(dock == Dock.Left ? thickness : 0, fill.LayoutBounds.X, 10);
+        Assert.Equal(thickness, edge.Bounds.Width, 10);
+        Assert.Equal(100 - thickness, fill.Bounds.Width, 10);
+        Assert.Equal(dock == Dock.Left ? 0 : 100 - thickness, edge.Bounds.X, 10);
+        Assert.Equal(dock == Dock.Left ? thickness : 0, fill.Bounds.X, 10);
         Assert.Same(scene, panel.Window);
     }
 
