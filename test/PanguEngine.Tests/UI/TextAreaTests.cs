@@ -68,6 +68,38 @@ public sealed class TextAreaTests
         manager.Destroy();
     }
 
+    [Theory]
+    [InlineData("Sample")]
+    [InlineData("")]
+    public void TextAndPlaceholderFollowTextAreaTypographyWhenScrollViewOverridesInheritance(string text)
+    {
+        using var context = new TextTestContext();
+        var area = new TextArea
+        {
+            Text = text, Placeholder = "Sample", FontSize = 16, LineHeight = 1, Wrapping = TextWrapping.NoWrap,
+            Width = 240, Height = 120
+        };
+        var (manager, scene, _) = OpenArea(area: area);
+        var size = new Size(400, 300);
+        scene.SetStyleSheets([StyleSheet.Parse("ScrollView { font-size: 14px; line-height: 1.5; color: #ff0000; }")]);
+        manager.UpdateFrame(size, 0);
+        var initial = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
+        Assert.Equal(16d, initial.FontSize);
+        Assert.Equal(text.Length == 0 ? area.PlaceholderColor : area.Color, initial.Color);
+
+        area.FontSize = 24;
+        manager.UpdateFrame(size, 0);
+        var enlarged = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
+        Assert.Equal(24d, enlarged.FontSize);
+        Assert.True(enlarged.Layout.Width > initial.Layout.Width);
+
+        area.LineHeight = 2;
+        manager.UpdateFrame(size, 0);
+        var spaced = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
+        Assert.Equal(enlarged.Layout.Height * 2, spaced.Layout.Height, 6);
+        manager.Destroy();
+    }
+
     [Fact]
     public void ContentPaddingAndManualScrollingSurviveLayoutUntilCaretNavigation()
     {

@@ -18,7 +18,6 @@ public sealed class TextArea : TextInputBase
     private readonly ScrollView _scrollView;
     private readonly TextPresenter _presenter;
     private TextCaretMap? _caretMap;
-    private double _layoutWidth = double.PositiveInfinity;
     private bool _pendingCaretVisibility = true;
     private bool _previousLineSide;
     private double? _verticalTargetX;
@@ -52,6 +51,18 @@ public sealed class TextArea : TextInputBase
     {
         get => GetValue(WrappingProperty);
         set => SetValue(WrappingProperty, value);
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(PropertyChangedEventArgs eventArgs)
+    {
+        var property = eventArgs.Property;
+        if (ReferenceEquals(property, FontFamilyProperty) || ReferenceEquals(property, FontWeightProperty) ||
+            ReferenceEquals(property, FontStyleProperty) || ReferenceEquals(property, FontSizeProperty) ||
+            ReferenceEquals(property, LineHeightProperty))
+            OnTextLayoutChanged();
+
+        base.OnPropertyChanged(eventArgs);
     }
 
     /// <inheritdoc />
@@ -339,13 +350,13 @@ public sealed class TextArea : TextInputBase
 
         protected override Size MeasureContent(Size availableSize)
         {
-            owner._layoutWidth = owner.Wrapping == TextWrapping.Wrap
+            var layoutWidth = owner.Wrapping == TextWrapping.Wrap
                 ? availableSize.Width
                 : double.PositiveInfinity;
-            var layout = owner.CreateTextLayout(owner.Text, owner._layoutWidth, owner.Wrapping);
+            var layout = owner.CreateTextLayout(owner.Text, layoutWidth, owner.Wrapping);
             owner._caretMap = new TextCaretMap(owner.Text, layout);
             _placeholderLayout = owner.Text.Length == 0 && owner.Placeholder.Length != 0
-                ? owner.CreateTextLayout(owner.Placeholder, owner._layoutWidth, owner.Wrapping)
+                ? owner.CreateTextLayout(owner.Placeholder, layoutWidth, owner.Wrapping)
                 : null;
             var width = owner.Text.Length == 0 ? 0 : layout.Width;
             if (owner.Wrapping == TextWrapping.NoWrap)
