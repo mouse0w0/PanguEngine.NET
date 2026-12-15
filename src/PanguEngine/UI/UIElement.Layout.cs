@@ -568,7 +568,8 @@ public abstract partial class UIElement
             _arrangeInvalidationVersion++;
     }
 
-    private void InvalidateArrangeState()
+    /// <summary>Invalidates only this element's arrangement without requesting layout from its ancestors.</summary>
+    internal void InvalidateArrangeState()
     {
         IsArrangeValid = false;
         _isHitTestLayoutValid = false;

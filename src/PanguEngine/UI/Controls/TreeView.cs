@@ -665,8 +665,6 @@ public sealed class TreeView<T> : Control where T : class
     private void MeasureViewportAndBars(ScrollSolution solution)
     {
         UpdateRealizedRows(solution.Viewport);
-        _viewport.ContentMeasureConstraint = new Size(Math.Max(solution.Viewport.Width, solution.Extent.Width),
-            Math.Max(solution.Viewport.Height, solution.Extent.Height));
         _viewport.Measure(solution.Viewport);
         MeasureBars(solution);
     }

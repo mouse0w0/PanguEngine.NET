@@ -112,7 +112,7 @@ public sealed partial class ScrollView : Control
     private readonly ScrollBar _verticalBar;
     private readonly Panel _corner;
 
-    private bool _isInScrollLayout;
+    private bool _isResolvingLayout;
     private bool _isSynchronizingBars;
     private bool _isUpdatingContent;
     private bool _hasResolvedRange;
@@ -288,7 +288,10 @@ public sealed partial class ScrollView : Control
 
     private void OnOffsetChanged()
     {
-        if (!_isInScrollLayout)
+        _viewport.Offset = Offset;
+        if (_isResolvingLayout)
+            _viewport.InvalidateArrangeState();
+        else
             _viewport.InvalidateArrange();
         if (!_isSynchronizingBars)
             ApplyOffsetToBars();

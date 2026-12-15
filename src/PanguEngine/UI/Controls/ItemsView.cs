@@ -180,9 +180,6 @@ public abstract class ItemsView<T> : Control
     private void MeasureScrollContent(ScrollLayoutSolution solution)
     {
         UpdateViewport(solution.Viewport, _offset);
-        _scrollViewport.ContentMeasureConstraint = new Size(
-            Math.Max(solution.Viewport.Width, solution.Extent.Width),
-            Math.Max(solution.Viewport.Height, solution.Extent.Height));
         _scrollViewport.Measure(solution.Viewport);
     }
 

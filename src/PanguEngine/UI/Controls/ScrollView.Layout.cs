@@ -16,7 +16,33 @@ public sealed partial class ScrollView
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _isInScrollLayout = true;
+        var solution = ResolveLayout(availableSize);
+        var occupiedWidth = AddBarOccupancy(
+            solution.Extent.Width,
+            solution.ShowVertical,
+            solution.VerticalBarThickness);
+        var occupiedHeight = AddBarOccupancy(
+            solution.Extent.Height,
+            solution.ShowHorizontal,
+            solution.HorizontalBarThickness);
+
+        return new Size(
+            ConstrainDesired(occupiedWidth, availableSize.Width),
+            ConstrainDesired(occupiedHeight, availableSize.Height));
+    }
+
+    /// <inheritdoc />
+    protected override void ArrangeContent(Rect contentBounds)
+    {
+        if (!_isLayoutSolved || contentBounds.Size != _measuredAvailableSize)
+            ResolveLayout(contentBounds.Size);
+
+        ArrangeViewportAndChrome(contentBounds);
+    }
+
+    private ScrollLayoutSolution ResolveLayout(Size availableSize)
+    {
+        _isResolvingLayout = true;
         try
         {
             var solution = Solve(availableSize);
@@ -24,46 +50,11 @@ public sealed partial class ScrollView
             MeasureScrollChrome(solution);
             _measuredAvailableSize = availableSize;
             _isLayoutSolved = true;
-
-            var occupiedWidth = AddBarOccupancy(
-                solution.Extent.Width,
-                solution.ShowVertical,
-                solution.VerticalBarThickness);
-            var occupiedHeight = AddBarOccupancy(
-                solution.Extent.Height,
-                solution.ShowHorizontal,
-                solution.HorizontalBarThickness);
-
-            return new Size(
-                ConstrainDesired(occupiedWidth, availableSize.Width),
-                ConstrainDesired(occupiedHeight, availableSize.Height));
+            return solution;
         }
         finally
         {
-            _isInScrollLayout = false;
-        }
-    }
-
-    /// <inheritdoc />
-    protected override void ArrangeContent(Rect contentBounds)
-    {
-        _isInScrollLayout = true;
-        try
-        {
-            if (!_isLayoutSolved || contentBounds.Size != _measuredAvailableSize)
-            {
-                var solution = Solve(contentBounds.Size);
-                ApplySolution(solution);
-                MeasureScrollChrome(solution);
-                _measuredAvailableSize = contentBounds.Size;
-                _isLayoutSolved = true;
-            }
-
-            ArrangeViewportAndChrome(contentBounds);
-        }
-        finally
-        {
-            _isInScrollLayout = false;
+            _isResolvingLayout = false;
         }
     }
 
@@ -122,9 +113,7 @@ public sealed partial class ScrollView
         var constraint = new Size(
             IsHorizontalScrollable ? double.PositiveInfinity : viewport.Width,
             IsVerticalScrollable ? double.PositiveInfinity : viewport.Height);
-        _viewport.ContentMeasureConstraint = constraint;
-        _viewport.InvalidateMeasureSubtree();
-        _viewport.Measure(viewport);
+        _viewport.Measure(constraint);
         return _viewport.DesiredSize;
     }
 
@@ -147,7 +136,6 @@ public sealed partial class ScrollView
         try
         {
             Offset = _offset;
-            _viewport.Offset = Offset;
             SynchronizeBars(_horizontalBar, _verticalBar, solution, Offset);
         }
         finally
@@ -210,8 +198,6 @@ public sealed partial class ScrollView
 
     private void ArrangeViewportAndChrome(Rect contentBounds)
     {
-        _viewport.Offset = Offset;
-
         var width = contentBounds.Width;
         var height = contentBounds.Height;
         var viewportWidth = SubtractLength(

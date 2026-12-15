@@ -6,9 +6,8 @@ namespace PanguEngine.UI.Controls;
 /// Hosts the single content element of a scroll view inside a clipped viewport.
 /// </summary>
 /// <remarks>
-/// The viewport arranges its content at the negated scroll offset so that drawing and hit testing
-/// share one geometry. It never measures its content with an infinite constraint of its own; the
-/// owning scroll view supplies the per-axis constraint through <see cref="ContentMeasureConstraint"/>.
+/// The owner supplies the content constraint during measurement and the visible area during arrangement.
+/// Drawing and hit testing share the same scroll offset and viewport clip.
 /// Content migration is detected through the observable child collection, so an element moved to another
 /// parent clears the owning scroll view's content reference without a parent-level hook.
 /// </remarks>
@@ -26,11 +25,6 @@ internal sealed class ScrollViewport : Container
     /// Gets or sets the owning scroll view notified when content leaves this viewport.
     /// </summary>
     internal ScrollView? Owner { get; init; }
-
-    /// <summary>
-    /// Gets or sets the constraint applied when measuring the content element.
-    /// </summary>
-    internal Size ContentMeasureConstraint { get; set; } = Size.Infinite;
 
     /// <summary>
     /// Gets or sets the effective content offset used when arranging the content element.
@@ -61,7 +55,7 @@ internal sealed class ScrollViewport : Container
         if (content is null)
             return Size.Zero;
 
-        content.Measure(ContentMeasureConstraint);
+        content.Measure(availableSize);
         return content.DesiredSize;
     }
 

@@ -44,6 +44,54 @@ public sealed class ScrollViewTests
     }
 
     [Fact]
+    [UIThreadTest(false)]
+    public void ClampedOffsetRearrangesTheSameViewportWithoutRemeasuringUnchangedContent()
+    {
+        var content = new MeasuredContent();
+        var view = new ScrollView
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = content,
+            Offset = new Point(0, 200)
+        };
+        var bounds = new Rect(0, 0, 100, 100);
+        view.Measure(bounds.Size);
+        view.Arrange(bounds);
+        Assert.Equal(-200, content.Bounds.Y);
+
+        view.Measure(new Size(100, 200));
+        Assert.Equal(100, view.Offset.Y);
+        view.Arrange(bounds);
+
+        Assert.Equal(-100, content.Bounds.Y);
+        Assert.Equal(1, content.MeasureCount);
+
+        view.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        view.Measure(bounds.Size);
+        Assert.Equal(100, view.Extent.Height);
+    }
+
+    [Fact]
+    public void OffsetChangedDuringContentArrangementIsAppliedInTheSameFrame()
+    {
+        var content = new Panel { Height = 600 };
+        var view = new ScrollView { Content = content };
+        var manager = OpenView(view);
+        using var subscription = content.Subscribe(UIElement.BoundsProperty, (_, args) =>
+        {
+            if (args.NewValue.Y == -40)
+                view.ScrollTo(0, 80);
+        });
+
+        view.ScrollTo(0, 40);
+        manager.UpdateFrame(new Size(200, 200), 0);
+
+        Assert.Equal(80, view.Offset.Y);
+        Assert.Equal(-80, content.Bounds.Y);
+        manager.Close();
+    }
+
+    [Fact]
     public void DisabledAxesDoNotScrollAndDoNotReserveBars()
     {
         var view = new ScrollView
@@ -1001,6 +1049,17 @@ public sealed class ScrollViewTests
 
     private sealed class TestNode : UIElement
     {
+    }
+
+    private sealed class MeasuredContent : UIElement
+    {
+        internal int MeasureCount { get; private set; }
+
+        protected override Size MeasureCore(Size availableSize)
+        {
+            MeasureCount++;
+            return new Size(50, Math.Min(300, availableSize.Height));
+        }
     }
 
     private sealed class ContentSource : INotifyPropertyChanged
