@@ -410,18 +410,44 @@ public abstract class ItemsView<T> : Control
         ReferenceEquals(node, this) ||
         node is ItemContainer && ReferenceEquals(node.Parent, Host);
 
-    private void OnItemClicked(ItemContainer item, PointerButtonEventArgs args)
+    /// <inheritdoc />
+    protected override void OnPointerClicked(PointerButtonEventArgs args)
     {
-        if (args.Button != MouseButton.Left || item.Index < 0 ||
-            (args.Modifiers & ~(KeyModifiers.Control | KeyModifiers.Shift)) != 0)
+        var window = Window;
+        base.OnPointerClicked(args);
+        if (args.Handled || !ReferenceEquals(Window, window))
             return;
+
+        var index = GetClickedIndex(args);
+        if (index < 0)
+            return;
+
         var previous = _navigationIndex;
-        _navigationIndex = item.Index;
-        ApplySelection(item.Index, previous,
+        _navigationIndex = index;
+        ApplySelection(index, previous,
             (args.Modifiers & KeyModifiers.Control) != 0,
             (args.Modifiers & KeyModifiers.Shift) != 0);
         RefreshStates();
         args.Handled = true;
+    }
+
+    internal int GetClickedIndex(PointerButtonEventArgs args)
+    {
+        if (args.Button != MouseButton.Left || (args.Modifiers & ~(KeyModifiers.Control | KeyModifiers.Shift)) != 0)
+            return -1;
+
+        return IndexFromElement(args.Source);
+    }
+
+    private int IndexFromElement(UIElement element)
+    {
+        for (UIElement? node = element; node is not null && !ReferenceEquals(node, this); node = node.Parent)
+        {
+            if (node is ItemContainer item && ReferenceEquals(item.Parent, Host))
+                return item.Index;
+        }
+
+        return -1;
     }
 
     private void ApplySelection(int target, int previousNavigation, bool control, bool shift)
@@ -482,7 +508,7 @@ public abstract class ItemsView<T> : Control
 
     private void Realize(int index)
     {
-        var item = _containerPool.Count > 0 ? _containerPool.Pop() : new ItemContainer(OnItemClicked);
+        var item = _containerPool.Count > 0 ? _containerPool.Pop() : new ItemContainer();
         item.Index = index;
         item.Data = _source![index];
         item.Template = _template ?? (item.Data is UIElement ? null : DefaultTemplate);

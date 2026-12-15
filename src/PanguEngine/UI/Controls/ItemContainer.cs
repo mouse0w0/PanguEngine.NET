@@ -1,4 +1,3 @@
-using PanguEngine.UI.Input;
 using PanguEngine.UI.Styling;
 using PanguEngine.UI.Templates;
 
@@ -6,13 +5,10 @@ namespace PanguEngine.UI.Controls;
 
 internal sealed class ItemContainer : Control
 {
-    private readonly Action<ItemContainer, PointerButtonEventArgs> _clicked;
-
     static ItemContainer() => CssRegistry.RegisterElement<ItemContainer>("ItemContainer");
 
-    internal ItemContainer(Action<ItemContainer, PointerButtonEventArgs> clicked)
+    internal ItemContainer()
     {
-        _clicked = clicked;
         ClipToBounds = true;
         Margin = Thickness.Zero;
         Focusable = false;
@@ -47,11 +43,4 @@ internal sealed class ItemContainer : Control
     }
 
     protected override void ArrangeContent(Rect contentBounds) => ContentRoot?.Arrange(contentBounds);
-
-    protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
-    {
-        base.OnPointerClicked(eventArgs);
-        if (!eventArgs.Handled)
-            _clicked(this, eventArgs);
-    }
 }

@@ -187,6 +187,31 @@ public sealed class ItemsViewInputTests
     }
 
     [Fact]
+    public void ListClickHandlersCanConsumeTheClickOrRemoveTheRowBeforeDefaultSelection()
+    {
+        using var context = new TextTestContext();
+        var first = new Panel();
+        var second = new Panel();
+        var source = new ObservableList<Panel>([first, second]);
+        var view = new ListView<Panel> { ItemsSource = source, ItemExtent = 32, Width = 240, Height = 160 };
+        var (manager, _) = Open(view);
+        view.PointerClicked += (_, args) =>
+        {
+            if (ReferenceEquals(args.Source, second))
+                args.Handled = true;
+            else
+                source.RemoveAt(0);
+        };
+
+        Click(manager, Center(second), KeyModifiers.None);
+        Assert.Empty(view.Selection.SelectedIndices);
+        Click(manager, Center(first), KeyModifiers.None);
+        Assert.Same(second, Assert.Single(source));
+        Assert.Empty(view.Selection.SelectedIndices);
+        manager.Close();
+    }
+
+    [Fact]
     public void RecyclingAPressedRootDoesNotDeliverOldReleaseOrClickToItsNewItem()
     {
         using var context = new TextTestContext();
