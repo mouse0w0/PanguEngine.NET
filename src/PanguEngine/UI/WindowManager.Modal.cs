@@ -44,17 +44,6 @@ public sealed partial class WindowManager
         return false;
     }
 
-    private static Window? FindFocusedDialog(Window? window)
-    {
-        for (var current = window; current is not null; current = current.Owner)
-        {
-            if (current.IsModal)
-                return current;
-        }
-
-        return null;
-    }
-
     private void RestoreBranch(Window window)
     {
         if (!window.IsVisible && window.Owner is { IsVisible: true } owner)

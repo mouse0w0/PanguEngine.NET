@@ -391,7 +391,7 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
                 ConfirmText();
                 eventArgs.Handled = true;
                 break;
-            case Key.Escape:
+            case Key.Escape when _userModified:
                 ShowValue();
                 UpdatePartStates();
                 eventArgs.Handled = true;

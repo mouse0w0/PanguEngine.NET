@@ -146,22 +146,16 @@ public sealed partial class WindowManager
         return handled || ConsumesUnhandledInput(window);
     }
 
+    internal Window? GetKeyDownTarget(Key key) => key == Key.Escape ? ActivePopup ?? FocusedWindow : FocusedWindow;
+
     internal bool ProcessKeyDown(Key key, KeyModifiers modifiers, bool isRepeat)
     {
         UIToolkit.VerifyAccess();
         if (CloseUnavailablePopup())
             return true;
 
-        if (key == Key.Escape && (ActivePopup ?? FindFocusedDialog(FocusedWindow)) is { } dismiss)
-        {
-            if (!isRepeat)
-                Close(dismiss);
-            return true;
-        }
-
-        var window = FocusedWindow;
-        var handled = window?.ProcessKeyDown(key, modifiers, isRepeat) ?? false;
-        return handled || ConsumesUnhandledInput(window);
+        var window = GetKeyDownTarget(key);
+        return window?.ProcessKeyDown(key, modifiers, isRepeat) == true || ConsumesUnhandledInput(window);
     }
 
     internal bool ProcessKeyUp(Key key, KeyModifiers modifiers, bool isRepeat)

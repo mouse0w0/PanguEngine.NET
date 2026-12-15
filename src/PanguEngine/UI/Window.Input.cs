@@ -365,7 +365,7 @@ public partial class Window
     }
 
     /// <summary>
-    /// Routes a key press event from the focused element.
+    /// Routes a key press from the focused element, then lets the window handle an unhandled press.
     /// </summary>
     /// <param name="key">The key that was pressed.</param>
     /// <param name="modifiers">The modifiers held when the key was pressed.</param>
@@ -376,7 +376,43 @@ public partial class Window
     /// </remarks>
     public bool ProcessKeyDown(Key key, KeyModifiers modifiers, bool isRepeat = false)
     {
-        return ProcessKey(key, modifiers, isRepeat, static (node, eventArgs) => node.RaiseKeyDown(eventArgs));
+        BeginInputRouting();
+        try
+        {
+            if (key == Key.Escape && isRepeat)
+                return CompleteInput(true);
+
+            if (IsFocused)
+            {
+                var handled = BubbleFocusedInput(
+                    source => new KeyEventArgs(source, key, modifiers, isRepeat),
+                    static (node, args) => node.RaiseKeyDown(args));
+                if (handled || !IsFocused)
+                    return CompleteInput(handled);
+            }
+
+            return CompleteInput(ReferenceEquals(UIToolkit.WindowManager.GetKeyDownTarget(key), this) &&
+                                 OnKeyDown(key, modifiers, isRepeat));
+        }
+        finally
+        {
+            EndInputRouting();
+        }
+    }
+
+    /// <summary>Handles a key press not consumed by the focused element or its ancestors.</summary>
+    /// <param name="key">The key that was pressed.</param>
+    /// <param name="modifiers">The modifiers held when the key was pressed.</param>
+    /// <param name="isRepeat">Whether this is a repeated key press.</param>
+    /// <returns>Whether the window handled the press.</returns>
+    /// <remarks>Also called when no element has focus. By default, Escape closes a modal window.</remarks>
+    protected virtual bool OnKeyDown(Key key, KeyModifiers modifiers, bool isRepeat)
+    {
+        if (key != Key.Escape || !IsModal)
+            return false;
+
+        Close();
+        return true;
     }
 
     /// <summary>
@@ -391,7 +427,9 @@ public partial class Window
     /// </remarks>
     public bool ProcessKeyUp(Key key, KeyModifiers modifiers, bool isRepeat = false)
     {
-        return ProcessKey(key, modifiers, isRepeat, static (node, eventArgs) => node.RaiseKeyUp(eventArgs));
+        return ProcessFocusedInput(
+            source => new KeyEventArgs(source, key, modifiers, isRepeat),
+            static (node, args) => node.RaiseKeyUp(args));
     }
 
     /// <summary>
@@ -682,17 +720,6 @@ public partial class Window
         return path;
     }
 
-    private bool ProcessKey(
-        Key key,
-        KeyModifiers modifiers,
-        bool isRepeat,
-        Action<UIElement, KeyEventArgs> raise)
-    {
-        return ProcessFocusedInput(
-            source => new KeyEventArgs(source, key, modifiers, isRepeat),
-            raise);
-    }
-
     private bool ProcessFocusedInput<TEventArgs>(
         Func<UIElement, TEventArgs> createEventArgs,
         Action<UIElement, TEventArgs> raise)
@@ -701,23 +728,31 @@ public partial class Window
         BeginInputRouting();
         try
         {
-            if (FocusedElement is not null && !CanFocus(FocusedElement))
-                _ = ChangeFocus(null);
-            if (!AcceptsFocusedInput() || FocusedElement is null)
-                return CompleteInput(false);
-
-            var path = BuildPathForNode(FocusedElement, _pointerPosition);
-            if (path.Count == 0)
-                return CompleteInput(false);
-
-            var args = createEventArgs(FocusedElement);
-            Bubble(path, args, raise);
-            return CompleteInput(args.Handled);
+            return CompleteInput(BubbleFocusedInput(createEventArgs, raise));
         }
         finally
         {
             EndInputRouting();
         }
+    }
+
+    private bool BubbleFocusedInput<TEventArgs>(
+        Func<UIElement, TEventArgs> createEventArgs,
+        Action<UIElement, TEventArgs> raise)
+        where TEventArgs : InputEventArgs
+    {
+        if (FocusedElement is not null && !CanFocus(FocusedElement))
+            _ = ChangeFocus(null);
+        if (!AcceptsFocusedInput() || FocusedElement is null)
+            return false;
+
+        var path = BuildPathForNode(FocusedElement, _pointerPosition);
+        if (path.Count == 0)
+            return false;
+
+        var args = createEventArgs(FocusedElement);
+        Bubble(path, args, raise);
+        return args.Handled;
     }
 
     private void UpdateHover(Point windowPosition, bool pointerPresent = true)

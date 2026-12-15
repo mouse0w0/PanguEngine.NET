@@ -196,7 +196,7 @@ public sealed class DialogTests
     }
 
     [Fact]
-    public void EscapeClosesPopupThenNestedDialogsWithinTheFocusedBranch()
+    public void EscapeClosesOnlyTheActivePopupOrTheFocusedModalWindow()
     {
         var ui = new UIManager();
         var menu = new GameMenu();
@@ -221,13 +221,64 @@ public sealed class DialogTests
         var child = new Window();
         child.Show(inner);
         Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
-        Assert.False(child.IsOpen);
+        Assert.True(child.IsOpen);
+        Assert.False(second.IsCompleted);
+        child.Close();
+        Assert.Same(inner, ui.Windows.FocusedWindow);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
         Assert.True(second.IsCompletedSuccessfully);
         Assert.False(first.IsCompleted);
         Assert.Same(outer, ui.Windows.FocusedWindow);
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, true));
+        Assert.False(first.IsCompleted);
         Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
         Assert.True(first.IsCompletedSuccessfully);
         Assert.Same(menu, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void WindowHandlesUnhandledKeysAfterBubblingAndWithoutAFocusedElement()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        ui.Open(menu);
+        var editor = new Panel { Focusable = true };
+        var root = new Panel { Children = { editor } };
+        var dialog = new KeyHandlingWindow { Content = root };
+        _ = dialog.ShowModal(menu);
+        root.KeyDown += (_, args) => args.Handled = args.Key == Key.Enter;
+        Assert.True(editor.Focus());
+
+        ui.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        Assert.Empty(dialog.Keys);
+        ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        Assert.True(dialog.IsOpen);
+        dialog.ClearFocus();
+        ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.Control, true);
+        Assert.Equal([Key.Escape, Key.A], dialog.Keys);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void EscapeThatOpensAPopupDoesNotAlsoDismissTheDialogOrTheNewPopup()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        ui.Open(menu);
+        var anchor = new Panel { Focusable = true };
+        var dialog = new Window(anchor);
+        _ = dialog.ShowModal(menu);
+        Assert.True(anchor.Focus());
+        var popup = new Popup();
+        anchor.KeyDown += (_, _) => popup.Show(anchor);
+
+        ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        Assert.True(dialog.IsOpen);
+        Assert.True(popup.IsOpen);
+        ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        Assert.False(popup.IsOpen);
+        Assert.True(anchor.IsFocused);
         ui.Destroy();
     }
 
@@ -328,6 +379,17 @@ public sealed class DialogTests
         ui.Destroy();
         Assert.True(second.IsCompletedSuccessfully);
         Assert.Null(await second);
+    }
+
+    private sealed class KeyHandlingWindow : Window
+    {
+        internal List<Key> Keys { get; } = [];
+
+        protected override bool OnKeyDown(Key key, KeyModifiers modifiers, bool isRepeat)
+        {
+            Keys.Add(key);
+            return true;
+        }
     }
 
     private sealed class FailingDialog : Dialog<bool>

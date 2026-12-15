@@ -1,4 +1,5 @@
 using PanguEngine.ComponentModel;
+using PanguEngine.Input;
 
 namespace PanguEngine.UI;
 
@@ -124,6 +125,16 @@ public sealed class Popup : Window
 
     /// <inheritdoc />
     protected override void OnClosed() => OwnerElement = null;
+
+    /// <inheritdoc />
+    protected override bool OnKeyDown(Key key, KeyModifiers modifiers, bool isRepeat)
+    {
+        if (key != Key.Escape)
+            return base.OnKeyDown(key, modifiers, isRepeat);
+
+        Close();
+        return true;
+    }
 
     private protected override Size? GetWindowConstraint(Size viewport)
     {

@@ -180,9 +180,11 @@ public sealed class NumericUpDownTests
         using var scene = new Scene<int>(new() { Value = 10 });
         scene.Edit("20");
         scene.Edit("-");
-        scene.Key(Key.Escape);
+        Assert.True(scene.Manager.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
         Assert.Equal(20, scene.Node.Value);
         Assert.Equal("20", scene.Editor.Text);
+        Assert.True(scene.Editor.IsFocused);
+        Assert.False(scene.Manager.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
     }
 
     [Fact]
