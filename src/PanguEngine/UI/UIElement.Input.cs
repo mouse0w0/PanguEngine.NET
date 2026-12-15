@@ -403,7 +403,7 @@ public abstract partial class UIElement
     public bool Contains(Point localPoint)
     {
         Window?.VerifyTreeAccess();
-        return ContainsWithoutAccessCheck(localPoint);
+        return _isHitTestLayoutValid && ContainsCore(localPoint);
     }
 
     /// <summary>
@@ -453,18 +453,12 @@ public abstract partial class UIElement
             }
         }
 
-        if (ContainsForHitTest(localPoint))
+        if (ContainsCore(localPoint))
             return true;
 
         path.RemoveRange(originalCount, path.Count - originalCount);
         return false;
     }
-
-    private bool ContainsWithoutAccessCheck(Point localPoint) =>
-        IsArrangeValid && ContainsCore(localPoint);
-
-    private bool ContainsForHitTest(Point localPoint) =>
-        _isHitTestLayoutValid && ContainsCore(localPoint);
 
     private bool IsWithinLayoutBounds(Point localPoint) =>
         localPoint.X >= 0 &&

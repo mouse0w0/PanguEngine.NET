@@ -334,9 +334,9 @@ public partial class Window
             _root = root;
             root?.SetWindowRecursive(this);
             if (oldRoot is not null && !ReferenceEquals(oldRootWindow, oldRoot.Window))
-                oldRoot.InvalidateMeasureSubtree();
+                oldRoot.ResetLayoutSubtree();
             if (root is not null && !ReferenceEquals(sourceWindow, root.Window))
-                root.InvalidateMeasureSubtree();
+                root.ResetLayoutSubtree();
             oldRoot?.InvalidateTreeStructure();
             root?.InvalidateTreeStructure();
 

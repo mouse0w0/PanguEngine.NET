@@ -56,6 +56,7 @@ public sealed class TextBox : TextInputBase
                 context.FillRectangle(new Rect(bounds.X + start - _horizontalOffset, _textY,
                     end - start, layout.Height), SelectionBackgroundColor);
             }
+
             if (_drawLayout)
                 context.DrawText(new Point(bounds.X - (_layoutIsPlaceholder ? 0 : _horizontalOffset), _textY),
                     layout, FontSize, _layoutIsPlaceholder ? PlaceholderColor : Color);
@@ -73,6 +74,7 @@ public sealed class TextBox : TextInputBase
             if (text[index] is '\r' or '\n' or '\u2028' or '\u2029')
                 return text[..index];
         }
+
         return text;
     }
 
@@ -81,7 +83,8 @@ public sealed class TextBox : TextInputBase
         static (destination, source) =>
         {
             for (var index = 0; index < source.Length; index++)
-                destination[index] = source[index] is '\t' or '\r' or '\n' or '\u2028' or '\u2029' ? ' ' : source[index];
+                destination[index] =
+                    source[index] is '\t' or '\r' or '\n' or '\u2028' or '\u2029' ? ' ' : source[index];
         });
 
     /// <inheritdoc />
@@ -111,7 +114,7 @@ public sealed class TextBox : TextInputBase
     protected override void OnPointerPressed(PointerButtonEventArgs eventArgs)
     {
         base.OnPointerPressed(eventArgs);
-        if (eventArgs.Button != MouseButton.Left || !IsFocused)
+        if (eventArgs.Button != MouseButton.Left || !IsFocused || !IsArrangeValid)
             return;
         var caret = HitTestCaret(eventArgs.GetPosition(this).X);
         if ((eventArgs.Modifiers & KeyModifiers.Shift) != 0)
@@ -131,6 +134,7 @@ public sealed class TextBox : TextInputBase
             _isDraggingSelection = false;
             return;
         }
+
         if (IsArrangeValid)
             MoveCaretTo(HitTestCaret(eventArgs.GetPosition(this).X), true);
         eventArgs.Handled = true;

@@ -70,6 +70,8 @@ public sealed partial class UIElementList
         {
             updateStorage();
 
+            foreach (var (child, _) in changedNodes)
+                child.ResetLayoutSubtree();
             foreach (var child in outgoing)
                 child.SetParent(null);
             foreach (var child in incoming)
@@ -78,11 +80,6 @@ public sealed partial class UIElementList
                 child.SetWindowRecursive(null);
             foreach (var child in incoming)
                 child.SetWindowRecursive(_owner.Window);
-            foreach (var (child, oldWindow) in changedNodes)
-            {
-                if (!ReferenceEquals(oldWindow, child.Window))
-                    child.InvalidateMeasureSubtree();
-            }
 
             _owner.InvalidateTreeStructure();
             _owner.InvalidateStyle();
@@ -116,11 +113,8 @@ public sealed partial class UIElementList
         var activeWindows = BeginRuntimeOperations(affectedWindows);
         try
         {
-            var preserveHitTestLayout = _owner.CanPreserveHitTestLayoutAfterChildOrderChange();
             updateStorage();
             _owner.InvalidateTreeStructure();
-            if (preserveHitTestLayout)
-                _owner.RestoreHitTestLayoutAfterChildOrderChange();
             if (refreshStyles)
                 CommitAndNotifyWithStyle(activeWindows, [_owner]);
         }

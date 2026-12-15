@@ -265,7 +265,7 @@ public sealed class UIElementLayoutTests
 
         ValidateLayout(node);
         Assert.False(node.IsArrangeValid);
-        Assert.Null(node.HitTest(Point.Zero));
+        Assert.Same(node, node.HitTest(Point.Zero));
 
         node.Arrange(node.Bounds);
         Assert.True(node.IsArrangeValid);

@@ -149,7 +149,7 @@ public abstract partial class Shape : UIElement
     /// <inheritdoc />
     protected sealed override bool ContainsCore(Point localPoint)
     {
-        var geometry = Geometry;
+        var geometry = GetGeometry(Bounds.Size);
         if (Fill is not null && geometry.FillMesh.Contains(localPoint))
             return true;
         return Stroke is not null && geometry.StrokeMesh.Contains(localPoint);
@@ -222,24 +222,22 @@ public abstract partial class Shape : UIElement
     /// <summary>
     /// Gets the cached geometry for the current inputs, rebuilding it when the key changes.
     /// </summary>
-    private protected ShapeGeometry Geometry
-    {
-        get
-        {
-            var key = CreateGeometryKey();
-            if (_geometry is null || !_geometryKey.Equals(key))
-            {
-                _geometry = BuildGeometry(key);
-                _geometryKey = key;
-            }
+    private protected ShapeGeometry Geometry => GetGeometry(IsArrangeValid ? Bounds.Size : Size.Zero);
 
-            return _geometry;
+    private ShapeGeometry GetGeometry(Size size)
+    {
+        var key = CreateGeometryKey(size);
+        if (_geometry is null || !_geometryKey.Equals(key))
+        {
+            _geometry = BuildGeometry(key);
+            _geometryKey = key;
         }
+
+        return _geometry;
     }
 
-    private ShapeGeometryKey CreateGeometryKey()
+    private ShapeGeometryKey CreateGeometryKey(Size size)
     {
-        var arranged = IsArrangeValid;
         var radii = GetGeometryRadii();
         return new ShapeGeometryKey(
             GetGeometryData(),
@@ -250,8 +248,8 @@ public abstract partial class Shape : UIElement
             StrokeLineCap,
             StrokeLineJoin,
             StrokeMiterLimit,
-            arranged ? Bounds.Width : 0,
-            arranged ? Bounds.Height : 0,
+            size.Width,
+            size.Height,
             Window?.Scale ?? 1,
             radii.X,
             radii.Y);

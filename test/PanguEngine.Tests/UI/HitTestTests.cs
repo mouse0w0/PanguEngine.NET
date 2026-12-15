@@ -1,5 +1,6 @@
 using PanguEngine.Client.UI;
 using PanguEngine.UI;
+using PanguEngine.UI.Controls;
 using static PanguEngine.Tests.UI.TestThread;
 
 namespace PanguEngine.Tests.UI;
@@ -20,13 +21,14 @@ public sealed class HitTestTests
     }
 
     [Fact]
-    public void ContainsRequiresValidArrangeAndUsesHalfOpenLocalBounds()
+    public void ContainsUsesTheLastArrangedHalfOpenLocalBounds()
     {
         var node = new TestNode();
 
         Assert.False(node.Contains(new Point(0, 0)));
 
         Arrange(node, new Rect(10, 20, 30, 40));
+        node.Width = 10;
 
         Assert.True(node.Contains(new Point(0, 0)));
         Assert.True(node.Contains(new Point(29.999, 39.999)));
@@ -72,6 +74,53 @@ public sealed class HitTestTests
         Assert.Same(leaf, root.HitTest(new Point(26, 37)));
         Assert.Same(child, root.HitTest(new Point(55, 65)));
         Assert.Same(root, root.HitTest(new Point(1, 1)));
+    }
+
+    [Fact]
+    public void PendingLayoutKeepsTheLastArrangedHitUntilTheNextArrangement()
+    {
+        var behind = new TestNode { Width = 100, Height = 20 };
+        var front = new Ellipse { Width = 20, Height = 20 };
+        var root = new Canvas { Children = { behind, front } };
+        var bounds = new Rect(0, 0, 100, 20);
+        var oldPoint = new Point(10, 10);
+        var newPoint = new Point(80, 10);
+        Arrange(root, bounds);
+
+        Canvas.SetLeft(front, 50);
+        Assert.Same(front, root.HitTest(oldPoint));
+        front.Width = 40;
+        Assert.Same(behind, root.HitTest(new Point(30, 10)));
+        Assert.Same(behind, root.HitTest(newPoint));
+        root.Measure(bounds.Size);
+        Assert.Same(front, root.HitTest(oldPoint));
+        Assert.Same(behind, root.HitTest(newPoint));
+
+        root.Arrange(bounds);
+        Assert.Same(behind, root.HitTest(oldPoint));
+        Assert.Same(front, root.HitTest(newPoint));
+    }
+
+    [Fact]
+    public void MovingASubtreeBetweenParentsRequiresArrangementInItsNewCoordinates()
+    {
+        var leaf = new TestNode { Width = 20, Height = 20 };
+        var branch = new Canvas { Width = 20, Height = 20, Children = { leaf } };
+        var first = new Canvas { Children = { branch } };
+        var second = new Canvas();
+        var bounds = new Rect(0, 0, 100, 20);
+        var point = new Point(10, 10);
+        Arrange(first, bounds);
+        Arrange(second, bounds);
+        Assert.Same(leaf, first.HitTest(point));
+
+        second.Children.Add(branch);
+        Assert.Same(first, first.HitTest(point));
+        Assert.Same(second, second.HitTest(point));
+        Assert.Null(leaf.HitTest(point));
+
+        Arrange(second, bounds);
+        Assert.Same(leaf, second.HitTest(point));
     }
 
     [Fact]

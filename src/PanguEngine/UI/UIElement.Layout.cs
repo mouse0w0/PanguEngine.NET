@@ -530,7 +530,7 @@ public abstract partial class UIElement
         _lastArrangeRect = finalRect;
         Bounds = bounds;
         IsArrangeValid = true;
-        _isHitTestLayoutValid = true;
+        _isHitTestLayoutValid = Visibility != Visibility.Collapsed;
         if (oldBounds != bounds)
             RaisePropertyChanged(BoundsProperty, oldBounds, bounds);
     }
@@ -541,14 +541,16 @@ public abstract partial class UIElement
             node.InvalidateMeasureState();
     }
 
-    internal void InvalidateMeasureSubtree()
+    /// <summary>Discards layout and hit-test validity throughout a subtree whose layout environment changed.</summary>
+    internal void ResetLayoutSubtree()
     {
         InvalidateMeasureState();
+        _isHitTestLayoutValid = false;
         if (this is not Container parent)
             return;
 
         foreach (var child in parent.ReadOnlyChildren)
-            child.InvalidateMeasureSubtree();
+            child.ResetLayoutSubtree();
     }
 
     private void InvalidateArrangeCore()
@@ -561,7 +563,6 @@ public abstract partial class UIElement
     {
         IsMeasureValid = false;
         IsArrangeValid = false;
-        _isHitTestLayoutValid = false;
         if (_measurePassDepth != 0)
             _measureInvalidationVersion++;
         if (_arrangePassDepth != 0)
@@ -572,26 +573,8 @@ public abstract partial class UIElement
     internal void InvalidateArrangeState()
     {
         IsArrangeValid = false;
-        _isHitTestLayoutValid = false;
         if (_arrangePassDepth != 0)
             _arrangeInvalidationVersion++;
-    }
-
-    internal bool CanPreserveHitTestLayoutAfterChildOrderChange()
-    {
-        for (var node = this; node is not null; node = node.Parent)
-        {
-            if (!node._isHitTestLayoutValid)
-                return false;
-        }
-
-        return true;
-    }
-
-    internal void RestoreHitTestLayoutAfterChildOrderChange()
-    {
-        for (var node = this; node is not null; node = node.Parent)
-            node._isHitTestLayoutValid = true;
     }
 
     private double GetHorizontalOffset(double remaining) =>
