@@ -589,8 +589,9 @@ public abstract class ItemsView<T> : Control
     {
         protected override Size MeasureCore(Size availableSize)
         {
-            foreach (var item in Children.Cast<ItemContainer>())
+            for (var index = 0; index < Children.Count; index++)
             {
+                var item = (ItemContainer)Children[index];
                 var bounds = view.Layout.Bounds(item.Index);
                 item.Width = bounds.Width;
                 item.Height = bounds.Height;
@@ -602,8 +603,11 @@ public abstract class ItemsView<T> : Control
 
         protected override void ArrangeCore(Size finalSize)
         {
-            foreach (var item in Children.Cast<ItemContainer>())
+            for (var index = 0; index < Children.Count; index++)
+            {
+                var item = (ItemContainer)Children[index];
                 item.Arrange(view.Layout.Bounds(item.Index));
+            }
         }
     }
 

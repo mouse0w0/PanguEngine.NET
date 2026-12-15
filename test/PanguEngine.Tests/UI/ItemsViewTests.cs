@@ -84,6 +84,28 @@ public sealed class ItemsViewTests
     }
 
     [Fact]
+    public void RemovingTheCurrentItemDuringArrangeMovesTheNextRowIntoItsPlace()
+    {
+        var first = new Panel();
+        var middle = new Panel();
+        var last = new Panel();
+        var source = new ObservableList<Panel>([first, middle, last]);
+        middle.Subscribe(UIElement.BoundsProperty, (_, change) =>
+        {
+            if (change.NewValue.Width > 0)
+                source.RemoveAt(1);
+        });
+        var view = new ListView<Panel> { ItemsSource = source, ItemExtent = 24, Width = 240, Height = 120 };
+
+        var (manager, _) = Open(view, new Size(240, 120));
+
+        Assert.Null(middle.Parent);
+        Assert.True(last.IsArrangeValid);
+        Assert.Equal(ScenePosition(first).Y + view.ItemExtent, ScenePosition(last).Y);
+        manager.Close();
+    }
+
+    [Fact]
     public void HiddenViewsClearRemovedDataWithoutWaitingForAnotherLayout()
     {
         var source = new ObservableList<int>(Enumerable.Range(0, 100));

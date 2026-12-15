@@ -40,6 +40,14 @@ internal sealed class ItemContainer : Control
         SetPseudoClass(PseudoClass.Current, current);
     }
 
+    protected override Size MeasureContent(Size availableSize)
+    {
+        ContentRoot?.Measure(availableSize);
+        return ContentRoot?.DesiredSize ?? Size.Zero;
+    }
+
+    protected override void ArrangeContent(Rect contentBounds) => ContentRoot?.Arrange(contentBounds);
+
     protected override void OnPointerClicked(PointerButtonEventArgs eventArgs)
     {
         base.OnPointerClicked(eventArgs);
