@@ -38,7 +38,11 @@ public abstract class TextInputBase : Control
 
     /// <summary>Identifies the <see cref="IsReadOnly"/> property.</summary>
     public static readonly Property<bool> IsReadOnlyProperty = Property.Register<TextInputBase, bool>(
-        nameof(IsReadOnly), false, onChanged: static (node, _, _) => node.ResetCaretPhase());
+        nameof(IsReadOnly), false, onChanged: static (node, _, value) =>
+        {
+            node.SetPseudoClass(PseudoClass.ReadOnly, value);
+            node.ResetCaretPhase();
+        });
 
     private static readonly KeyBindings<TextInputBase> KeyBindings = new KeyBindings<TextInputBase>()
         .AddBinding(Key.Left, static (node, _) => node.MoveByTextElement(-1, false))
