@@ -26,7 +26,7 @@ public sealed partial class TabView : Control
             TabStripPlacement.Top,
             onChanged: static (node, _, _) =>
             {
-                node.InvalidateMeasure();
+                node._strip.Viewport.InvalidateMeasure();
                 node.CancelDrag();
                 node._strip.SynchronizeOrientation();
             });
@@ -47,7 +47,7 @@ public sealed partial class TabView : Control
         Property.Register<TabView, double>(
             nameof(MinTabWidth),
             96d,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
+            onChanged: static (node, _, _) => node._strip.Viewport.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
             validationMessage: "MinTabWidth must be a finite non-negative value.");
 
@@ -56,7 +56,7 @@ public sealed partial class TabView : Control
         Property.Register<TabView, double>(
             nameof(MaxTabWidth),
             240d,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
+            onChanged: static (node, _, _) => node._strip.Viewport.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
             validationMessage: "MaxTabWidth must be a finite non-negative value.");
 

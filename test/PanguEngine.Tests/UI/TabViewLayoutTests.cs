@@ -72,6 +72,40 @@ public sealed class TabViewLayoutTests
     }
 
     [Fact]
+    public void SwitchingFromLeftToTopReflowsTabsAtTheSameStripSize()
+    {
+        var (view, _, _, items) = CreateView(2, TabStripPlacement.Left);
+        Layout(view, 200, 100);
+        Assert.Equal(200d, items[0].Bounds.Width);
+
+        view.TabStripPlacement = TabStripPlacement.Top;
+        Layout(view, 200, 100);
+
+        Assert.All(items, item => Assert.Equal(100d, item.Bounds.Width));
+        Assert.Equal(100d, items[1].Bounds.X);
+    }
+
+    [Fact]
+    public void ChangingTabWidthLimitsReflowsTabsAtTheSameAvailableSize()
+    {
+        var (view, strip, _, items) = CreateView(3);
+        Layout(view, 600, 100);
+        Assert.Equal(200d, items[0].Bounds.Width);
+
+        view.MaxTabWidth = 160;
+        Layout(view, 600, 100);
+        Assert.All(items, item => Assert.Equal(160d, item.Bounds.Width));
+
+        view.MinTabWidth = 150;
+        Layout(view, 420, 100);
+        Assert.True(strip.Viewport.HasOverflow);
+        view.MinTabWidth = 120;
+        Layout(view, 420, 100);
+        Assert.False(strip.Viewport.HasOverflow);
+        Assert.All(items, item => Assert.Equal(140d, item.Bounds.Width));
+    }
+
+    [Fact]
     public void HorizontalTabsDivideTheStripEvenlyWhenSpaceIsModerate()
     {
         var (view, _, _, items) = CreateView(3);
