@@ -196,7 +196,7 @@ public sealed class DialogTests
     }
 
     [Fact]
-    public void EscapeClosesOnlyTheActivePopupOrTheFocusedModalWindow()
+    public void EscapeUsesTheFocusedWindowsDefaultAction()
     {
         var ui = new UIManager();
         var menu = new GameMenu();
@@ -207,13 +207,6 @@ public sealed class DialogTests
         var inner = new Window(anchor);
         var second = inner.ShowModal(outer);
         Assert.True(anchor.Focus());
-        var popup = new Popup { Content = new Button() };
-        popup.Show(anchor);
-        Assert.Same(inner, popup.Owner);
-        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
-        Assert.False(popup.IsOpen);
-        Assert.True(anchor.IsFocused);
-        Assert.False(second.IsCompleted);
         var tool = new Window();
         ui.Windows.Show(tool);
         ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
@@ -224,8 +217,11 @@ public sealed class DialogTests
         Assert.True(child.IsOpen);
         Assert.False(second.IsCompleted);
         child.Close();
+        var popup = new Popup { Content = new Button() };
+        popup.Show(anchor);
         Assert.Same(inner, ui.Windows.FocusedWindow);
         Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+        Assert.False(popup.IsOpen);
         Assert.True(second.IsCompletedSuccessfully);
         Assert.False(first.IsCompleted);
         Assert.Same(outer, ui.Windows.FocusedWindow);
@@ -261,7 +257,48 @@ public sealed class DialogTests
     }
 
     [Fact]
-    public void EscapeThatOpensAPopupDoesNotAlsoDismissTheDialogOrTheNewPopup()
+    public void UnhandledEscapeDoesNotDismissAnUnfocusedPopup()
+    {
+        var ui = new UIManager();
+        var anchor = new Button();
+        var menu = new GameMenu(anchor);
+        ui.Open(menu);
+        Assert.True(anchor.Focus());
+        var popup = new Popup { Content = new Button() };
+        popup.Show(anchor);
+        var keys = new List<Key>();
+        anchor.KeyDown += (_, args) => keys.Add(args.Key);
+
+        Assert.False(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+
+        Assert.Equal(Key.Escape, Assert.Single(keys));
+        Assert.True(anchor.IsFocused);
+        Assert.True(popup.IsOpen);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void EscapeDismissesTheFocusedPopupBeforeAnUnfocusedChildPopup()
+    {
+        var ui = new UIManager();
+        var menu = new GameMenu();
+        ui.Open(menu);
+        var anchor = new Button();
+        var parent = new Popup { Content = anchor };
+        parent.Show(menu);
+        Assert.True(anchor.Focus());
+        var child = new Popup { Content = new Button() };
+        child.Show(anchor);
+
+        Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+
+        Assert.False(parent.IsOpen);
+        Assert.False(child.IsOpen);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void MovingFocusIntoAPopupDoesNotApplyTheSameEscapeToEitherWindow()
     {
         var ui = new UIManager();
         var menu = new GameMenu();
@@ -270,12 +307,18 @@ public sealed class DialogTests
         var dialog = new Window(anchor);
         _ = dialog.ShowModal(menu);
         Assert.True(anchor.Focus());
-        var popup = new Popup();
-        anchor.KeyDown += (_, _) => popup.Show(anchor);
+        var popupContent = new Button();
+        var popup = new Popup { Content = popupContent };
+        anchor.KeyDown += (_, _) =>
+        {
+            popup.Show(anchor);
+            Assert.True(popupContent.Focus());
+        };
 
         ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
         Assert.True(dialog.IsOpen);
         Assert.True(popup.IsOpen);
+        Assert.True(popupContent.IsFocused);
         ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
         Assert.False(popup.IsOpen);
         Assert.True(anchor.IsFocused);

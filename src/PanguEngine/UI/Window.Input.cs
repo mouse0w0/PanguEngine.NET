@@ -108,7 +108,7 @@ public partial class Window
             }
         }
 
-        if (this is not Popup)
+        if (IsFocused)
             _ = ChangeFocus(null);
     }
 
@@ -379,20 +379,18 @@ public partial class Window
         BeginInputRouting();
         try
         {
+            if (!IsFocused)
+                return CompleteInput(false);
             if (key == Key.Escape && isRepeat)
                 return CompleteInput(true);
 
-            if (IsFocused)
-            {
-                var handled = BubbleFocusedInput(
-                    source => new KeyEventArgs(source, key, modifiers, isRepeat),
-                    static (node, args) => node.RaiseKeyDown(args));
-                if (handled || !IsFocused)
-                    return CompleteInput(handled);
-            }
+            var handled = BubbleFocusedInput(
+                source => new KeyEventArgs(source, key, modifiers, isRepeat),
+                static (node, args) => node.RaiseKeyDown(args));
+            if (!handled && IsFocused)
+                handled = OnKeyDown(key, modifiers, isRepeat);
 
-            return CompleteInput(ReferenceEquals(UIToolkit.WindowManager.GetKeyDownTarget(key), this) &&
-                                 OnKeyDown(key, modifiers, isRepeat));
+            return CompleteInput(handled);
         }
         finally
         {

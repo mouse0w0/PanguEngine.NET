@@ -143,32 +143,35 @@ public sealed partial class WindowManager
             return blocked || ActivePopup is not null;
 
         var handled = window.ProcessPointerWheel(window.ToLocalOutput(position), deltaX, deltaY, modifiers);
-        return handled || ConsumesUnhandledInput(window);
+        return handled || ActivePopup is not null || IsForegroundWindow(window);
     }
-
-    internal Window? GetKeyDownTarget(Key key) => key == Key.Escape ? ActivePopup ?? FocusedWindow : FocusedWindow;
 
     internal bool ProcessKeyDown(Key key, KeyModifiers modifiers, bool isRepeat)
     {
         UIToolkit.VerifyAccess();
-        if (CloseUnavailablePopup())
+        if (!TryGetKeyboardWindow(out var window))
             return true;
 
-        var window = GetKeyDownTarget(key);
-        return window?.ProcessKeyDown(key, modifiers, isRepeat) == true || ConsumesUnhandledInput(window);
+        return window?.ProcessKeyDown(key, modifiers, isRepeat) == true || IsForegroundWindow(window);
     }
 
     internal bool ProcessKeyUp(Key key, KeyModifiers modifiers, bool isRepeat)
     {
         UIToolkit.VerifyAccess();
-        return CloseUnavailablePopup() || (FocusedWindow?.ProcessKeyUp(key, modifiers, isRepeat) ?? false);
+        return !TryGetKeyboardWindow(out var window) || window?.ProcessKeyUp(key, modifiers, isRepeat) == true;
     }
 
     internal void ProcessTextInput(string text)
     {
         UIToolkit.VerifyAccess();
-        if (!CloseUnavailablePopup())
-            FocusedWindow?.ProcessTextInput(text);
+        if (TryGetKeyboardWindow(out var window))
+            window?.ProcessTextInput(text);
+    }
+
+    private bool TryGetKeyboardWindow(out Window? window)
+    {
+        window = FocusedWindow;
+        return !CloseUnavailablePopup() || ReferenceEquals(window, FocusedWindow);
     }
 
     internal void ProcessFocusChanged(bool focused)
@@ -211,9 +214,6 @@ public sealed partial class WindowManager
         if (PointerCursor != previousCursor)
             PointerCursorChanged?.Invoke(this, EventArgs.Empty);
     }
-
-    private bool ConsumesUnhandledInput(Window? window) =>
-        ActivePopup is not null || IsForegroundWindow(window);
 
     private bool ConsumesUnhandledPointerInput(Window? window) =>
         IsForegroundWindow(window) || HasAutoClosingPopup();

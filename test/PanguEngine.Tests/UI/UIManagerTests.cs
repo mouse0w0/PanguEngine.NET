@@ -1211,12 +1211,37 @@ public sealed class UIManagerTests
         Assert.Equal(!passesThrough, trigger.IsFocused);
         if (passesThrough)
         {
-            Assert.True(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
-            Assert.False(child.IsOpen);
+            Assert.False(ui.Windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false));
+            Assert.True(child.IsOpen);
             ui.Windows.ProcessFocusChanged(false);
             Assert.False(root.IsOpen);
+            Assert.False(child.IsOpen);
         }
 
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void ClosingAnUnavailablePopupDoesNotSwallowInputInTheFocusedWindow()
+    {
+        var ui = new UIManager();
+        var anchor = new Button();
+        var editor = new Button();
+        var menu = new GameMenu(new Panel { Children = { anchor, editor } });
+        ui.Open(menu);
+        Assert.True(editor.Focus());
+        var popup = new Popup();
+        popup.Show(anchor);
+        anchor.IsEnabled = false;
+        Assert.True(popup.IsOpen);
+        var keys = new List<Key>();
+        editor.KeyDown += (_, args) => keys.Add(args.Key);
+
+        Assert.False(ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false));
+
+        Assert.False(popup.IsOpen);
+        Assert.True(editor.IsFocused);
+        Assert.Equal(Key.A, Assert.Single(keys));
         ui.Destroy();
     }
 
