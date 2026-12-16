@@ -367,7 +367,7 @@ TextBox, TextArea {
     caret-color: #f2f4f7;
 }
 
-TextBox, .text-area-content {
+TextBox, .text-area-content, .combo-box-selection {
     padding: 6px 8px;
 }
 
@@ -477,6 +477,63 @@ NumericUpDown:disabled .numeric-up-down-editor,
     color: #8b94a0;
     caret-color: #8b94a0;
     selection-background-color: #343a41;
+}
+
+ComboBox {
+    min-width: 160px;
+    background-color: #1f2329;
+    border-color: #5c6774;
+    border-thickness: 1px;
+}
+
+ComboBox:hover {
+    border-color: #8b94a0;
+}
+
+ComboBox:focus-within {
+    border-color: #54a9ff;
+}
+
+ComboBox .combo-box-editor {
+    min-width: 0px;
+    background-color: transparent;
+    border-thickness: 0px;
+}
+
+ComboBox .combo-box-editor:readonly {
+    cursor: default;
+}
+
+ComboBox .combo-box-selection {
+    min-height: 28px;
+}
+
+ComboBox .combo-box-toggle {
+    min-width: 26px;
+    padding: 0px;
+    border-thickness: 0px;
+}
+
+ComboBox Path.combo-box-arrow {
+    width: 8px;
+    height: 4px;
+    fill: #f2f4f7;
+    stroke: none;
+    stretch: uniform;
+    data: "M 0 0 L 8 0 L 4 4 Z";
+}
+
+ComboBox:disabled, :disabled ComboBox {
+    background-color: #1b1e23;
+    border-color: #343a41;
+}
+
+ComboBox:disabled Path.combo-box-arrow, :disabled ComboBox Path.combo-box-arrow {
+    fill: #6e7884;
+}
+
+ListView.combo-box-list {
+    max-height: 250px;
 }
 
 TabView {

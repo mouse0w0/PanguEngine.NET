@@ -27,6 +27,7 @@ internal static class UiShowcaseControls
         CreateTextBoxExample(),
         UiShowcaseTextArea.CreateExample(),
         UiShowcaseNumericUpDown.CreateExample(),
+        UiShowcaseComboBox.CreateExample(),
         UiShowcaseTabs.CreateExample(),
         UiShowcaseSliders.CreateExample(report),
         UiShowcaseProgressBar.CreateExample(),

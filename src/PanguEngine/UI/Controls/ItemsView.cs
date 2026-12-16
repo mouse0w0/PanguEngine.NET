@@ -105,6 +105,20 @@ public abstract class ItemsView<T> : Control
         set => Selection.SelectionMode = value;
     }
 
+    /// <summary>Gets or sets the navigation index, independently of selection. Use -1 to clear it.</summary>
+    internal int NavigationIndex
+    {
+        get => _navigationIndex;
+        set
+        {
+            if (_navigationIndex == value)
+                return;
+
+            _navigationIndex = value;
+            RefreshStates();
+        }
+    }
+
     internal abstract ItemsViewLayout CreateLayout(Size viewport, int count);
 
     private void ChangeSource(IReadOnlyObservableList<T>? value)
