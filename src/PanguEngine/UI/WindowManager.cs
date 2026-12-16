@@ -124,7 +124,8 @@ public sealed partial class WindowManager
         {
             if (dialog is not null && RootPopup is { } popup && IsInBranch(popup, owner!))
                 CloseWindow(popup, restoreFocus: false);
-            var activate = ActivePopup is null;
+            var activate = ActivePopup is null ||
+                           (dialog is not null && IsInBranch(InputWindow, owner!));
             if (activate && InputWindow is not null)
             {
                 SelectWindow(null);

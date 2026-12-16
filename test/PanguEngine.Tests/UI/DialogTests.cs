@@ -195,6 +195,65 @@ public sealed class DialogTests
         ui.Destroy();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModalTakesFocusFromBlockedOwnerEvenWithAnIndependentPopup(bool restore)
+    {
+        var ui = new UIManager();
+        var other = new Window();
+        var owner = new Window();
+        var editor = new Panel { Focusable = true };
+        var dialog = new InitiallyFocusedWindow(editor);
+        var popup = new Popup();
+        var events = new List<string>();
+        editor.KeyDown += (_, _) => events.Add("key down");
+        editor.KeyUp += (_, _) => events.Add("key up");
+        editor.TextInput += (_, _) => events.Add("text input");
+        other.Show();
+        owner.Show();
+        if (restore)
+        {
+            _ = dialog.ShowModal(owner);
+            dialog.Hide();
+        }
+
+        popup.Show(other);
+        Assert.Same(owner, ui.Windows.FocusedWindow);
+        if (restore)
+            dialog.Show();
+        else
+            _ = dialog.ShowModal(owner);
+
+        ui.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        ui.Windows.ProcessKeyUp(Key.A, KeyModifiers.None, false);
+        ui.Windows.ProcessTextInput("a");
+        Assert.Equal(["key down", "key up", "text input"], events);
+        Assert.True(popup.IsOpen);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void ModalOpeningAndRestoringPreservesFocusInAnIndependentPopup()
+    {
+        var ui = new UIManager();
+        var other = new Window();
+        var owner = new Window();
+        var popup = new Popup();
+        var dialog = new Window();
+        other.Show();
+        owner.Show();
+        popup.Show(other);
+        popup.Focus();
+
+        _ = dialog.ShowModal(owner);
+        Assert.Same(popup, ui.Windows.FocusedWindow);
+        dialog.Hide();
+        dialog.Show();
+        Assert.Same(popup, ui.Windows.FocusedWindow);
+        ui.Destroy();
+    }
+
     [Fact]
     public void EscapeUsesTheFocusedWindowsDefaultAction()
     {
@@ -422,6 +481,11 @@ public sealed class DialogTests
         ui.Destroy();
         Assert.True(second.IsCompletedSuccessfully);
         Assert.Null(await second);
+    }
+
+    private sealed class InitiallyFocusedWindow(UIElement content) : Window(content)
+    {
+        protected override void OnOpened() => Content!.Focus();
     }
 
     private sealed class KeyHandlingWindow : Window

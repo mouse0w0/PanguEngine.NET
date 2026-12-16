@@ -63,7 +63,7 @@ public sealed partial class WindowManager
         var target = window;
         while (VisibleDialog(target) is { } dialog)
             target = dialog;
-        if (ActivePopup is null && CanActivate(target))
+        if ((ActivePopup is null || (InputWindow is { } input && IsBlocked(input))) && CanActivate(target))
         {
             if (!restoringDialog)
                 BringToFront(window);
