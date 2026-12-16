@@ -251,7 +251,7 @@ public sealed class InputManagerTests
     }
 
     [Fact]
-    public void EscapeDismissesPopupBeforeStartingThePauseAction()
+    public void EscapeDismissesOnlyTheFocusedPopupBeforeStartingThePauseAction()
     {
         var pause = BuiltinInputActions.TogglePause;
         var (input, window, ui) = CreateManager(("pangu:toggle_pause", pause));
@@ -265,18 +265,21 @@ public sealed class InputManagerTests
             return InputHandling.Handled;
         });
         input.Start();
-        var popup = new Popup { Content = new Button() };
+        var option = new Button();
+        var popup = new Popup { Content = option };
         ui.Windows.OpenPopup(popup, owner);
 
         window.RaiseKeyDown(new KeyEventArgs(Key.Escape, KeyAction.Press, KeyModifiers.None));
         window.RaiseKeyUp(new KeyEventArgs(Key.Escape, KeyAction.Release, KeyModifiers.None));
 
-        Assert.False(popup.IsOpen);
-        Assert.Equal(0, pauseStarts);
+        Assert.True(popup.IsOpen);
+        Assert.Equal(1, pauseStarts);
 
+        Assert.True(option.Focus());
         window.RaiseKeyDown(new KeyEventArgs(Key.Escape, KeyAction.Press, KeyModifiers.None));
         window.RaiseKeyUp(new KeyEventArgs(Key.Escape, KeyAction.Release, KeyModifiers.None));
 
+        Assert.False(popup.IsOpen);
         Assert.Equal(1, pauseStarts);
         input.Destroy();
         ui.Destroy();
