@@ -21,28 +21,52 @@ public partial class Window : ObservableObject
         Property.RegisterDirect<Window, Window?>(nameof(Owner), static window => window.Owner);
 
     /// <summary>Identifies the requested horizontal position on the surface.</summary>
-    public static readonly DirectProperty<Window, double?> XProperty =
-        Property.RegisterDirect<Window, double?>(nameof(X),
+    public static readonly DirectProperty<Window, double> XProperty =
+        Property.RegisterDirect<Window, double>(nameof(X),
             static window => window.X, static (window, value) => window.X = value,
-            onChanged: static (window, _, _) => window.InvalidatePlacement());
+            unsetValue: double.NaN, onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the requested vertical position on the surface.</summary>
-    public static readonly DirectProperty<Window, double?> YProperty =
-        Property.RegisterDirect<Window, double?>(nameof(Y),
+    public static readonly DirectProperty<Window, double> YProperty =
+        Property.RegisterDirect<Window, double>(nameof(Y),
             static window => window.Y, static (window, value) => window.Y = value,
-            onChanged: static (window, _, _) => window.InvalidatePlacement());
+            unsetValue: double.NaN, onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the requested logical width.</summary>
-    public static readonly DirectProperty<Window, double?> WidthProperty =
-        Property.RegisterDirect<Window, double?>(nameof(Width),
+    public static readonly DirectProperty<Window, double> WidthProperty =
+        Property.RegisterDirect<Window, double>(nameof(Width),
             static window => window.Width, static (window, value) => window.Width = value,
-            onChanged: static (window, _, _) => window.InvalidatePlacement());
+            unsetValue: double.NaN, onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the requested logical height.</summary>
-    public static readonly DirectProperty<Window, double?> HeightProperty =
-        Property.RegisterDirect<Window, double?>(nameof(Height),
+    public static readonly DirectProperty<Window, double> HeightProperty =
+        Property.RegisterDirect<Window, double>(nameof(Height),
             static window => window.Height, static (window, value) => window.Height = value,
+            unsetValue: double.NaN, onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the minimum logical width.</summary>
+    public static readonly DirectProperty<Window, double> MinWidthProperty =
+        Property.RegisterDirect<Window, double>(nameof(MinWidth),
+            static window => window.MinWidth, static (window, value) => window.MinWidth = value,
             onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the minimum logical height.</summary>
+    public static readonly DirectProperty<Window, double> MinHeightProperty =
+        Property.RegisterDirect<Window, double>(nameof(MinHeight),
+            static window => window.MinHeight, static (window, value) => window.MinHeight = value,
+            onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the maximum logical width.</summary>
+    public static readonly DirectProperty<Window, double> MaxWidthProperty =
+        Property.RegisterDirect<Window, double>(nameof(MaxWidth),
+            static window => window.MaxWidth, static (window, value) => window.MaxWidth = value,
+            unsetValue: double.PositiveInfinity, onChanged: static (window, _, _) => window.InvalidatePlacement());
+
+    /// <summary>Identifies the maximum logical height.</summary>
+    public static readonly DirectProperty<Window, double> MaxHeightProperty =
+        Property.RegisterDirect<Window, double>(nameof(MaxHeight),
+            static window => window.MaxHeight, static (window, value) => window.MaxHeight = value,
+            unsetValue: double.PositiveInfinity, onChanged: static (window, _, _) => window.InvalidatePlacement());
 
     /// <summary>Identifies the <see cref="FillSurface"/> property.</summary>
     public static readonly DirectProperty<Window, bool> FillSurfaceProperty =
@@ -88,40 +112,72 @@ public partial class Window : ObservableObject
     /// <summary>Gets the surface assigned while the window is open.</summary>
     public Surface? Surface { get; private set; }
 
-    /// <summary>Gets or sets the horizontal surface coordinate, or null for zero or automatic horizontal popup placement.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is not finite.</exception>
-    public double? X
+    /// <summary>Gets or sets the horizontal surface coordinate. NaN uses zero for ordinary windows and automatic placement for popups.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is infinite.</exception>
+    public double X
     {
         get;
         set => SetCoordinate(XProperty, ref field, value);
-    }
+    } = double.NaN;
 
-    /// <summary>Gets or sets the vertical surface coordinate, or null for zero or automatic vertical popup placement.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is not finite.</exception>
-    public double? Y
+    /// <summary>Gets or sets the vertical surface coordinate. NaN uses zero for ordinary windows and automatic placement for popups.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified coordinate is infinite.</exception>
+    public double Y
     {
         get;
         set => SetCoordinate(YProperty, ref field, value);
-    }
+    } = double.NaN;
 
-    /// <summary>Gets or sets the desired logical width, or null to use the measured content width.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The specified width is negative or not finite.</exception>
-    public double? Width
+    /// <summary>Gets or sets the requested logical width, or NaN to use the measured content width.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified width is negative or infinite.</exception>
+    public double Width
     {
         get;
         set => SetDimension(WidthProperty, ref field, value);
-    }
+    } = double.NaN;
 
-    /// <summary>Gets or sets the desired logical height, or null to use the measured content height.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The specified height is negative or not finite.</exception>
-    public double? Height
+    /// <summary>Gets or sets the requested logical height, or NaN to use the measured content height.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The specified height is negative or infinite.</exception>
+    public double Height
     {
         get;
         set => SetDimension(HeightProperty, ref field, value);
+    } = double.NaN;
+
+    /// <summary>Gets or sets the minimum logical width, which takes precedence over <see cref="MaxWidth"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The minimum width is negative or not finite.</exception>
+    public double MinWidth
+    {
+        get;
+        set => SetMinimumDimension(MinWidthProperty, ref field, value);
     }
 
+    /// <summary>Gets or sets the minimum logical height, which takes precedence over <see cref="MaxHeight"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The minimum height is negative or not finite.</exception>
+    public double MinHeight
+    {
+        get;
+        set => SetMinimumDimension(MinHeightProperty, ref field, value);
+    }
+
+    /// <summary>Gets or sets the maximum logical width, or positive infinity for no upper limit.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The maximum width is negative or NaN.</exception>
+    public double MaxWidth
+    {
+        get;
+        set => SetMaximumDimension(MaxWidthProperty, ref field, value);
+    } = double.PositiveInfinity;
+
+    /// <summary>Gets or sets the maximum logical height, or positive infinity for no upper limit.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The maximum height is negative or NaN.</exception>
+    public double MaxHeight
+    {
+        get;
+        set => SetMaximumDimension(MaxHeightProperty, ref field, value);
+    } = double.PositiveInfinity;
+
     /// <summary>Gets or sets whether this window fills its entire presentation surface.</summary>
-    /// <remarks>The requested position and size are retained and apply again when this setting is disabled.</remarks>
+    /// <remarks>The requested position, size and size limits apply again when this setting is disabled.</remarks>
     public bool FillSurface
     {
         get;
@@ -203,19 +259,35 @@ public partial class Window : ObservableObject
             UIToolkit.WindowManager.Close(this);
     }
 
-    private void SetCoordinate(DirectProperty<Window, double?> property, ref double? coordinate, double? value)
+    private void SetCoordinate(DirectProperty<Window, double> property, ref double coordinate, double value)
     {
         VerifyPlacementChange();
-        if (value is { } position && !double.IsFinite(position))
-            throw new ArgumentOutOfRangeException(nameof(value), "Window coordinates must be finite.");
+        if (double.IsInfinity(value))
+            throw new ArgumentOutOfRangeException(nameof(value), "Window coordinates must be NaN or finite.");
         SetField(property, ref coordinate, value);
     }
 
-    private void SetDimension(DirectProperty<Window, double?> property, ref double? dimension, double? value)
+    private void SetDimension(DirectProperty<Window, double> property, ref double dimension, double value)
     {
         VerifyPlacementChange();
-        if (value is { } length && (!double.IsFinite(length) || length < 0))
-            throw new ArgumentOutOfRangeException(nameof(value), "Window dimensions must be finite and non-negative.");
+        if (value < 0 || double.IsInfinity(value))
+            throw new ArgumentOutOfRangeException(nameof(value), "Window dimensions must be NaN or finite and non-negative.");
+        SetField(property, ref dimension, value);
+    }
+
+    private void SetMinimumDimension(DirectProperty<Window, double> property, ref double dimension, double value)
+    {
+        VerifyPlacementChange();
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(nameof(value), "Minimum window dimensions must be finite and non-negative.");
+        SetField(property, ref dimension, value);
+    }
+
+    private void SetMaximumDimension(DirectProperty<Window, double> property, ref double dimension, double value)
+    {
+        VerifyPlacementChange();
+        if (double.IsNaN(value) || value < 0)
+            throw new ArgumentOutOfRangeException(nameof(value), "Maximum window dimensions must be non-negative or positive infinity.");
         SetField(property, ref dimension, value);
     }
 

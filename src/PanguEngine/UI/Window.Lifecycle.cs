@@ -166,20 +166,33 @@ public partial class Window
         AssignBounds(bounds);
     }
 
+    private static double ResolveDimension(double requested, double automatic, double minimum, double maximum) =>
+        Math.Clamp(double.IsNaN(requested) ? automatic : requested, minimum, Math.Max(minimum, maximum));
+
     private protected Size GetRequestedLayoutSize(Size available)
     {
-        return new Size(Round(Width) ?? available.Width, Round(Height) ?? available.Height);
+        return new Size(
+            MeasureConstraint(Width, available.Width, MinWidth, MaxWidth),
+            MeasureConstraint(Height, available.Height, MinHeight, MaxHeight));
 
-        double? Round(double? value) => value is { } length && UseLayoutRounding
-            ? LayoutHelper.RoundLayoutValueUp(length, Scale)
-            : value;
+        double MeasureConstraint(double requested, double space, double minimum, double maximum)
+        {
+            var length = ResolveDimension(requested, space, minimum, maximum);
+            if (!UseLayoutRounding || (double.IsNaN(requested) && length == space))
+                return length;
+            return LayoutHelper.RoundLayoutValueUp(length, Scale);
+        }
     }
 
     private protected virtual Size? GetWindowConstraint(Size viewport) => GetRequestedLayoutSize(viewport);
 
     internal virtual Rect PlaceWindow(Size desired, Size viewport)
     {
-        var bounds = new Rect(X ?? 0, Y ?? 0, Width ?? desired.Width, Height ?? desired.Height);
+        var bounds = new Rect(
+            double.IsNaN(X) ? 0 : X,
+            double.IsNaN(Y) ? 0 : Y,
+            ResolveDimension(Width, desired.Width, MinWidth, MaxWidth),
+            ResolveDimension(Height, desired.Height, MinHeight, MaxHeight));
         return UseLayoutRounding ? LayoutHelper.RoundLayoutRect(bounds, Scale) : bounds;
     }
 

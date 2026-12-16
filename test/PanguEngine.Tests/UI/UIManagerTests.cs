@@ -138,13 +138,37 @@ public sealed class UIManagerTests
         window.ClearValue(Window.WidthProperty);
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(10, 15, 36, 12), window.Bounds);
-        window.X = null;
-        window.Y = null;
+        window.X = double.NaN;
+        window.Y = double.NaN;
         window.Content = null;
         window.Width = 30;
         window.Height = 10;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(0, 0, 30, 10), window.Bounds);
+        ui.Destroy();
+    }
+
+    [Fact]
+    public void WindowConstrainsMeasurementAndPlacementWithoutReplacingRequestedDimensions()
+    {
+        var ui = new UIManager();
+        var content = new TestNode { CoreDesiredSize = new Size(90, 12) };
+        var window = new Window(content) { Height = 10, MinHeight = 30, MaxWidth = 50.2 };
+        window.Show();
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Size(51, 30), content.LastMeasureConstraint);
+        Assert.Equal(new Size(51, 30), window.Bounds.Size);
+
+        window.MinWidth = 120;
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Size(120, 30), content.LastMeasureConstraint);
+        Assert.Equal(new Size(120, 30), window.Bounds.Size);
+
+        window.ClearValue(Window.MinWidthProperty);
+        window.ClearValue(Window.MaxWidthProperty);
+        window.ClearValue(Window.MinHeightProperty);
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Size(90, 10), window.Bounds.Size);
         ui.Destroy();
     }
 
@@ -170,6 +194,7 @@ public sealed class UIManagerTests
         Assert.Equal(15, tool.Y);
         tool.X = 6;
         tool.Y = 8;
+        tool.MaxWidth = 40;
         ui.Surface.Scale = 2;
         ui.UpdateFrame(new Size(301, 181), 0);
         Assert.Equal(new Rect(0, 0, 150.5, 90.5), tool.Bounds);
@@ -179,7 +204,7 @@ public sealed class UIManagerTests
 
         tool.FillSurface = false;
         ui.UpdateFrame(new Size(301, 181), 0);
-        Assert.Equal(new Rect(6, 8, 50, 30), tool.Bounds);
+        Assert.Equal(new Rect(6, 8, 40, 30), tool.Bounds);
         Assert.Equal([true, false], changes);
         ui.Destroy();
     }
@@ -214,12 +239,12 @@ public sealed class UIManagerTests
         popup.FillSurface = false;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(80, 60, 50, 30), popup.Bounds);
-        popup.X = null;
-        popup.Y = null;
+        popup.X = double.NaN;
+        popup.ClearValue(Window.YProperty);
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(33, 44, 50, 30), popup.Bounds);
-        popup.Width = null;
-        popup.Height = null;
+        popup.Width = double.NaN;
+        popup.Height = double.NaN;
         ui.UpdateFrame(new Size(200, 120), 0);
         Assert.Equal(new Rect(33, 44, 16, 12), popup.Bounds);
         popup.Close();
@@ -246,6 +271,14 @@ public sealed class UIManagerTests
         Assert.Equal(new Size(100, 56), content.LastMeasureConstraint);
         Assert.Equal(new Rect(0, 36, 30, 20), popup.Bounds);
 
+        popup.MinHeight = 70;
+        ui.UpdateFrame(new Size(100, 80), 0);
+        Assert.Equal(new Size(100, 56), content.LastMeasureConstraint);
+        Assert.Equal(new Rect(0, 0, 30, 56), popup.Bounds);
+        ui.UpdateFrame(new Size(100, 160), 0);
+        Assert.Equal(new Rect(0, 74, 30, 70), popup.Bounds);
+
+        popup.ClearValue(Window.MinHeightProperty);
         popup.ClearValue(Window.XProperty);
         popup.Y = 75;
         popup.OffsetY = double.MaxValue;

@@ -79,24 +79,26 @@ internal sealed class UiShowcaseWindows
         });
     }
 
-    private void Place(Window window, double? x = null, double? y = null)
+    private void Place(Window window, double x = double.NaN, double y = double.NaN)
     {
         var surface = _menu.Surface!.Bounds;
         var width = Math.Min(304, surface.Width);
         var height = Math.Min(window == _dialog ? 152 : 112, surface.Height);
         var maxX = surface.Width - width;
         var maxY = surface.Height - height;
-        if (x is null || y is null)
+        var autoX = double.IsNaN(x);
+        var autoY = double.IsNaN(y);
+        if (autoX || autoY)
         {
             var origin = window is DemoWindow demo ? Cascade(demo, maxX, maxY) : new Point(maxX / 2, maxY / 2);
-            x ??= origin.X;
-            y ??= origin.Y;
+            if (autoX) x = origin.X;
+            if (autoY) y = origin.Y;
         }
 
         window.Width = width;
         window.Height = height;
-        window.X = Math.Clamp(x.Value, 0, maxX);
-        window.Y = Math.Clamp(y.Value, 0, maxY);
+        window.X = Math.Clamp(x, 0, maxX);
+        window.Y = Math.Clamp(y, 0, maxY);
     }
 
     private static Point Cascade(DemoWindow window, double maxX, double maxY)

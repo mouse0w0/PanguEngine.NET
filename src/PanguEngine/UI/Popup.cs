@@ -142,12 +142,14 @@ public sealed class Popup : Window
             return null;
 
         var available = viewport;
-        if (X is null || Y is null)
+        var autoX = double.IsNaN(X);
+        var autoY = double.IsNaN(Y);
+        if (autoX || autoY)
         {
             var element = UseWindowBounds ? null : OwnerElement;
             var bounds = GetTargetBounds(element);
             var target = TargetLocation ?? (element is null ? AnchorLocation.TopLeft : AnchorLocation.BottomLeft);
-            var offset = new Point(X is null ? OffsetX : 0, Y is null ? OffsetY : 0);
+            var offset = new Point(autoX ? OffsetX : 0, autoY ? OffsetY : 0);
             if (UseLayoutRounding)
                 offset = LayoutHelper.RoundLayoutPoint(offset, Scale);
 
@@ -155,8 +157,8 @@ public sealed class Popup : Window
                 IsRight(target), IsRight(PopupLocation), offset.X);
             _verticalPlacement = new PlacementAxis(bounds.Y, bounds.Y + bounds.Height, viewport.Height,
                 IsBottom(target), IsBottom(PopupLocation), offset.Y);
-            available = new Size(X is null ? _horizontalPlacement.Available : viewport.Width,
-                Y is null ? _verticalPlacement.Available : viewport.Height);
+            available = new Size(autoX ? _horizontalPlacement.Available : viewport.Width,
+                autoY ? _verticalPlacement.Available : viewport.Height);
         }
 
         var requested = GetRequestedLayoutSize(available);
@@ -188,10 +190,10 @@ public sealed class Popup : Window
     internal override Rect PlaceWindow(Size desired, Size viewport)
     {
         var requested = base.PlaceWindow(desired, viewport);
-        var (x, width) = X is null
+        var (x, width) = double.IsNaN(X)
             ? _horizontalPlacement.Place(requested.Width)
             : PlaceAt(requested.X, requested.Width, viewport.Width);
-        var (y, height) = Y is null
+        var (y, height) = double.IsNaN(Y)
             ? _verticalPlacement.Place(requested.Height)
             : PlaceAt(requested.Y, requested.Height, viewport.Height);
         return new Rect(x, y, width, height);
