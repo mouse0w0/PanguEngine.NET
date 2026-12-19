@@ -192,13 +192,13 @@ public sealed class ServerEngine
             }
         }
 
-        var update = game.FinishTick(advance: !paused && !shutdown);
+        game.AdvanceTick(advance: !paused && !shutdown);
         Interlocked.Exchange(ref tick, game.Tick);
         for (var i = 0; i < batches.Length; i++)
         {
             var batch = batches[i];
             if ((!paused || shutdown) && batch.Player is { } player)
-                PublishPlayUpdate(player, update);
+                PublishPlayUpdate(game, player);
             if (shutdown)
                 sessions[i].Session.Disconnect("The server is shutting down.");
         }
@@ -316,7 +316,8 @@ public sealed class ServerEngine
                     {
                         Game.BeginTick();
                         Game.Apply(finalPlayer, packets, shutdown: true);
-                        PublishPlayUpdate(finalPlayer, Game.FinishTick(advance: false));
+                        Game.AdvanceTick(advance: false);
+                        PublishPlayUpdate(Game, finalPlayer);
                     }
 
                     if (session is not null)
@@ -342,10 +343,10 @@ public sealed class ServerEngine
                 Game.BeginTick();
                 if (player is not null)
                     Game.Apply(player, packets);
-                var update = Game.FinishTick();
+                Game.AdvanceTick();
                 Interlocked.Exchange(ref _tick, Game.Tick);
                 if (player is not null)
-                    PublishPlayUpdate(player, update);
+                    PublishPlayUpdate(Game, player);
             }
         }
         catch (Exception error) when (!IsDedicated)
@@ -441,9 +442,10 @@ public sealed class ServerEngine
         var entity = game.SpawnPlayerEntity();
         var joined = game.PlayerManager.Add(username, entity, session);
         player = joined;
-        if (!joined.Session.TrySend(game.CreateInitial(entity.NetworkId)))
+        game.InitializeInterest(joined);
+        if (!joined.Session.TrySend(game.CreateInitial(joined)))
             return false;
-        foreach (var chunk in game.CaptureChunks())
+        foreach (var chunk in game.CaptureChunks(joined))
         {
             if (!joined.Session.TrySend(chunk))
                 return false;
@@ -462,10 +464,17 @@ public sealed class ServerEngine
         player = null;
     }
 
-    private static void PublishPlayUpdate(Player player, WorldUpdatePacket update)
+    internal static void PublishPlayUpdate(ServerGame game, Player player)
     {
         if (!player.Session.IsClosing)
-            player.Session.TrySend(update);
+        {
+            var interest = game.RefreshInterest(player);
+            if (interest.Unloaded.Count != 0)
+                player.Session.TrySend(new ChunkUnloadPacket(interest.Unloaded));
+            foreach (var chunk in interest.Loaded)
+                player.Session.TrySend(chunk);
+            player.Session.TrySend(game.CreateUpdate(player));
+        }
     }
 
     /// <summary>Tracks the accepted connection separately from its current Play player.</summary>

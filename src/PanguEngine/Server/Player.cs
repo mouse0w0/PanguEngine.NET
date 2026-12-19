@@ -5,6 +5,7 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server.Game;
+using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
 
@@ -40,6 +41,10 @@ public sealed class Player
     /// <summary>The server session through which this player entered Play.</summary>
     /// <remarks>This reference does not indicate whether the player is still online.</remarks>
     internal RemoteSession Session { get; }
+
+    internal ChunkPos InterestCenter { get; set; }
+
+    internal HashSet<ChunkPos> InterestChunks { get; } = [];
 
     /// <summary>Queues a registered custom Play packet for this player.</summary>
     /// <param name="packet">The packet to send. Do not modify it or its payload after queueing it.</param>

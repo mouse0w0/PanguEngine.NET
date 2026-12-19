@@ -20,8 +20,11 @@ public sealed class ChunkManager
             chunk = new Chunk(position);
             _chunks.Add(position, chunk);
         }
+
         chunk.ReplaceBlocks(blocks);
     }
+
+    internal bool RemoveChunk(ChunkPos position) => _chunks.Remove(position);
 
     /// <summary>
     /// Gets the number of chunks that have been created.

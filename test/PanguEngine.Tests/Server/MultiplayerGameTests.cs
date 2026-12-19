@@ -21,7 +21,7 @@ public sealed class MultiplayerGameTests
         var game = new ServerGame();
         var (first, _) = CreatePlayer(game, "Alice");
         var (second, _) = CreatePlayer(game, "Bob");
-        var before = game.CreateInitial(first.Entity.NetworkId).Player.Position;
+        var before = game.CreateInitial(first).Player.Position;
         game.BeginTick();
         game.Apply(first, [new InputStatePacket(1, 0, -90, 0)]);
         game.Apply(second, [new InputStatePacket(-1, 0, -90, 0)]);
@@ -160,10 +160,10 @@ public sealed class MultiplayerGameTests
     public void PlayersShareOrderedEditsButKeepTheirOwnOperationResults()
     {
         var game = new ServerGame();
-        var (first, firstConnection) = CreatePlayer(game, "Alice");
-        var (second, secondConnection) = CreatePlayer(game, "Bob");
         var target = new BlockPos(8, 22, 22);
         game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        var (first, firstConnection) = CreatePlayer(game, "Alice");
+        var (second, secondConnection) = CreatePlayer(game, "Bob");
         game.BeginTick();
         game.Apply(first, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
         game.Apply(second, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
@@ -180,10 +180,37 @@ public sealed class MultiplayerGameTests
         var update = game.FinishTick();
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         var third = game.SpawnPlayerEntity().NetworkId;
-        var chunk = game.CaptureChunks().Single(c => c.Position == new ChunkPos(0, 1, 1));
+        var chunk = game.CaptureChunks(first).Single(c => c.Position == new ChunkPos(0, 1, 1));
         var index = 8 | (6 << Chunk.BitsX) | (6 << (Chunk.BitsX + Chunk.BitsZ));
         Assert.True(chunk.GetBlock(index).IsAir);
-        Assert.Equal(3, game.CreateInitial(third).Players.Count);
+        Assert.Equal(3, game.CreateInitial(first).Players.Count);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void PlayerUpdatesOnlyContainTheirInterestArea()
+    {
+        var game = new ServerGame();
+        var (first, _) = CreatePlayer(game, "Alice");
+        var (second, _) = CreatePlayer(game, "Bob");
+        var outsideFirst = new Vector3D<double>(8, 22, -160);
+        game.World.Entities.SetComponent(second.Entity.Handle, BuiltinEntityComponents.Position,
+            new PositionComponent(outsideFirst, outsideFirst));
+        game.RefreshInterest(second);
+
+        game.BeginTick();
+        var firstChange = new BlockPos(0, 0, 0);
+        var secondChange = new BlockPos(0, 0, -160);
+        game.World.SetBlock(firstChange, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(secondChange, BuiltinBlocks.Dirt.DefaultState);
+        game.FinishTick();
+
+        var firstUpdate = game.CreateUpdate(first);
+        var secondUpdate = game.CreateUpdate(second);
+        Assert.Equal([firstChange], firstUpdate.Changes.Select(change => change.Position));
+        Assert.Equal([secondChange], secondUpdate.Changes.Select(change => change.Position));
+        Assert.DoesNotContain(firstUpdate.Players, state => state.NetworkId == second.Entity.NetworkId);
+        Assert.DoesNotContain(secondUpdate.Players, state => state.NetworkId == first.Entity.NetworkId);
         game.Destroy();
     }
 
@@ -194,6 +221,8 @@ public sealed class MultiplayerGameTests
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, username, names);
         session.EnableCustomPackets();
-        return (game.PlayerManager.Add(username, game.SpawnPlayerEntity(), session), connection);
+        var player = game.PlayerManager.Add(username, game.SpawnPlayerEntity(), session);
+        game.InitializeInterest(player);
+        return (player, connection);
     }
 }

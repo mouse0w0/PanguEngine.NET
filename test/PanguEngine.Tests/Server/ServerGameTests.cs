@@ -7,7 +7,10 @@ using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using PanguEngine.World.Entities;
+using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Server;
 
@@ -146,11 +149,79 @@ public sealed class ServerGameTests
         Assert.Equal(0, game.World.Entities.Count);
         game.BeginTick();
         Assert.Empty(game.FinishTick().Players);
-        var playerNetworkId = game.SpawnPlayerEntity().NetworkId;
-        var initial = game.CreateInitial(playerNetworkId);
+        var names = new PlayerNames();
+        names.Reserve("Player");
+        var connection = new InMemoryConnection();
+        var session = new RemoteSession(connection, "Player", names);
+        var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
+        game.InitializeInterest(player);
+        var initial = game.CreateInitial(player);
 
         Assert.Equal(1L, initial.Tick);
         Assert.Equal(game.FinishTick(advance: false).Players[0].Pose, initial.Player);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void InitialInterestIncludesExistingVerticalChunksAndExcludesOutsideChunks()
+    {
+        var game = new ServerGame();
+        game.World.SetBlock(new BlockPos(0, 32, 16), BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(new BlockPos(0, 96, 16), BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(new BlockPos(80, 0, 0), BuiltinBlocks.Stone.DefaultState);
+        var names = new PlayerNames();
+        names.Reserve("Player");
+        var connection = new InMemoryConnection();
+        var session = new RemoteSession(connection, "Player", names);
+        var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
+        var chunkCount = game.World.Chunks.Count;
+
+        game.InitializeInterest(player);
+        var chunks = game.CaptureChunks(player).Select(chunk => chunk.Position).ToArray();
+
+        Assert.Contains(new ChunkPos(0, 2, 1), chunks);
+        Assert.DoesNotContain(new ChunkPos(0, 6, 1), chunks);
+        Assert.DoesNotContain(new ChunkPos(5, 0, 0), chunks);
+        Assert.Equal(chunkCount, game.World.Chunks.Count);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void RefreshInterestReturnsOnlyChunksCrossingTheBoundary()
+    {
+        var (game, player, _, _) = CreateGame();
+        game.World.SetBlock(new BlockPos(0, 0, 96), BuiltinBlocks.Stone.DefaultState);
+        game.World.Entities.SetComponent(player.Entity.Handle, BuiltinEntityComponents.Position,
+            new PositionComponent(new Vector3D<double>(8, 22, 96), new Vector3D<double>(8, 22, 96)));
+
+        var interest = game.RefreshInterest(player);
+
+        Assert.Contains(new ChunkPos(0, 0, 6), interest.Loaded.Select(chunk => chunk.Position));
+        Assert.Contains(new ChunkPos(0, 0, 0), interest.Unloaded);
+        Assert.DoesNotContain(new ChunkPos(0, 0, 6), interest.Unloaded);
+        Assert.All(interest.Loaded, chunk => Assert.Contains(chunk.Position, player.InterestChunks));
+        Assert.All(interest.Unloaded, position => Assert.DoesNotContain(position, player.InterestChunks));
+        game.Destroy();
+    }
+
+    [Fact]
+    public void PlayerUpdateFiltersChangesAndRemotePlayersOutsideInterest()
+    {
+        var (game, player, _, _) = CreateGame();
+        var remote = game.SpawnPlayerEntity();
+        game.World.Entities.SetComponent(remote.Handle, BuiltinEntityComponents.Position,
+            new PositionComponent(new Vector3D<double>(8, 22, -64), new Vector3D<double>(8, 22, -64)));
+        var inside = new BlockPos(0, 0, 0);
+        var outside = new BlockPos(0, 0, -64);
+
+        game.BeginTick();
+        game.World.SetBlock(inside, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(outside, BuiltinBlocks.Dirt.DefaultState);
+        game.FinishTick();
+        var update = game.CreateUpdate(player);
+
+        Assert.Equal([inside], update.Changes.Select(change => change.Position));
+        Assert.DoesNotContain(update.Players, state => state.NetworkId == remote.NetworkId);
         game.Destroy();
     }
 
@@ -164,7 +235,8 @@ public sealed class ServerGameTests
         var session = new RemoteSession(connection, "Player", names);
         session.EnableCustomPackets();
         var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
-        return (game, player, game.CreateInitial(player.Entity.NetworkId), connection);
+        game.InitializeInterest(player);
+        return (game, player, game.CreateInitial(player), connection);
     }
 
     private static WorldUpdatePacket Update(ServerGame game, Player player, IReadOnlyList<ServerboundPacket> packets)

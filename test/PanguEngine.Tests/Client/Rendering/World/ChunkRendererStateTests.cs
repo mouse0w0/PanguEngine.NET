@@ -73,6 +73,25 @@ public sealed class ChunkRendererStateTests : IDisposable
     }
 
     [Fact]
+    public void RemovingInFlightChunkInvalidatesTheOldBuildResult()
+    {
+        var state = new ChunkMeshUpdateState();
+        var position = new ChunkPos(0, 0, 0);
+        state.Register(position);
+        state.Invalidate(position);
+        var tickets = new ChunkMeshBuildTicket[1];
+        Assert.Equal(1, state.CollectNearest(default, tickets));
+        var ticket = tickets[0];
+        state.MarkDispatched(ticket);
+
+        state.Remove(position);
+
+        Assert.False(state.Complete(ticket.Position, ticket.Version));
+        Assert.False(state.IsDirty(position));
+        Assert.False(state.IsInFlight(position));
+    }
+
+    [Fact]
     public void InvalidationIgnoresUnknownChunk()
     {
         var state = new ChunkMeshUpdateState();

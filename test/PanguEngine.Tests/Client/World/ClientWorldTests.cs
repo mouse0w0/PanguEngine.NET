@@ -89,6 +89,33 @@ public sealed class ClientWorldTests
         Assert.Same(BuiltinBlocks.Stone.DefaultState, packet.GetBlock(index));
     }
 
+    [Fact]
+    public void ChunkUnloadRemovesChunkAndNotifiesAfterStorageUpdate()
+    {
+        var chunkPosition = new ChunkPos(2, 1, -3);
+        var source = new Chunk(chunkPosition);
+        source.SetBlock(new BlockPos(1, 2, 3), BuiltinBlocks.Stone.DefaultState);
+        var world = new ClientWorld();
+        var notifications = new List<ChunkPos>();
+        var changedCount = 0;
+        world.ChunkChanged += _ => changedCount++;
+        world.ChunkRemoved += changed =>
+        {
+            notifications.Add(changed);
+            Assert.Same(BuiltinBlocks.Air.DefaultState, world.GetBlock(new BlockPos(
+                chunkPosition.X * Chunk.SizeX + 1,
+                chunkPosition.Y * Chunk.SizeY + 2,
+                chunkPosition.Z * Chunk.SizeZ + 3)));
+        };
+
+        world.ApplyChunk(ChunkDataPacket.Capture(source));
+        world.ApplyChunkUnload(new ChunkUnloadPacket([chunkPosition]));
+
+        Assert.Equal([chunkPosition], notifications);
+        Assert.Equal(1, changedCount);
+        Assert.Empty(world.Chunks.EnumerateChunks());
+    }
+
     [Theory]
     [InlineData(0u)]
     [InlineData(uint.MaxValue)]

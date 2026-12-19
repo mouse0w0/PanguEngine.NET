@@ -30,6 +30,9 @@ internal static class BuiltinPackets
     internal static readonly ClientboundPacketType ChunkData = ClientboundPacketType.Create(
         ChunkDataPacket.Read, Packet.Write, static (game, packet) => game.World.ApplyChunk(packet));
 
+    internal static readonly ClientboundPacketType ChunkUnload = ClientboundPacketType.Create(
+        ChunkUnloadPacket.Read, Packet.Write, static (game, packet) => game.World.ApplyChunkUnload(packet));
+
     internal static readonly ClientboundPacketType WorldUpdate = ClientboundPacketType.Create(
         WorldUpdatePacket.Read, Packet.Write,
         static (game, packet) => game.ApplyWorldUpdate(packet, game.DisplayTimeSeconds));
@@ -60,6 +63,7 @@ internal static class BuiltinPackets
         clientbound.Register(Key("disconnect"), Disconnect);
         clientbound.Register(Key("initial_world_state"), InitialWorldState);
         clientbound.Register(Key("chunk_data"), ChunkData);
+        clientbound.Register(Key("chunk_unload"), ChunkUnload);
         clientbound.Register(Key("world_update"), WorldUpdate);
         clientbound.Register(Key("interaction_result"), InteractionResult);
         clientbound.Register(Key("heartbeat"), ClientboundHeartbeat);

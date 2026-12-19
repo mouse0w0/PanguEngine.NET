@@ -120,6 +120,7 @@ internal sealed class ChunkRenderer
 
         _world.BlockChanged += OnBlockChanged;
         _world.ChunkChanged += OnChunkChanged;
+        _world.ChunkRemoved += OnChunkRemoved;
     }
 
     internal OitRenderer Transparency { get; }
@@ -313,6 +314,7 @@ internal sealed class ChunkRenderer
     {
         _world.BlockChanged -= OnBlockChanged;
         _world.ChunkChanged -= OnChunkChanged;
+        _world.ChunkRemoved -= OnChunkRemoved;
         _meshBuildQueue.Dispose();
         _meshes.Clear();
         _instanceSlots.Clear();
@@ -485,6 +487,17 @@ internal sealed class ChunkRenderer
     }
 
     private void OnChunkChanged(ChunkPos position) => _meshUpdateState.MarkChunkChanged(position);
+
+    private void OnChunkRemoved(ChunkPos position)
+    {
+        if (_meshes.Remove(position, out var mesh))
+        {
+            _arena.Release(mesh.Allocation);
+            _instanceSlots.Release(mesh.InstanceSlot);
+        }
+
+        _meshUpdateState.Remove(position);
+    }
 
     private void Invalidate(ChunkPos position)
     {
@@ -706,11 +719,13 @@ internal sealed class ChunkMeshUpdateState
     private readonly Dictionary<ChunkPos, long> _versions = [];
     private readonly HashSet<ChunkPos> _dirty = [];
     private readonly HashSet<ChunkPos> _inFlight = [];
+    private readonly HashSet<ChunkPos> _removed = [];
 
     internal int DirtyCount => _dirty.Count;
 
     internal void Register(ChunkPos position)
     {
+        _removed.Remove(position);
         _versions.TryAdd(position, 0);
     }
 
@@ -792,7 +807,29 @@ internal sealed class ChunkMeshUpdateState
     internal bool Complete(ChunkPos position, long version)
     {
         _inFlight.Remove(position);
-        return _versions[position] == version;
+        if (!_versions.TryGetValue(position, out var current))
+            return false;
+        if (current == version)
+            return true;
+        if (_removed.Remove(position))
+            _versions.Remove(position);
+        return false;
+    }
+
+    internal void Remove(ChunkPos position)
+    {
+        if (!_versions.TryGetValue(position, out var version))
+            return;
+
+        _dirty.Remove(position);
+        if (!_inFlight.Contains(position))
+        {
+            _versions.Remove(position);
+            return;
+        }
+
+        _versions[position] = checked(version + 1);
+        _removed.Add(position);
     }
 
     internal bool IsDirty(ChunkPos position) => _dirty.Contains(position);

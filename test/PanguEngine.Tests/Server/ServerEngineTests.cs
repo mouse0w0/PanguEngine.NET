@@ -5,10 +5,15 @@ using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Registries;
 using PanguEngine.Server;
+using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.Network;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Chunking;
+using PanguEngine.World.Entities;
+using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Server;
 
@@ -233,6 +238,66 @@ public sealed class ServerEngineTests
     }
 
     [Fact]
+    public async Task InitialWorldSendsOnlyExistingChunksInTheInterestArea()
+    {
+        var server = new ServerEngine(false);
+        var connection = server.ConnectInMemory();
+        server.Start();
+        try
+        {
+            await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
+            var chunks = new List<ChunkDataPacket>();
+            ClientboundPacket packet;
+            do
+            {
+                packet = await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout);
+                if (packet is ChunkDataPacket chunk)
+                    chunks.Add(chunk);
+            } while (packet is ChunkDataPacket);
+
+            Assert.IsType<WorldUpdatePacket>(packet);
+            Assert.Contains(chunks, chunk => chunk.Position == new ChunkPos(0, 0, -3));
+            Assert.DoesNotContain(chunks, chunk => chunk.Position.Z == -4);
+        }
+        finally
+        {
+            await Task.Run(server.Destroy).WaitAsync(Timeout);
+            connection.Close();
+        }
+    }
+
+    [Fact]
+    public void PublishingCrossChunkUpdateSendsUnloadLoadAndUpdateInOrder()
+    {
+        var game = new ServerGame();
+        var names = new PlayerNames();
+        names.Reserve("Player");
+        var connection = new InMemoryConnection();
+        var session = new RemoteSession(connection, "Player", names);
+        session.EnableCustomPackets();
+        var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
+        game.InitializeInterest(player);
+        var target = new BlockPos(0, 0, 96);
+        game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        var moved = new Vector3D<double>(8, 22, 96);
+        game.World.Entities.SetComponent(player.Entity.Handle, BuiltinEntityComponents.Position,
+            new PositionComponent(moved, moved));
+
+        game.BeginTick();
+        game.World.SetBlock(target, BuiltinBlocks.Dirt.DefaultState);
+        game.AdvanceTick(advance: false);
+        ServerEngine.PublishPlayUpdate(game, player);
+
+        var unload = Assert.IsType<ChunkUnloadPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var load = Assert.IsType<ChunkDataPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Contains(new ChunkPos(0, 0, 0), unload.Positions);
+        Assert.Equal(new ChunkPos(0, 0, 6), load.Position);
+        Assert.Equal(target, Assert.Single(update.Changes).Position);
+        game.Destroy();
+    }
+
+    [Fact]
     public async Task InMemoryInteractionsReplyInOrderBeforeWorldUpdate()
     {
         var server = new ServerEngine(false);
@@ -319,7 +384,7 @@ public sealed class ServerEngineTests
         do
         {
             packet = connection.WaitForPacket(Timeout);
-        } while (packet is ChunkDataPacket);
+        } while (packet is ChunkDataPacket or ChunkUnloadPacket);
 
         return packet;
     }

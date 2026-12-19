@@ -35,6 +35,9 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     /// <summary>Raised after a chunk snapshot has been applied to this world.</summary>
     internal event Action<ChunkPos>? ChunkChanged;
 
+    /// <summary>Raised after a chunk has been removed from this world.</summary>
+    internal event Action<ChunkPos>? ChunkRemoved;
+
     /// <summary>
     /// Gets a block state by world block position.
     /// </summary>
@@ -74,6 +77,7 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
         Entities.Destroy();
         BlockChanged = null;
         ChunkChanged = null;
+        ChunkRemoved = null;
     }
 
     internal void ApplyInitial(InitialWorldStatePacket initial)
@@ -88,6 +92,15 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     {
         Chunks.ApplyChunk(snapshot.Position, snapshot.Blocks);
         ChunkChanged?.Invoke(snapshot.Position);
+    }
+
+    internal void ApplyChunkUnload(ChunkUnloadPacket packet)
+    {
+        foreach (var position in packet.Positions)
+        {
+            if (Chunks.RemoveChunk(position))
+                ChunkRemoved?.Invoke(position);
+        }
     }
 
     internal void Apply(WorldUpdatePacket update)

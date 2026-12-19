@@ -27,6 +27,26 @@ public sealed class ChunkManagerTests
     }
 
     [Fact]
+    public void RemoveChunkRemovesOnlyTheSelectedChunk()
+    {
+        var manager = new ChunkManager();
+        var removed = new ChunkPos(1, 0, 0);
+        var retained = new ChunkPos(2, 0, 0);
+        manager.SetBlock(new BlockPos(removed.X * Chunk.SizeX, 0, removed.Z * Chunk.SizeZ),
+            BuiltinBlocks.Stone.DefaultState);
+        manager.SetBlock(new BlockPos(retained.X * Chunk.SizeX, 0, retained.Z * Chunk.SizeZ),
+            BuiltinBlocks.Dirt.DefaultState);
+
+        Assert.True(manager.RemoveChunk(removed));
+
+        Assert.Equal(1, manager.Count);
+        Assert.Same(BuiltinBlocks.Air.DefaultState,
+            manager.GetBlock(new BlockPos(removed.X * Chunk.SizeX, 0, removed.Z * Chunk.SizeZ)));
+        Assert.Same(BuiltinBlocks.Dirt.DefaultState,
+            manager.GetBlock(new BlockPos(retained.X * Chunk.SizeX, 0, retained.Z * Chunk.SizeZ)));
+    }
+
+    [Fact]
     public void ReadsAndWritesAcrossChunks()
     {
         var manager = new ChunkManager();

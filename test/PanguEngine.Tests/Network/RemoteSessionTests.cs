@@ -146,7 +146,6 @@ public sealed class RemoteSessionTests
             Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
 
             Assert.Null(player);
-            Assert.Empty(game.CreateInitial(initial.PlayerNetworkId).Players);
             Assert.Empty(players.OnlinePlayers);
             Assert.Same(session, joinedPlayer.Session);
             names.Reserve("ALICE");

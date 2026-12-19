@@ -244,7 +244,8 @@ public sealed class PacketCodecTests
             Assert.Equal(1u, new Reader(configuration.Span).ReadVarUInt32());
             Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Configuration, configuration.Span));
             Assert.Throws<InvalidDataException>(() =>
-                PacketCodec.ReadClientbound(ConnectionPhase.Play, new byte[] { 9 }));
+                PacketCodec.ReadClientbound(ConnectionPhase.Play,
+                    new byte[] { 0xff, 0xff, 0xff, 0xff, 0x0f }));
         }
         finally
         {
@@ -260,6 +261,25 @@ public sealed class PacketCodecTests
         Assert.Equal(input, PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
         var extra = encoded.ToArray().Concat(new byte[] { 0 }).ToArray();
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, extra));
+    }
+
+    [Fact]
+    public void ChunkUnloadRoundTripsAndRejectsTrailingData()
+    {
+        var packet = new ChunkUnloadPacket(
+        [
+            new ChunkPos(-3, 2, 7),
+            new ChunkPos(1, 0, -2)
+        ]);
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var decoded = Assert.IsType<ChunkUnloadPacket>(
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+
+        Assert.Equal(packet.Positions, decoded.Positions);
+        Assert.Same(BuiltinPackets.ChunkUnload, decoded.Type);
+
+        var extra = encoded.ToArray().Concat(new byte[] { 0 }).ToArray();
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, extra));
     }
 
     [Fact]

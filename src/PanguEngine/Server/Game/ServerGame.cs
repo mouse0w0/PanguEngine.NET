@@ -5,6 +5,7 @@ using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Registries;
 using PanguEngine.Server.World;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
@@ -17,8 +18,11 @@ namespace PanguEngine.Server.Game;
 public sealed class ServerGame
 {
     internal const double StepSeconds = 1d / 20;
+    private const int HorizontalInterestRadius = 4;
+    private const int VerticalInterestRadius = 4;
     private readonly PlayerFreeFlightUpdater _movement = new();
     private readonly Dictionary<uint, PlayerEntity> _players = [];
+    private WorldUpdatePacket.BlockChange[] _tickChanges = [];
 
     internal ServerGame()
     {
@@ -54,13 +58,70 @@ public sealed class ServerGame
         _players.Remove(entity.NetworkId);
     }
 
-    internal InitialWorldStatePacket CreateInitial(uint playerNetworkId) =>
-        new(Tick, playerNetworkId, StepSeconds, CapturePlayers());
+    internal InitialWorldStatePacket CreateInitial(Player player) =>
+        new(Tick, player.Entity.NetworkId, StepSeconds, CapturePlayers(player));
 
-    internal IEnumerable<ChunkDataPacket> CaptureChunks()
+    internal IEnumerable<ChunkDataPacket> CaptureChunks(Player player)
     {
-        foreach (var chunk in World.Chunks.EnumerateChunks())
-            yield return ChunkDataPacket.Capture(chunk);
+        var positions = new ChunkPos[player.InterestChunks.Count];
+        player.InterestChunks.CopyTo(positions);
+        Array.Sort(positions, CompareChunkPositions);
+        foreach (var position in positions)
+        {
+            if (World.Chunks.TryGetChunk(position, out var chunk))
+                yield return ChunkDataPacket.Capture(chunk);
+        }
+    }
+
+    internal void InitializeInterest(Player player)
+    {
+        player.InterestCenter = GetChunkPosition(player.Entity);
+        player.InterestChunks.Clear();
+        player.InterestChunks.UnionWith(GetInterestChunks(player.InterestCenter));
+    }
+
+    internal (IReadOnlyList<ChunkPos> Unloaded, IReadOnlyList<ChunkDataPacket> Loaded) RefreshInterest(Player player)
+    {
+        var center = GetChunkPosition(player.Entity);
+        if (center == player.InterestCenter)
+            return ([], []);
+
+        var old = player.InterestChunks;
+        var next = GetInterestChunks(center);
+        var unloaded = new List<ChunkPos>();
+        foreach (var position in old)
+        {
+            if (!next.Contains(position))
+                unloaded.Add(position);
+        }
+
+        var loaded = new List<ChunkDataPacket>();
+        foreach (var position in next)
+        {
+            if (!old.Contains(position) && World.Chunks.TryGetChunk(position, out var chunk))
+                loaded.Add(ChunkDataPacket.Capture(chunk));
+        }
+
+        player.InterestCenter = center;
+        old.Clear();
+        old.UnionWith(next);
+        return (unloaded, loaded);
+    }
+
+    internal WorldUpdatePacket CreateUpdate(Player viewer)
+    {
+        var players = CapturePlayers(viewer);
+        var changes = new WorldUpdatePacket.BlockChange[_tickChanges.Length];
+        var changeCount = 0;
+        foreach (var change in _tickChanges)
+        {
+            if (IsInInterestArea(viewer, change.Position.ToChunkPos()))
+                changes[changeCount++] = change;
+        }
+
+        if (changeCount != changes.Length)
+            Array.Resize(ref changes, changeCount);
+        return new WorldUpdatePacket(Tick, players, changes);
     }
 
     internal void BeginTick() => World.BeginTick();
@@ -79,7 +140,15 @@ public sealed class ServerGame
     {
         if (advance)
             Advance();
-        return new WorldUpdatePacket(Tick, CapturePlayers(), World.CaptureBlockChanges());
+        CaptureTickChanges();
+        return new WorldUpdatePacket(Tick, CaptureAllPlayers(), _tickChanges);
+    }
+
+    internal void AdvanceTick(bool advance = true)
+    {
+        if (advance)
+            Advance();
+        CaptureTickChanges();
     }
 
     internal void ClearInput()
@@ -134,9 +203,83 @@ public sealed class ServerGame
         Tick++;
     }
 
-    private PlayerState[] CapturePlayers() =>
-        _players.Select(entry => new PlayerState(entry.Key, GetPose(entry.Value),
-            BuiltinIdTables.Item.GetId(entry.Value.HeldItem))).ToArray();
+    private HashSet<ChunkPos> GetInterestChunks(ChunkPos center)
+    {
+        var chunks = new HashSet<ChunkPos>(729);
+        for (var x = (long)center.X - HorizontalInterestRadius;
+             x <= (long)center.X + HorizontalInterestRadius;
+             x++)
+        for (var y = (long)center.Y - VerticalInterestRadius;
+             y <= (long)center.Y + VerticalInterestRadius;
+             y++)
+        for (var z = (long)center.Z - HorizontalInterestRadius;
+             z <= (long)center.Z + HorizontalInterestRadius;
+             z++)
+        {
+            if (x < int.MinValue || x > int.MaxValue ||
+                y < int.MinValue || y > int.MaxValue ||
+                z < int.MinValue || z > int.MaxValue)
+                continue;
+
+            var position = new ChunkPos((int)x, (int)y, (int)z);
+            if (World.Chunks.TryGetChunk(position, out _))
+                chunks.Add(position);
+        }
+
+        return chunks;
+    }
+
+    private PlayerState[] CapturePlayers(Player viewer)
+    {
+        var states = new PlayerState[_players.Count];
+        var count = 0;
+        foreach (var entry in _players)
+        {
+            if (IsInInterestArea(viewer, GetChunkPosition(entry.Value)))
+                states[count++] = CreatePlayerState(entry.Key, entry.Value);
+        }
+
+        if (count != states.Length)
+            Array.Resize(ref states, count);
+        return states;
+    }
+
+    private PlayerState[] CaptureAllPlayers()
+    {
+        var states = new PlayerState[_players.Count];
+        var index = 0;
+        foreach (var entry in _players)
+            states[index++] = CreatePlayerState(entry.Key, entry.Value);
+        return states;
+    }
+
+    private void CaptureTickChanges() => _tickChanges = World.CaptureBlockChanges();
+
+    private static PlayerState CreatePlayerState(uint networkId, PlayerEntity player) =>
+        new(networkId, GetPose(player), BuiltinIdTables.Item.GetId(player.HeldItem));
+
+    private static int CompareChunkPositions(ChunkPos left, ChunkPos right)
+    {
+        var result = left.X.CompareTo(right.X);
+        if (result != 0)
+            return result;
+        result = left.Y.CompareTo(right.Y);
+        return result != 0 ? result : left.Z.CompareTo(right.Z);
+    }
+
+    private static ChunkPos GetChunkPosition(PlayerEntity entity)
+    {
+        var position = entity.Position.Current;
+        return new ChunkPos(
+            checked((int)Math.Floor(position.X / Chunk.SizeX)),
+            checked((int)Math.Floor(position.Y / Chunk.SizeY)),
+            checked((int)Math.Floor(position.Z / Chunk.SizeZ)));
+    }
+
+    private static bool IsInInterestArea(Player viewer, ChunkPos position) =>
+        Math.Abs((long)position.X - viewer.InterestCenter.X) <= HorizontalInterestRadius &&
+        Math.Abs((long)position.Y - viewer.InterestCenter.Y) <= VerticalInterestRadius &&
+        Math.Abs((long)position.Z - viewer.InterestCenter.Z) <= HorizontalInterestRadius;
 
     private static PlayerPose GetPose(PlayerEntity player)
     {
