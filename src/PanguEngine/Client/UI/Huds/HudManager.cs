@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using PanguEngine.Client.Game;
 using PanguEngine.Registries;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -59,9 +60,21 @@ public sealed class HudManager
             Accept(entry.Key, entry.Value.Create());
     }
 
+    internal void GameStarted(ClientGame game)
+    {
+        foreach (var hud in _hudsInOrder)
+            hud.GameStarted(game);
+    }
+
     internal void Update() => Window.Update(null);
 
     internal void UpdateFrame(double alpha) => Window.Update(alpha);
+
+    internal void GameClosing(ClientGame game)
+    {
+        for (var index = _hudsInOrder.Count - 1; index >= 0; index--)
+            _hudsInOrder[index].GameClosing(game);
+    }
 
     internal void Close()
     {

@@ -78,14 +78,17 @@ public sealed class ClientGame
             status?.Text = "正在加载世界";
             await Task.Yield();
             var initial = await WaitForWorldAsync(_stop.Token);
+            _stop.Token.ThrowIfCancellationRequested();
+            EnterWorld(initial);
+            _engine.PublishGame(this, status);
+            status = null;
 
             while (true)
             {
-                _stop.Token.ThrowIfCancellationRequested();
-                EnterWorld(initial, status);
-                status = null;
                 await Task.Yield();
                 initial = await ReceivePlayPacketsAsync(_stop.Token);
+                _stop.Token.ThrowIfCancellationRequested();
+                EnterWorld(initial);
             }
         }
         catch (Exception error) when (error is ConnectionClosedException ||
@@ -149,22 +152,14 @@ public sealed class ClientGame
 
     /// <summary>Enters a world and enables its display and player input.</summary>
     /// <param name="initial">The server's description of the world being entered.</param>
-    /// <param name="status">The initial status page to close when it is still current.</param>
-    internal void EnterWorld(InitialWorldStatePacket initial, IStatusDisplay? status = null)
+    internal void EnterWorld(InitialWorldStatePacket initial)
     {
         DeactivateWorld();
         InitializeWorld(initial);
 
         _engine.Renderer.AttachWorld(World);
-        _engine.PublishGame(this);
         _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
         _input.StateInvalidated += SubmitCurrentInput;
-        _engine.Ui.IsGameActive = true;
-
-        if (status is not null && ReferenceEquals(_engine.Ui.CurrentMenu, status))
-            _engine.Ui.Close();
-        if (IsPlaying && IntegratedServer is { } server)
-            server.IsPaused = _engine.Ui.CurrentMenu?.PausesGame == true;
     }
 
     /// <summary>Replaces the current world and establishes its player and camera.</summary>
@@ -207,8 +202,6 @@ public sealed class ClientGame
         if (_closing)
             return;
         _closing = true;
-        if (_gameContextActivation is not null)
-            _engine.Ui.IsGameActive = false;
         IntegratedServer?.RequestShutdown();
         _stop.Cancel();
     }
@@ -221,6 +214,7 @@ public sealed class ClientGame
         await _stop.CancelAsync();
         IntegratedServer?.RequestShutdown();
         DeactivateWorld();
+        _engine.OnGameClosing(this);
         if (IntegratedServer is { } server)
         {
             await server.DestroyAsync();
@@ -244,7 +238,6 @@ public sealed class ClientGame
             return;
         var activation = _gameContextActivation;
         _gameContextActivation = null;
-        _engine.Ui.IsGameActive = false;
         _input.StateInvalidated -= SubmitCurrentInput;
         _input.ReleasePointer();
         activation.Dispose();

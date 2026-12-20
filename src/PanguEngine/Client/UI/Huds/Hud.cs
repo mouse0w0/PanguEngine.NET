@@ -1,3 +1,4 @@
+using PanguEngine.Client.Game;
 using PanguEngine.UI;
 
 namespace PanguEngine.Client.UI.Huds;
@@ -31,6 +32,15 @@ public abstract class Hud
     public UIElement Root { get; }
 
     /// <summary>
+    /// Invoked in registration order when the first world of a game is ready for play.
+    /// </summary>
+    /// <param name="game">The newly published game.</param>
+    /// <remarks>Changing worlds within the same game does not repeat this callback.</remarks>
+    protected virtual void OnGameStarted(ClientGame game)
+    {
+    }
+
+    /// <summary>
     /// Invoked on each client fixed update.
     /// </summary>
     protected virtual void OnFixedUpdate()
@@ -46,15 +56,28 @@ public abstract class Hud
     }
 
     /// <summary>
+    /// Invoked in reverse registration order before a published game's final world is destroyed.
+    /// </summary>
+    /// <param name="game">The game that is closing.</param>
+    /// <remarks>The component remains available for subsequent games.</remarks>
+    protected virtual void OnGameClosing(ClientGame game)
+    {
+    }
+
+    /// <summary>
     /// Invoked once when the hosting HUD closes and cleans up this accepted component.
     /// </summary>
     protected virtual void OnDestroy()
     {
     }
 
+    internal void GameStarted(ClientGame game) => OnGameStarted(game);
+
     internal void UpdateFixed() => OnFixedUpdate();
 
     internal void UpdateFrame(double alpha) => OnFrameUpdate(alpha);
+
+    internal void GameClosing(ClientGame game) => OnGameClosing(game);
 
     internal void DestroyHud()
     {

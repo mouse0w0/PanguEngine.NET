@@ -129,7 +129,8 @@ public sealed class ClientEngine
     internal void RequestShutdown()
     {
         _shutdownRequested = true;
-        _runningGame?.RequestClose();
+        if (_runningGame is { } game)
+            RequestGameClose(game);
     }
 
     /// <summary>Starts a local or remote game.</summary>
@@ -164,7 +165,17 @@ public sealed class ClientEngine
         _gameTask = game.RunAsync(username, address, mods, loading);
     }
 
-    internal void PublishGame(ClientGame game) => Game = game;
+    internal void PublishGame(ClientGame game, IStatusDisplay? status)
+    {
+        Game = game;
+        Ui.IsGameActive = true;
+        Ui.Hud.GameStarted(game);
+
+        if (status is not null && ReferenceEquals(Ui.CurrentMenu, status))
+            Ui.Close();
+        else
+            UpdateGamePauseState();
+    }
 
     /// <summary>Requests the current game to end and return to the main menu after resource closure.</summary>
     internal void EndGame()
@@ -172,8 +183,24 @@ public sealed class ClientEngine
         if (_shutdownRequested || Game is not { IsPlaying: true } game)
             return;
         var status = new StatusMenu("关闭游戏", "正在关闭游戏");
-        game.RequestClose();
+        RequestGameClose(game);
         Ui.Open(status);
+    }
+
+    private void RequestGameClose(ClientGame game)
+    {
+        if (Game == game)
+            Ui.IsGameActive = false;
+        game.RequestClose();
+    }
+
+    internal void OnGameClosing(ClientGame game)
+    {
+        if (Game != game)
+            return;
+
+        Ui.IsGameActive = false;
+        Ui.Hud.GameClosing(game);
     }
 
     private void Run()
@@ -393,10 +420,12 @@ public sealed class ClientEngine
             Ui.Open(new MainMenu(this));
     }
 
-    private void OnCurrentMenuChanged(GameMenu? oldMenu, GameMenu? newMenu)
+    private void OnCurrentMenuChanged(GameMenu? oldMenu, GameMenu? newMenu) => UpdateGamePauseState();
+
+    private void UpdateGamePauseState()
     {
         if (Game is { IsPlaying: true, IntegratedServer: { } server })
-            server.IsPaused = newMenu?.PausesGame == true;
+            server.IsPaused = Ui.CurrentMenu?.PausesGame == true;
     }
 
     private InputHandling HandleTogglePause(InputActionEvent args)

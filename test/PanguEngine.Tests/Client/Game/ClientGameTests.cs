@@ -97,6 +97,12 @@ public sealed class ClientGameTests
         (IClientConnection?)typeof(ClientGame).GetField("_connection", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(game);
 
+    internal static Task CloseGameAsync(ClientGame game)
+    {
+        var close = typeof(ClientGame).GetMethod("CloseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return (Task)close.Invoke(game, [null])!;
+    }
+
     [Fact]
     public async Task ClosingBeforeRunDoesNotCreateAConnectionOrWorld()
     {
@@ -121,9 +127,8 @@ public sealed class ClientGameTests
             var game = CreateGame();
             game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
             var player = game.World.Player;
-            var close = typeof(ClientGame).GetMethod("CloseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            await (Task)close.Invoke(game, [null])!;
+            await CloseGameAsync(game);
 
             Assert.False(player.IsAlive);
             Assert.Throws<InvalidOperationException>(() => game.World);

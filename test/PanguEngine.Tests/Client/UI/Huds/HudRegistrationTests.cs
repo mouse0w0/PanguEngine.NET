@@ -1,6 +1,12 @@
+using PanguEngine.Client;
+using PanguEngine.Client.Game;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.UI.Huds;
+using PanguEngine.Client.UI.Scenes;
+using PanguEngine.Network;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
+using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.UI;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -232,6 +238,112 @@ public sealed class HudRegistrationTests
         Assert.Equal(0, first.DestroyCalls);
         Assert.Equal(0, second.DestroyCalls);
         Assert.Equal([first.Root, second.Root], HudRoot(manager).Children);
+    }
+
+    [Fact]
+    public void GameCallbacksBracketPublishedGamesRatherThanIndividualWorlds()
+    {
+        var events = new List<string>();
+        var manager = new UIManager();
+        var engine = ClientGameTests.CreateEngine();
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, manager);
+        var replacement = new GameMenu();
+        var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
+        definitions.Register(ResourceKey.Create("test", "first"),
+            new HudDefinition(() => new RecordingHud(events: events, name: "first")
+            {
+                StartedAction = game =>
+                {
+                    Assert.Same(game, engine.Game);
+                    Assert.True(manager.IsGameActive);
+                    manager.Open(replacement);
+                }
+            }));
+        definitions.Register(ResourceKey.Create("test", "second"),
+            new HudDefinition(() => new RecordingHud(events: events, name: "second")));
+        definitions.Freeze();
+        try
+        {
+            manager.InitializeHud(definitions);
+            ClientGameTests.RunOnClientThread(async () =>
+            {
+                var cancelled = new ClientGame(engine);
+                cancelled.RequestClose();
+                await cancelled.RunAsync("Alice", null, []);
+                Assert.Empty(events);
+
+                var loading = new StatusMenu("加载游戏", "正在加载世界");
+                manager.Open(loading);
+                var game = new ClientGame(engine);
+                var connection = new InMemoryConnection();
+                connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+                await ClientGameTests.LoadInitialWorldAsync(game, connection);
+                engine.PublishGame(game, loading);
+                Assert.Same(replacement, manager.CurrentMenu);
+
+                connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [new(2, default, 0)]));
+                game.InitializeWorld(await game.ReceivePlayPacketsAsync(default));
+                Assert.True(manager.IsGameActive);
+                Assert.Equal(["first:start:1", "second:start:1"], events);
+
+                connection.Publish(new DisconnectPacket("finished"));
+                await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+                await ClientGameTests.CloseGameAsync(game);
+                Assert.False(manager.IsGameActive);
+                Assert.Same(game, engine.Game);
+            });
+
+            Assert.Equal(["first:start:1", "second:start:1", "second:closing:2", "first:closing:2"], events);
+        }
+        finally
+        {
+            manager.Destroy();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GameNotificationsStopAtFirstComponentFailure(bool closing)
+    {
+        var events = new List<string>();
+        var expected = new InvalidOperationException("game callback failure");
+        var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
+        definitions.Register(ResourceKey.Create("test", "first"),
+            new HudDefinition(() => new RecordingHud(events: events, name: "first")));
+        definitions.Register(ResourceKey.Create("test", "second"),
+            new HudDefinition(() => new RecordingHud(events: events, name: "second")
+            {
+                StartedAction = closing ? null : _ => throw expected,
+                ClosingAction = closing ? _ => throw expected : null
+            }));
+        definitions.Register(ResourceKey.Create("test", "third"),
+            new HudDefinition(() => new RecordingHud(events: events, name: "third")));
+        definitions.Freeze();
+        var manager = new UIManager();
+        var game = ClientGameTests.CreateGame();
+        try
+        {
+            manager.InitializeHud(definitions);
+            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+            if (closing)
+            {
+                manager.Hud.GameStarted(game);
+                events.Clear();
+                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.Hud.GameClosing(game)));
+                Assert.Equal(["third:closing:1", "second:closing:1"], events);
+            }
+            else
+            {
+                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.Hud.GameStarted(game)));
+                Assert.Equal(["first:start:1", "second:start:1"], events);
+            }
+        }
+        finally
+        {
+            ClientGameTests.GetWorld(game)?.Destroy();
+            manager.Destroy();
+        }
     }
 
     [Fact]
@@ -505,9 +617,19 @@ public sealed class HudRegistrationTests
 
         internal Action? DestroyAction { get; init; }
 
+        internal Action<ClientGame>? StartedAction { get; init; }
+
+        internal Action<ClientGame>? ClosingAction { get; init; }
+
         internal Action? FixedAction { get; init; }
 
         internal Action<double>? FrameAction { get; init; }
+
+        protected override void OnGameStarted(ClientGame game)
+        {
+            events?.Add($"{Name}:start:{game.World.PlayerNetworkId}");
+            StartedAction?.Invoke(game);
+        }
 
         protected override void OnFixedUpdate()
         {
@@ -519,6 +641,12 @@ public sealed class HudRegistrationTests
         {
             events?.Add(FormattableString.Invariant($"{Name}:frame:{alpha}"));
             FrameAction?.Invoke(alpha);
+        }
+
+        protected override void OnGameClosing(ClientGame game)
+        {
+            events?.Add($"{Name}:closing:{game.World.PlayerNetworkId}");
+            ClosingAction?.Invoke(game);
         }
 
         protected override void OnDestroy()

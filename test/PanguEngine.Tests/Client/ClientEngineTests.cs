@@ -77,7 +77,8 @@ public sealed class ClientEngineTests
         if (published)
         {
             game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
-            engine.PublishGame(game);
+            engine.PublishGame(game, null);
+            engine.OnGameClosing(game);
         }
 
         if (failed)
