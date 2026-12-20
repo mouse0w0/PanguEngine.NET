@@ -592,6 +592,50 @@ public sealed class InputManagerTests
     }
 
     [Fact]
+    public void OpeningInputSuppressesHeldTriggerTextButAllowsNextKeyText()
+    {
+        var game = new InputContext(InputScope.Game);
+        var action = new InputAction(InputValueType.Button,
+            [InputBinding.Button("default", game, Key.Slash)]);
+        var (input, window, ui) = CreateManager(("test:open", action));
+        using var contextToken = input.ActivateContext(game);
+        var editor = new TextBox { Text = "/" };
+        input.RegisterHandler(action, args =>
+        {
+            if (args.Phase != InputActionPhase.Started)
+                return InputHandling.Pass;
+
+            ui.Open(new GameMenu(editor));
+            editor.Focus();
+            return InputHandling.Handled;
+        });
+        input.Start();
+
+        input.BeginEventPump();
+        window.RaiseKeyDown(new KeyEventArgs(Key.Slash, KeyAction.Press, KeyModifiers.None));
+        window.RaiseTextInput("/");
+        input.EndEventPump();
+        Assert.Equal("/", editor.Text);
+
+        input.BeginEventPump();
+        window.RaiseKeyDown(new KeyEventArgs(Key.Slash, KeyAction.Press, KeyModifiers.None)
+        {
+            IsRepeat = true
+        });
+        window.RaiseTextInput("/");
+        input.EndEventPump();
+        Assert.Equal("/", editor.Text);
+
+        window.RaiseKeyDown(new KeyEventArgs(Key.A, KeyAction.Press, KeyModifiers.None));
+        window.RaiseTextInput("a");
+        Assert.Equal("/a", editor.Text);
+
+        window.RaiseKeyUp(new KeyEventArgs(Key.Slash, KeyAction.Release, KeyModifiers.None));
+        input.Destroy();
+        ui.Destroy();
+    }
+
+    [Fact]
     public void CapturedPointerUsesFirstPositionAsBaseline()
     {
         var game = new InputContext(InputScope.Game);

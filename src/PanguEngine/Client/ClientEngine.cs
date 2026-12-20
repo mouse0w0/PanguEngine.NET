@@ -354,7 +354,7 @@ public sealed class ClientEngine
             Engine.Logger.LogInformation("Waiting for open native file dialogs to close before shutdown.");
         while (FileDialogs.HasPendingNativeRequests)
         {
-            WindowManager.DoEvents();
+            PumpWindowEvents();
             Thread.Sleep(1);
         }
 
@@ -385,12 +385,25 @@ public sealed class ClientEngine
 
     private void PumpClientEvents()
     {
-        WindowManager.DoEvents();
+        PumpWindowEvents();
         if (WindowManager.VisibleWindows.Count == 0)
             RequestShutdown();
         _workQueue.RunPending();
         if (_gameTask is { IsCompleted: true })
             CompleteGame();
+    }
+
+    private void PumpWindowEvents()
+    {
+        Input.BeginEventPump();
+        try
+        {
+            WindowManager.DoEvents();
+        }
+        finally
+        {
+            Input.EndEventPump();
+        }
     }
 
     private void CompleteGame()

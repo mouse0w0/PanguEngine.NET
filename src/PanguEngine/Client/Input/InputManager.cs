@@ -24,6 +24,9 @@ public sealed class InputManager
     private bool _restorePointerCapture;
     private int _suspendCount;
     private int _uiTopologyVersion;
+    private bool _suppressTextInput;
+    // Keeps a topology-changing key from producing repeated text in the newly focused input.
+    private Key? _suppressTextInputKey;
     private bool _started;
     private bool _destroying;
     private bool _destroyed;
@@ -204,6 +207,9 @@ public sealed class InputManager
 
     private void OnKeyDown(PlatformWindow window, KeyEventArgs args)
     {
+        if (_suppressTextInputKey is { } suppressedKey && suppressedKey != args.Key)
+            _suppressTextInputKey = null;
+
         var source = InputSource.FromKey(args.Key);
         _router.BeginInputEvent();
         _router.RecordPress(source, args.Modifiers);
@@ -211,10 +217,15 @@ public sealed class InputManager
         var handled = _windows.Hosts(_ui.Surface) && _windows.ProcessKeyDown(args.Key, args.Modifiers, args.IsRepeat);
         _router.RoutePress(source, args.IsRepeat || handled || topologyVersion != _uiTopologyVersion);
         _router.EndInputEvent();
+        if (topologyVersion != _uiTopologyVersion)
+            _suppressTextInputKey = args.Key;
     }
 
     private void OnKeyUp(PlatformWindow window, KeyEventArgs args)
     {
+        if (_suppressTextInputKey == args.Key)
+            _suppressTextInputKey = null;
+
         var source = InputSource.FromKey(args.Key);
         _router.BeginInputEvent();
         _router.RecordRelease(source, args.Modifiers);
@@ -226,9 +237,16 @@ public sealed class InputManager
 
     private void OnTextInput(PlatformWindow window, string text)
     {
-        if (_windows.Hosts(_ui.Surface))
+        if (!_suppressTextInput && _suppressTextInputKey is null && _windows.Hosts(_ui.Surface))
             _windows.ProcessTextInput(text);
     }
+
+    internal void BeginEventPump()
+    {
+        _suppressTextInput = !_windows.Hosts(_ui.Surface) || _windows.FocusedWindow is null;
+    }
+
+    internal void EndEventPump() => _suppressTextInput = false;
 
     private void OnMouseMove(PlatformWindow window, MouseMoveEventArgs args)
     {
@@ -307,6 +325,7 @@ public sealed class InputManager
     {
         if (!focused)
         {
+            _suppressTextInputKey = null;
             _router.Reset();
             _restorePointerCapture = false;
             ReleasePointerCore();
