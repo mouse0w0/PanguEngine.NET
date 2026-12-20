@@ -9,7 +9,7 @@ namespace PanguEngine.Network;
 
 internal static class PacketCodec
 {
-    internal const int ProtocolVersion = 14;
+    internal const int ProtocolVersion = 15;
 
     internal static ReadOnlyMemory<byte> Encode(ConnectionPhase phase, ServerboundPacket packet)
     {

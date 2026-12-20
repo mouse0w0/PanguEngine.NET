@@ -1,4 +1,5 @@
 using System.Reflection;
+using PanguEngine.Chat;
 using PanguEngine.Client;
 using PanguEngine.Client.Game;
 using PanguEngine.Client.UI;
@@ -18,6 +19,62 @@ namespace PanguEngine.Tests.Client.Game;
 
 public sealed class ClientGameTests
 {
+    [Fact]
+    public void TeleportResetsInterpolationForKnownPlayersBeforeNormalUpdates()
+    {
+        RunOnClientThread(async () =>
+        {
+            var game = CreateGame();
+            var connection = new InMemoryConnection();
+            var start = new PlayerPose(new(1, 2, 3), 45, 10);
+            var otherStart = new PlayerPose(new(4, 5, 6), 0, 0);
+            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05,
+                [new(1, start, 0), new(2, otherStart, 0)]));
+            await LoadInitialWorldAsync(game, connection);
+            var target = new Vector3D<double>(100, 30, -200);
+            var otherTarget = new Vector3D<double>(50, 60, 70);
+            var next = target + new Vector3D<double>(1, 0, 0);
+
+            connection.Publish(new EntityTeleportPacket(1, target));
+            connection.Publish(new EntityTeleportPacket(2, otherTarget));
+            connection.Publish(new EntityTeleportPacket(3, otherTarget));
+            connection.Publish(new WorldUpdatePacket(1,
+                [new(1, start with { Position = next }, 0), new(2, otherStart with { Position = otherTarget }, 0),
+                    new(3, otherStart with { Position = otherTarget }, 0)], []));
+            connection.Publish(new DisconnectPacket("finished"));
+
+            await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+            Assert.Equal(target, game.World.Player.Position.Previous);
+            Assert.Equal(next, game.World.Player.Position.Current);
+            Assert.Equal(otherTarget, game.World.Players[2].Position.Previous);
+            Assert.Equal(otherTarget, game.World.Players[3].Position.Previous);
+            game.World.Destroy();
+        });
+    }
+
+    [Fact]
+    public void ChatMessagesAndFiltersSurviveReplacingTheWorld()
+    {
+        RunOnClientThread(async () =>
+        {
+            var game = CreateGame();
+            var connection = new InMemoryConnection();
+            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+            await LoadInitialWorldAsync(game, connection);
+            var message = new ChatMessage(BuiltinMessageCategories.Public, "Alice: Hello");
+            connection.Publish(new ChatMessagePacket(message));
+            connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [new(2, default, 0)]));
+            var initial = await game.ReceivePlayPacketsAsync(default);
+            game.Chat.SetEnabled(BuiltinMessageCategories.Public, false);
+            game.InitializeWorld(initial);
+
+            Assert.Empty(game.Chat.VisibleMessages);
+            game.Chat.SetEnabled(BuiltinMessageCategories.Public, true);
+            Assert.Equal(message, Assert.Single(game.Chat.VisibleMessages));
+            game.World.Destroy();
+        });
+    }
+
     internal sealed class TestStatusDisplay : IStatusDisplay
     {
         public string Text { get; set; } = string.Empty;

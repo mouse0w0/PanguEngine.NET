@@ -1,7 +1,9 @@
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Input;
 using PanguEngine.Network.Packets;
+using PanguEngine.Server.Commands;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Items;
@@ -25,6 +27,12 @@ public static class BuiltinRegistries
 
     /// <summary>The built-in sound event registry.</summary>
     public static readonly Registry<SoundEvent> SoundEvent = new(RegistryKeys.SoundEvent);
+
+    /// <summary>The built-in message category registry.</summary>
+    public static readonly Registry<MessageCategory> MessageCategory = new(RegistryKeys.MessageCategory);
+
+    /// <summary>The built-in server command registry.</summary>
+    public static readonly Registry<Command> Command = new(RegistryKeys.Command);
 
     /// <summary>The built-in HUD component registry.</summary>
     public static readonly Registry<HudDefinition> Hud = new(RegistryKeys.Hud);
@@ -61,6 +69,8 @@ public static class BuiltinRegistries
         manager.Register(Item);
         manager.Register(SoundCategory);
         manager.Register(SoundEvent);
+        manager.Register(MessageCategory);
+        manager.Register(Command);
         manager.Register(Hud);
         manager.Register(InputAction);
         manager.Register(InputContext);

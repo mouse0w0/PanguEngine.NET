@@ -1,4 +1,5 @@
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Network.Packets;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
@@ -30,6 +31,9 @@ public static class BuiltinIdTables
     /// <summary>The current sound event identifiers.</summary>
     public static readonly RegistryIdTable<SoundEvent> SoundEvent = new(BuiltinRegistries.SoundEvent);
 
+    /// <summary>The current message category identifiers.</summary>
+    public static readonly RegistryIdTable<MessageCategory> MessageCategory = new(BuiltinRegistries.MessageCategory);
+
     /// <summary>The current identifiers for Play packets sent to the server.</summary>
     public static readonly RegistryIdTable<ServerboundPacketType> ServerboundPacket =
         new(BuiltinRegistries.ServerboundPacket);
@@ -46,6 +50,7 @@ public static class BuiltinIdTables
         manager.RegisterIdTable(EntityComponentType);
         manager.RegisterIdTable(SoundCategory);
         manager.RegisterIdTable(SoundEvent);
+        manager.RegisterIdTable(MessageCategory);
         manager.RegisterIdTable(ServerboundPacket);
         manager.RegisterIdTable(ClientboundPacket);
     }

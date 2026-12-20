@@ -54,6 +54,7 @@ public sealed class ClientGame
     /// <summary>The display block selected by the current camera ray, or null when it misses.</summary>
     public BlockHit? SelectedBlock { get; private set; }
 
+    internal ChatHistory Chat { get; } = new();
     internal ServerEngine? IntegratedServer { get; private set; }
     internal string? FailureReason { get; private set; }
     internal double DisplayTimeSeconds => _displayClock.Elapsed.TotalSeconds;
@@ -313,6 +314,15 @@ public sealed class ClientGame
         if (!IsPlaying || args.Phase != InputActionPhase.Started || _input.IsPointerCaptured)
             return InputHandling.Pass;
         return _input.TryCapturePointer() ? InputHandling.Handled : InputHandling.Pass;
+    }
+
+    internal bool TrySubmitChat(string text)
+    {
+        if (!CanSubmitInput || !_connection!.TrySend(new ChatInputPacket(text)))
+            return false;
+
+        Chat.RecordInput(text);
+        return true;
     }
 
     private InputHandling HandleInteractionRequest(InteractionAction action, InputActionEvent args)

@@ -1,9 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Registries;
+using PanguEngine.Server.Commands;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
@@ -13,7 +16,7 @@ namespace PanguEngine.Server;
 
 /// <summary>Represents a server player that has entered the play phase.</summary>
 /// <remarks>Access the associated game and entity from the server game thread.</remarks>
-public sealed class Player
+public sealed class Player : ICommandSender
 {
     private static readonly Guid OfflineNamespace = new("4f1384dc-d72c-53df-b82b-4347779fc205");
 
@@ -52,6 +55,22 @@ public sealed class Player
     /// <remarks>Call from the server game thread.</remarks>
     public bool TrySendPacket(ClientboundPacket packet) =>
         PacketCodec.HasPlayId(packet) && Session.TrySendCustom(packet);
+
+    /// <summary>Sends a categorized message to this player.</summary>
+    /// <param name="category">The registered category of the message.</param>
+    /// <param name="text">The complete single-line message text.</param>
+    /// <exception cref="ArgumentException">The text or category is invalid or unbound.</exception>
+    public void SendMessage(MessageCategory category, string text)
+    {
+        if (!ChatMessage.IsValidText(text, ChatMessage.MaxTextBytes))
+            throw new ArgumentException(
+                $"Message must be valid single-line text and no longer than {ChatMessage.MaxTextBytes} UTF-8 bytes.",
+                nameof(text));
+        if (!BuiltinIdTables.MessageCategory.TryGetId(category, out _))
+            throw new ArgumentException("Message category is not bound.", nameof(category));
+
+        TrySendPacket(new ChatMessagePacket(new(category, text)));
+    }
 
     /// <summary>Requests a non-spatial sound on this player's client.</summary>
     /// <param name="sound">The registered sound event.</param>

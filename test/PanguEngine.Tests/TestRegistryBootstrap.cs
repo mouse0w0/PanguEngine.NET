@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Input;
 using PanguEngine.Network;
 using PanguEngine.Registries;
+using PanguEngine.Server.Commands;
 using PanguEngine.Tests.Network;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
@@ -17,6 +19,7 @@ internal static class TestRegistryBootstrap
     internal static readonly object CustomIdValue = new();
     internal static readonly Item NonPlaceableItem = new();
     internal static readonly SoundEvent ItemUseSound = new(BuiltinSoundCategories.SoundEffects);
+    internal static readonly MessageCategory CustomMessageCategory = new("Custom");
 
     internal static readonly Block StatefulBlock = new(
         BlockProperty.CreateBoolean("powered"), BlockProperty.CreateInteger("level", 0, 2));
@@ -52,6 +55,9 @@ internal static class TestRegistryBootstrap
         BuiltinRegistries.Block.Register(ResourceKey.Parse("test:palette_block"), PaletteBlock);
         BuiltinSoundCategories.Register(BuiltinRegistries.SoundCategory);
         BuiltinSoundEvents.Register(BuiltinRegistries.SoundEvent);
+        BuiltinMessageCategories.Register(BuiltinRegistries.MessageCategory);
+        BuiltinCommands.Register(BuiltinRegistries.Command);
+        BuiltinRegistries.MessageCategory.Register(ResourceKey.Parse("test:custom_message"), CustomMessageCategory);
         BuiltinRegistries.SoundEvent.Register(ResourceKey.Parse("test:item_use"), ItemUseSound);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
@@ -62,6 +68,7 @@ internal static class TestRegistryBootstrap
         BuiltinIdTables.ClientboundPacket.Allocate();
         BuiltinIdTables.Item.Allocate();
         BuiltinIdTables.SoundEvent.Allocate();
+        BuiltinIdTables.MessageCategory.Allocate();
         typeof(Engine).GetProperty(nameof(Engine.RegistryManager))!.SetValue(null, Manager);
     }
 }

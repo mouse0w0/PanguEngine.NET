@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -20,6 +21,69 @@ namespace PanguEngine.Tests.Network;
 [Collection("Network globals")]
 public sealed class PacketCodecTests
 {
+    [Fact]
+    public void ChatInputAndMessageRoundTripThroughPlayRegistrations()
+    {
+        var input = new ChatInputPacket(new string('你', 340) + "abcd");
+        Assert.Equal(input, PacketCodec.ReadServerbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, input).Span));
+        var message = new ChatMessagePacket(new(BuiltinMessageCategories.Public, $"Alice: {input.Text}"));
+        Assert.Equal(message, PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, message).Span));
+        var result = new ChatMessagePacket(new(BuiltinMessageCategories.Command, "Teleported."));
+        Assert.Equal(result, PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, result).Span));
+        var custom = new ChatMessagePacket(new(TestRegistryBootstrap.CustomMessageCategory, "Custom message"));
+        Assert.Equal(custom, PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, custom).Span));
+    }
+
+    [Fact]
+    public void ChatInputRejectsTextExceedingUtf8ByteLimit()
+    {
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, new ChatInputPacket(new string('你', 342)));
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Fact]
+    public void ChatMessageRejectsTextExceedingUtf8ByteLimit()
+    {
+        var packet = new ChatMessagePacket(new(BuiltinMessageCategories.Public, new string('你', 683)));
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Theory]
+    [InlineData("Invalid\n")]
+    [InlineData("Invalid\0")]
+    public void ChatMessageRejectsControlCharacters(string text)
+    {
+        var packet = new ChatMessagePacket(new(BuiltinMessageCategories.Public, text));
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Fact]
+    public void ChatMessageRejectsUnknownCategory()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new Writer(buffer);
+        writer.WriteCount(BuiltinIdTables.ClientboundPacket.GetId(BuiltinPackets.ChatMessage));
+        writer.WriteCount(BuiltinIdTables.MessageCategory.Count);
+        writer.WriteString("Invalid");
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
+    }
+
+    [Fact]
+    public void EntityTeleportRoundTripsNetworkIdAndPosition()
+    {
+        var packet = new EntityTeleportPacket(128, new(1.5, 30, -2));
+        Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

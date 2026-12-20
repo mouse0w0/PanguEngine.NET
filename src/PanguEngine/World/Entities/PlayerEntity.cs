@@ -1,5 +1,6 @@
 using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Items;
+using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
@@ -26,6 +27,11 @@ public sealed class PlayerEntity : Entity
 
     /// <summary>The player's current held item.</summary>
     public Item HeldItem { get; internal set; } = BuiltinItems.Stone;
+
+    internal void SnapPosition(Vector3D<double> position)
+    {
+        Entities.SetComponent(Handle, BuiltinEntityComponents.Position, new PositionComponent(position, position));
+    }
 
     internal void SetRotation(RotationComponent value)
     {

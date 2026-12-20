@@ -1,4 +1,5 @@
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
@@ -15,6 +16,99 @@ namespace PanguEngine.Tests.Server;
 
 public sealed class MultiplayerGameTests
 {
+    [Fact]
+    public void PublicChatReachesEveryPlayerInTheGameWithTheAcceptedUsername()
+    {
+        var game = new ServerGame();
+        var (alice, aliceConnection) = CreatePlayer(game, "Alice");
+        var (_, bobConnection) = CreatePlayer(game, "Bob");
+        var otherGame = new ServerGame();
+        var (_, carolConnection) = CreatePlayer(otherGame, "Carol");
+
+        game.BeginTick();
+        game.Apply(alice, [new ChatInputPacket("你好")]);
+        game.FinishTick();
+
+        var message = Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message;
+        Assert.Equal(new ChatMessage(BuiltinMessageCategories.Public, "Alice: 你好"), message);
+        Assert.Equal(message, Assert.IsType<ChatMessagePacket>(bobConnection.WaitForPacket(TimeSpan.Zero)).Message);
+        Assert.False(aliceConnection.TryReceive(out _));
+        Assert.False(bobConnection.TryReceive(out _));
+        Assert.False(carolConnection.TryReceive(out _));
+        game.Destroy();
+        otherGame.Destroy();
+    }
+
+    [Fact]
+    public void TeleportMovesOnlyTheRequesterAndRepliesPrivately()
+    {
+        var game = new ServerGame();
+        var (alice, aliceConnection) = CreatePlayer(game, "Alice");
+        var (bob, bobConnection) = CreatePlayer(game, "Bob");
+        var bobPosition = bob.Entity.Position.Current;
+        var heldItem = alice.Entity.HeldItem;
+        var target = new Vector3D<double>(1.5, 30, -2);
+
+        game.BeginTick();
+        game.Apply(alice, [new InputStatePacket(1, 0, 45, 10), new ChatInputPacket("/tp 1.5 30 -2")]);
+        var update = game.FinishTick();
+
+        Assert.Equal(new PositionComponent(target, target), alice.Entity.Position);
+        Assert.Equal(new RotationComponent(45, 10), alice.Entity.Rotation);
+        Assert.Equal(default(MoveIntentComponent), alice.Entity.MoveIntent);
+        Assert.Same(heldItem, alice.Entity.HeldItem);
+        Assert.Equal(target, update.Players.Single(state => state.NetworkId == alice.Entity.NetworkId).Pose.Position);
+        Assert.Equal(bobPosition, bob.Entity.Position.Current);
+        var teleport = Assert.IsType<EntityTeleportPacket>(aliceConnection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(new EntityTeleportPacket(alice.Entity.NetworkId, target), teleport);
+        Assert.Equal(teleport, Assert.IsType<EntityTeleportPacket>(bobConnection.WaitForPacket(TimeSpan.Zero)));
+        var response = Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message;
+        Assert.Equal(BuiltinMessageCategories.Command, response.Category);
+        Assert.DoesNotContain("/tp 1.5 30 -2", response.Text);
+        Assert.False(aliceConnection.TryReceive(out _));
+        Assert.False(bobConnection.TryReceive(out _));
+
+        game.BeginTick();
+        game.Apply(alice, [new InputStatePacket(1, 0, 45, 10)]);
+        game.FinishTick();
+        Assert.Equal(target, alice.Entity.Position.Previous);
+        Assert.NotEqual(target, alice.Entity.Position.Current);
+        game.Destroy();
+    }
+
+    [Theory]
+    [InlineData("/unknown")]
+    [InlineData("/tp 1 2")]
+    [InlineData("/tp 1 2 3 4")]
+    [InlineData("/tp ~1 2 3")]
+    [InlineData("/tp a 2 3")]
+    [InlineData("/tp 1 NaN 3")]
+    [InlineData("/tp 1 Infinity 3")]
+    [InlineData("/tp 1 2 2147483648")]
+    [InlineData("/tp -2147483649 2 3")]
+    public void InvalidCommandDoesNotMovePlayersOrBroadcastResponse(string input)
+    {
+        var game = new ServerGame();
+        var (alice, aliceConnection) = CreatePlayer(game, "Alice");
+        var (_, bobConnection) = CreatePlayer(game, "Bob");
+        game.BeginTick();
+        game.Apply(alice, [new InputStatePacket(1, 0, 45, 10)]);
+        var position = alice.Entity.Position;
+        var rotation = alice.Entity.Rotation;
+        var intent = alice.Entity.MoveIntent;
+        game.Apply(alice, [new ChatInputPacket(input)]);
+        game.FinishTick(advance: false);
+
+        Assert.Equal(position, alice.Entity.Position);
+        Assert.Equal(rotation, alice.Entity.Rotation);
+        Assert.Equal(intent, alice.Entity.MoveIntent);
+        Assert.Equal(BuiltinMessageCategories.Command,
+            Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message.Category);
+        Assert.False(aliceConnection.TryReceive(out _));
+        Assert.False(bobConnection.TryReceive(out _));
+        game.Destroy();
+    }
+
     [Fact]
     public void SeparatePlayersMoveWithinOneWorldStepAndLeaveIndependently()
     {

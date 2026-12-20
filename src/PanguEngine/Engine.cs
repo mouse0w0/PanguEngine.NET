@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using PanguEngine.Audio;
+using PanguEngine.Chat;
 using PanguEngine.Client.UI.Huds;
 using PanguEngine.Events;
 using PanguEngine.Input;
@@ -7,6 +8,7 @@ using PanguEngine.Modding;
 using PanguEngine.Network;
 using PanguEngine.Registries;
 using PanguEngine.Resources;
+using PanguEngine.Server.Commands;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Items;
@@ -71,6 +73,8 @@ public static class Engine
         BuiltinItems.Register(BuiltinRegistries.Item);
         BuiltinSoundCategories.Register(BuiltinRegistries.SoundCategory);
         BuiltinSoundEvents.Register(BuiltinRegistries.SoundEvent);
+        BuiltinMessageCategories.Register(BuiltinRegistries.MessageCategory);
+        BuiltinCommands.Register(BuiltinRegistries.Command);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
         BuiltinEntityComponents.Register(BuiltinRegistries.EntityComponentType);

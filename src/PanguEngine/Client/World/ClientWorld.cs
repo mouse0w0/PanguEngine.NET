@@ -117,6 +117,12 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
             BlockChanged?.Invoke(change.Position);
     }
 
+    internal void ApplyTeleport(EntityTeleportPacket packet)
+    {
+        if (_players.TryGetValue(packet.NetworkId, out var player))
+            player.SnapPosition(packet.Position);
+    }
+
     private void ApplyPlayers(IReadOnlyList<PlayerState> players)
     {
         var present = new HashSet<uint>();
