@@ -10,6 +10,9 @@ public sealed class AirBlock : Block
     /// <inheritdoc/>
     public override bool IsAir => true;
 
+    /// <inheritdoc />
+    public override BlockLightProperties GetLightProperties(BlockState state) => BlockLightProperties.Transparent;
+
     /// <inheritdoc/>
     public override bool CanOccludeFace(BlockState state, BlockState neighbor, Direction direction) => false;
 

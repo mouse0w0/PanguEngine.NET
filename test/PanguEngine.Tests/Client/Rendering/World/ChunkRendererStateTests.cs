@@ -262,7 +262,7 @@ public sealed class ChunkRendererStateTests : IDisposable
     private ChunkMesh CreateMesh(int vertexCount, int indexCount)
     {
         var mesh = new ChunkMesh(
-            vertexCount == 0 ? [] : ArrayPool<ChunkVertex>.Shared.Rent(vertexCount), vertexCount,
+            vertexCount == 0 ? [] : ArrayPool<WorldVertex>.Shared.Rent(vertexCount), vertexCount,
             indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount, indexCount);
         _meshes.Add(mesh);
         return mesh;

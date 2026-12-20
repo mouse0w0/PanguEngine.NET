@@ -7,6 +7,7 @@ using PanguEngine.Client.World;
 using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Rendering;
+using PanguEngine.World.Chunking;
 
 namespace PanguEngine.Client.Rendering;
 
@@ -147,6 +148,17 @@ internal sealed class ClientRenderer
     /// Gets the rolling statistics of frames presented by this renderer.
     /// </summary>
     internal ClientFrameStatistics FrameStatistics => _frameTimeTracker.CreateSnapshot();
+
+    internal bool TryGetBlockLight(BlockPos position, out ushort light)
+    {
+        if (_worldRenderer is null)
+        {
+            light = 0;
+            return false;
+        }
+
+        return _worldRenderer.TryGetLight(position, out light);
+    }
 
     internal void AttachWorld(ClientWorld world)
     {

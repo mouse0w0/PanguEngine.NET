@@ -38,6 +38,7 @@ internal static class FlatWorldGenerator
         }
 
         GenerateGlassDisplay(world);
+        GenerateLightDisplay(world);
     }
 
     private static void GenerateGlassDisplay(ServerWorld world)
@@ -65,5 +66,39 @@ internal static class FlatWorldGenerator
         for (var x = 2; x <= 17; x++)
         for (var y = 16; y < 20; y++)
             world.Chunks.SetBlock(new BlockPos(x, y, 1), BuiltinBlocks.Stone.DefaultState);
+    }
+
+    private static void GenerateLightDisplay(ServerWorld world)
+    {
+        Block[] lights =
+        [
+            BuiltinBlocks.RedLight, BuiltinBlocks.GreenLight, BuiltinBlocks.BlueLight, BuiltinBlocks.WhiteLight,
+            BuiltinBlocks.CyanLight, BuiltinBlocks.MagentaLight, BuiltinBlocks.YellowLight
+        ];
+        const int minX = 21;
+        const int spacing = 6;
+        var maxX = minX + lights.Length * spacing;
+        const int minZ = -22;
+        const int maxZ = 10;
+
+        for (var x = minX; x <= maxX; x++)
+        for (var z = minZ; z <= maxZ; z++)
+            world.Chunks.SetBlock(new BlockPos(x, 20, z), BuiltinBlocks.Stone.DefaultState);
+
+        for (var y = 16; y < 20; y++)
+        {
+            for (var x = minX; x <= maxX; x++)
+                world.Chunks.SetBlock(new BlockPos(x, y, minZ), BuiltinBlocks.Stone.DefaultState);
+
+            for (var x = minX; x <= maxX; x += spacing)
+            for (var z = minZ + 1; z <= maxZ; z++)
+                world.Chunks.SetBlock(new BlockPos(x, y, z), BuiltinBlocks.Stone.DefaultState);
+        }
+
+        for (var i = 0; i < lights.Length; i++)
+        {
+            var x = minX + i * spacing + spacing / 2;
+            world.Chunks.SetBlock(new BlockPos(x, 16, minZ + 1), lights[i].DefaultState);
+        }
     }
 }

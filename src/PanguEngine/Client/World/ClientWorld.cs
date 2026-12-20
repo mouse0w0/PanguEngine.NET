@@ -6,6 +6,7 @@ using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Entities.Components;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Client.World;
 
@@ -28,6 +29,9 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     internal IReadOnlyDictionary<uint, PlayerEntity> Players => _players;
     internal EntityManager Entities { get; } = new();
     internal uint PlayerNetworkId { get; private set; }
+
+    internal Vector3D<float> SkyLightColor { get; set; } = new(1, 1, 1);
+    internal float SkyLightIntensity { get; set; } = 1;
 
     /// <summary>Raised after a block state is stored.</summary>
     internal event Action<BlockPos>? BlockChanged;

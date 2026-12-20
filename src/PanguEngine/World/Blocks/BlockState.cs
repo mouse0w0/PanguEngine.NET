@@ -29,6 +29,9 @@ public sealed class BlockState
     /// <summary>Whether this state represents empty space.</summary>
     public bool IsAir => Block.IsAir;
 
+    /// <summary>Gets the light behavior for this state.</summary>
+    public BlockLightProperties GetLightProperties() => Block.GetLightProperties(this);
+
     /// <summary>
     /// Returns <see langword="true"/> if <paramref name="property"/> belongs to this state's definition.
     /// </summary>

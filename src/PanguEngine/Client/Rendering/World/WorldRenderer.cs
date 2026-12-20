@@ -4,6 +4,7 @@ using PanguEngine.Client.Game;
 using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.World;
 using PanguEngine.Graphics;
+using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 using GraphicsBuffer = PanguEngine.Graphics.Buffer;
@@ -19,8 +20,9 @@ internal sealed class WorldRenderer
         Vector3D.Normalize(new Vector3D<float>(1, 2, 1));
 
     private static readonly Vector3D<float> LightColor = new(0.8f, 0.8f, 0.8f);
-    private static readonly Vector3D<float> AmbientColor = new(0.2f, 0.2f, 0.2f);
+    private static readonly Vector3D<float> AmbientColor = new(0.01f, 0.01f, 0.01f);
 
+    private readonly ClientWorld _world;
     private readonly DescriptorSetLayout _worldDescriptorLayout;
     private readonly GraphicsBuffer _worldBuffer;
     private readonly ulong _worldUniformStride;
@@ -53,6 +55,7 @@ internal sealed class WorldRenderer
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(world);
 
+        _world = world;
         _worldDescriptorLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
         [
             new DescriptorSetLayoutBinding(
@@ -105,6 +108,8 @@ internal sealed class WorldRenderer
 
     internal OitRenderer Transparency => _chunkRenderer.Transparency;
 
+    internal bool TryGetLight(BlockPos position, out ushort light) => _chunkRenderer.TryGetLight(position, out light);
+
     internal void DrawTranslucent(CommandList commandList, uint frameSlot)
     {
         var descriptorSet = _worldDescriptorSets[checked((int)frameSlot)];
@@ -133,7 +138,9 @@ internal sealed class WorldRenderer
             worldRenderState.ViewProjection,
             LightDirection,
             LightColor,
-            AmbientColor);
+            AmbientColor,
+            _world.SkyLightColor,
+            _world.SkyLightIntensity);
         _worldBuffer.Write(
             worldUniform,
             checked(frame.FrameSlot * _worldUniformStride));
@@ -202,7 +209,9 @@ internal readonly struct WorldUniform(
     Matrix4X4<float> viewProjection,
     Vector3D<float> lightDirection,
     Vector3D<float> lightColor,
-    Vector3D<float> ambientColor)
+    Vector3D<float> ambientColor,
+    Vector3D<float> skyColor,
+    float skyIntensity)
 {
     internal readonly Matrix4X4<float> ViewProjection = viewProjection;
 
@@ -214,4 +223,6 @@ internal readonly struct WorldUniform(
 
     internal readonly Vector4D<float> LightColor = new(lightColor.X, lightColor.Y, lightColor.Z, 0);
     internal readonly Vector4D<float> AmbientColor = new(ambientColor.X, ambientColor.Y, ambientColor.Z, 0);
+    internal readonly Vector4D<float> SkyColor = new(skyColor.X, skyColor.Y, skyColor.Z, 0);
+    internal readonly Vector4D<float> SkySettings = new(skyIntensity, 0, 0, 0);
 }

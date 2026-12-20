@@ -29,6 +29,13 @@ public class Block
     public virtual bool IsAir => false;
 
     /// <summary>
+    /// Gets the light behavior for a concrete block state.
+    /// </summary>
+    /// <param name="state">The state being evaluated.</param>
+    /// <returns>The light properties for the state.</returns>
+    public virtual BlockLightProperties GetLightProperties(BlockState state) => BlockLightProperties.Opaque;
+
+    /// <summary>
     /// Gets whether the specified face of <paramref name="state"/> can occlude an adjacent block face.
     /// </summary>
     /// <param name="state">The block state being evaluated.</param>

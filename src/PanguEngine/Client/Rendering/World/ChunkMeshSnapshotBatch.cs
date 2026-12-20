@@ -7,11 +7,16 @@ namespace PanguEngine.Client.Rendering.World;
 internal sealed class ChunkMeshSnapshotBatch : IDisposable
 {
     private readonly Dictionary<ChunkPos, BlockStateSnapshot> _chunks = [];
+    private readonly Dictionary<ChunkPos, ChunkLightSnapshot> _lights = [];
     private int _references = 1;
 
-    internal ChunkMeshSnapshot Capture(ClientWorld world, ChunkPos position)
+    internal ChunkMeshSnapshot Capture(
+        ClientWorld world,
+        ChunkPos position,
+        IReadOnlyDictionary<ChunkPos, ChunkLightStorage>? lights = null)
     {
         var chunks = new BlockStateSnapshot[27];
+        var lightSnapshots = new ChunkLightSnapshot?[27];
         var index = 0;
         for (var y = -1; y <= 1; y++)
         for (var z = -1; z <= 1; z++)
@@ -25,9 +30,21 @@ internal sealed class ChunkMeshSnapshotBatch : IDisposable
                     : BlockStateSnapshot.Air;
                 _chunks.Add(neighbor, snapshot);
             }
+
             chunks[index++] = snapshot;
+            if (lights is not null && lights.TryGetValue(neighbor, out var light))
+            {
+                if (!_lights.TryGetValue(neighbor, out var lightSnapshot))
+                {
+                    lightSnapshot = light.Capture();
+                    _lights.Add(neighbor, lightSnapshot);
+                }
+
+                lightSnapshots[index - 1] = lightSnapshot;
+            }
         }
-        return new ChunkMeshSnapshot(position, this, chunks);
+
+        return new ChunkMeshSnapshot(position, this, chunks, lightSnapshots);
     }
 
     internal void Retain() => Interlocked.Increment(ref _references);
@@ -38,6 +55,8 @@ internal sealed class ChunkMeshSnapshotBatch : IDisposable
             return;
         foreach (var snapshot in _chunks.Values)
             snapshot.ReturnPooledArrays();
+        foreach (var light in _lights.Values)
+            light.Dispose();
     }
 
     /// <summary>Ends the dispatcher's ownership after it has stopped adding tasks.</summary>

@@ -18,9 +18,17 @@ internal sealed class ChunkRenderer
     private readonly GraphicsDevice _device;
     private readonly ClientWorld _world;
     private readonly ChunkMeshBuildQueue _meshBuildQueue;
-    private readonly ChunkMeshUpdateState _meshUpdateState = new();
+    private readonly LightBuildQueue _lightBuildQueue;
+    private readonly ChunkMeshUpdateState _meshUpdateState;
     private readonly ChunkMeshBuildTicket[] _dispatchTickets;
     private readonly Dictionary<ChunkPos, ChunkMeshRecord> _meshes = [];
+    private readonly Dictionary<ChunkPos, ChunkLightStorage> _lights = [];
+    private readonly Dictionary<ChunkPos, long> _lightVersions = [];
+    private readonly HashSet<ChunkPos> _changedLightInputs = [];
+    private readonly HashSet<ChunkPos> _lightDirty = [];
+    private readonly HashSet<ChunkPos> _lightInFlight = [];
+    private readonly ChunkPos[] _lightDispatchCandidates;
+    private readonly double[] _lightDispatchDistances;
     private readonly ChunkMeshArena _arena;
     private readonly ChunkInstanceSlotPool _instanceSlots = new();
     private readonly ChunkFrameResource[] _frameResources;
@@ -36,6 +44,7 @@ internal sealed class ChunkRenderer
     private readonly DescriptorSet _atlasDescriptorSet;
     private readonly TextureSlot _atlasSlot;
     private readonly List<UploadHandle> _pendingUploads = [];
+    private long _lightRevision;
 
     internal ChunkRenderer(
         GraphicsDevice device,
@@ -86,7 +95,7 @@ internal sealed class ChunkRenderer
         _pipeline = _device.CreateGraphicsPipeline(new GraphicsPipelineDescription
         {
             Shaders = [_vertexShader, _fragmentShader],
-            VertexInput = ChunkVertex.VertexInput,
+            VertexInput = WorldVertex.VertexInput,
             ColorAttachmentFormats = [colorFormat],
             DescriptorSetLayouts = [cameraLayout, _atlasDescriptorLayout, _chunkStorageLayout],
             Rasterizer = new RasterizerDescription
@@ -111,7 +120,12 @@ internal sealed class ChunkRenderer
         for (var frameIndex = 0; frameIndex < _frameResources.Length; frameIndex++)
             _frameResources[frameIndex] = CreateFrameResource();
 
+        _meshUpdateState = new ChunkMeshUpdateState(CanDispatchMesh);
         _meshBuildQueue = new ChunkMeshBuildQueue(models);
+        var lightWorkers = Math.Clamp(Environment.ProcessorCount - 1, 1, 4);
+        _lightBuildQueue = new LightBuildQueue(lightWorkers, lightWorkers * 2, lightWorkers * 2);
+        _lightDispatchCandidates = new ChunkPos[_lightBuildQueue.DispatchBudget];
+        _lightDispatchDistances = new double[_lightBuildQueue.DispatchBudget];
         _dispatchTickets = new ChunkMeshBuildTicket[_meshBuildQueue.DispatchBudget];
         foreach (var chunk in _world.Chunks.EnumerateChunks())
         {
@@ -125,13 +139,38 @@ internal sealed class ChunkRenderer
 
     internal OitRenderer Transparency { get; }
 
+    internal bool TryGetLight(BlockPos position, out ushort light)
+    {
+        var chunkPosition = position.ToChunkPos();
+        if (!_lights.TryGetValue(chunkPosition, out var storage))
+        {
+            if (ChunkLightStorage.IsSkyWhenMissing(chunkPosition.Y) && !_world.Chunks.TryGetChunk(chunkPosition, out _))
+            {
+                light = ChunkLightStorage.Pack(15, 0, 0, 0);
+                return true;
+            }
+
+            light = 0;
+            return false;
+        }
+
+        light = storage.Get(position.ToChunkLocalPos());
+        return true;
+    }
+
     internal List<UploadHandle> UpdateMeshes(Vector3D<double> cameraPosition)
     {
         RemoveCompletedUploads();
+        foreach (var position in _changedLightInputs)
+            MarkLightDirty(position);
+        _changedLightInputs.Clear();
+        ApplyLightResults();
         _meshBuildQueue.ThrowIfFaulted();
+        _lightBuildQueue.ThrowIfFaulted();
         var uploadHandles = new List<UploadHandle>(_pendingUploads);
         while (_meshBuildQueue.TryReadResult(out var result))
             ApplyBuildResult(result, uploadHandles);
+        DispatchLightTasks(cameraPosition);
         DispatchBuildTasks(cameraPosition);
         return uploadHandles;
     }
@@ -146,6 +185,12 @@ internal sealed class ChunkRenderer
 
         if (result.Exception is { } exception)
             exception.Throw();
+
+        if (!CanDispatchMesh(result.Position))
+        {
+            _meshUpdateState.Invalidate(result.Position);
+            return;
+        }
 
         _meshes.TryGetValue(result.Position, out var existingMesh);
         var transition = ChunkMeshRecordTransitionPlanner.Plan(existingMesh, mesh);
@@ -187,14 +232,14 @@ internal sealed class ChunkRenderer
         using var batch = new ChunkMeshSnapshotBatch();
         for (var index = 0; index < ticketCount; index++)
         {
+            var ticket = _dispatchTickets[index];
             if (!_meshBuildQueue.TryReserveTaskSlot())
                 return;
 
-            var ticket = _dispatchTickets[index];
             var enqueued = false;
             try
             {
-                var snapshot = batch.Capture(_world, ticket.Position);
+                var snapshot = batch.Capture(_world, ticket.Position, _lights);
                 enqueued = _meshBuildQueue.TryEnqueueReserved(
                     new ChunkMeshBuildTask(snapshot, ticket.Version));
                 if (!enqueued)
@@ -315,7 +360,9 @@ internal sealed class ChunkRenderer
         _world.BlockChanged -= OnBlockChanged;
         _world.ChunkChanged -= OnChunkChanged;
         _world.ChunkRemoved -= OnChunkRemoved;
+        _lightBuildQueue.Dispose();
         _meshBuildQueue.Dispose();
+        _lights.Clear();
         _meshes.Clear();
         _instanceSlots.Clear();
         foreach (var frame in _frameResources)
@@ -482,11 +529,167 @@ internal sealed class ChunkRenderer
 
     private void OnBlockChanged(BlockPos position)
     {
-        _meshUpdateState.Register(position.ToChunkPos());
-        Invalidate(position);
+        _meshUpdateState.MarkBlockChanged(position);
+        _changedLightInputs.Add(position.ToChunkPos());
     }
 
-    private void OnChunkChanged(ChunkPos position) => _meshUpdateState.MarkChunkChanged(position);
+    private void DispatchLightTasks(Vector3D<double> cameraPosition)
+    {
+        if (_lightDirty.Count == 0)
+            return;
+
+        var candidateCount = 0;
+        foreach (var position in _lightDirty)
+        {
+            if (_lightInFlight.Contains(position))
+                continue;
+            var distance = DistanceSquared(position, cameraPosition);
+            var insertionIndex = candidateCount;
+            if (candidateCount < _lightDispatchCandidates.Length)
+                candidateCount++;
+            else if (distance >= _lightDispatchDistances[^1])
+                continue;
+            else
+                insertionIndex = _lightDispatchCandidates.Length - 1;
+            while (insertionIndex > 0 && distance < _lightDispatchDistances[insertionIndex - 1])
+            {
+                _lightDispatchDistances[insertionIndex] = _lightDispatchDistances[insertionIndex - 1];
+                _lightDispatchCandidates[insertionIndex] = _lightDispatchCandidates[insertionIndex - 1];
+                insertionIndex--;
+            }
+
+            _lightDispatchDistances[insertionIndex] = distance;
+            _lightDispatchCandidates[insertionIndex] = position;
+        }
+
+        for (var candidateIndex = 0; candidateIndex < candidateCount; candidateIndex++)
+        {
+            var position = _lightDispatchCandidates[candidateIndex];
+            if (!_lightDirty.Contains(position))
+                continue;
+            if (!_lightBuildQueue.TryReserveTaskSlot())
+                return;
+            LightWorkRegion? region = null;
+            var enqueued = false;
+            try
+            {
+                var targets = new LightBuildTarget[27];
+                var targetCount = 0;
+                for (var y = -1; y <= 1; y++)
+                for (var z = -1; z <= 1; z++)
+                for (var x = -1; x <= 1; x++)
+                {
+                    var target = position.Offset(x, y, z);
+                    if (!_lightDirty.Contains(target) || _lightInFlight.Contains(target))
+                        continue;
+                    targets[targetCount++] = new LightBuildTarget(target, _lightVersions[target]);
+                }
+
+                region = LightWorkRegion.Capture(_world.Chunks, targets.AsSpan(0, targetCount));
+                enqueued = _lightBuildQueue.TryEnqueueReserved(new LightBuildTask(region, targets, targetCount));
+                if (!enqueued)
+                    return;
+                for (var targetIndex = 0; targetIndex < targetCount; targetIndex++)
+                {
+                    _lightDirty.Remove(targets[targetIndex].Position);
+                    _lightInFlight.Add(targets[targetIndex].Position);
+                }
+            }
+            finally
+            {
+                if (!enqueued)
+                {
+                    region?.Dispose();
+                    _lightBuildQueue.ReleaseReservedTaskSlot();
+                }
+            }
+        }
+    }
+
+    private bool CanDispatchMesh(ChunkPos position)
+    {
+        if (!_lights.ContainsKey(position) || _lightDirty.Contains(position) || _lightInFlight.Contains(position))
+            return false;
+        for (var y = -1; y <= 1; y++)
+        for (var z = -1; z <= 1; z++)
+        for (var x = -1; x <= 1; x++)
+        {
+            var dependency = position.Offset(x, y, z);
+            if (dependency == position || !_world.Chunks.TryGetChunk(dependency, out _))
+                continue;
+            if (!_lights.ContainsKey(dependency)
+                || _lightDirty.Contains(dependency)
+                || _lightInFlight.Contains(dependency))
+                return false;
+        }
+
+        return true;
+    }
+
+    private void ApplyLightResults()
+    {
+        while (_lightBuildQueue.TryReadResult(out var result))
+        {
+            using (result)
+            {
+                for (var i = 0; i < result.TargetCount; i++)
+                    _lightInFlight.Remove(result.Targets[i].Position);
+                result.Exception?.Throw();
+
+                for (var targetIndex = 0; targetIndex < result.TargetCount; targetIndex++)
+                {
+                    var target = result.Targets[targetIndex];
+                    if (!_lightVersions.TryGetValue(target.Position, out var version) || target.Version != version)
+                        continue;
+
+                    var storage = _lights.GetValueOrDefault(target.Position) ?? new ChunkLightStorage();
+                    var lightChanged = storage.ReplaceRegion(
+                        result.Region, result.Values, target.Position, result.IncompleteBoundaries);
+                    _lights[target.Position] = storage;
+                    if (lightChanged)
+                        _meshUpdateState.InvalidateNeighborhood(target.Position);
+                }
+            }
+        }
+    }
+
+    private static double DistanceSquared(ChunkPos position, Vector3D<double> cameraPosition)
+    {
+        var x = (position.X + 0.5) * Chunk.SizeX - cameraPosition.X;
+        var y = (position.Y + 0.5) * Chunk.SizeY - cameraPosition.Y;
+        var z = (position.Z + 0.5) * Chunk.SizeZ - cameraPosition.Z;
+        return x * x + y * y + z * z;
+    }
+
+    private void OnChunkChanged(ChunkPos position)
+    {
+        _meshUpdateState.MarkChunkChanged(position);
+        _changedLightInputs.Add(position);
+    }
+
+    private void MarkLightDirty(ChunkPos position)
+    {
+        var revision = ++_lightRevision;
+        // Only downward sky light can cross more than one chunk from a changed block.
+        for (var y = 1;; y--)
+        {
+            var hasChunks = false;
+            for (var z = -1; z <= 1; z++)
+            for (var x = -1; x <= 1; x++)
+            {
+                var neighbor = position.Offset(x, y, z);
+                if (!_world.Chunks.TryGetChunk(neighbor, out _))
+                    continue;
+
+                hasChunks = true;
+                _lightVersions[neighbor] = revision;
+                _lightDirty.Add(neighbor);
+            }
+
+            if (y < 0 && !hasChunks)
+                break;
+        }
+    }
 
     private void OnChunkRemoved(ChunkPos position)
     {
@@ -497,31 +700,11 @@ internal sealed class ChunkRenderer
         }
 
         _meshUpdateState.Remove(position);
-    }
-
-    private void Invalidate(ChunkPos position)
-    {
-        _meshUpdateState.Invalidate(position);
-    }
-
-    private void Invalidate(BlockPos position)
-    {
-        var chunkPosition = position.ToChunkPos();
-        var localPosition = position.ToChunkLocalPos();
-        Invalidate(chunkPosition);
-
-        if (localPosition.X == 0)
-            Invalidate(chunkPosition.Offset(-1, 0, 0));
-        if (localPosition.X == Chunk.MaskX)
-            Invalidate(chunkPosition.Offset(1, 0, 0));
-        if (localPosition.Y == 0)
-            Invalidate(chunkPosition.Offset(0, -1, 0));
-        if (localPosition.Y == Chunk.MaskY)
-            Invalidate(chunkPosition.Offset(0, 1, 0));
-        if (localPosition.Z == 0)
-            Invalidate(chunkPosition.Offset(0, 0, -1));
-        if (localPosition.Z == Chunk.MaskZ)
-            Invalidate(chunkPosition.Offset(0, 0, 1));
+        _lights.Remove(position);
+        _lightDirty.Remove(position);
+        _lightVersions.Remove(position);
+        _changedLightInputs.Add(position);
+        _meshUpdateState.InvalidateNeighborhood(position);
     }
 
     private void RemoveCompletedUploads()
@@ -714,7 +897,7 @@ internal sealed class ChunkIndirectDrawBuilder
 
 internal readonly record struct ChunkMeshBuildTicket(ChunkPos Position, long Version);
 
-internal sealed class ChunkMeshUpdateState
+internal sealed class ChunkMeshUpdateState(Func<ChunkPos, bool>? canDispatch = null)
 {
     private readonly Dictionary<ChunkPos, long> _versions = [];
     private readonly HashSet<ChunkPos> _dirty = [];
@@ -732,18 +915,31 @@ internal sealed class ChunkMeshUpdateState
     internal void MarkChunkChanged(ChunkPos position)
     {
         Register(position);
-        Invalidate(position);
-        Invalidate(position.Offset(-1, 0, 0));
-        Invalidate(position.Offset(1, 0, 0));
-        Invalidate(position.Offset(0, -1, 0));
-        Invalidate(position.Offset(0, 1, 0));
-        Invalidate(position.Offset(0, 0, -1));
-        Invalidate(position.Offset(0, 0, 1));
+        InvalidateNeighborhood(position);
+    }
+
+    internal void InvalidateNeighborhood(ChunkPos position)
+    {
+        for (var y = -1; y <= 1; y++)
+        for (var z = -1; z <= 1; z++)
+        for (var x = -1; x <= 1; x++)
+            Invalidate(position.Offset(x, y, z));
+    }
+
+    internal void MarkBlockChanged(BlockPos position)
+    {
+        var chunk = position.ToChunkPos();
+        Register(chunk);
+        var local = position.ToChunkLocalPos();
+        for (var y = local.Y == 0 ? -1 : 0; y <= (local.Y == Chunk.MaskY ? 1 : 0); y++)
+        for (var z = local.Z == 0 ? -1 : 0; z <= (local.Z == Chunk.MaskZ ? 1 : 0); z++)
+        for (var x = local.X == 0 ? -1 : 0; x <= (local.X == Chunk.MaskX ? 1 : 0); x++)
+            Invalidate(chunk.Offset(x, y, z));
     }
 
     internal void Invalidate(ChunkPos position)
     {
-        if (!_versions.TryGetValue(position, out var version))
+        if (!_versions.TryGetValue(position, out var version) || _removed.Contains(position))
             return;
 
         _versions[position] = version + 1;
@@ -771,18 +967,14 @@ internal sealed class ChunkMeshUpdateState
             var deltaY = centerY - cameraPosition.Y;
             var deltaZ = centerZ - cameraPosition.Z;
             var distance = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
-            int insertionIndex;
+            if (count == tickets.Length && distance >= distances[count - 1])
+                continue;
+            if (canDispatch is not null && !canDispatch(position))
+                continue;
+
             if (count < tickets.Length)
-            {
-                insertionIndex = count;
                 count++;
-            }
-            else
-            {
-                if (distance >= distances[count - 1])
-                    continue;
-                insertionIndex = count - 1;
-            }
+            var insertionIndex = count - 1;
 
             while (insertionIndex > 0 && distance < distances[insertionIndex - 1])
             {

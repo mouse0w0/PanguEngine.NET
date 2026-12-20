@@ -5,7 +5,7 @@ namespace PanguEngine.Client.Rendering.World;
 
 internal sealed class ChunkMeshArena
 {
-    private const uint DefaultVertexCapacity = 16 * 1024 * 1024 / ChunkVertex.SizeInBytes;
+    private const uint DefaultVertexCapacity = 16 * 1024 * 1024 / WorldVertex.SizeInBytes;
     private const uint DefaultIndexCapacity = 4 * 1024 * 1024 / sizeof(uint);
 
     private readonly GraphicsDevice _device;
@@ -51,7 +51,7 @@ internal sealed class ChunkMeshArena
         var vertexUpload = _device.UploadBuffer(
             allocation.Page.VertexBuffer,
             mesh.Vertices,
-            checked((ulong)allocation.VertexOffset * ChunkVertex.SizeInBytes));
+            checked((ulong)allocation.VertexOffset * WorldVertex.SizeInBytes));
         var indexUpload = _device.UploadBuffer(
             allocation.Page.IndexBuffer,
             mesh.Indices,
@@ -108,7 +108,7 @@ internal sealed class ChunkMeshArena
         var vertexUpload = _device.UploadBuffer(
             page.VertexBuffer,
             mesh.Vertices,
-            checked((ulong)vertexOffset * ChunkVertex.SizeInBytes));
+            checked((ulong)vertexOffset * WorldVertex.SizeInBytes));
         var indexUpload = _device.UploadBuffer(
             page.IndexBuffer,
             mesh.Indices,
@@ -132,7 +132,7 @@ internal sealed class ChunkMeshArena
         var physicalIndexCapacity = Math.Max(indexCapacity, 1);
         var vertexBuffer = _device.CreateBuffer(new BufferDescription
         {
-            Size = checked((ulong)physicalVertexCapacity * ChunkVertex.SizeInBytes),
+            Size = checked((ulong)physicalVertexCapacity * WorldVertex.SizeInBytes),
             Usage = BufferUsage.TransferDestination | BufferUsage.Vertex,
             MemoryUsage = MemoryUsage.GpuOnly
         });

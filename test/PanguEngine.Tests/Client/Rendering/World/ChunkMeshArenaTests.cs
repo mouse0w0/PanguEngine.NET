@@ -134,7 +134,7 @@ public sealed class ChunkMeshArenaTests : IDisposable
         var device = new TestGraphicsDevice(16);
         var arena = new ChunkMeshArena(device, 8, 8);
         using var mesh = new ChunkMesh(
-            ArrayPool<ChunkVertex>.Shared.Rent(16), 3,
+            ArrayPool<WorldVertex>.Shared.Rent(16), 3,
             ArrayPool<uint>.Shared.Rent(16), 3, 3);
 
         var allocation = arena.Allocate(mesh);
@@ -153,7 +153,7 @@ public sealed class ChunkMeshArenaTests : IDisposable
     private ChunkMesh CreateMesh(int vertexCount, int indexCount, int? opaqueIndexCount = null)
     {
         var mesh = new ChunkMesh(
-            vertexCount == 0 ? [] : ArrayPool<ChunkVertex>.Shared.Rent(vertexCount), vertexCount,
+            vertexCount == 0 ? [] : ArrayPool<WorldVertex>.Shared.Rent(vertexCount), vertexCount,
             indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount,
             opaqueIndexCount ?? indexCount);
         _meshes.Add(mesh);

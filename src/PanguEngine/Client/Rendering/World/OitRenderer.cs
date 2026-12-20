@@ -33,7 +33,7 @@ internal sealed class OitRenderer
         CollectionPipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
         {
             Shaders = [vertexShader, _collectionShader],
-            VertexInput = ChunkVertex.VertexInput,
+            VertexInput = WorldVertex.VertexInput,
             ColorAttachmentFormats = [AccumulationFormat, RevealageFormat],
             ColorAttachmentBlends =
             [

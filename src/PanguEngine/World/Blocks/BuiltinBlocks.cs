@@ -31,6 +31,27 @@ public static class BuiltinBlocks
     /// <summary>The built-in yellow glass block.</summary>
     public static Block YellowGlass { get; } = new GlassBlock();
 
+    /// <summary>The built-in red example light block.</summary>
+    public static Block RedLight { get; } = new LightBlock(15, 0, 0);
+
+    /// <summary>The built-in green example light block.</summary>
+    public static Block GreenLight { get; } = new LightBlock(0, 15, 0);
+
+    /// <summary>The built-in blue example light block.</summary>
+    public static Block BlueLight { get; } = new LightBlock(0, 0, 15);
+
+    /// <summary>The built-in white example light block.</summary>
+    public static Block WhiteLight { get; } = new LightBlock(15, 15, 15);
+
+    /// <summary>The built-in cyan example light block.</summary>
+    public static Block CyanLight { get; } = new LightBlock(0, 15, 15);
+
+    /// <summary>The built-in magenta example light block.</summary>
+    public static Block MagentaLight { get; } = new LightBlock(15, 0, 15);
+
+    /// <summary>The built-in yellow example light block.</summary>
+    public static Block YellowLight { get; } = new LightBlock(15, 15, 0);
+
     /// <summary>
     /// Registers the built-in blocks in the specified registry.
     /// </summary>
@@ -45,5 +66,12 @@ public static class BuiltinBlocks
         registry.Register(ResourceKey.Create("pangu", "green_glass"), GreenGlass);
         registry.Register(ResourceKey.Create("pangu", "blue_glass"), BlueGlass);
         registry.Register(ResourceKey.Create("pangu", "yellow_glass"), YellowGlass);
+        registry.Register(ResourceKey.Create("pangu", "red_light"), RedLight);
+        registry.Register(ResourceKey.Create("pangu", "green_light"), GreenLight);
+        registry.Register(ResourceKey.Create("pangu", "blue_light"), BlueLight);
+        registry.Register(ResourceKey.Create("pangu", "white_light"), WhiteLight);
+        registry.Register(ResourceKey.Create("pangu", "cyan_light"), CyanLight);
+        registry.Register(ResourceKey.Create("pangu", "magenta_light"), MagentaLight);
+        registry.Register(ResourceKey.Create("pangu", "yellow_light"), YellowLight);
     }
 }

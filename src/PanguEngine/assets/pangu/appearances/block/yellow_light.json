@@ -1,0 +1,8 @@
+{
+  "render_type": "opaque",
+  "variants": {
+    "": {
+      "model": "pangu:block/yellow_light"
+    }
+  }
+}

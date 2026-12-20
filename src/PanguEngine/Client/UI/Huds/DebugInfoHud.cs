@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using PanguEngine.Client.Rendering.World;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.World.Chunking;
@@ -38,7 +39,8 @@ public sealed class DebugInfoHud : Hud
         _lines =
         [
             new Text(), new Text(), new Text(), new Text(), new Text(),
-            new Text(), new Text(), new Text(), new Text(), new Text()
+            new Text(), new Text(), new Text(), new Text(), new Text(),
+            new Text()
         ];
         foreach (var line in _lines)
             ((StackPanel)Root).Children.Add(line);
@@ -85,9 +87,15 @@ public sealed class DebugInfoHud : Hud
                 $"{hit.BlockState} @ {hit.BlockPosition.X}, {hit.BlockPosition.Y}, {hit.BlockPosition.Z}")
             : "none";
         SetText(7, $"Target: {target}");
-        SetText(8, string.Create(FormatCulture,
-            $"Chunk: {chunk.X}, {chunk.Y}, {chunk.Z}"));
+        var light = game.SelectedBlock is { } selected
+                    && engine.Renderer.TryGetBlockLight(selected.BlockPosition.Offset(selected.Face), out var faceLight)
+            ? string.Create(FormatCulture,
+                $"Light: sky {ChunkLightStorage.Sky(faceLight)} | rgb {ChunkLightStorage.Red(faceLight)},{ChunkLightStorage.Green(faceLight)},{ChunkLightStorage.Blue(faceLight)}")
+            : "Light: --";
+        SetText(8, light);
         SetText(9, string.Create(FormatCulture,
+            $"Chunk: {chunk.X}, {chunk.Y}, {chunk.Z}"));
+        SetText(10, string.Create(FormatCulture,
             $"Loaded chunks: {game.World.Chunks.Count}"));
     }
 
