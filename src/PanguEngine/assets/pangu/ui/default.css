@@ -680,6 +680,112 @@ ScrollView .scrollview-corner {
     background-color: #30363e;
 }
 
+Panel.chat, DockPanel.chat {
+    --chat-controls-height: 62px;
+    vertical-alignment: bottom;
+    max-height: 300px;
+    margin: 8px;
+}
+
+Panel.chat-history {
+    margin-bottom: var(--chat-controls-height);
+    max-height: 160px;
+}
+
+DockPanel.chat-controls {
+    height: var(--chat-controls-height);
+}
+
+Panel.chat-history, ScrollView.chat-history {
+    horizontal-alignment: left;
+    max-width: 480px;
+}
+
+Panel.chat-history, ScrollView.chat-history, TextBox.chat-input, ToggleButton.chat-filter {
+    border-thickness: 0px;
+    border-radius: 0px;
+    color: #ffffff;
+}
+
+Panel.chat-history, ScrollView.chat-history, TextBox.chat-input {
+    background-color: #00000080;
+    padding: 4px 8px;
+}
+
+ScrollView.chat-filters {
+    margin: 4px 0px;
+    background-color: transparent;
+    border-thickness: 0px;
+}
+
+TextBox.chat-input {
+    min-width: 0px;
+    height: 30px;
+    caret-color: #ffffff;
+}
+
+ToggleButton.chat-filter {
+    font-size: 14px;
+    padding: 2px 6px;
+    background-color: #505050;
+}
+
+ToggleButton.chat-filter:hover {
+    background-color: #646464;
+}
+
+ToggleButton.chat-filter:pressed {
+    background-color: #383838;
+}
+
+ToggleButton.chat-filter:checked {
+    background-color: #607d8b;
+}
+
+ToggleButton.chat-filter:checked:hover {
+    background-color: #7493a2;
+}
+
+ToggleButton.chat-filter:checked:pressed {
+    background-color: #49616c;
+}
+
+ToggleButton.chat-filter-pangu-public:checked {
+    background-color: #388e3c;
+}
+
+ToggleButton.chat-filter-pangu-public:checked:hover {
+    background-color: #48a64d;
+}
+
+ToggleButton.chat-filter-pangu-public:checked:pressed {
+    background-color: #2b6e2f;
+}
+
+ToggleButton.chat-filter-pangu-system:checked {
+    background-color: #b87820;
+}
+
+ToggleButton.chat-filter-pangu-system:checked:hover {
+    background-color: #d18e30;
+}
+
+ToggleButton.chat-filter-pangu-system:checked:pressed {
+    background-color: #905d18;
+}
+
+ToggleButton.chat-filter-pangu-command:checked {
+    background-color: #2878b8;
+}
+
+ToggleButton.chat-filter-pangu-command:checked:hover {
+    background-color: #398fd2;
+}
+
+ToggleButton.chat-filter-pangu-command:checked:pressed {
+    background-color: #1e5d90;
+}
+
 ScrollBar {
     background-color: #1f2329;
 }

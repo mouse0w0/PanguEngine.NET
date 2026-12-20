@@ -11,7 +11,9 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server;
 using PanguEngine.Tests.Client.Game;
+using PanguEngine.Tests.Client.Input;
 using PanguEngine.Tests.UI;
+using PanguEngine.Tests.Windowing;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 
@@ -54,6 +56,69 @@ public sealed class ClientEngineTests
         finally
         {
             ui.Destroy();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void PublishedGameFollowsMenuPausePolicyUntilCloseIsRequested(bool replaceLoading, bool shutdown)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var engine = ClientGameTests.CreateEngine();
+        var ui = new UIManager();
+        var input = new InputManager(new TestWindow(), ui, InputBindingMapTests.CreateMap());
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
+        var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
+        ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
+        var game = new ClientGame(engine);
+        var server = new ServerEngine(false) { IsPaused = !replaceLoading };
+        typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
+        typeof(ClientEngine).GetField("_runningGame", flags)!.SetValue(engine, game);
+        try
+        {
+            using var activation = input.ActivateContext(BuiltinInputContexts.Game);
+            typeof(ClientGame).GetField("_gameContextActivation", flags)!.SetValue(game, activation);
+            var loading = new StatusMenu("加载游戏", "正在加载世界");
+            ui.Open(loading);
+            if (replaceLoading)
+                ui.Open(new PauseMenu());
+
+            engine.PublishGame(game, loading);
+
+            Assert.True(ui.IsGameActive);
+            Assert.Equal(replaceLoading, server.IsPaused);
+            if (replaceLoading)
+                Assert.IsType<PauseMenu>(ui.CurrentMenu);
+            else
+            {
+                Assert.Null(ui.CurrentMenu);
+                ui.Open(new PauseMenu());
+                Assert.True(server.IsPaused);
+            }
+
+            ui.Open(new ChatMenu(game, string.Empty));
+            Assert.False(server.IsPaused);
+            ui.Open(new PauseMenu());
+
+            if (shutdown)
+                engine.RequestShutdown();
+            else
+                engine.EndGame();
+
+            Assert.False(ui.IsGameActive);
+            Assert.False(game.IsPlaying);
+            Assert.Same(game, engine.Game);
+            if (!shutdown)
+                Assert.IsType<StatusMenu>(ui.CurrentMenu);
+            ui.Close();
+            Assert.True(server.IsPaused);
+        }
+        finally
+        {
+            ui.Destroy();
+            input.Destroy();
         }
     }
 

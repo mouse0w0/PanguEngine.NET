@@ -43,6 +43,20 @@ public static class BuiltinInputActions
     public static InputAction CapturePointer { get; } = new(InputValueType.Button,
         [InputBinding.Button("default", BuiltinInputContexts.Game, MouseButton.Left, priority: 100)]);
 
+    /// <summary>The action that opens the chat input.</summary>
+    public static InputAction OpenChat { get; } = new(InputValueType.Button,
+    [
+        InputBinding.Button("default", BuiltinInputContexts.Game, Key.Enter),
+        InputBinding.Button("keypad", BuiltinInputContexts.Game, Key.KeypadEnter)
+    ]);
+
+    /// <summary>The action that opens the command input with a slash prefix.</summary>
+    public static InputAction OpenCommand { get; } = new(InputValueType.Button,
+    [
+        InputBinding.Button("default", BuiltinInputContexts.Game, Key.Slash),
+        InputBinding.Button("keypad", BuiltinInputContexts.Game, Key.KeypadDivide)
+    ]);
+
     /// <summary>The pause toggle action.</summary>
     public static InputAction TogglePause { get; } = new(InputValueType.Button,
     [
@@ -62,6 +76,8 @@ public static class BuiltinInputActions
         registry.Register(ResourceKey.Create("pangu", "use"), Use);
         registry.Register(ResourceKey.Create("pangu", "pick"), Pick);
         registry.Register(ResourceKey.Create("pangu", "capture_pointer"), CapturePointer);
+        registry.Register(ResourceKey.Create("pangu", "open_chat"), OpenChat);
+        registry.Register(ResourceKey.Create("pangu", "open_command"), OpenCommand);
         registry.Register(ResourceKey.Create("pangu", "toggle_pause"), TogglePause);
         registry.Register(ResourceKey.Create("pangu", "toggle_debug_info"), ToggleDebugInfo);
     }

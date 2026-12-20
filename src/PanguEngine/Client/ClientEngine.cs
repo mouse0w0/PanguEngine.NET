@@ -300,6 +300,8 @@ public sealed class ClientEngine
         Input.RegisterHandler(BuiltinInputActions.Pick, args => Game?.HandlePick(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.CapturePointer,
             args => Game?.HandleCapturePointer(args) ?? InputHandling.Pass);
+        Input.RegisterHandler(BuiltinInputActions.OpenChat, args => HandleOpenChat(args, string.Empty));
+        Input.RegisterHandler(BuiltinInputActions.OpenCommand, args => HandleOpenChat(args, "/"));
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);
         Input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, HandleToggleDebugInfo);
         Ui.CurrentMenuChanged += OnCurrentMenuChanged;
@@ -439,6 +441,18 @@ public sealed class ClientEngine
     {
         if (Game is { IsPlaying: true, IntegratedServer: { } server })
             server.IsPaused = Ui.CurrentMenu?.PausesGame == true;
+    }
+
+    private InputHandling HandleOpenChat(InputActionEvent args, string initialText)
+    {
+        if (args.Phase != InputActionPhase.Started || Game is not { IsPlaying: true } game ||
+            Ui.CurrentMenu is not null || Ui.Windows.InputWindow is not null)
+            return InputHandling.Pass;
+
+        var menu = new ChatMenu(game, initialText);
+        Ui.Open(menu);
+        menu.FocusInput();
+        return InputHandling.Handled;
     }
 
     private InputHandling HandleTogglePause(InputActionEvent args)
