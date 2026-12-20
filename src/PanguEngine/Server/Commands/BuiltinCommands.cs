@@ -1,8 +1,6 @@
 using System.Globalization;
 using PanguEngine.Chat;
-using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
-using Silk.NET.Maths;
 
 namespace PanguEngine.Server.Commands;
 
@@ -41,13 +39,9 @@ public static class BuiltinCommands
             return;
         }
 
-        var target = new Vector3D<double>(x, y, z);
-        player.Entity.SnapPosition(target);
-        player.Entity.SetMoveIntent(default);
-
-        var packet = new EntityTeleportPacket(player.Entity.NetworkId, target);
-        foreach (var recipient in player.Game.PlayerManager.OnlinePlayers)
-            recipient.TrySendPacket(packet);
+        player.Entity.Teleport(new(x, y, z));
+        player.Entity.MoveForward = 0;
+        player.Entity.MoveRight = 0;
 
         sender.SendMessage(BuiltinMessageCategories.Command,
             string.Create(CultureInfo.InvariantCulture, $"Teleported to ({x}, {y}, {z})."));

@@ -1,4 +1,5 @@
 using PanguEngine.Network.Serialization;
+using PanguEngine.World.Entities;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Network.Packets.Clientbound;
@@ -19,7 +20,7 @@ internal sealed record EntityTeleportPacket(uint NetworkId, Vector3D<double> Pos
     {
         var networkId = reader.ReadVarUInt32();
         var position = new Vector3D<double>(reader.ReadDouble(), reader.ReadDouble(), reader.ReadDouble());
-        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+        if (!EntityPoseMath.IsFinitePosition(position))
             throw new InvalidDataException("Invalid teleport position.");
         return new(networkId, position);
     }

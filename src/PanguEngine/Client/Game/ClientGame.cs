@@ -171,7 +171,8 @@ public sealed class ClientGame
         _world = new ClientWorld();
         World.ApplyInitial(initial);
         ResetWorldTiming(initial.StepSeconds, DisplayTimeSeconds);
-        Camera = new Camera(initial.Player.Position, initial.Player.Yaw, initial.Player.Pitch);
+        var player = World.Player;
+        Camera = new Camera(player.Position, player.Yaw, player.Pitch);
         _playerInput = new PlayerInputController(Camera);
         SelectedBlock = null;
     }
@@ -245,13 +246,20 @@ public sealed class ClientGame
         _engine.Renderer.DetachWorld();
     }
 
+    internal void Update()
+    {
+        if (IsPlaying && IntegratedServer?.IsPaused != true)
+            World.Entities.TickClient();
+    }
+
     /// <summary>Prepares the game's display state for the next frame.</summary>
     /// <returns>The world interpolation factor used for this frame.</returns>
     internal double PrepareFrame()
     {
         var alpha = GetInterpolationAlpha(DisplayTimeSeconds);
-        var position = World.Player.Position;
-        Camera.Position = position.Previous + (position.Current - position.Previous) * alpha;
+        var player = World.Player;
+        var previous = player.PreviousPosition;
+        Camera.Position = previous + (player.Position - previous) * alpha;
         SelectedBlock = RaycastSelection(Camera.Position, Camera.Forward);
         _audio.SetListener(new AudioListenerState(Camera.Position, Camera.Forward, Vector3D<double>.UnitY));
         return alpha;

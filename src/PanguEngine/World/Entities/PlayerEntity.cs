@@ -1,45 +1,51 @@
-using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
-/// <summary>
-/// Represents a player entity facade.
-/// </summary>
+/// <summary>Represents a player character in a world.</summary>
 public sealed class PlayerEntity : Entity
 {
-    internal PlayerEntity(EntityManager entities, EntityHandle handle, EntityType type) : base(entities, handle, type)
+    private const double MoveDistancePerTick = 0.4d;
+
+    internal PlayerEntity(EntityType type) : base(type)
     {
     }
 
-    /// <summary>The player's fixed-update position state.</summary>
-    public PositionComponent Position =>
-        Entities.GetComponent(Handle, BuiltinEntityComponents.Position);
+    /// <summary>The signed forward movement input.</summary>
+    public double MoveForward
+    {
+        get
+        {
+            EnsureThread();
+            return field;
+        }
+        internal set;
+    }
 
-    /// <summary>The player's current rotation.</summary>
-    public RotationComponent Rotation =>
-        Entities.GetComponent(Handle, BuiltinEntityComponents.Rotation);
-
-    /// <summary>The player's current local movement intent.</summary>
-    public MoveIntentComponent MoveIntent =>
-        Entities.GetComponent(Handle, BuiltinEntityComponents.MoveIntent);
+    /// <summary>The signed rightward movement input.</summary>
+    public double MoveRight
+    {
+        get
+        {
+            EnsureThread();
+            return field;
+        }
+        internal set;
+    }
 
     /// <summary>The player's current held item.</summary>
     public Item HeldItem { get; internal set; } = BuiltinItems.Stone;
 
-    internal void SnapPosition(Vector3D<double> position)
-    {
-        Entities.SetComponent(Handle, BuiltinEntityComponents.Position, new PositionComponent(position, position));
-    }
+    internal static bool IsValidPitch(double pitch) => pitch is >= -89 and <= 89;
 
-    internal void SetRotation(RotationComponent value)
+    /// <inheritdoc/>
+    protected internal override void OnServerTick()
     {
-        Entities.SetComponent(Handle, BuiltinEntityComponents.Rotation, value);
-    }
-
-    internal void SetMoveIntent(MoveIntentComponent value)
-    {
-        Entities.SetComponent(Handle, BuiltinEntityComponents.MoveIntent, value);
+        var forward = EntityPoseMath.GetForward(Yaw, Pitch);
+        var movement = forward * MoveForward + EntityPoseMath.GetRight(forward) * MoveRight;
+        var lengthSquared = Vector3D.Dot(movement, movement);
+        if (lengthSquared > 0)
+            Position += movement / Math.Sqrt(lengthSquared) * MoveDistancePerTick;
     }
 }

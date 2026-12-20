@@ -1,5 +1,7 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
+using PanguEngine.Audio;
+using PanguEngine.Audio.Backend;
 using PanguEngine.Client;
 using PanguEngine.Client.Game;
 using PanguEngine.Client.Input;
@@ -9,11 +11,14 @@ using PanguEngine.Input;
 using PanguEngine.Modding;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Registries;
+using PanguEngine.Resources;
 using PanguEngine.Server;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.Client.Input;
 using PanguEngine.Tests.UI;
 using PanguEngine.Tests.Windowing;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 
@@ -60,20 +65,31 @@ public sealed class ClientEngineTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void PublishedGameFollowsMenuPausePolicyUntilCloseIsRequested(bool replaceLoading, bool shutdown)
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public void PublishedGameFollowsMenuPausePolicyUntilCloseIsRequested(bool replaceLoading, bool shutdown,
+        bool remote)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var engine = ClientGameTests.CreateEngine();
         var ui = new UIManager();
         var input = new InputManager(new TestWindow(), ui, InputBindingMapTests.CreateMap());
+        using var resources = new ResourceManager([]);
+        var audio = new AudioSystem(resources, BuiltinRegistries.SoundCategory, BuiltinRegistries.SoundEvent,
+            NullLogger.Instance, new NullAudioBackend());
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Audio))!.SetValue(engine, audio);
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
+        var update = typeof(ClientEngine).GetMethod("OnUpdate", flags)!;
         var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
         ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
         var game = new ClientGame(engine);
-        var server = new ServerEngine(false) { IsPaused = !replaceLoading };
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [new(0, default, 0)]));
+        var ticks = 0;
+        var replica = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create(), 1);
+        replica.ClientTick = () => ticks++;
+        var server = remote ? null : new ServerEngine(false) { IsPaused = !replaceLoading };
         typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
         typeof(ClientEngine).GetField("_runningGame", flags)!.SetValue(engine, game);
         try
@@ -88,18 +104,25 @@ public sealed class ClientEngineTests
             engine.PublishGame(game, loading);
 
             Assert.True(ui.IsGameActive);
-            Assert.Equal(replaceLoading, server.IsPaused);
+            if (server is not null)
+                Assert.Equal(replaceLoading, server.IsPaused);
             if (replaceLoading)
                 Assert.IsType<PauseMenu>(ui.CurrentMenu);
             else
             {
                 Assert.Null(ui.CurrentMenu);
                 ui.Open(new PauseMenu());
-                Assert.True(server.IsPaused);
+                if (server is not null)
+                    Assert.True(server.IsPaused);
             }
 
+            update.Invoke(engine, null);
+            Assert.Equal(remote ? 1 : 0, ticks);
             ui.Open(new ChatMenu(game, string.Empty));
-            Assert.False(server.IsPaused);
+            if (server is not null)
+                Assert.False(server.IsPaused);
+            update.Invoke(engine, null);
+            Assert.Equal(remote ? 2 : 1, ticks);
             ui.Open(new PauseMenu());
 
             if (shutdown)
@@ -113,12 +136,17 @@ public sealed class ClientEngineTests
             if (!shutdown)
                 Assert.IsType<StatusMenu>(ui.CurrentMenu);
             ui.Close();
-            Assert.True(server.IsPaused);
+            if (server is not null)
+                Assert.True(server.IsPaused);
+            update.Invoke(engine, null);
+            Assert.Equal(remote ? 2 : 1, ticks);
         }
         finally
         {
+            game.World.Destroy();
             ui.Destroy();
             input.Destroy();
+            audio.Destroy();
         }
     }
 

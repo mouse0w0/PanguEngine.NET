@@ -43,13 +43,8 @@ public static class BuiltinRegistries
     /// <summary>The built-in input context registry.</summary>
     public static readonly Registry<InputContext> InputContext = new(RegistryKeys.InputContext);
 
-    /// <summary>The built-in entity component type registry.</summary>
-    public static readonly Registry<ComponentType> EntityComponentType =
-        new(RegistryKeys.EntityComponentType, (current, _, value) => value.ValidateRegistration(current));
-
     /// <summary>The built-in entity type registry.</summary>
-    public static readonly Registry<EntityType> EntityType =
-        new(RegistryKeys.EntityType, (_, _, value) => value.ValidateRegistration(EntityComponentType));
+    public static readonly Registry<EntityType> EntityType = new(RegistryKeys.EntityType);
 
     /// <summary>The built-in registry for Play packets sent to the server.</summary>
     public static readonly Registry<ServerboundPacketType> ServerboundPacket =
@@ -74,7 +69,6 @@ public static class BuiltinRegistries
         manager.Register(Hud);
         manager.Register(InputAction);
         manager.Register(InputContext);
-        manager.Register(EntityComponentType);
         manager.Register(EntityType);
         manager.Register(ServerboundPacket);
         manager.Register(ClientboundPacket);

@@ -3,6 +3,7 @@ using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using PanguEngine.World.Entities;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Network;
@@ -31,8 +32,7 @@ internal static class PacketData
         var position = new Vector3D<double>(reader.ReadDouble(), reader.ReadDouble(), reader.ReadDouble());
         var yaw = reader.ReadDouble();
         var pitch = reader.ReadDouble();
-        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z) ||
-            !double.IsFinite(yaw) || !double.IsFinite(pitch) || pitch is < -89 or > 89)
+        if (!EntityPoseMath.IsFinitePosition(position) || !double.IsFinite(yaw) || !PlayerEntity.IsValidPitch(pitch))
             throw new InvalidDataException("Invalid player pose.");
         return new PlayerPose(position, yaw, pitch);
     }

@@ -1,11 +1,10 @@
 using PanguEngine.Client.World;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
-using PanguEngine.Tests.World.Entities;
+using PanguEngine.Server.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
-using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
@@ -122,31 +121,34 @@ public sealed class ClientWorldTests
     [InlineData(128u)]
     public void PlayerReplicaHasIndependentStorageAndLifetime(uint id)
     {
-        using var context = EntityTestContext.Create();
-        var source = context.SpawnPlayer(new Vector3D<double>(8, 22, 24));
+        var server = new ServerWorld([]);
+        var source = BuiltinEntityTypes.Player.Create();
+        source.Position = new(8, 22, 24);
+        source.Yaw = -90;
+        source.Pitch = -20;
+        server.Entities.Spawn(source);
         var initial = new InitialWorldStatePacket(7, id, 0.05,
-            [new(id, new PlayerPose(source.Position.Current, source.Rotation.Yaw, source.Rotation.Pitch), 0)]);
+            [new(id, new PlayerPose(source.Position, source.Yaw, source.Pitch), 0)]);
         var world = new ClientWorld();
-        world.Entities.Spawn(BuiltinEntityTypes.Player, EntityTestContext.CreatePlayerValues(default));
         world.ApplyInitial(initial);
 
         Assert.Equal(initial.PlayerNetworkId, world.PlayerNetworkId);
         Assert.Equal(id, world.Player.NetworkId);
-        Assert.NotEqual(source.Handle, world.Player.Handle);
         Assert.Same(source.Type, world.Player.Type);
         Assert.NotSame(source, world.Player);
         var pose = new PlayerPose(new Vector3D<double>(9, 22, 24), 45, 10);
         world.Apply(new WorldUpdatePacket(8, [new(id, pose, 1)], []));
 
-        Assert.Equal(pose.Position, world.Player.Position.Current);
-        Assert.Equal(new RotationComponent(pose.Yaw, pose.Pitch), world.Player.Rotation);
+        Assert.Equal(pose.Position, world.Player.Position);
+        Assert.Equal((pose.Yaw, pose.Pitch), (world.Player.Yaw, world.Player.Pitch));
         Assert.Same(BuiltinItems.Grass, world.Player.HeldItem);
         Assert.Same(BuiltinItems.Stone, source.HeldItem);
-        Assert.Equal(initial.Player.Position, source.Position.Current);
-        Assert.Equal(new RotationComponent(initial.Player.Yaw, initial.Player.Pitch), source.Rotation);
+        Assert.Equal(initial.Player.Position, source.Position);
+        Assert.Equal((initial.Player.Yaw, initial.Player.Pitch), (source.Yaw, source.Pitch));
         world.Destroy();
-        Assert.False(world.Player.IsAlive);
-        Assert.True(source.IsAlive);
+        Assert.False(world.Player.IsInWorld);
+        Assert.True(source.IsInWorld);
+        server.Destroy();
     }
 
     [Fact]
@@ -159,20 +161,25 @@ public sealed class ClientWorldTests
         var controlled = world.Player;
         var pose = new PlayerPose(new Vector3D<double>(3, 4, 5), 40, 10);
         world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, pose, 0)], []));
-        var other = world.Players[remote];
+        Assert.True(world.Entities.TryGetEntity(remote, out var replica));
+        var other = Assert.IsType<PlayerEntity>(replica);
         Assert.Equal(remote, other.NetworkId);
-        Assert.Equal(pose.Position, other.Position.Previous);
-        Assert.Equal(pose.Position, other.Position.Current);
+        Assert.Equal(pose.Position, other.PreviousPosition);
+        Assert.Equal(pose.Position, other.Position);
         var next = pose with { Position = new Vector3D<double>(6, 4, 5) };
         world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, next, 0)], []));
         Assert.Same(controlled, world.Player);
-        Assert.Same(controlled, world.Players[self]);
-        Assert.Same(other, world.Players[remote]);
-        Assert.Equal(pose.Position, other.Position.Previous);
-        Assert.Equal(next.Position, other.Position.Current);
+        Assert.True(world.Entities.TryGetEntity(remote, out var updated));
+        Assert.Same(other, updated);
+        Assert.Equal(pose.Position, other.PreviousPosition);
+        Assert.Equal(next.Position, other.Position);
         world.Apply(new WorldUpdatePacket(2, [new(self, default, 0)], []));
-        Assert.False(other.IsAlive);
-        Assert.Single(world.Players);
+        Assert.False(other.IsInWorld);
+        Assert.Same(controlled, Assert.Single(world.Entities));
+        world.Apply(new WorldUpdatePacket(3, [new(self, default, 0), new(remote, pose, 0)], []));
+        Assert.True(world.Entities.TryGetEntity(remote, out var reappeared));
+        Assert.NotSame(other, reappeared);
+        Assert.Equal(pose.Position, reappeared!.PreviousPosition);
         world.Destroy();
     }
 }

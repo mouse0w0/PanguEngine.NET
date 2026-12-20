@@ -9,6 +9,9 @@ public static class EntityPoseMath
 {
     private const double DirectionComponentEpsilon = 0.000001d;
 
+    internal static bool IsFinitePosition(Vector3D<double> position) =>
+        double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z);
+
     /// <summary>
     /// Gets the normalized forward direction for yaw and pitch angles.
     /// </summary>

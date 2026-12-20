@@ -73,15 +73,24 @@ public sealed class PacketCodecTests
         writer.WriteCount(BuiltinIdTables.ClientboundPacket.GetId(BuiltinPackets.ChatMessage));
         writer.WriteCount(BuiltinIdTables.MessageCategory.Count);
         writer.WriteString("Invalid");
-        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
     [Fact]
     public void EntityTeleportRoundTripsNetworkIdAndPosition()
     {
-        var packet = new EntityTeleportPacket(128, new(1.5, 30, -2));
+        var packet = new EntityTeleportPacket(uint.MaxValue, new(1.5, 30, -2));
         Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play,
             PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+    }
+
+    [Fact]
+    public void EntityTeleportRejectsNonFiniteCoordinates()
+    {
+        var packet = new EntityTeleportPacket(0, new(1, 2, double.NaN));
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
 
     [Theory]
@@ -282,6 +291,21 @@ public sealed class PacketCodecTests
             new WorldUpdatePacket(0, [new(0, default, 0), new(0, default, 0)], []));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, update.Span));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 0, 0)]
+    [InlineData(0, double.PositiveInfinity, 0)]
+    [InlineData(0, 0, double.NaN)]
+    [InlineData(0, 0, -89.5)]
+    [InlineData(0, 0, 89.5)]
+    public void PlayerSnapshotRejectsInvalidPoseOnDecode(double x, double yaw, double pitch)
+    {
+        var pose = new PlayerPose(new(x, 0, 0), yaw, pitch);
+        var update = new WorldUpdatePacket(1, [new(0, pose, 0)], []);
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
+
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
 
     [Fact]

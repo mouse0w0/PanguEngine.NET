@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using PanguEngine.Audio;
 using PanguEngine.Client.Game;
 using PanguEngine.Client.World;
@@ -14,6 +15,7 @@ using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Versioning;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Entities;
 using PanguEngine.World.Interaction;
 
 namespace PanguEngine.Tests.Network;
@@ -313,8 +315,8 @@ public sealed class RemoteSessionTests
             Assert.True(players.TryGetPlayer("alice", out var found));
             Assert.Same(player, found);
             Assert.Same(first.Session, player.Session);
-            var handle = player.Entity.Handle;
-            Assert.True(game.World.Entities.TryGetEntity(handle, out var entity));
+            var networkId = player.Entity.NetworkId;
+            Assert.True(game.World.Entities.TryGetEntity(networkId, out var entity));
             Assert.Same(player.Entity, entity);
             Assert.Equal(player.Entity.NetworkId,
                 Assert.IsType<InitialWorldStatePacket>(first.Read(ConnectionPhase.Play)).PlayerNetworkId);
@@ -327,7 +329,8 @@ public sealed class RemoteSessionTests
             Assert.Empty(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer));
             Assert.Null(connectedPlayer);
             Assert.Empty(players.OnlinePlayers);
-            Assert.False(game.World.Entities.TryGetEntity(handle, out _));
+            Assert.False(game.World.Entities.TryGetEntity(networkId, out _));
+            Assert.False(player.Entity.IsInWorld);
             first.Connection.Close("The test stopped.");
             first.Session.ReleaseNameIfClosed();
             names.Reserve("alice");
@@ -478,6 +481,68 @@ public sealed class RemoteSessionTests
     }
 
     [Fact]
+    public void DepartedIdsStayReservedWhilePausedUntilUpdatesAreQueuedOrAllObserversLeave()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var game = new ServerGame();
+        var names = new PlayerNames();
+
+        uint AllocateFrom(uint networkId)
+        {
+            typeof(EntityManager).GetField("_nextNetworkId", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(game.World.Entities, networkId);
+            var probe = game.SpawnPlayerEntity();
+            var allocated = probe.NetworkId;
+            probe.Destroy();
+            return allocated;
+        }
+
+        try
+        {
+            using var alice = new SessionPeer(listener, names);
+            using var bob = new SessionPeer(listener, names);
+            using var carol = new SessionPeer(listener, names);
+            var sessions = new[] { alice.PreparePlay("Alice"), bob.PreparePlay("Bob"), carol.PreparePlay("Carol") };
+            long tick = 0;
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            var aliceId = sessions[0].Player!.Entity.NetworkId;
+            var bobId = sessions[1].Player!.Entity.NetworkId;
+            Assert.Contains(bob.ReadUpdate().Players, state => state.NetworkId == aliceId);
+            Assert.Contains(carol.ReadUpdate().Players, state => state.NetworkId == aliceId);
+
+            alice.Connection.Close("Alice left.");
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
+            Assert.Null(sessions[0].Player);
+            Assert.NotEqual(aliceId, AllocateFrom(aliceId));
+
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            Assert.Equal(aliceId, AllocateFrom(aliceId));
+            foreach (var update in new[] { bob.ReadUpdate(), carol.ReadUpdate() })
+            {
+                Assert.Equal(tick, update.Tick);
+                Assert.DoesNotContain(update.Players, state => state.NetworkId == aliceId);
+            }
+
+            bob.Connection.Close("Bob left.");
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
+            Assert.Null(sessions[1].Player);
+            Assert.NotEqual(bobId, AllocateFrom(bobId));
+            carol.Connection.Close("Carol left.");
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
+            Assert.Empty(game.PlayerManager.OnlinePlayers);
+            Assert.Equal(bobId, AllocateFrom(bobId));
+        }
+        finally
+        {
+            game.Destroy();
+            listener.Stop();
+        }
+    }
+
+    [Fact]
     public void ProductionHandshakeBootstrapsTwoPlayersAndIsolatesDisconnect()
     {
         TestRegistryBootstrap.Manager.AllocateIdTables();
@@ -538,7 +603,8 @@ public sealed class RemoteSessionTests
             secondWorld = secondGame.World;
             ReceiveChunksUntilUpdate(second, secondWorld);
             Assert.NotEqual(initial.PlayerNetworkId, other.PlayerNetworkId);
-            Assert.Equal(2, secondWorld.Players.Count);
+            Assert.Equal(2, secondWorld.Entities.Count);
+            Assert.True(secondWorld.Entities.TryGetEntity(initial.PlayerNetworkId, out _));
             Assert.True(firstWorld.Chunks.Count > 0);
             Assert.Equal(firstWorld.Chunks.Count, secondWorld.Chunks.Count);
             Assert.Same(BuiltinBlocks.Stone.DefaultState, firstWorld.GetBlock(new(8, 22, 22)));
@@ -802,6 +868,28 @@ public sealed class RemoteSessionTests
         internal TcpConnection Connection { get; }
         internal RemoteSession Session { get; }
         internal CancellationToken Token => _stop.Token;
+
+        internal ServerEngine.DedicatedSession PreparePlay(string username)
+        {
+            Assert.IsType<LoginSuccessPacket>(Login(Client, username, Token));
+            Send(ConnectionPhase.Configuration, new ClientModsPacket([]));
+            Assert.IsType<ContentManifestPacket>(Read(ConnectionPhase.Configuration));
+            Send(ConnectionPhase.Configuration, new ContentReadyPacket());
+            Assert.IsType<PlayStartPacket>(Read(ConnectionPhase.Configuration));
+            Assert.True(Session.Preparation.WaitAsync(Token).GetAwaiter().GetResult().IsReady);
+            return new ServerEngine.DedicatedSession(Connection, Session);
+        }
+
+        internal WorldUpdatePacket ReadUpdate()
+        {
+            ClientboundPacket packet;
+            do
+            {
+                packet = Read(ConnectionPhase.Play);
+            } while (packet is InitialWorldStatePacket or ChunkDataPacket or ClientboundHeartbeatPacket);
+
+            return Assert.IsType<WorldUpdatePacket>(packet);
+        }
 
         public void Dispose()
         {

@@ -7,8 +7,6 @@ using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
-using PanguEngine.World.Entities;
-using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 
@@ -58,6 +56,46 @@ public sealed class ServerGameTests
         Assert.Equal(initial.Tick + 1, update.Tick);
         Assert.Equal(0.4, update.Players[0].Pose.Position.Z - initial.Player.Position.Z, 8);
         Assert.False(connection.TryReceive(out _));
+        game.Destroy();
+    }
+
+    [Fact]
+    public void PlayerPoseWritesPreserveASnapshotThatClientsCanDecode()
+    {
+        var (game, player, _, _) = CreateGame();
+        var entity = player.Entity;
+        entity.Position = new(8, 30, 24);
+        entity.Yaw = -135;
+        entity.Pitch = 89;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Pitch = 89.5);
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Pitch = -90);
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Pitch = double.NaN);
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Yaw = double.PositiveInfinity);
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Position = new(double.NaN, 30, 24));
+
+        var bytes = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(player));
+        var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
+        Assert.Equal(new PlayerPose(new(8, 30, 24), -135, 89), Assert.Single(update.Players).Pose);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void DiagonalFlightUsesPitchAndStopsWithoutReplayingTheLastStep()
+    {
+        var (game, player, initial, _) = CreateGame();
+        var entity = player.Entity;
+        Update(game, player, [new InputStatePacket(1, 1, -90, 45)]);
+
+        var delta = entity.Position - initial.Player.Position;
+        Assert.Equal(0.4, Math.Sqrt(Vector3D.Dot(delta, delta)), 8);
+        Assert.True(delta.Y > 0);
+        Assert.True(delta.X > 0);
+        var current = entity.Position;
+        game.ClearInput();
+        game.AdvanceTick();
+        Assert.Equal(current, entity.Position);
+        Assert.Equal(current, entity.PreviousPosition);
         game.Destroy();
     }
 
@@ -146,7 +184,7 @@ public sealed class ServerGameTests
     public void InitialSnapshotMatchesCurrentWorldWhenPlayerJoinsLater()
     {
         var game = new ServerGame();
-        Assert.Equal(0, game.World.Entities.Count);
+        Assert.Empty(game.World.Entities);
         game.BeginTick();
         Assert.Empty(game.FinishTick().Players);
         var names = new PlayerNames();
@@ -191,8 +229,7 @@ public sealed class ServerGameTests
     {
         var (game, player, _, _) = CreateGame();
         game.World.SetBlock(new BlockPos(0, 0, 96), BuiltinBlocks.Stone.DefaultState);
-        game.World.Entities.SetComponent(player.Entity.Handle, BuiltinEntityComponents.Position,
-            new PositionComponent(new Vector3D<double>(8, 22, 96), new Vector3D<double>(8, 22, 96)));
+        player.Entity.Position = new(8, 22, 96);
 
         var interest = game.RefreshInterest(player);
 
@@ -208,9 +245,12 @@ public sealed class ServerGameTests
     public void PlayerUpdateFiltersChangesAndRemotePlayersOutsideInterest()
     {
         var (game, player, _, _) = CreateGame();
-        var remote = game.SpawnPlayerEntity();
-        game.World.Entities.SetComponent(remote.Handle, BuiltinEntityComponents.Position,
-            new PositionComponent(new Vector3D<double>(8, 22, -64), new Vector3D<double>(8, 22, -64)));
+        var names = new PlayerNames();
+        names.Reserve("Remote");
+        var session = new RemoteSession(new InMemoryConnection(), "Remote", names);
+        var remote = game.PlayerManager.Add("Remote", game.SpawnPlayerEntity(), session).Entity;
+        Assert.Contains(game.CreateUpdate(player).Players, state => state.NetworkId == remote.NetworkId);
+        remote.Position = new(8, 22, -64);
         var inside = new BlockPos(0, 0, 0);
         var outside = new BlockPos(0, 0, -64);
 

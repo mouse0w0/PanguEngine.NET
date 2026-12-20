@@ -8,13 +8,7 @@ namespace PanguEngine.World.Entities;
 public static class BuiltinEntityTypes
 {
     /// <summary>The built-in player entity type.</summary>
-    public static EntityType<PlayerEntity> Player { get; } = new(
-        [
-            BuiltinEntityComponents.Position,
-            BuiltinEntityComponents.Rotation,
-            BuiltinEntityComponents.MoveIntent
-        ],
-        static (entities, handle, type) => new PlayerEntity(entities, handle, type));
+    public static EntityType<PlayerEntity> Player { get; } = new(static type => new PlayerEntity(type));
 
     internal static void Register(IWritableRegistry<EntityType> registry)
     {

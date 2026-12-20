@@ -19,8 +19,10 @@ public sealed class PlayerManagerTests
             var alice = manager.Add("Alice", game.SpawnPlayerEntity(), CreateSession(names, "Alice"));
             Assert.Same(alice, Assert.Single(online));
             Assert.Equal("Alice", alice.Username);
-            Assert.True(game.World.Entities.TryGetEntity(alice.Entity.Handle, out var entity));
+            Assert.True(game.World.Entities.TryGetEntity(alice.Entity.NetworkId, out var entity));
             Assert.Same(alice.Entity, entity);
+            Assert.Throws<InvalidOperationException>(alice.Entity.Destroy);
+            Assert.True(alice.Entity.IsInWorld);
             Assert.True(manager.TryGetPlayer(alice.Id, out var byId));
             Assert.Same(alice, byId);
             Assert.True(manager.TryGetPlayer("ALICE", out var byName));

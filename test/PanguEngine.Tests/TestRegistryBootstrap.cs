@@ -8,6 +8,7 @@ using PanguEngine.Network;
 using PanguEngine.Registries;
 using PanguEngine.Server.Commands;
 using PanguEngine.Tests.Network;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Items;
@@ -61,8 +62,8 @@ internal static class TestRegistryBootstrap
         BuiltinRegistries.SoundEvent.Register(ResourceKey.Parse("test:item_use"), ItemUseSound);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
-        BuiltinEntityComponents.Register(BuiltinRegistries.EntityComponentType);
         BuiltinEntityTypes.Register(BuiltinRegistries.EntityType);
+        BuiltinRegistries.EntityType.Register(ResourceKey.Parse("test:probe"), EntityManagerTests.ProbeType);
         Manager.FreezeAll();
         BuiltinIdTables.ServerboundPacket.Allocate();
         BuiltinIdTables.ClientboundPacket.Allocate();

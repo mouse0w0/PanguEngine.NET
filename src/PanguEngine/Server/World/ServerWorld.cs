@@ -1,16 +1,16 @@
 using PanguEngine.Audio;
 using PanguEngine.Network.Packets.Clientbound;
-using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
-using static PanguEngine.Network.Packets.Clientbound.WorldUpdatePacket;
 
 namespace PanguEngine.Server.World;
 
+using static WorldUpdatePacket;
+
 /// <summary>Stores authoritative block and entity state on the server thread.</summary>
-public sealed class ServerWorld : IReadOnlyBlockAccessor
+public sealed class ServerWorld : PanguEngine.World.World
 {
     private readonly IReadOnlyCollection<Player> _players;
     private readonly List<BlockChange> _changes = [];
@@ -18,15 +18,10 @@ public sealed class ServerWorld : IReadOnlyBlockAccessor
     internal ServerWorld(IReadOnlyCollection<Player> players)
     {
         _players = players;
-        Chunks = new ChunkManager();
-        Entities = new EntityManager();
     }
 
-    internal ChunkManager Chunks { get; }
-    internal EntityManager Entities { get; }
-
-    /// <summary>Gets the authoritative block state at a world position.</summary>
-    public BlockState GetBlock(BlockPos position) => Chunks.GetBlock(position);
+    // Until the next snapshot, observers still associate these IDs with the departing players.
+    internal HashSet<uint> PendingPlayerRemovals { get; } = [];
 
     /// <summary>Sets a block state in the authoritative world and records it for player updates.</summary>
     /// <param name="position">The position to change.</param>
@@ -42,6 +37,24 @@ public sealed class ServerWorld : IReadOnlyBlockAccessor
 
     /// <summary>Captures the current tick's block changes in write order.</summary>
     internal BlockChange[] CaptureBlockChanges() => _changes.ToArray();
+
+    internal bool IsOnlinePlayer(PlayerEntity entity)
+    {
+        foreach (var player in _players)
+        {
+            if (ReferenceEquals(player.Entity, entity))
+                return true;
+        }
+
+        return false;
+    }
+
+    internal void NotifyTeleport(Entity entity)
+    {
+        var packet = new EntityTeleportPacket(entity.NetworkId, entity.Position);
+        foreach (var player in _players)
+            player.TrySendPacket(packet);
+    }
 
     /// <summary>Requests a spatial sound for online players within the event's broadcast distance.</summary>
     /// <param name="sound">The registered sound event.</param>
@@ -63,7 +76,7 @@ public sealed class ServerWorld : IReadOnlyBlockAccessor
         var distanceSquared = distance * distance;
         foreach (var player in _players)
         {
-            var offset = player.Entity.Position.Current - position;
+            var offset = player.Entity.Position - position;
             var isInRange = distance == 0
                 ? offset.X == 0 && offset.Y == 0 && offset.Z == 0
                 : offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z <= distanceSquared;

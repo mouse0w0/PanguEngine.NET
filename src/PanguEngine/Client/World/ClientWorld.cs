@@ -1,11 +1,9 @@
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
-using PanguEngine.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
-using PanguEngine.World.Entities.Components;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Client.World;
@@ -13,12 +11,9 @@ namespace PanguEngine.Client.World;
 /// <summary>
 /// Stores an independent display copy of the authoritative world.
 /// </summary>
-public sealed class ClientWorld : IReadOnlyBlockAccessor
+public sealed class ClientWorld : PanguEngine.World.World
 {
-    private readonly Dictionary<uint, PlayerEntity> _players = [];
-
-    /// <summary>The chunks that store this world's block state.</summary>
-    public ChunkManager Chunks { get; } = new();
+    private int _previousPlayerCount;
 
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
     public long Tick { get; private set; }
@@ -26,9 +21,7 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     /// <summary>The controlled player entity in the client world.</summary>
     public PlayerEntity Player { get; private set; } = null!;
 
-    internal IReadOnlyDictionary<uint, PlayerEntity> Players => _players;
-    internal EntityManager Entities { get; } = new();
-    internal uint PlayerNetworkId { get; private set; }
+    internal uint PlayerNetworkId => Player.NetworkId;
 
     internal Vector3D<float> SkyLightColor { get; set; } = new(1, 1, 1);
     internal float SkyLightIntensity { get; set; } = 1;
@@ -43,16 +36,6 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     internal event Action<ChunkPos>? ChunkRemoved;
 
     /// <summary>
-    /// Gets a block state by world block position.
-    /// </summary>
-    /// <param name="position">The world block position.</param>
-    /// <returns>The stored block state, or air when no chunk exists.</returns>
-    public BlockState GetBlock(BlockPos position)
-    {
-        return Chunks.GetBlock(position);
-    }
-
-    /// <summary>
     /// Sets a block state by world block position.
     /// </summary>
     /// <param name="position">The world block position.</param>
@@ -61,16 +44,6 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     {
         Chunks.SetBlock(position, state);
         BlockChanged?.Invoke(position);
-    }
-
-    /// <summary>
-    /// Gets whether the block at the specified position is air.
-    /// </summary>
-    /// <param name="position">The world block position.</param>
-    /// <returns>Whether the block state at the position is air.</returns>
-    public bool IsAir(BlockPos position)
-    {
-        return GetBlock(position).IsAir;
     }
 
     /// <summary>
@@ -87,9 +60,14 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     internal void ApplyInitial(InitialWorldStatePacket initial)
     {
         Tick = initial.Tick;
-        PlayerNetworkId = initial.PlayerNetworkId;
-        ApplyPlayers(initial.Players);
-        Player = _players[PlayerNetworkId];
+        foreach (var playerState in initial.Players)
+        {
+            var player = SpawnPlayer(playerState);
+            if (playerState.NetworkId == initial.PlayerNetworkId)
+                Player = player;
+        }
+
+        _previousPlayerCount = initial.Players.Count;
     }
 
     internal void ApplyChunk(ChunkDataPacket snapshot)
@@ -110,7 +88,7 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
     internal void Apply(WorldUpdatePacket update)
     {
         Tick = update.Tick;
-        ApplyPlayers(update.Players);
+        ApplyPlayerSnapshot(update.Players);
         foreach (var change in update.Changes)
             Chunks.SetBlock(change.Position, change.State);
         foreach (var change in update.Changes)
@@ -119,39 +97,57 @@ public sealed class ClientWorld : IReadOnlyBlockAccessor
 
     internal void ApplyTeleport(EntityTeleportPacket packet)
     {
-        if (_players.TryGetValue(packet.NetworkId, out var player))
-            player.SnapPosition(packet.Position);
+        if (Entities.TryGetEntity(packet.NetworkId, out var entity))
+            entity.Teleport(packet.Position);
     }
 
-    private void ApplyPlayers(IReadOnlyList<PlayerState> players)
+    private void ApplyPlayerSnapshot(IReadOnlyList<PlayerState> playerStates)
     {
-        var present = new HashSet<uint>();
-        foreach (var state in players)
+        var retainedPlayerCount = 0;
+        foreach (var playerState in playerStates)
         {
-            present.Add(state.NetworkId);
-            var pose = state.Pose;
-            if (_players.TryGetValue(state.NetworkId, out var player))
+            if (!Entities.TryGetEntity(playerState.NetworkId, out var entity))
             {
-                Entities.SetComponent(player.Handle, BuiltinEntityComponents.Position,
-                    new PositionComponent(player.Position.Current, pose.Position));
-                player.SetRotation(new RotationComponent(pose.Yaw, pose.Pitch));
-            }
-            else
-            {
-                player = Entities.Spawn(BuiltinEntityTypes.Player, new EntitySpawnBuilder()
-                    .Add(BuiltinEntityComponents.Position, new PositionComponent(pose.Position, pose.Position))
-                    .Add(BuiltinEntityComponents.Rotation, new RotationComponent(pose.Yaw, pose.Pitch))
-                    .Add(BuiltinEntityComponents.MoveIntent, default), state.NetworkId);
-                _players.Add(state.NetworkId, player);
+                SpawnPlayer(playerState);
+                continue;
             }
 
-            player.HeldItem = BuiltinIdTables.Item.Get(state.HeldItemId);
+            var player = (PlayerEntity)entity;
+            player.PreviousPosition = player.Position;
+            ApplyPlayerState(player, playerState);
+            retainedPlayerCount++;
         }
 
-        foreach (var id in _players.Keys.Where(id => !present.Contains(id)).ToArray())
+        if (retainedPlayerCount < _previousPlayerCount)
+            RemoveMissingPlayers(playerStates);
+        _previousPlayerCount = playerStates.Count;
+    }
+
+    private PlayerEntity SpawnPlayer(PlayerState playerState)
+    {
+        var player = BuiltinEntityTypes.Player.Create();
+        ApplyPlayerState(player, playerState);
+        return Entities.Spawn(player, playerState.NetworkId);
+    }
+
+    private static void ApplyPlayerState(PlayerEntity player, PlayerState playerState)
+    {
+        player.Position = playerState.Pose.Position;
+        player.Yaw = playerState.Pose.Yaw;
+        player.Pitch = playerState.Pose.Pitch;
+        player.HeldItem = BuiltinIdTables.Item.Get(playerState.HeldItemId);
+    }
+
+    private void RemoveMissingPlayers(IReadOnlyList<PlayerState> playerStates)
+    {
+        var presentNetworkIds = new HashSet<uint>(playerStates.Count);
+        foreach (var playerState in playerStates)
+            presentNetworkIds.Add(playerState.NetworkId);
+
+        foreach (var entity in Entities)
         {
-            Entities.Destroy(_players[id].Handle);
-            _players.Remove(id);
+            if (entity is PlayerEntity player && !presentNetworkIds.Contains(player.NetworkId))
+                Entities.Remove(player);
         }
     }
 }

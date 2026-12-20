@@ -194,14 +194,18 @@ public sealed class ServerEngine
 
         game.AdvanceTick(advance: !paused && !shutdown);
         Interlocked.Exchange(ref tick, game.Tick);
+        var publishUpdates = !paused || shutdown;
         for (var i = 0; i < batches.Length; i++)
         {
             var batch = batches[i];
-            if ((!paused || shutdown) && batch.Player is { } player)
+            if (publishUpdates && batch.Player is { } player)
                 PublishPlayUpdate(game, player);
             if (shutdown)
                 sessions[i].Session.Disconnect("The server is shutting down.");
         }
+
+        if (publishUpdates)
+            game.World.PendingPlayerRemovals.Clear();
     }
 
     internal static void RemoveClosedDedicatedSessions(ServerGame game,
@@ -459,7 +463,6 @@ public sealed class ServerEngine
     {
         if (player is null)
             return;
-        game.RemovePlayerEntity(player.Entity);
         game.PlayerManager.Remove(player);
         player = null;
     }

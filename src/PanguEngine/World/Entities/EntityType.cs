@@ -1,62 +1,40 @@
-using System.Collections.ObjectModel;
-using PanguEngine.Registries;
-
 namespace PanguEngine.World.Entities;
 
-/// <summary>
-/// Describes an entity facade and its required component signature.
-/// </summary>
+/// <summary>Identifies a registered kind of entity and creates its instances.</summary>
 public abstract class EntityType
 {
-    private readonly ReadOnlyCollection<ComponentType> _requiredSignature;
-
-    private protected EntityType(
-        Type entityClass,
-        IEnumerable<ComponentType> requiredSignature,
-        Func<EntityManager, EntityHandle, EntityType, Entity> factory)
+    private protected EntityType(Type entityClass)
     {
         EntityClass = entityClass;
-        _requiredSignature = Array.AsReadOnly(requiredSignature.ToArray());
-        Factory = factory;
     }
 
-    /// <summary>The facade class created for instances of this type.</summary>
+    /// <summary>The implementation class of this entity type.</summary>
     public Type EntityClass { get; }
 
-    /// <summary>The components required for every entity of this type.</summary>
-    public IReadOnlyList<ComponentType> RequiredSignature => _requiredSignature;
-
-    internal Func<EntityManager, EntityHandle, EntityType, Entity> Factory { get; }
-
-    internal Entity Create(EntityManager entities, EntityHandle handle)
-    {
-        return Factory(entities, handle, this);
-    }
-
-    internal void ValidateRegistration(IRegistry<ComponentType> componentTypeRegistry)
-    {
-        var seen = new HashSet<ComponentType>(ReferenceEqualityComparer.Instance);
-        foreach (var componentType in RequiredSignature)
-        {
-            if (!seen.Add(componentType))
-                throw new InvalidOperationException("Entity required signature contains a duplicate component type.");
-            if (!componentTypeRegistry.TryGetKey(componentType, out _))
-                throw new InvalidOperationException(
-                    "Entity required signature contains an unregistered component type.");
-        }
-    }
+    /// <summary>Creates an independent entity with this type's defaults, outside any world.</summary>
+    /// <returns>A new entity ready for initialization.</returns>
+    public abstract Entity Create();
 }
 
-/// <summary>
-/// Describes an entity facade of a specific class.
-/// </summary>
-/// <typeparam name="TEntity">The entity facade class.</typeparam>
+/// <summary>Defines a factory for a specific entity class.</summary>
+/// <typeparam name="TEntity">The entity class.</typeparam>
 public sealed class EntityType<TEntity> : EntityType where TEntity : Entity
 {
-    internal EntityType(
-        IEnumerable<ComponentType> requiredSignature,
-        Func<EntityManager, EntityHandle, EntityType, TEntity> factory)
-        : base(typeof(TEntity), requiredSignature, factory)
+    private readonly Func<EntityType<TEntity>, TEntity> _factory;
+
+    /// <summary>Defines an entity type with its own creation defaults.</summary>
+    /// <param name="factory">Creates a fresh entity using the supplied type.</param>
+    public EntityType(Func<EntityType<TEntity>, TEntity> factory) : base(typeof(TEntity))
     {
+        _factory = factory;
+    }
+
+    /// <inheritdoc/>
+    public override TEntity Create()
+    {
+        var entity = _factory(this);
+        if (!ReferenceEquals(entity.Type, this))
+            throw new InvalidOperationException("The entity factory returned an entity of another type.");
+        return entity;
     }
 }

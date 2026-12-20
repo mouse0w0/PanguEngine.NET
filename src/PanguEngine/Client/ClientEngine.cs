@@ -343,6 +343,7 @@ public sealed class ClientEngine
 
     private void OnUpdate()
     {
+        Game?.Update();
         Audio.Update();
         Ui.Update();
     }

@@ -10,8 +10,6 @@ using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.Network;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
-using PanguEngine.World.Entities;
-using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 
@@ -214,12 +212,12 @@ public sealed class ServerEngineTests
                     receiving = game.ReceivePlayPacketsAsync(stopReceiving.Token);
 
                     var started = Stopwatch.GetTimestamp();
-                    while (world.Player.Rotation.Yaw != 42 && Stopwatch.GetElapsedTime(started) < Timeout)
+                    while (world.Player.Yaw != 42 && Stopwatch.GetElapsedTime(started) < Timeout)
                     {
                         await Task.Yield();
                     }
 
-                    Assert.Equal((42d, 12d), (world.Player.Rotation.Yaw, world.Player.Rotation.Pitch));
+                    Assert.Equal((42d, 12d), (world.Player.Yaw, world.Player.Pitch));
                 }
                 finally
                 {
@@ -280,8 +278,7 @@ public sealed class ServerEngineTests
         var target = new BlockPos(0, 0, 96);
         game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
         var moved = new Vector3D<double>(8, 22, 96);
-        game.World.Entities.SetComponent(player.Entity.Handle, BuiltinEntityComponents.Position,
-            new PositionComponent(moved, moved));
+        player.Entity.Position = moved;
 
         game.BeginTick();
         game.World.SetBlock(target, BuiltinBlocks.Dirt.DefaultState);

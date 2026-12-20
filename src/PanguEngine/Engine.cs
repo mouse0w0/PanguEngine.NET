@@ -77,7 +77,6 @@ public static class Engine
         BuiltinCommands.Register(BuiltinRegistries.Command);
         BuiltinInputActions.Register(BuiltinRegistries.InputAction);
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
-        BuiltinEntityComponents.Register(BuiltinRegistries.EntityComponentType);
         BuiltinEntityTypes.Register(BuiltinRegistries.EntityType);
         ModManager = new ModManager(Path.Combine(AppContext.BaseDirectory, "mods"), Log.CreateLogger("Mods"),
             options.ModPaths);

@@ -7,7 +7,6 @@ using PanguEngine.Server.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
-using PanguEngine.World.Entities.Components;
 using PanguEngine.World.Interaction;
 using PanguEngine.World.Items;
 using Silk.NET.Maths;
@@ -20,8 +19,6 @@ public sealed class ServerGame
     internal const double StepSeconds = 1d / 20;
     private const int HorizontalInterestRadius = 4;
     private const int VerticalInterestRadius = 4;
-    private readonly PlayerFreeFlightUpdater _movement = new();
-    private readonly Dictionary<uint, PlayerEntity> _players = [];
     private WorldUpdatePacket.BlockChange[] _tickChanges = [];
 
     internal ServerGame()
@@ -42,20 +39,11 @@ public sealed class ServerGame
     /// <summary>Creates a player entity in the authoritative world.</summary>
     internal PlayerEntity SpawnPlayerEntity()
     {
-        var position = new Vector3D<double>(8, 22, 24);
-        var entity = World.Entities.Spawn(BuiltinEntityTypes.Player, new EntitySpawnBuilder()
-            .Add(BuiltinEntityComponents.Position, new PositionComponent(position, position))
-            .Add(BuiltinEntityComponents.Rotation, new RotationComponent(-90, -20))
-            .Add(BuiltinEntityComponents.MoveIntent, default));
-        _players.Add(entity.NetworkId, entity);
-        return entity;
-    }
-
-    /// <summary>Removes a player entity from the authoritative world.</summary>
-    internal void RemovePlayerEntity(PlayerEntity entity)
-    {
-        World.Entities.Destroy(entity.Handle);
-        _players.Remove(entity.NetworkId);
+        var entity = BuiltinEntityTypes.Player.Create();
+        entity.Position = new(8, 22, 24);
+        entity.Yaw = -90;
+        entity.Pitch = -20;
+        return World.Entities.Spawn(entity);
     }
 
     internal InitialWorldStatePacket CreateInitial(Player player) =>
@@ -138,23 +126,28 @@ public sealed class ServerGame
 
     internal WorldUpdatePacket FinishTick(bool advance = true)
     {
-        if (advance)
-            Advance();
-        CaptureTickChanges();
-        return new WorldUpdatePacket(Tick, CaptureAllPlayers(), _tickChanges);
+        AdvanceTick(advance);
+        return new WorldUpdatePacket(Tick, CapturePlayers(), _tickChanges);
     }
 
     internal void AdvanceTick(bool advance = true)
     {
         if (advance)
-            Advance();
-        CaptureTickChanges();
+        {
+            World.Entities.TickServer();
+            Tick++;
+        }
+
+        _tickChanges = World.CaptureBlockChanges();
     }
 
     internal void ClearInput()
     {
-        foreach (var player in _players.Values)
-            player.SetMoveIntent(default);
+        foreach (var player in PlayerManager.OnlinePlayers)
+        {
+            player.Entity.MoveForward = 0;
+            player.Entity.MoveRight = 0;
+        }
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
@@ -162,14 +155,16 @@ public sealed class ServerGame
 
     internal static void ApplyInput(PlayerEntity player, InputStatePacket input)
     {
-        player.SetMoveIntent(new MoveIntentComponent(input.Forward, input.Right));
-        player.SetRotation(new RotationComponent(input.Yaw, input.Pitch));
+        player.MoveForward = input.Forward;
+        player.MoveRight = input.Right;
+        player.Yaw = input.Yaw;
+        player.Pitch = input.Pitch;
     }
 
     internal InteractionResult ApplyInteraction(Player player, InteractionPacket packet)
     {
         var entity = player.Entity;
-        var ray = new Ray3D<double>(entity.Position.Current, EntityPoseMath.GetForward(packet.Yaw, packet.Pitch));
+        var ray = new Ray3D<double>(entity.Position, EntityPoseMath.GetForward(packet.Yaw, packet.Pitch));
         var hasHit = BlockRaycaster.TryRaycast(World, ray, 5, out var hit);
         if (packet.Action == InteractionAction.Use)
         {
@@ -197,14 +192,11 @@ public sealed class ServerGame
 
     internal void Destroy() => World.Destroy();
 
-    private void Advance()
+    private HashSet<ChunkPos> GetInterestChunks(ChunkPos? interestCenter)
     {
-        _movement.Update(World.Entities);
-        Tick++;
-    }
+        if (interestCenter is not { } center)
+            return [];
 
-    private HashSet<ChunkPos> GetInterestChunks(ChunkPos center)
-    {
         var chunks = new HashSet<ChunkPos>(729);
         for (var x = (long)center.X - HorizontalInterestRadius;
              x <= (long)center.X + HorizontalInterestRadius;
@@ -229,34 +221,24 @@ public sealed class ServerGame
         return chunks;
     }
 
-    private PlayerState[] CapturePlayers(Player viewer)
+    private PlayerState[] CapturePlayers(Player? viewer = null)
     {
-        var states = new PlayerState[_players.Count];
+        var players = PlayerManager.OnlinePlayers;
+        var states = new PlayerState[players.Count];
         var count = 0;
-        foreach (var entry in _players)
+        foreach (var player in players)
         {
-            if (IsInInterestArea(viewer, GetChunkPosition(entry.Value)))
-                states[count++] = CreatePlayerState(entry.Key, entry.Value);
+            var entity = player.Entity;
+            if (viewer is not null && player != viewer && !IsInInterestArea(viewer, GetChunkPosition(entity)))
+                continue;
+            var pose = new PlayerPose(entity.Position, entity.Yaw, entity.Pitch);
+            states[count++] = new PlayerState(entity.NetworkId, pose, BuiltinIdTables.Item.GetId(entity.HeldItem));
         }
 
         if (count != states.Length)
             Array.Resize(ref states, count);
         return states;
     }
-
-    private PlayerState[] CaptureAllPlayers()
-    {
-        var states = new PlayerState[_players.Count];
-        var index = 0;
-        foreach (var entry in _players)
-            states[index++] = CreatePlayerState(entry.Key, entry.Value);
-        return states;
-    }
-
-    private void CaptureTickChanges() => _tickChanges = World.CaptureBlockChanges();
-
-    private static PlayerState CreatePlayerState(uint networkId, PlayerEntity player) =>
-        new(networkId, GetPose(player), BuiltinIdTables.Item.GetId(player.HeldItem));
 
     private static int CompareChunkPositions(ChunkPos left, ChunkPos right)
     {
@@ -267,23 +249,23 @@ public sealed class ServerGame
         return result != 0 ? result : left.Z.CompareTo(right.Z);
     }
 
-    private static ChunkPos GetChunkPosition(PlayerEntity entity)
+    private static ChunkPos? GetChunkPosition(PlayerEntity entity)
     {
-        var position = entity.Position.Current;
-        return new ChunkPos(
-            checked((int)Math.Floor(position.X / Chunk.SizeX)),
-            checked((int)Math.Floor(position.Y / Chunk.SizeY)),
-            checked((int)Math.Floor(position.Z / Chunk.SizeZ)));
+        var position = entity.Position;
+        var x = Math.Floor(position.X / Chunk.SizeX);
+        var y = Math.Floor(position.Y / Chunk.SizeY);
+        var z = Math.Floor(position.Z / Chunk.SizeZ);
+        if (x < int.MinValue || x > int.MaxValue ||
+            y < int.MinValue || y > int.MaxValue ||
+            z < int.MinValue || z > int.MaxValue)
+            return null;
+
+        return new ChunkPos((int)x, (int)y, (int)z);
     }
 
-    private static bool IsInInterestArea(Player viewer, ChunkPos position) =>
-        Math.Abs((long)position.X - viewer.InterestCenter.X) <= HorizontalInterestRadius &&
-        Math.Abs((long)position.Y - viewer.InterestCenter.Y) <= VerticalInterestRadius &&
-        Math.Abs((long)position.Z - viewer.InterestCenter.Z) <= HorizontalInterestRadius;
-
-    private static PlayerPose GetPose(PlayerEntity player)
-    {
-        var rotation = player.Rotation;
-        return new PlayerPose(player.Position.Current, rotation.Yaw, rotation.Pitch);
-    }
+    private static bool IsInInterestArea(Player viewer, ChunkPos? position) =>
+        viewer.InterestCenter is { } center && position is { } chunk &&
+        Math.Abs((long)chunk.X - center.X) <= HorizontalInterestRadius &&
+        Math.Abs((long)chunk.Y - center.Y) <= VerticalInterestRadius &&
+        Math.Abs((long)chunk.Z - center.Z) <= HorizontalInterestRadius;
 }

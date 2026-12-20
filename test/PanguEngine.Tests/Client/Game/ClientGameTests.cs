@@ -39,15 +39,19 @@ public sealed class ClientGameTests
             connection.Publish(new EntityTeleportPacket(2, otherTarget));
             connection.Publish(new EntityTeleportPacket(3, otherTarget));
             connection.Publish(new WorldUpdatePacket(1,
-                [new(1, start with { Position = next }, 0), new(2, otherStart with { Position = otherTarget }, 0),
-                    new(3, otherStart with { Position = otherTarget }, 0)], []));
+            [
+                new(1, start with { Position = next }, 0), new(2, otherStart with { Position = otherTarget }, 0),
+                new(3, otherStart with { Position = otherTarget }, 0)
+            ], []));
             connection.Publish(new DisconnectPacket("finished"));
 
             await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
-            Assert.Equal(target, game.World.Player.Position.Previous);
-            Assert.Equal(next, game.World.Player.Position.Current);
-            Assert.Equal(otherTarget, game.World.Players[2].Position.Previous);
-            Assert.Equal(otherTarget, game.World.Players[3].Position.Previous);
+            Assert.Equal(target, game.World.Player.PreviousPosition);
+            Assert.Equal(next, game.World.Player.Position);
+            Assert.True(game.World.Entities.TryGetEntity(2, out var remote));
+            Assert.Equal(otherTarget, remote!.PreviousPosition);
+            Assert.True(game.World.Entities.TryGetEntity(3, out var newReplica));
+            Assert.Equal(otherTarget, newReplica!.PreviousPosition);
             game.World.Destroy();
         });
     }
@@ -187,7 +191,7 @@ public sealed class ClientGameTests
 
             await CloseGameAsync(game);
 
-            Assert.False(player.IsAlive);
+            Assert.False(player.IsInWorld);
             Assert.Throws<InvalidOperationException>(() => game.World);
         });
     }
@@ -365,11 +369,29 @@ public sealed class ClientGameTests
 
         game.ApplyWorldUpdate(update, 10);
 
-        Assert.Equal(position, world.Player.Position.Current);
+        Assert.Equal(position, world.Player.Position);
         Assert.Equal(0, game.GetInterpolationAlpha(9));
         Assert.Equal(0.5, game.GetInterpolationAlpha(10.025), 8);
         Assert.Equal(1, game.GetInterpolationAlpha(11));
         world.Destroy();
+    }
+
+    [Fact]
+    public void TeleportOnlySnapsAnExistingReplicaWithoutWaitingForAWorldUpdate()
+    {
+        var game = CreateGame();
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [new(0, default, 0)]));
+        var target = new Vector3D<double>(42, 16, 30);
+        var packet = new EntityTeleportPacket(0, target);
+        packet.Type.Handle(game, packet with { NetworkId = 1 });
+        Assert.Single(game.World.Entities);
+        Assert.Equal(Vector3D<double>.Zero, game.World.Player.Position);
+
+        packet.Type.Handle(game, packet);
+        var player = game.World.Player;
+        Assert.Equal(target, player.Position);
+        Assert.Equal(target, player.PreviousPosition);
+        game.World.Destroy();
     }
 
     [Fact]
@@ -392,7 +414,7 @@ public sealed class ClientGameTests
             game.InitializeWorld(next);
             Assert.Same(connection, GetConnection(game));
             Assert.NotSame(firstWorld, game.World);
-            Assert.False(firstPlayer.IsAlive);
+            Assert.False(firstPlayer.IsInWorld);
             Assert.Equal(2u, game.World.Player.NetworkId);
             Assert.Same(BuiltinItems.Dirt, game.World.Player.HeldItem);
             Assert.Equal(0, game.World.Chunks.Count);

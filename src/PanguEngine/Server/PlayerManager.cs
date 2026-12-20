@@ -42,7 +42,13 @@ public sealed class PlayerManager
 
     internal void Remove(Player player)
     {
+        var networkId = player.Entity.NetworkId;
+        _game.World.Entities.Remove(player.Entity);
         _players.Remove(player.Id);
         _playersByUsername.Remove(player.Username);
+        if (_players.Count == 0)
+            _game.World.PendingPlayerRemovals.Clear();
+        else
+            _game.World.PendingPlayerRemovals.Add(networkId);
     }
 }

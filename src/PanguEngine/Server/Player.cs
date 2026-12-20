@@ -45,7 +45,7 @@ public sealed class Player : ICommandSender
     /// <remarks>This reference does not indicate whether the player is still online.</remarks>
     internal RemoteSession Session { get; }
 
-    internal ChunkPos InterestCenter { get; set; }
+    internal ChunkPos? InterestCenter { get; set; }
 
     internal HashSet<ChunkPos> InterestChunks { get; } = [];
 

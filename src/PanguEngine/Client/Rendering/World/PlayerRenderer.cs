@@ -29,7 +29,8 @@ internal sealed class PlayerRenderer
         _vertexShader = device.CreateShader(new ShaderDescription(ShaderStage.Vertex,
             ShaderCompiler.CompileGlsl(ShaderStage.Vertex, vertSource, name: "world_color.vert"), "world_color.vert"));
         _fragmentShader = device.CreateShader(new ShaderDescription(ShaderStage.Fragment,
-            ShaderCompiler.CompileGlsl(ShaderStage.Fragment, fragSource, name: "world_color.frag"), "world_color.frag"));
+            ShaderCompiler.CompileGlsl(ShaderStage.Fragment, fragSource, name: "world_color.frag"),
+            "world_color.frag"));
         _pipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
         {
             Shaders = [_vertexShader, _fragmentShader],
@@ -39,7 +40,8 @@ internal sealed class PlayerRenderer
             PushConstantRanges = [new PushConstantRangeDescription(ShaderStageFlags.Vertex, 0, 16)],
             Topology = PrimitiveTopology.LineList,
             Rasterizer = new RasterizerDescription { CullMode = CullMode.None },
-            DepthStencil = new DepthStencilDescription(true, false, CompareOperation.LessOrEqual, false, default, default),
+            DepthStencil =
+                new DepthStencilDescription(true, false, CompareOperation.LessOrEqual, false, default, default),
             DepthStencilAttachmentFormat = depthStencilFormat
         });
     }
@@ -47,12 +49,12 @@ internal sealed class PlayerRenderer
     internal void Prepare(uint frameSlot, WorldRenderState renderState, double alpha)
     {
         var vertices = new List<SelectionVertex>();
-        foreach (var (id, player) in _world.Players)
+        foreach (var entity in _world.Entities)
         {
-            if (id == _world.PlayerNetworkId)
+            if (entity is not PlayerEntity player || ReferenceEquals(player, _world.Player))
                 continue;
-            var position = player.Position;
-            var origin = position.Previous + (position.Current - position.Previous) * alpha - renderState.WorldOrigin;
+            var previous = player.PreviousPosition;
+            var origin = previous + (player.Position - previous) * alpha - renderState.WorldOrigin;
             for (var corner = 0; corner < 8; corner++)
             {
                 for (var axis = 1; axis <= 4; axis <<= 1)
@@ -63,10 +65,11 @@ internal sealed class PlayerRenderer
                     vertices.Add(Vertex(origin + Corner(corner | axis)));
                 }
             }
-            var rotation = player.Rotation;
+
             vertices.Add(Vertex(origin));
-            vertices.Add(Vertex(origin + EntityPoseMath.GetForward(rotation.Yaw, rotation.Pitch) * 0.8));
+            vertices.Add(Vertex(origin + EntityPoseMath.GetForward(player.Yaw, player.Pitch) * 0.8));
         }
+
         var index = checked((int)frameSlot);
         _vertexCounts[index] = checked((uint)vertices.Count);
         if (vertices.Count == 0)
@@ -80,6 +83,7 @@ internal sealed class PlayerRenderer
             buffer = _device.CreateBuffer(new BufferDescription(size, BufferUsage.Vertex, MemoryUsage.CpuToGpu));
             _buffers[index] = buffer;
         }
+
         buffer.Write(data);
     }
 

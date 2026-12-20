@@ -21,10 +21,6 @@ public static class BuiltinIdTables
     /// <summary>The current entity type identifiers.</summary>
     public static readonly RegistryIdTable<EntityType> EntityType = new(BuiltinRegistries.EntityType);
 
-    /// <summary>The current entity component type identifiers.</summary>
-    public static readonly RegistryIdTable<ComponentType> EntityComponentType =
-        new(BuiltinRegistries.EntityComponentType);
-
     /// <summary>The current sound category identifiers.</summary>
     public static readonly RegistryIdTable<SoundCategory> SoundCategory = new(BuiltinRegistries.SoundCategory);
 
@@ -47,7 +43,6 @@ public static class BuiltinIdTables
         manager.RegisterIdTable(Block);
         manager.RegisterIdTable(Item);
         manager.RegisterIdTable(EntityType);
-        manager.RegisterIdTable(EntityComponentType);
         manager.RegisterIdTable(SoundCategory);
         manager.RegisterIdTable(SoundEvent);
         manager.RegisterIdTable(MessageCategory);
