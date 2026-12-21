@@ -248,6 +248,64 @@ Button.showcase-combo:hover:focus {
     border-radius: 4px 28px 12px 40px;
 }
 
+Panel.showcase-shadow-surface {
+    --cast: 0px 7px 10px;
+    background-color: #395984;
+    border-radius: 14px;
+}
+
+Panel.showcase-shadow-hard {
+    border-radius: 0px;
+    box-shadow: 6px 6px #060b15;
+}
+
+Panel.showcase-shadow-expanded {
+    box-shadow: var(--cast) 4px #428ff594;
+}
+
+Panel.showcase-shadow-contracted {
+    box-shadow: var(--cast) -4px #428ff594;
+}
+
+Panel.showcase-shadow-hollow {
+    background-color: transparent;
+    box-shadow: -5px -4px 7px #51d9d6bf, 5px 4px 7px #b678ffbf;
+}
+
+Panel.showcase-shadow-inset {
+    border-radius: 28px;
+    box-shadow: inset 0px 5px 8px #071932cf, inset 0px -3px 6px #78cdffb0;
+}
+
+Panel.showcase-shadow-combined {
+    border-radius: 6px 24px 12px 26px;
+    border-color: #77aff0;
+    box-shadow: inset 3px 3px 6px 1px #0a172deb, 0px 6px 10px #050913c0;
+}
+
+Text.showcase-shadow-glow {
+    text-shadow: 0px 0px 4px #75ecff, 0px 0px 12px #4387ff;
+}
+
+Text.showcase-shadow-ghost {
+    color: transparent;
+    text-shadow: 1px 1px 2px #b0c9ed;
+}
+
+StackPanel.showcase-shadow-inherit {
+    text-shadow: 0px 0px 8px;
+}
+
+Text.showcase-shadow-plain {
+    text-shadow: none;
+}
+
+.showcase-shadow-editors TextBox,
+.showcase-shadow-editors TextArea {
+    box-shadow: inset 0px 2px 5px rgba(0, 0, 0, .6);
+    text-shadow: 1px 1px #000000c0;
+}
+
 UniformGrid.showcase-uniform-grid {
     height: 168px;
     padding: 8px;

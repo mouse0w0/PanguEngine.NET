@@ -186,6 +186,48 @@ public sealed class CssColorTests
         Assert.IsType<FormatException>(error.InnerException);
     }
 
+    [Fact]
+    public void ShadowsPreserveLayerBoundariesThroughVariablesAndColorFunctions()
+    {
+        var child = new Text();
+        var nested = new Panel();
+        var panel = new Panel { StyleId = "parent", Children = { child, nested } };
+        Apply(panel, """
+                     Panel#parent {
+                         --offset: 1px -2px;
+                         box-shadow: rgba(0, 0, 0, .5) var(--offset) 3 -1 inset, 0 4;
+                         text-shadow: var(--offset), 0 0 6 hsl(0 100% 50%);
+                     }
+                     Text { text-shadow: none; }
+                     """);
+
+        Assert.Equal(new BoxShadow[]
+        {
+            new(1, -2, 3, -1, Color.FromSrgb(0, 0, 0, .5f), true), new(0, 4)
+        }, panel.BoxShadow);
+        Assert.Equal(new TextShadow[] { new(1, -2), new(0, 0, 6, Color.Red) }, panel.TextShadow);
+        Assert.Same(panel.TextShadow, nested.TextShadow);
+        Assert.Empty(nested.BoxShadow);
+        Assert.Empty(child.TextShadow);
+    }
+
+    [Theory]
+    [InlineData("text-shadow: 1px")]
+    [InlineData("text-shadow: 1 2 3 4")]
+    [InlineData("text-shadow: inset 1 2")]
+    [InlineData("box-shadow: 1 2 -3")]
+    [InlineData("box-shadow: 1 2, , 3 4")]
+    [InlineData("box-shadow: 1 2, none")]
+    [InlineData("box-shadow: 1 2, red 3 4 black")]
+    [InlineData("box-shadow: inset 1 2 inset")]
+    [InlineData("box-shadow: 1 red 2")]
+    public void InvalidShadowLayerRejectsEntireDeclaration(string declaration)
+    {
+        var error = Assert.Throws<StyleParseException>(() => Apply(new Panel(), "Panel {\n" + declaration + "; }"));
+        Assert.Equal(StyleParseError.InvalidValue, error.Error);
+        Assert.Equal(2, error.Line);
+    }
+
     private static void Apply(UIElement root, string css)
     {
         var scene = new Window(root);

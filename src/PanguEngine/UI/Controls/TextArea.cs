@@ -373,9 +373,10 @@ public sealed class TextArea : TextInputBase
             if (owner.IsFocused && owner.SelectionLength != 0)
                 DrawSelection(context, map);
             if (owner.Text.Length != 0)
-                context.DrawText(Point.Zero, map.Layout, owner.FontSize, owner.Color);
+                context.DrawText(Point.Zero, map.Layout, owner.FontSize, owner.Color, owner.TextShadow);
             else if (_placeholderLayout is { } placeholder)
-                context.DrawText(Point.Zero, placeholder, owner.FontSize, owner.PlaceholderColor);
+                context.DrawText(Point.Zero, placeholder, owner.FontSize, owner.PlaceholderColor,
+                    owner.TextShadow, owner.Color);
             if (owner.IsEnabled && owner.IsFocused && !owner.IsReadOnly &&
                 owner.SelectionLength == 0 && owner.IsCaretVisible())
             {

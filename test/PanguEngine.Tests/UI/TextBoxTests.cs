@@ -510,6 +510,7 @@ public sealed class TextBoxTests
         using var context = new TextTestContext();
         var (manager, scene, textBox) = OpenTextBox();
         textBox.Placeholder = "hint";
+        textBox.TextShadow = [new TextShadow(1, 2)];
         manager.UpdateFrame(new Size(240, 80), 0);
         Assert.True(textBox.Focus());
         scene.Content!.UpdateStyles();
@@ -521,6 +522,9 @@ public sealed class TextBoxTests
             command is FillRectangleCommand fill && fill.Color == textBox.CaretColor);
 
         Assert.True(placeholderIndex >= 0);
+        var placeholder = Assert.IsType<DrawTextCommand>(commands[placeholderIndex]);
+        Assert.Equal(textBox.Color, placeholder.ShadowColor);
+        Assert.Equal(new TextShadow(1, 2), Assert.Single(placeholder.Shadows));
         Assert.True(caretIndex > placeholderIndex);
     }
 

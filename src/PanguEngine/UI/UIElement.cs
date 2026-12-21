@@ -82,6 +82,11 @@ public abstract partial class UIElement : StyledObject
             nameof(Color), Color.White,
             inherits: true);
 
+    /// <summary>Identifies the inherited <see cref="TextShadow"/> property.</summary>
+    public static readonly Property<IReadOnlyList<TextShadow>> TextShadowProperty =
+        Property.Register<UIElement, IReadOnlyList<TextShadow>>(
+            nameof(TextShadow), Array.Empty<TextShadow>(), inherits: true);
+
     /// <summary>
     /// Initializes a UI element.
     /// </summary>
@@ -165,6 +170,14 @@ public abstract partial class UIElement : StyledObject
     {
         get => GetValue(ColorProperty);
         set => SetValue(ColorProperty, value);
+    }
+
+    /// <summary>Gets or sets inherited text shadows, frontmost first. An empty list suppresses inherited shadows.</summary>
+    /// <remarks>Do not modify the list after assigning it.</remarks>
+    public IReadOnlyList<TextShadow> TextShadow
+    {
+        get => GetValue(TextShadowProperty);
+        set => SetValue(TextShadowProperty, value);
     }
 
     /// <inheritdoc />

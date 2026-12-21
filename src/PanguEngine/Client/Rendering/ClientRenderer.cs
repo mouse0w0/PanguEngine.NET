@@ -244,6 +244,7 @@ internal sealed class ClientRenderer
         var commandList = frame.CommandList;
         commandList.BeginRecording();
         _itemRenderer.Draw(commandList);
+        _uiRenderer.DrawShadows(frame);
         _renderGraph.Execute(frame);
         commandList.EndRecording();
         PresentFrame(frame);

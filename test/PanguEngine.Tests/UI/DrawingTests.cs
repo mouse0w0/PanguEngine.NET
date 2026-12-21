@@ -13,6 +13,61 @@ namespace PanguEngine.Tests.UI;
 public sealed class DrawingTests
 {
     [Fact]
+    public void InvisibleInsetLayersKeepTheCombinedRoundedDecorationAndLayout()
+    {
+        var panel = new Panel
+        {
+            Background = new SolidColorBrush(Color.Red),
+            BorderBrush = new SolidColorBrush(Color.Blue),
+            BorderThickness = new Thickness(3),
+            CornerRadius = new CornerRadius(12)
+        };
+        var scene = new Window(panel);
+        Arrange(panel, new Rect(0, 0, 100, 60));
+        var content = panel.ContentBounds;
+        panel.BoxShadow = [new BoxShadow(0, 0, inset: true), new BoxShadow(2, 3, 4, color: Color.Transparent, inset: true)];
+
+        Assert.True(panel.IsMeasureValid);
+        Assert.True(panel.IsArrangeValid);
+        Assert.Equal(content, panel.ContentBounds);
+        Assert.IsType<DrawRoundedDecorationCommand>(Assert.Single(scene.CreateDrawCommandList()));
+    }
+
+    [Fact]
+    public void RoundedShadowsSurroundTheBackgroundEvenWhenDecorationsAreRemoved()
+    {
+        var panel = new Panel
+        {
+            Background = new SolidColorBrush(Color.White),
+            BorderBrush = new SolidColorBrush(Color.Black),
+            BorderThickness = new Thickness(2, 4, 6, 8),
+            CornerRadius = new CornerRadius(10),
+            BoxShadow =
+            [
+                new BoxShadow(1, 2, color: Color.Red),
+                new BoxShadow(0, 1, inset: true),
+                new BoxShadow(2, 4, color: Color.Blue)
+            ]
+        };
+        var scene = new Window(panel);
+        Arrange(panel, new Rect(0, 0, 100, 60));
+
+        Assert.Collection(scene.CreateDrawCommandList(),
+            command => Assert.Equal(Color.Blue, Assert.IsType<DrawBoxShadowCommand>(command).Color),
+            command => Assert.Equal(Color.Red, Assert.IsType<DrawBoxShadowCommand>(command).Color),
+            command => Assert.IsType<FillRoundedRectangleCommand>(command),
+            command => Assert.Equal(new Rect(2, 4, 92, 48), Assert.IsType<DrawBoxShadowCommand>(command).Inner.Bounds),
+            command => Assert.IsType<DrawRoundedDecorationCommand>(command));
+
+        panel.Background = null;
+        panel.BorderBrush = null;
+        panel.Color = Color.Lime;
+        var shadows = scene.CreateDrawCommandList().OfType<DrawBoxShadowCommand>().ToArray();
+        Assert.Equal(3, shadows.Length);
+        Assert.Equal(Color.Lime, shadows[^1].Color);
+    }
+
+    [Fact]
     public void EmptyAndNonDrawableRootsProduceNoCommands()
     {
         Assert.Empty(new Window().CreateDrawCommandList());

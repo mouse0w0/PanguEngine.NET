@@ -76,16 +76,20 @@ public sealed class TextAreaTests
         using var context = new TextTestContext();
         var area = new TextArea
         {
-            Text = text, Placeholder = "Sample", FontSize = 16, LineHeight = 1, Wrapping = TextWrapping.NoWrap,
+            Text = text, Placeholder = "Sample", FontSize = 16, LineHeight = 1, TextShadow = [new TextShadow(2, 1)],
+            Wrapping = TextWrapping.NoWrap,
             Width = 240, Height = 120
         };
         var (manager, scene, _) = OpenArea(area: area);
         var size = new Size(400, 300);
-        scene.SetStyleSheets([StyleSheet.Parse("ScrollView { font-size: 14px; line-height: 1.5; color: #ff0000; }")]);
+        scene.SetStyleSheets([StyleSheet.Parse(
+            "ScrollView { font-size: 14px; line-height: 1.5; color: #ff0000; text-shadow: none; }")]);
         manager.UpdateFrame(size, 0);
         var initial = Assert.Single(scene.CreateDrawCommandList().OfType<DrawTextCommand>());
         Assert.Equal(16d, initial.FontSize);
         Assert.Equal(text.Length == 0 ? area.PlaceholderColor : area.Color, initial.Color);
+        Assert.Equal(area.Color, initial.ShadowColor);
+        Assert.Equal(new TextShadow(2, 1), Assert.Single(initial.Shadows));
 
         area.FontSize = 24;
         manager.UpdateFrame(size, 0);

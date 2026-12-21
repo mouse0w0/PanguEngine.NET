@@ -30,6 +30,8 @@ public abstract partial class UIElement
         CssRegistry.RegisterProperty<UIElement, double>("line-height", LineHeightProperty,
             CssFontConverters.ParseLineHeight);
         CssRegistry.RegisterProperty<UIElement, Color>("color", ColorProperty, CssValueConverters.ParseColor);
+        CssRegistry.RegisterProperty<UIElement, IReadOnlyList<TextShadow>>("text-shadow", TextShadowProperty,
+            CssShadowParser.ParseText);
         CssRegistry.RegisterProperty<UIElement>("font", CssFontConverters.ParseFont);
         CssRegistry.RegisterProperty<UIElement, double>("width", WidthProperty, CssValueConverters.ParseDimension);
         CssRegistry.RegisterProperty<UIElement, double>("height", HeightProperty, CssValueConverters.ParseDimension);

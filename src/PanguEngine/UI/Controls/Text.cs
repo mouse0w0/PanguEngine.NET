@@ -107,5 +107,5 @@ public sealed class Text : UIElement
 
     /// <inheritdoc />
     protected override void DrawCore(DrawingContext context) =>
-        context.DrawText(Point.Zero, _layout!, FontSize, Color);
+        context.DrawText(Point.Zero, _layout!, FontSize, Color, TextShadow);
 }

@@ -122,6 +122,14 @@ public sealed class DrawingContext
             _commands.Add(new DrawRoundedDecorationCommand(outer, inner, background, border));
     }
 
+    internal void DrawBoxShadow(RoundedRectangle outer, RoundedRectangle inner, BoxShadow shadow, Color color)
+    {
+        VerifyActive();
+        var bounds = shadow.Inset ? inner.Bounds : outer.Bounds;
+        if (bounds.Width > 0 && bounds.Height > 0 && color.A != 0)
+            _commands.Add(new DrawBoxShadowCommand(outer, inner, shadow, color));
+    }
+
     internal void DrawRoundedShape(RoundedRectangle centerline, double thickness,
         Color fill, Color stroke, StrokeLineJoin join)
     {
@@ -202,25 +210,34 @@ public sealed class DrawingContext
     /// <param name="color">The non-premultiplied text color.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="layout"/> is null.</exception>
     /// <exception cref="InvalidOperationException">Thrown when this context is inactive.</exception>
+    public void DrawText(Point origin, TextLayout layout, double fontSize, Color color) =>
+        DrawText(origin, layout, fontSize, color, null);
+
+    /// <summary>Appends a text layout and its shadow layers using local drawing coordinates.</summary>
+    /// <param name="origin">The layout origin in the current local drawing coordinates.</param>
+    /// <param name="layout">The immutable CPU text layout.</param>
+    /// <param name="fontSize">The font size in logical pixels used to rasterize the layout.</param>
+    /// <param name="color">The non-premultiplied text color.</param>
+    /// <param name="shadows">The shadow layers, frontmost first. Do not modify the list after submission.</param>
+    /// <param name="shadowColor">The foreground for layers without a color, defaulting to the text color.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="layout"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when this context is inactive.</exception>
     public void DrawText(
         Point origin,
         TextLayout layout,
         double fontSize,
-        Color color)
+        Color color,
+        IReadOnlyList<TextShadow>? shadows,
+        Color? shadowColor = null)
     {
         VerifyActive();
         ArgumentNullException.ThrowIfNull(layout);
-        if (color.A == 0 ||
-            !ContainsGlyph(layout))
-        {
+        if (color.A == 0 && !HasVisibleShadow(shadows, shadowColor ?? color))
             return;
-        }
+        if (!ContainsGlyph(layout))
+            return;
 
-        _commands.Add(new DrawTextCommand(
-            origin,
-            layout,
-            fontSize,
-            color));
+        _commands.Add(new DrawTextCommand(origin, layout, fontSize, color, shadows, shadowColor));
     }
 
     /// <summary>
@@ -641,6 +658,18 @@ public sealed class DrawingContext
         var token = ++_nextToken;
         _states.Add(new StateEntry(token, pushIndex));
         return new DrawingScope(this, token);
+    }
+
+    private static bool HasVisibleShadow(IReadOnlyList<TextShadow>? shadows, Color foreground)
+    {
+        if (shadows is null)
+            return false;
+        for (var i = 0; i < shadows.Count; i++)
+        {
+            if ((shadows[i].Color ?? foreground).A != 0)
+                return true;
+        }
+        return false;
     }
 
     private static bool ContainsGlyph(TextLayout layout)

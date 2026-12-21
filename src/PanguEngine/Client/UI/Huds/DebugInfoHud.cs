@@ -26,16 +26,9 @@ public sealed class DebugInfoHud : Hud
     /// Initializes a hidden debug information component.
     /// </summary>
     public DebugInfoHud()
-        : base(new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(8),
-            Spacing = 2,
-            Visibility = Visibility.Collapsed
-        })
+        : base(new StackPanel { Visibility = Visibility.Collapsed })
     {
+        Root.Classes.Add("debug-info");
         _lines =
         [
             new Text(), new Text(), new Text(), new Text(), new Text(),

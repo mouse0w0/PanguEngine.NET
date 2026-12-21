@@ -142,6 +142,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 }
 
                 commandList.BeginRecording();
+                _renderer.DrawShadows(frame);
                 commandList.BeginRendering(new RenderingDescription
                 {
                     Width = frame.Width,
@@ -276,6 +277,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 {
                     Content = "Dynamic glyph atlas  Aa 0123",
                     FontSize = 24,
+                    TextShadow = [new TextShadow(1, 1, color: Color.Black), new TextShadow(0, 0, 6, Color.CornflowerBlue)],
                     Color = Color.WhiteSmoke,
                     Wrapping = TextWrapping.NoWrap
                 },
@@ -304,6 +306,8 @@ internal sealed class UiBatchScene : IClientTestScene
             {
                 ClipToBounds = true,
                 Background = new SolidColorBrush(25, 60, 55, 180),
+                TextShadow = [new TextShadow(3, 2, 4, Color.Black)],
+                BoxShadow = [new BoxShadow(0, 3, 8, color: Color.Black), new BoxShadow(0, 2, 5, inset: true)],
                 Padding = new Thickness(4)
             };
             Children.Add(_imageViews[0]);

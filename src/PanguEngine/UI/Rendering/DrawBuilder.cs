@@ -109,6 +109,7 @@ internal sealed partial class DrawBuilder
 {
     private readonly List<Vertex> _vertices = [];
     private readonly List<uint> _indices = [];
+    private readonly List<uint> _maskIndices = [];
     private readonly List<Batch> _batches = [];
     private readonly List<DrawingState> _states = [];
     private readonly GeometryRasterizer _geometryRasterizer = new();
@@ -120,6 +121,7 @@ internal sealed partial class DrawBuilder
     internal int RectangleCount => _legacyQuadCount;
     internal int VertexCount => _vertices.Count;
     internal int IndexCount => _indices.Count;
+    internal uint MaskIndexOffset => checked((uint)(_indices.Count - _maskIndices.Count));
     internal long CellCoverageEvaluations => _geometryRasterizer.CellCoverageEvaluations;
 
     internal void Build(
@@ -127,11 +129,14 @@ internal sealed partial class DrawBuilder
         uint framebufferWidth,
         uint framebufferHeight,
         ImageRenderResources? images = null,
-        GlyphRenderResources? glyphs = null)
+        GlyphRenderResources? glyphs = null,
+        ShadowAtlas.FramePages? shadows = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         _vertices.Clear();
         _indices.Clear();
+        _maskIndices.Clear();
+        shadows?.Reset();
         _batches.Clear();
         ResetGpuData();
         _legacyQuadCount = 0;
@@ -216,6 +221,9 @@ internal sealed partial class DrawBuilder
                     case DrawRoundedDecorationCommand decoration:
                         AppendRoundedDecoration(decoration, state, scissor);
                         break;
+                    case DrawBoxShadowCommand shadow:
+                        AppendBoxShadow(shadow, state, scissor, shadows);
+                        break;
                     case FillRectangleCommand rectangle:
                         AppendRectangle(
                             rectangle,
@@ -271,7 +279,7 @@ internal sealed partial class DrawBuilder
                     case DrawTextCommand text:
                         if (glyphs is null)
                             throw new NotSupportedException("Text drawing requires glyph rendering resources.");
-                        AppendText(text, glyphs, state, scissor);
+                        AppendText(text, glyphs, state, scissor, shadows);
                         break;
                     default:
                         throw new NotSupportedException(
@@ -282,11 +290,15 @@ internal sealed partial class DrawBuilder
             if (_indices.Count > 0)
                 _batches.Add(new Batch(new Scissor(0, 0, framebufferWidth, framebufferHeight),
                     0, checked((uint)_indices.Count)));
+            if (_maskIndices.Count != 0)
+                _indices.AddRange(_maskIndices);
         }
         catch
         {
             _vertices.Clear();
             _indices.Clear();
+            _maskIndices.Clear();
+            shadows?.Reset();
             _batches.Clear();
             ResetGpuData();
             _legacyQuadCount = 0;
@@ -402,11 +414,13 @@ internal sealed partial class DrawBuilder
         DrawTextCommand command,
         GlyphRenderResources glyphs,
         DrawingState state,
-        Scissor scissor)
+        Scissor scissor,
+        ShadowAtlas.FramePages? shadows)
     {
         var pixelSize = GlyphRasterization.GetPixelSize(command.FontSize, state.Scale);
-        var color = command.Color;
-        var a = (float)(color.A * state.Opacity);
+        var layered = command.Shadows.Count != 0;
+        if (layered)
+            _textGlyphs.Clear();
         foreach (var line in command.Layout.Lines)
         {
             foreach (var run in line.GlyphRuns)
@@ -423,44 +437,37 @@ internal sealed partial class DrawBuilder
                         Finite(baselineY - binding.Top),
                         Finite(penX + binding.Left + binding.Region.Width),
                         Finite(baselineY - binding.Top + binding.Region.Height));
-                    if (!Intersects(bounds, scissor))
-                        continue;
-
-                    var pageWidth = (double)binding.PageWidth;
-                    var pageHeight = (double)binding.PageHeight;
-                    var region = binding.Region;
-                    var u0 = region.X / pageWidth;
-                    var v0 = region.Y / pageHeight;
-                    var u1 = (region.X + region.Width) / pageWidth;
-                    var v1 = (region.Y + region.Height) / pageHeight;
-                    var (clampMinU, clampMaxU) = GetNormalizedClamp(
-                        region.X,
-                        region.Width,
-                        pageWidth);
-                    var (clampMinV, clampMaxV) = GetNormalizedClamp(
-                        region.Y,
-                        region.Height,
-                        pageHeight);
-                    AppendGeometry(
-                        bounds,
-                        scissor,
-                        MaterialKind.TextMask,
-                        binding.TextureIndex,
-                        color.R,
-                        color.G,
-                        color.B,
-                        a,
-                        (float)u0,
-                        (float)v0,
-                        clampMinU,
-                        clampMinV,
-                        clampMaxU,
-                        clampMaxV,
-                        (float)u1,
-                        (float)v1);
+                    if (layered)
+                        _textGlyphs.Add((bounds, binding));
+                    else
+                        AppendGlyph(bounds, binding, scissor, command.Color, state.Opacity);
                 }
             }
         }
+        if (layered && _textGlyphs.Count != 0)
+            AppendTextLayers(command, state, scissor, shadows);
+    }
+
+    private void AppendGlyph(PhysicalBounds bounds, GlyphRenderBinding binding, Scissor scissor,
+        Color color, double opacity, bool mask = false)
+    {
+        if (!Intersects(bounds, scissor))
+            return;
+        var region = binding.Region;
+        var width = (double)binding.PageWidth;
+        var height = (double)binding.PageHeight;
+        var (minU, maxU) = GetNormalizedClamp(region.X, region.Width, width);
+        var (minV, maxV) = GetNormalizedClamp(region.Y, region.Height, height);
+        var u0 = (float)(region.X / width);
+        var v0 = (float)(region.Y / height);
+        var u1 = (float)((region.X + region.Width) / width);
+        var v1 = (float)((region.Y + region.Height) / height);
+        if (mask)
+            AppendQuadRaw(bounds, scissor, MaterialKind.TextMask, binding.TextureIndex,
+                1, 1, 1, 1, u0, v0, minU, minV, maxU, maxV, u1, v1, mask: true);
+        else
+            AppendGeometry(bounds, scissor, MaterialKind.TextMask, binding.TextureIndex,
+                color.R, color.G, color.B, (float)(color.A * opacity), u0, v0, minU, minV, maxU, maxV, u1, v1);
     }
 
     private void AppendGeometryCommand(
@@ -569,9 +576,10 @@ internal sealed partial class DrawBuilder
         float clampMaxV,
         float u1 = 0,
         float v1 = 0,
-        uint drawDataIndex = 0)
+        uint drawDataIndex = 0,
+        bool mask = false)
     {
-        if (_activeClip is not null)
+        if (mask || _activeClip is not null)
         {
             var left = Math.Max(bounds.Left, scissor.X);
             var top = Math.Max(bounds.Top, scissor.Y);
@@ -659,12 +667,13 @@ internal sealed partial class DrawBuilder
             textureIndex,
             drawDataIndex));
 
-        _indices.Add(vertexBase);
-        _indices.Add(checked(vertexBase + 1));
-        _indices.Add(checked(vertexBase + 2));
-        _indices.Add(checked(vertexBase + 2));
-        _indices.Add(checked(vertexBase + 3));
-        _indices.Add(vertexBase);
+        var indices = mask ? _maskIndices : _indices;
+        indices.Add(vertexBase);
+        indices.Add(checked(vertexBase + 1));
+        indices.Add(checked(vertexBase + 2));
+        indices.Add(checked(vertexBase + 2));
+        indices.Add(checked(vertexBase + 3));
+        indices.Add(vertexBase);
     }
 
     private static (float Min, float Max) GetNormalizedClamp(

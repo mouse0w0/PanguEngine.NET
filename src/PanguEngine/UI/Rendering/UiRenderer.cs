@@ -15,6 +15,7 @@ internal sealed class UiRenderer
     private readonly ImageRenderResources _images;
     private readonly GlyphRenderResources? _glyphs;
     private readonly GraphicsPipeline _pipeline;
+    private readonly ShadowRenderer _shadows;
     private readonly DescriptorSetLayout _drawDataLayout;
     private bool _destroyed;
 
@@ -43,16 +44,39 @@ internal sealed class UiRenderer
             new DescriptorSetLayoutBinding(0, DescriptorType.StorageBuffer, ShaderStageFlags.Fragment),
             new DescriptorSetLayoutBinding(1, DescriptorType.StorageBuffer, ShaderStageFlags.Fragment)
         ]));
-        _pipeline = CreatePipeline(
-            device,
-            colorFormat,
-            depthStencilFormat,
-            "pangu/shaders/ui.vert",
-            "pangu/shaders/ui.frag",
-            "ui.vert",
-            "ui.frag",
-            textureTable.DescriptorSetLayout,
-            _drawDataLayout);
+        Shader? vertex = null;
+        Shader? fragment = null;
+        try
+        {
+            vertex = CreateShader(device, ShaderStage.Vertex, "ui.vert");
+            fragment = CreateShader(device, ShaderStage.Fragment, "ui.frag");
+            var description = new GraphicsPipelineDescription
+            {
+                Shaders = [vertex, fragment],
+                VertexInput = Vertex.VertexInput,
+                ColorAttachmentFormats = [colorFormat],
+                DescriptorSetLayouts = [textureTable.DescriptorSetLayout, _drawDataLayout],
+                PushConstantRanges =
+                    [new PushConstantRangeDescription(ShaderStageFlags.Vertex, 0, Projection.SizeInBytes)],
+                Rasterizer = new RasterizerDescription { CullMode = CullMode.None },
+                ColorAttachmentBlends = [ColorBlendDescription.Alpha],
+                DepthStencil = new DepthStencilDescription(false, false, CompareOperation.Always, false, default, default),
+                DepthStencilAttachmentFormat = depthStencilFormat
+            };
+            _pipeline = device.CreateGraphicsPipeline(description);
+            _shadows = new ShadowRenderer(device, textureTable, description);
+        }
+        catch
+        {
+            _pipeline?.Destroy();
+            _drawDataLayout.Destroy();
+            throw;
+        }
+        finally
+        {
+            fragment?.Destroy();
+            vertex?.Destroy();
+        }
     }
 
     internal void PrepareDraw(Frame frame, DrawCommandList commands)
@@ -69,7 +93,8 @@ internal sealed class UiRenderer
             frame.Width,
             frame.Height,
             _images,
-            _glyphs);
+            _glyphs,
+            _shadows.Atlas[frame.FrameSlot]);
         if (_builder.IndexCount == 0)
             return;
 
@@ -84,25 +109,21 @@ internal sealed class UiRenderer
         resources.ClipDataBuffer!.Write(_builder.ClipData);
     }
 
+    internal void DrawShadows(Frame frame)
+    {
+        ObjectDisposedException.ThrowIf(_destroyed, this);
+        _shadows.Draw(frame, _frameResources[frame.FrameSlot], _builder.MaskIndexOffset);
+    }
+
     internal void Draw(Frame frame)
     {
         ObjectDisposedException.ThrowIf(_destroyed, this);
         if (_builder.IndexCount == 0)
             return;
 
-        var resources = _frameResources[checked((int)frame.FrameSlot)];
-        var vertexBuffer = resources.VertexBuffer!;
-        var indexBuffer = resources.IndexBuffer!;
-
         var commandList = frame.CommandList;
-        commandList.SetGraphicsPipeline(_pipeline);
-        commandList.SetDescriptorSet(0, _textureTable.GetDescriptorSet(frame.FrameSlot));
-        commandList.SetDescriptorSet(1, resources.DrawDataDescriptorSet!);
-        commandList.SetViewport(0, 0, frame.Width, frame.Height);
-        commandList.SetVertexBuffer(0, vertexBuffer);
-        commandList.SetIndexBuffer(indexBuffer, IndexFormat.UInt32);
-        var projection = new Projection(2f / frame.Width, 2f / frame.Height);
-        commandList.SetPushConstants(ShaderStageFlags.Vertex, 0, projection);
+        _frameResources[frame.FrameSlot].Bind(commandList, _pipeline, _textureTable.GetDescriptorSet(frame.FrameSlot),
+            frame.Width, frame.Height);
         foreach (var batch in _builder.Batches)
         {
             commandList.SetScissor(
@@ -129,60 +150,16 @@ internal sealed class UiRenderer
             frame.VertexBuffer?.Destroy();
         }
 
+        _shadows.Destroy();
         _pipeline.Destroy();
         _drawDataLayout.Destroy();
     }
 
-    private static GraphicsPipeline CreatePipeline(
-        GraphicsDevice device,
-        TextureFormat colorFormat,
-        TextureFormat depthStencilFormat,
-        string vertexPath,
-        string fragmentPath,
-        string vertexName,
-        string fragmentName,
-        DescriptorSetLayout descriptorSetLayout,
-        DescriptorSetLayout drawDataLayout)
+    internal static Shader CreateShader(GraphicsDevice device, ShaderStage stage, string name)
     {
-        var vertexSource = Engine.ResourceManager.ReadAllText(vertexPath);
-        var fragmentSource = Engine.ResourceManager.ReadAllText(fragmentPath);
-        var vertexBytecode = ShaderCompiler.CompileGlsl(ShaderStage.Vertex, vertexSource, name: vertexName);
-        var fragmentBytecode = ShaderCompiler.CompileGlsl(ShaderStage.Fragment, fragmentSource, name: fragmentName);
-
-        GraphicsPipeline? pipeline = null;
-        Shader? vertexShader = null;
-        Shader? fragmentShader = null;
-        try
-        {
-            vertexShader = device.CreateShader(new ShaderDescription(ShaderStage.Vertex, vertexBytecode, vertexName));
-            fragmentShader =
-                device.CreateShader(new ShaderDescription(ShaderStage.Fragment, fragmentBytecode, fragmentName));
-            pipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
-            {
-                Shaders = [vertexShader, fragmentShader],
-                VertexInput = Vertex.VertexInput,
-                ColorAttachmentFormats = [colorFormat],
-                DescriptorSetLayouts = [descriptorSetLayout, drawDataLayout],
-                PushConstantRanges =
-                    [new PushConstantRangeDescription(ShaderStageFlags.Vertex, 0, Projection.SizeInBytes)],
-                Rasterizer = new RasterizerDescription { CullMode = CullMode.None },
-                ColorAttachmentBlends = [ColorBlendDescription.Alpha],
-                DepthStencil =
-                    new DepthStencilDescription(false, false, CompareOperation.Always, false, default, default),
-                DepthStencilAttachmentFormat = depthStencilFormat
-            });
-            return pipeline;
-        }
-        catch
-        {
-            pipeline?.Destroy();
-            throw;
-        }
-        finally
-        {
-            fragmentShader?.Destroy();
-            vertexShader?.Destroy();
-        }
+        var source = Engine.ResourceManager.ReadAllText($"pangu/shaders/{name}");
+        var bytecode = ShaderCompiler.CompileGlsl(stage, source, name: name);
+        return device.CreateShader(new ShaderDescription(stage, bytecode, name));
     }
 
     private void EnsureCapacity(FrameResources frame, int requiredVertexCount, int requiredIndexCount)
@@ -263,7 +240,7 @@ internal sealed class UiRenderer
         private readonly float _clipScaleY = clipScaleY;
     }
 
-    private sealed class FrameResources
+    internal sealed class FrameResources
     {
         internal GraphicsBuffer? VertexBuffer { get; set; }
         internal GraphicsBuffer? IndexBuffer { get; set; }
@@ -274,5 +251,16 @@ internal sealed class UiRenderer
         internal DescriptorSet? DrawDataDescriptorSet { get; set; }
         internal int DrawDataCapacity { get; set; }
         internal int ClipDataCapacity { get; set; }
+
+        internal void Bind(CommandList commands, GraphicsPipeline pipeline, DescriptorSet textures, uint width, uint height)
+        {
+            commands.SetGraphicsPipeline(pipeline);
+            commands.SetDescriptorSet(0, textures);
+            commands.SetDescriptorSet(1, DrawDataDescriptorSet!);
+            commands.SetViewport(0, 0, width, height);
+            commands.SetVertexBuffer(0, VertexBuffer!);
+            commands.SetIndexBuffer(IndexBuffer!, IndexFormat.UInt32);
+            commands.SetPushConstants(ShaderStageFlags.Vertex, 0, new Projection(2f / width, 2f / height));
+        }
     }
 }

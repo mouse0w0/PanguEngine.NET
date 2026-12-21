@@ -11,6 +11,33 @@ namespace PanguEngine.Tests.UI;
 public sealed class TextTests
 {
     [Fact]
+    public void InheritedShadowsFollowTheDrawingElementsColorWithoutReflow()
+    {
+        using var context = new TextTestContext();
+        var text = new Text { Content = "Sample", Color = Color.Red };
+        var root = new Panel { Children = { text } };
+        var scene = new GameMenu(root);
+        var manager = new UIManager();
+        manager.Open(scene);
+        manager.UpdateFrame(new Size(400, 200), 0);
+        var layout = GetCommand(scene).Layout;
+
+        root.TextShadow = [new TextShadow(1, 2)];
+        var inherited = GetCommand(scene);
+        Assert.Equal(Color.Red, inherited.ShadowColor);
+        Assert.Equal(new TextShadow(1, 2), Assert.Single(inherited.Shadows));
+        text.TextShadow = [];
+        Assert.Empty(GetCommand(scene).Shadows);
+        text.Color = Color.Blue;
+        text.ClearValue(UIElement.TextShadowProperty);
+        var restored = GetCommand(scene);
+        Assert.Same(layout, restored.Layout);
+        Assert.Equal(Color.Blue, restored.ShadowColor);
+        Assert.Single(restored.Shadows);
+        manager.Destroy();
+    }
+
+    [Fact]
     public void InheritedTypographyReflowsWhileInheritedColorReusesLayout()
     {
         using var context = new TextTestContext();

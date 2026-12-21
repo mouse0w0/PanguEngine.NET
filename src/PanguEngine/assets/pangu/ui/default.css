@@ -680,6 +680,15 @@ ScrollView .scrollview-corner {
     background-color: #30363e;
 }
 
+StackPanel.debug-info {
+    orientation: vertical;
+    horizontal-alignment: left;
+    vertical-alignment: top;
+    margin: 8px;
+    spacing: 2px;
+    text-shadow: 2px 2px #000000;
+}
+
 Panel.chat, DockPanel.chat {
     --chat-controls-height: 62px;
     vertical-alignment: bottom;

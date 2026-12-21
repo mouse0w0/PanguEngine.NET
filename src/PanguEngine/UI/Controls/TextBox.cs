@@ -59,7 +59,7 @@ public sealed class TextBox : TextInputBase
 
             if (_drawLayout)
                 context.DrawText(new Point(bounds.X - (_layoutIsPlaceholder ? 0 : _horizontalOffset), _textY),
-                    layout, FontSize, _layoutIsPlaceholder ? PlaceholderColor : Color);
+                    layout, FontSize, _layoutIsPlaceholder ? PlaceholderColor : Color, TextShadow, Color);
             if (IsEnabled && IsFocused && !IsReadOnly && SelectionLength == 0 && IsCaretVisible())
                 context.FillRectangle(new Rect(bounds.X + GetCaretX(CaretIndex) - _horizontalOffset,
                     _textY, CaretWidth, layout.Height), CaretColor);

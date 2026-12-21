@@ -11,6 +11,122 @@ namespace PanguEngine.Tests.UI;
 public sealed class DrawBuilderTests
 {
     [Fact]
+    public void SpreadCanRemoveAnOuterShadowOrFillAnInsetHole()
+    {
+        var shape = new RoundedRectangle(new Rect(4, 4, 20, 10), new CornerRadius(4));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+            new DrawBoxShadowCommand(shape, shape, new BoxShadow(0, 0, spreadRadius: -5), Color.Red),
+            new DrawBoxShadowCommand(shape, shape, new BoxShadow(0, 0, spreadRadius: 5, inset: true), Color.Blue)),
+            100, 100);
+
+        Assert.Equal(4, builder.VertexCount);
+        var fill = builder.DrawData[(int)builder.Vertices[0].DrawDataIndex];
+        Assert.Equal(new Vector4(0, 0, 1, 1), fill.Border);
+        Assert.Equal(0u, fill.InnerIndex);
+    }
+
+    [Fact]
+    public void AnInteriorClipBeyondTheBlurKernelNeedsNoShadowTargets()
+    {
+        var shape = new RoundedRectangle(new Rect(0, 0, 100, 100), new CornerRadius(16));
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(
+            new PushClipCommand(new Rect(30, 30, 40, 40)),
+            new DrawBoxShadowCommand(shape, shape, new BoxShadow(2, 2, 8, 4), Color.Red),
+            new DrawBoxShadowCommand(shape, shape, new BoxShadow(2, 2, 8, 4, inset: true), Color.Blue),
+            Pop), 100, 100);
+
+        Assert.Equal(0, builder.IndexCount);
+        Assert.Empty(builder.Batches.ToArray());
+    }
+
+    [Fact]
+    public void InsetBlurUsesTheShiftedHoleForTheMaskAndTheOriginalCornersForClipping()
+    {
+        using var resources = new RenderResourcesContext();
+        var atlas = new ShadowAtlas(resources.Device, resources.Table);
+        var outer = new RoundedRectangle(new Rect(10, 10, 120, 80), new CornerRadius(24, 16, 8, 0));
+        var inner = outer.Deflate(new Rect(14, 18, 100, 68));
+        var shadow = new DrawBoxShadowCommand(outer, inner, new BoxShadow(3, -2, 6, 2, inset: true), Color.Red);
+        var builder = new DrawBuilder();
+        builder.Build(CommandList(shadow), 160, 100, shadows: atlas[0]);
+
+        var output = builder.Vertices[(int)builder.Indices[0]];
+        var clip = builder.ClipData[(int)builder.DrawData[(int)output.DrawDataIndex].ClipIndex];
+        Assert.Equal(new Vector4(14, 18, 114, 86), clip.Bounds);
+        Assert.Equal(20f, clip.RadiusX.X);
+        Assert.Equal(16f, clip.RadiusY.X);
+        Assert.Equal(0u, clip.Exclude);
+        Assert.Equal(new Vector4(10, 10, 130, 90), builder.ClipData[(int)clip.ParentIndex].Bounds);
+
+        var mask = builder.Vertices[(int)builder.Indices[(int)builder.MaskIndexOffset]];
+        var hole = builder.ClipData[(int)builder.DrawData[(int)mask.DrawDataIndex].ClipIndex];
+        var job = Assert.Single(atlas[0].Pages[0].Jobs);
+        Assert.Equal(1u, hole.Exclude);
+        Assert.Equal(0u, hole.ParentIndex);
+        Assert.Equal(18f, hole.RadiusX.X);
+        Assert.Equal(14f, hole.RadiusY.X);
+        Assert.Equal(19f, hole.Bounds.X - mask.X - job.Padding + output.X);
+        Assert.Equal(18f, hole.Bounds.Y - mask.Y - job.Padding + output.Y);
+        atlas.Destroy();
+    }
+
+    [Fact]
+    public void BoxBlurKeepsOffscreenInputAndReusesOnlyTheCurrentFramesAtlas()
+    {
+        using var resources = new RenderResourcesContext();
+        var atlas = new ShadowAtlas(resources.Device, resources.Table);
+        var builder = new DrawBuilder();
+        var shape = new RoundedRectangle(new Rect(-12, 4, 10, 10), CornerRadius.Zero);
+        var shadow = new DrawBoxShadowCommand(shape, shape, new BoxShadow(0, 0, 4), Color.Black);
+        var commands = CommandList(Transform(Point.Zero, 2), shadow, Pop);
+        builder.Build(commands, 100, 100, shadows: atlas[0]);
+        var page = Assert.Single(atlas[0].Pages);
+        var job = Assert.Single(page.Jobs);
+        Assert.Equal(4f, job.Sigma);
+        Assert.Equal(0f, builder.Vertices[(int)builder.Indices[0]].X);
+        Assert.True(job.Region.Width > 2 * job.Padding);
+
+        builder.Build(commands, 100, 100, shadows: atlas[1]);
+        Assert.NotSame(page.Result, Assert.Single(atlas[1].Pages).Result);
+        builder.Build(commands, 100, 100, shadows: atlas[0]);
+        Assert.Same(page, Assert.Single(atlas[0].Pages));
+        Assert.Equal(job.Region, Assert.Single(page.Jobs).Region);
+
+        var hard = new DrawBoxShadowCommand(shape, shape, new BoxShadow(16, 0), Color.Red);
+        builder.Build(CommandList(hard), 100, 100, shadows: atlas[0]);
+        Assert.Empty(page.Jobs);
+        Assert.NotEmpty(builder.Vertices.ToArray());
+        Assert.Single(atlas[1].Pages[0].Jobs);
+        atlas.Destroy();
+        Assert.True(page.Mask.IsDestroyed);
+        Assert.True(page.Horizontal.IsDestroyed);
+        resources.Table.SynchronizeFrame(0);
+        Assert.False(page.Result.IsDestroyed);
+        resources.Table.SynchronizeFrame(1);
+        Assert.True(page.Result.IsDestroyed);
+    }
+
+    [Fact]
+    public void FailedShadowTargetCreationReleasesTheTextureAndDiscardsTheBuild()
+    {
+        using var resources = new RenderResourcesContext();
+        var atlas = new ShadowAtlas(resources.Device, resources.Table);
+        var shape = new RoundedRectangle(new Rect(10, 10, 20, 20), CornerRadius.Zero);
+        var shadow = new DrawBoxShadowCommand(shape, shape, new BoxShadow(1, 1, 4), Color.Black);
+        var builder = new DrawBuilder();
+        resources.Device.ViewCreationException = new InvalidOperationException();
+
+        Assert.Same(resources.Device.ViewCreationException, Assert.Throws<InvalidOperationException>(() =>
+            builder.Build(CommandList(shadow), 100, 100, shadows: atlas[0])));
+        Assert.True(resources.Device.Textures[^1].IsDestroyed);
+        Assert.Empty(atlas[0].Pages);
+        Assert.Equal(0, builder.IndexCount);
+        atlas.Destroy();
+    }
+
+    [Fact]
     public void BorrowedTextureUsesPhysicalDemandAndWholeRegionUv()
     {
         var source = new TextureSource(new TextureBinding(7, 1024, 1024, new AtlasRegion(64, 128, 128, 128)));

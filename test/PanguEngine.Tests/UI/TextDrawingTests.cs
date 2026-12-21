@@ -10,6 +10,66 @@ namespace PanguEngine.Tests.UI;
 public sealed class TextDrawingTests
 {
     [Fact]
+    public void TransparentTextOutsideClipStillCastsScaledShadowsInBackToFrontOrder()
+    {
+        using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
+        var commands = new List<DrawCommand>();
+        var context = CreateDrawingContext(commands);
+        using (context.PushScale(2))
+        using (context.PushClip(new Rect(0, 0, 80, 80)))
+        using (context.PushOpacity(.5))
+            context.DrawText(new Point(-100, 10), fonts.CreateLayout("A"), 16, Color.Transparent,
+                [new TextShadow(110, 1, color: Color.Red), new TextShadow(113, 2)], Color.Blue);
+
+        var builder = new DrawBuilder();
+        builder.Build(new DrawCommandList(commands), 160, 160, glyphs: resources.Glyphs);
+
+        Assert.Equal(8, builder.VertexCount);
+        var back = builder.Vertices[0];
+        var front = builder.Vertices[4];
+        Assert.Equal(1f, back.B);
+        Assert.Equal(1f, front.R);
+        Assert.Equal(.5f, front.A);
+        Assert.Equal(6f, back.X - front.X);
+        Assert.Equal(2f, back.Y - front.Y);
+        Assert.Equal(back.TextureIndex, front.TextureIndex);
+        Assert.Equal(back.U, front.U);
+    }
+
+    [Fact]
+    public void BlurredTextCombinesGlyphsIntoOneMaskPerLayerAndCompositesBeforeText()
+    {
+        using var fonts = new TextFontContext();
+        using var resources = new RenderResourcesContext(fonts.FontManager);
+        var atlas = new ShadowAtlas(resources.Device, resources.Table);
+        var builder = new DrawBuilder();
+        var layout = fonts.CreateLayout("AB");
+        var text = new DrawTextCommand(new Point(20, 20), layout, 16, Color.White,
+            [new TextShadow(0, 0, 4, Color.Red), new TextShadow(1, 2, 6, Color.Blue)]);
+        builder.Build(CommandList(text), 160, 100, glyphs: resources.Glyphs, shadows: atlas[0]);
+
+        var page = Assert.Single(atlas[0].Pages);
+        Assert.Equal(2, page.Jobs.Count);
+        var first = page.Jobs[0];
+        var second = page.Jobs[1];
+        Assert.Equal(12u, first.IndexCount);
+        Assert.Equal(3f, first.Sigma);
+        Assert.Equal(2f, second.Sigma);
+        Assert.True(first.Region.X + first.Region.Width <= second.Region.X ||
+                    first.Region.Y + first.Region.Height <= second.Region.Y);
+        var main = Assert.Single(builder.Batches.ToArray());
+        Assert.Equal(24u, main.IndexCount);
+        var behind = builder.Vertices[(int)builder.Indices[0]];
+        var front = builder.Vertices[(int)builder.Indices[6]];
+        var body = builder.Vertices[(int)builder.Indices[12]];
+        Assert.Equal(1f, behind.B);
+        Assert.Equal(1f, front.R);
+        Assert.NotEqual(behind.TextureIndex, body.TextureIndex);
+        atlas.Destroy();
+    }
+
+    [Fact]
     public void DrawTextRejectsNullLayout()
     {
         var context = CreateDrawingContext([]);
@@ -29,6 +89,10 @@ public sealed class TextDrawingTests
             Color.White);
         context.DrawText(Point.Zero, fonts.CreateLayout("A"), 16,
             Color.FromSrgbBytes(255, 255, 255, 0));
+        context.DrawText(Point.Zero, fonts.CreateLayout("A"), 16, Color.Transparent,
+            [new TextShadow(0, 0, 3), new TextShadow(1, 2, color: Color.Transparent)]);
+        context.DrawText(Point.Zero, fonts.CreateLayout("A"), 16, Color.Transparent,
+            [new TextShadow(1, 2, color: Color.Transparent)], Color.White);
 
         Assert.Empty(commands);
     }

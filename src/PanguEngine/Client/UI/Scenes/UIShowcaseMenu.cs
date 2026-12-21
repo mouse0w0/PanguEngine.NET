@@ -30,6 +30,8 @@ internal sealed class UIShowcaseMenu : GameMenu
             .. UiShowcaseControls.CreateExamples(Report),
             new UiShowcaseExample("圆角", "比较圆角背景、边框、形状和内容裁剪；顶部可切换缩放。",
                 UiShowcaseWidgets.Examples(UiShowcaseRoundedRectangles.CreateExamples(Report))),
+            new UiShowcaseExample("阴影", "比较文字与盒子阴影。调整缩放，观察偏移、模糊和边缘的变化。",
+                UiShowcaseWidgets.Examples(UiShowcaseShadows.CreateExamples(Report))),
             new UiShowcaseExample("样式", "比较规则、配色和图像画刷。", UiShowcaseWidgets.Examples(UiShowcaseStyles.CreateExamples())),
             new UiShowcaseExample("绑定", "直接编辑输入，体验数据同步。",
                 UiShowcaseWidgets.Examples(UiShowcaseBindings.CreateExamples(Report))),

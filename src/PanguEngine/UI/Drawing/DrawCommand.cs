@@ -150,6 +150,19 @@ internal sealed class DrawRoundedDecorationCommand(
     internal Color Border { get; } = border;
 }
 
+/// <summary>Represents one shadow cast by a region's arranged border geometry.</summary>
+internal sealed class DrawBoxShadowCommand(
+    RoundedRectangle outer,
+    RoundedRectangle inner,
+    BoxShadow shadow,
+    Color color) : DrawCommand
+{
+    internal RoundedRectangle Outer { get; } = outer;
+    internal RoundedRectangle Inner { get; } = inner;
+    internal BoxShadow Shadow { get; } = shadow;
+    internal Color Color { get; } = color;
+}
+
 /// <summary>
 /// Pushes an opacity factor multiplied into each draw within the scope.
 /// </summary>
@@ -282,12 +295,16 @@ public sealed class DrawTextCommand : DrawCommand
         Point origin,
         TextLayout layout,
         double fontSize,
-        Color color)
+        Color color,
+        IReadOnlyList<TextShadow>? shadows = null,
+        Color? shadowColor = null)
     {
         Origin = origin;
         Layout = layout;
         FontSize = fontSize;
         Color = color;
+        Shadows = shadows ?? Array.Empty<TextShadow>();
+        ShadowColor = shadowColor ?? color;
     }
 
     /// <summary>
@@ -309,4 +326,10 @@ public sealed class DrawTextCommand : DrawCommand
     /// Gets the non-premultiplied text color.
     /// </summary>
     public Color Color { get; }
+
+    /// <summary>Gets the shadow layers, frontmost first.</summary>
+    public IReadOnlyList<TextShadow> Shadows { get; }
+
+    /// <summary>Gets the foreground color used by layers without an explicit color.</summary>
+    public Color ShadowColor { get; }
 }

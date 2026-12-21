@@ -55,6 +55,10 @@ public abstract class Region : Container
     public static readonly Property<CornerRadius> CornerRadiusProperty =
         Property.Register<Region, CornerRadius>(nameof(CornerRadius), CornerRadius.Zero);
 
+    /// <summary>Identifies the <see cref="BoxShadow"/> property.</summary>
+    public static readonly Property<IReadOnlyList<BoxShadow>> BoxShadowProperty =
+        Property.Register<Region, IReadOnlyList<BoxShadow>>(nameof(BoxShadow), Array.Empty<BoxShadow>());
+
     /// <summary>
     /// Gets or sets the outer decoration radii. Descendants follow these corners only when clipping is enabled.
     /// </summary>
@@ -69,6 +73,8 @@ public abstract class Region : Container
         CssRegistry.RegisterElement<Region>("Region");
         CssRegistry.RegisterProperty<Region, CornerRadius>("border-radius", CornerRadiusProperty,
             CssValueConverters.ParseCornerRadius);
+        CssRegistry.RegisterProperty<Region, IReadOnlyList<BoxShadow>>("box-shadow", BoxShadowProperty,
+            CssShadowParser.ParseBox);
         CssRegistry.RegisterProperty<Region, Thickness>("padding", PaddingProperty,
             CssValueConverters.ParseThickness);
         CssRegistry.RegisterProperty<Region>("padding-top", value =>
@@ -146,6 +152,14 @@ public abstract class Region : Container
     {
         get => GetValue(BorderThicknessProperty);
         set => SetValue(BorderThicknessProperty, value);
+    }
+
+    /// <summary>Gets or sets the box shadows, frontmost first within each of the outer and inset groups.</summary>
+    /// <remarks>Do not modify the list after assigning it. Shadows do not affect layout or hit testing.</remarks>
+    public IReadOnlyList<BoxShadow> BoxShadow
+    {
+        get => GetValue(BoxShadowProperty);
+        set => SetValue(BoxShadowProperty, value);
     }
 
     /// <summary>
@@ -238,36 +252,57 @@ public abstract class Region : Container
     {
         var decorationBounds = _committedDecorationBounds;
         var borderInnerBounds = _committedBorderInnerBounds;
-        if (CornerRadius != CornerRadius.Zero)
-        {
-            if (Background is null && BorderBrush is null)
-                return;
+        var shadows = BoxShadow;
+        var rounded = CornerRadius != CornerRadius.Zero;
+        if (shadows.Count == 0 && Background is null && BorderBrush is null)
+            return;
+        if (rounded || shadows.Count != 0)
             EnsureRoundedGeometry();
-            if ((Background is null or SolidColorBrush) && (BorderBrush is null or SolidColorBrush))
-            {
-                context.DrawRoundedDecoration(_roundedBorder!.Outer, _roundedBorder.Inner!.Value,
-                    ((SolidColorBrush?)Background)?.Color ?? default,
-                    ((SolidColorBrush?)BorderBrush)?.Color ?? default);
-                return;
-            }
 
-            if (Background is { } roundedBackground)
-                context.FillRoundedRectangle(_roundedBackground!, roundedBackground);
-            if (BorderBrush is { } roundedBorder)
-                context.FillRoundedBorder(_roundedBorder!, roundedBorder);
+        var hasInset = false;
+        for (var i = shadows.Count - 1; i >= 0; i--)
+        {
+            var shadow = shadows[i];
+            if (!shadow.Inset)
+                context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow, shadow.Color ?? Color);
+            else if ((shadow.OffsetX != 0 || shadow.OffsetY != 0 || shadow.BlurRadius != 0 || shadow.SpreadRadius != 0)
+                     && (shadow.Color ?? Color).A != 0)
+                hasInset = true;
+        }
+
+        if (rounded && !hasInset && (Background is null or SolidColorBrush) && (BorderBrush is null or SolidColorBrush))
+        {
+            context.DrawRoundedDecoration(_roundedBorder!.Outer, _roundedBorder.Inner!.Value,
+                ((SolidColorBrush?)Background)?.Color ?? default,
+                ((SolidColorBrush?)BorderBrush)?.Color ?? default);
             return;
         }
 
         if (Background is { } background)
-            context.FillRectangle(borderInnerBounds, background);
+        {
+            if (rounded)
+                context.FillRoundedRectangle(_roundedBackground!, background);
+            else
+                context.FillRectangle(borderInnerBounds, background);
+        }
+
+        if (hasInset)
+        {
+            for (var i = shadows.Count - 1; i >= 0; i--)
+            {
+                var shadow = shadows[i];
+                if (shadow.Inset)
+                    context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow, shadow.Color ?? Color);
+            }
+        }
 
         if (BorderBrush is not { } borderBrush)
             return;
 
-        context.FillBorder(
-            decorationBounds,
-            borderInnerBounds,
-            borderBrush);
+        if (rounded)
+            context.FillRoundedBorder(_roundedBorder!, borderBrush);
+        else
+            context.FillBorder(decorationBounds, borderInnerBounds, borderBrush);
     }
 
     internal override DrawCommand CreateDescendantClip()
