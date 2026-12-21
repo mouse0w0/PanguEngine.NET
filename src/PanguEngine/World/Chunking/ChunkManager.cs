@@ -10,6 +10,8 @@ public sealed class ChunkManager
 {
     private readonly Dictionary<ChunkPos, Chunk> _chunks = [];
 
+    internal event Action<ChunkPos>? ChunkAddedByBlockChange;
+
     internal bool TryGetChunk(ChunkPos position, [NotNullWhen(true)] out Chunk? chunk) =>
         _chunks.TryGetValue(position, out chunk);
 
@@ -49,18 +51,26 @@ public sealed class ChunkManager
     /// </summary>
     /// <param name="position">The world block position.</param>
     /// <param name="state">The block state to store.</param>
-    public void SetBlock(BlockPos position, BlockState state)
+    public void SetBlock(BlockPos position, BlockState state) => SetBlock(position, state, null);
+
+    internal void SetBlockByChange(BlockPos position, BlockState state) =>
+        SetBlock(position, state, ChunkAddedByBlockChange);
+
+    private void SetBlock(BlockPos position, BlockState state, Action<ChunkPos>? onChunkAdded)
     {
         ArgumentNullException.ThrowIfNull(state);
 
         var chunkPos = position.ToChunkPos();
-        if (!_chunks.TryGetValue(chunkPos, out var chunk))
+        if (_chunks.TryGetValue(chunkPos, out var chunk))
         {
-            chunk = new Chunk(chunkPos);
-            _chunks.Add(chunkPos, chunk);
+            chunk.SetBlock(position, state);
+            return;
         }
 
+        chunk = new Chunk(chunkPos);
         chunk.SetBlock(position, state);
+        _chunks.Add(chunkPos, chunk);
+        onChunkAdded?.Invoke(chunkPos);
     }
 
     /// <summary>

@@ -27,6 +27,41 @@ public sealed class ChunkManagerTests
     }
 
     [Fact]
+    public void SetBlockByChangeRaisesChunkAddedOnceAfterTheNewBlockIsStored()
+    {
+        var manager = new ChunkManager();
+        var position = new BlockPos(-1, 16, 40);
+        var added = new List<ChunkPos>();
+        manager.ChunkAddedByBlockChange += chunk =>
+        {
+            Assert.Same(BuiltinBlocks.Stone.DefaultState, manager.GetBlock(position));
+            added.Add(chunk);
+        };
+
+        manager.SetBlockByChange(position, BuiltinBlocks.Stone.DefaultState);
+        manager.SetBlockByChange(position, BuiltinBlocks.Dirt.DefaultState);
+
+        Assert.Equal(position.ToChunkPos(), Assert.Single(added));
+    }
+
+    [Fact]
+    public void OrdinaryChunkCreationAndSnapshotApplicationDoNotRaiseBlockChangeEvent()
+    {
+        var manager = new ChunkManager();
+        var position = new BlockPos(8, 16, 40);
+        var source = new Chunk(position.ToChunkPos());
+        var added = new List<ChunkPos>();
+        manager.ChunkAddedByBlockChange += added.Add;
+
+        manager.SetBlock(new BlockPos(8, 16, 56), BuiltinBlocks.Dirt.DefaultState);
+        source.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
+        manager.ApplyChunk(source.Position, source.CaptureBlocks());
+
+        Assert.Empty(added);
+        Assert.Same(BuiltinBlocks.Stone.DefaultState, manager.GetBlock(position));
+    }
+
+    [Fact]
     public void RemoveChunkRemovesOnlyTheSelectedChunk()
     {
         var manager = new ChunkManager();

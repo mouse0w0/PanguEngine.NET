@@ -469,15 +469,18 @@ public sealed class ServerEngine
 
     internal static void PublishPlayUpdate(ServerGame game, Player player)
     {
-        if (!player.Session.IsClosing)
-        {
-            var interest = game.RefreshInterest(player);
-            if (interest.Unloaded.Count != 0)
-                player.Session.TrySend(new ChunkUnloadPacket(interest.Unloaded));
-            foreach (var chunk in interest.Loaded)
-                player.Session.TrySend(chunk);
-            player.Session.TrySend(game.CreateUpdate(player));
-        }
+        if (player.Session.IsClosing)
+            return;
+
+        var interest = game.RefreshInterest(player);
+        if (interest.Unloaded.Count != 0)
+            player.Session.TrySend(new ChunkUnloadPacket(interest.Unloaded));
+        foreach (var chunk in interest.Loaded)
+            player.Session.TrySend(chunk);
+
+        var update = game.CreateUpdate(player);
+        if (player.Session.TrySend(update))
+            game.RegisterIncrementalChunks(player, update);
     }
 
     /// <summary>Tracks the accepted connection separately from its current Play player.</summary>

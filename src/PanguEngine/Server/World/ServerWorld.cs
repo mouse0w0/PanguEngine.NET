@@ -14,10 +14,12 @@ public sealed class ServerWorld : PanguEngine.World.World
 {
     private readonly IReadOnlyCollection<Player> _players;
     private readonly List<BlockChange> _changes = [];
+    private readonly HashSet<ChunkPos> _addedChunks = [];
 
     internal ServerWorld(IReadOnlyCollection<Player> players)
     {
         _players = players;
+        Chunks.ChunkAddedByBlockChange += position => _addedChunks.Add(position);
     }
 
     // Until the next snapshot, observers still associate these IDs with the departing players.
@@ -28,12 +30,18 @@ public sealed class ServerWorld : PanguEngine.World.World
     /// <param name="state">The block state to set.</param>
     public void SetBlock(BlockPos position, BlockState state)
     {
-        Chunks.SetBlock(position, state);
+        Chunks.SetBlockByChange(position, state);
         _changes.Add(new BlockChange(position, state));
     }
 
     /// <summary>Starts collecting block changes for the next server tick.</summary>
-    internal void BeginTick() => _changes.Clear();
+    internal void BeginTick()
+    {
+        _changes.Clear();
+        _addedChunks.Clear();
+    }
+
+    internal IReadOnlySet<ChunkPos> ChunksAddedByBlockChange => _addedChunks;
 
     /// <summary>Captures the current tick's block changes in write order.</summary>
     internal BlockChange[] CaptureBlockChanges() => _changes.ToArray();

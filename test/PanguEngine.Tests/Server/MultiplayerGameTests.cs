@@ -392,6 +392,105 @@ public sealed class MultiplayerGameTests
     }
 
     [Fact]
+    public void ServerWorldCapturesDistinctBlockChangeChunksPerTick()
+    {
+        var game = new ServerGame();
+        var first = new BlockPos(8, 16, 40);
+        var second = new BlockPos(8, 16, 56);
+
+        game.BeginTick();
+        game.World.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(first, BuiltinBlocks.Dirt.DefaultState);
+        game.World.SetBlock(second, BuiltinBlocks.Stone.DefaultState);
+        Assert.True(game.World.ChunksAddedByBlockChange.SetEquals([first.ToChunkPos(), second.ToChunkPos()]));
+
+        game.BeginTick();
+        game.World.SetBlock(second, BuiltinBlocks.Dirt.DefaultState);
+        Assert.Empty(game.World.ChunksAddedByBlockChange);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void IncrementalChunkIsSubscribedSeparatelyForEachObserver()
+    {
+        var game = new ServerGame();
+        var (alice, aliceConnection) = CreatePlayer(game, "Alice");
+        var (bob, bobConnection) = CreatePlayer(game, "Bob");
+        var direct = new BlockPos(8, 16, 40);
+        var incremental = new BlockPos(8, 16, 56);
+
+        game.BeginTick();
+        game.World.Chunks.SetBlock(direct, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(incremental, BuiltinBlocks.Stone.DefaultState);
+        game.AdvanceTick();
+        Assert.Equal(incremental.ToChunkPos(), Assert.Single(game.World.ChunksAddedByBlockChange));
+        ServerEngine.PublishPlayUpdate(game, alice);
+
+        var update = Assert.IsType<WorldUpdatePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(incremental, Assert.Single(update.Changes).Position);
+        Assert.Contains(incremental.ToChunkPos(), alice.InterestChunks);
+        Assert.DoesNotContain(direct.ToChunkPos(), alice.InterestChunks);
+        Assert.DoesNotContain(incremental.ToChunkPos(), bob.InterestChunks);
+
+        ServerEngine.PublishPlayUpdate(game, bob);
+        var bobUpdate = Assert.IsType<WorldUpdatePacket>(bobConnection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(incremental, Assert.Single(bobUpdate.Changes).Position);
+        Assert.Contains(incremental.ToChunkPos(), bob.InterestChunks);
+        Assert.DoesNotContain(direct.ToChunkPos(), bob.InterestChunks);
+
+        game.BeginTick();
+        alice.Entity.Position = new(8, 22, 40);
+        game.AdvanceTick();
+        var interest = game.RefreshInterest(alice);
+        Assert.Contains(interest.Loaded, packet => packet.Position == direct.ToChunkPos());
+        Assert.DoesNotContain(interest.Loaded, packet => packet.Position == incremental.ToChunkPos());
+        game.Destroy();
+    }
+
+    [Fact]
+    public void IncrementalChunksFromOneUpdateAreUnloadedWhenPlayerTeleportsOutOfRange()
+    {
+        var game = new ServerGame();
+        var (player, connection) = CreatePlayer(game, "Alice");
+        var (outside, outsideConnection) = CreatePlayer(game, "Bob");
+        outside.Entity.Position = new(8, 22, -160);
+        game.RefreshInterest(outside);
+        var world = new ClientWorld();
+        world.ApplyInitial(game.CreateInitial(player));
+        BlockPos[] targets = [new(8, 16, 40), new(8, 16, 56)];
+        foreach (var target in targets)
+            Assert.False(game.World.Chunks.TryGetChunk(target.ToChunkPos(), out _));
+
+        game.BeginTick();
+        foreach (var target in targets)
+            game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        game.AdvanceTick();
+        ServerEngine.PublishPlayUpdate(game, player);
+        ServerEngine.PublishPlayUpdate(game, outside);
+
+        world.Apply(Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        Assert.Empty(Assert.IsType<WorldUpdatePacket>(outsideConnection.WaitForPacket(TimeSpan.Zero)).Changes);
+        foreach (var target in targets)
+        {
+            Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(target));
+            Assert.Contains(target.ToChunkPos(), player.InterestChunks);
+            Assert.DoesNotContain(target.ToChunkPos(), outside.InterestChunks);
+        }
+
+        game.BeginTick();
+        player.Entity.Teleport(new(8, 22, 256));
+        game.AdvanceTick();
+        ServerEngine.PublishPlayUpdate(game, player);
+
+        world.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        world.ApplyChunkUnload(Assert.IsType<ChunkUnloadPacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        foreach (var target in targets)
+            Assert.False(world.Chunks.TryGetChunk(target.ToChunkPos(), out _));
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
     public void PlayerUpdatesOnlyContainTheirInterestArea()
     {
         var game = new ServerGame();

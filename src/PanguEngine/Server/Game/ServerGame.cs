@@ -112,6 +112,20 @@ public sealed class ServerGame
         return new WorldUpdatePacket(Tick, players, changes);
     }
 
+    internal void RegisterIncrementalChunks(Player player, WorldUpdatePacket update)
+    {
+        var addedChunks = World.ChunksAddedByBlockChange;
+        if (addedChunks.Count == 0)
+            return;
+
+        foreach (var change in update.Changes)
+        {
+            var position = change.Position.ToChunkPos();
+            if (addedChunks.Contains(position))
+                player.InterestChunks.Add(position);
+        }
+    }
+
     internal void BeginTick() => World.BeginTick();
 
     internal void Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)

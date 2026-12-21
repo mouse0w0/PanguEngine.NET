@@ -15,6 +15,7 @@ using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Versioning;
 using PanguEngine.World.Blocks;
+using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Interaction;
 
@@ -207,7 +208,7 @@ public sealed class RemoteSessionTests
         var game = new ServerGame();
         try
         {
-            var connection = new RejectingInitialWorldConnection(rejectedType);
+            var connection = new RejectingWorldConnection(rejectedType);
             var players = game.PlayerManager;
             var names = new PlayerNames();
             names.Reserve("Alice");
@@ -217,7 +218,7 @@ public sealed class RemoteSessionTests
 
             Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
 
-            Assert.Equal(rejectedType, connection.LastSendAttempt);
+            Assert.Equal(rejectedType, connection.LastSendAttempt?.GetType());
             Assert.Equal(0, connection.ReceiveAttempts);
             Assert.Null(player);
             Assert.Empty(players.OnlinePlayers);
@@ -233,6 +234,29 @@ public sealed class RemoteSessionTests
         {
             game.Destroy();
         }
+    }
+
+    [Fact]
+    public void RejectedWorldUpdateDoesNotSubscribePlayerToIncrementalChunk()
+    {
+        var game = new ServerGame();
+        var connection = new RejectingWorldConnection(typeof(WorldUpdatePacket));
+        var names = new PlayerNames();
+        names.Reserve("Alice");
+        var session = new RemoteSession(connection, "Alice", names);
+        var player = game.PlayerManager.Add("Alice", game.SpawnPlayerEntity(), session);
+        game.InitializeInterest(player);
+        var target = new BlockPos(8, 16, 40);
+
+        game.BeginTick();
+        game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        game.AdvanceTick();
+        ServerEngine.PublishPlayUpdate(game, player);
+
+        var update = Assert.IsType<WorldUpdatePacket>(connection.LastSendAttempt);
+        Assert.Equal(target, Assert.Single(update.Changes).Position);
+        Assert.DoesNotContain(target.ToChunkPos(), player.InterestChunks);
+        game.Destroy();
     }
 
     [Fact]
@@ -819,11 +843,11 @@ public sealed class RemoteSessionTests
         }
     }
 
-    private sealed class RejectingInitialWorldConnection(Type rejectedType) : IServerConnection
+    private sealed class RejectingWorldConnection(Type rejectedType) : IServerConnection
     {
         private bool _sendRejected;
         internal int ReceiveAttempts { get; private set; }
-        internal Type? LastSendAttempt { get; private set; }
+        internal ClientboundPacket? LastSendAttempt { get; private set; }
 
         public bool IsClosed { get; set; }
         public int IncomingCount => 1;
@@ -837,9 +861,9 @@ public sealed class RemoteSessionTests
 
         public bool TrySend(ClientboundPacket packet)
         {
-            Assert.False(_sendRejected, "No packet should be sent after an initial world packet is rejected.");
-            LastSendAttempt = packet.GetType();
-            _sendRejected = LastSendAttempt == rejectedType;
+            Assert.False(_sendRejected, "No packet should be sent after a world packet is rejected.");
+            LastSendAttempt = packet;
+            _sendRejected = packet.GetType() == rejectedType;
             return !_sendRejected;
         }
 
