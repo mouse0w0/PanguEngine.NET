@@ -69,6 +69,14 @@ public sealed class GuillotineAtlasAllocator(uint width, uint height)
         }
     }
 
+    /// <summary>Releases all regions and restores the allocator to its initial state.</summary>
+    /// <remarks>All previously allocated regions become invalid and must not be passed to <see cref="Free"/>.</remarks>
+    public void Reset()
+    {
+        _freeRegions.Clear();
+        _freeRegions.Add(new AtlasRegion(0, 0, width, height));
+    }
+
     private void Split(AtlasRegion free, uint width, uint height)
     {
         var remainingWidth = free.Width - width;
