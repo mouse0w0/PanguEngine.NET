@@ -395,8 +395,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         if (shaders.Length == 0)
             throw new ArgumentException("Graphics pipeline must contain shaders.", nameof(description));
 
-        var hasVertexShader = false;
-        var hasFragmentShader = false;
+        var stages = ShaderStageFlags.None;
         foreach (var shader in shaders)
         {
             if (shader == null)
@@ -406,24 +405,18 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             var vulkanShader = RequireVulkanShader(shader);
             vulkanShader.ThrowIfDestroyed();
 
-            hasVertexShader |= vulkanShader.Stage == ShaderStage.Vertex;
-            hasFragmentShader |= vulkanShader.Stage == ShaderStage.Fragment;
+            if (vulkanShader.Stage == ShaderStage.Vertex)
+                stages |= ShaderStageFlags.Vertex;
+            if (vulkanShader.Stage == ShaderStage.Fragment)
+                stages |= ShaderStageFlags.Fragment;
         }
 
-        if (!hasVertexShader)
-            throw new ArgumentException("Graphics pipeline must contain a vertex shader.", nameof(description));
-        if (!hasFragmentShader)
-            throw new ArgumentException("Graphics pipeline must contain a fragment shader.",
-                nameof(description));
-
         var colorFormats = description.ColorAttachmentFormats;
+        ValidatePipelineStages(stages, colorFormats.Length, description.DepthStencilAttachmentFormat);
         if (description.ColorAttachmentBlends.Length != 0 &&
             description.ColorAttachmentBlends.Length != colorFormats.Length)
             throw new ArgumentException("Color blend states must match the color attachment count.",
                 nameof(description));
-        if (colorFormats.Length == 0 && description.DepthStencilAttachmentFormat == TextureFormat.Undefined)
-            throw new InvalidOperationException(
-                "At least one color or depth/stencil attachment format must be specified.");
         foreach (var colorFormat in colorFormats)
         {
             if (colorFormat == TextureFormat.Undefined)
@@ -451,6 +444,18 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             var vulkanLayout = RequireVulkanDescriptorSetLayout(layout);
             vulkanLayout.ThrowIfDestroyed();
         }
+    }
+
+    internal static void ValidatePipelineStages(ShaderStageFlags stages, int colorCount, TextureFormat depthFormat)
+    {
+        if ((stages & ShaderStageFlags.Vertex) == 0)
+            throw new ArgumentException("Graphics pipeline must contain a vertex shader.", nameof(stages));
+        if (colorCount == 0 && depthFormat == TextureFormat.Undefined)
+            throw new InvalidOperationException(
+                "At least one color or depth/stencil attachment format must be specified.");
+        if (colorCount != 0 && (stages & ShaderStageFlags.Fragment) == 0)
+            throw new ArgumentException("Graphics pipeline with color attachments must contain a fragment shader.",
+                nameof(stages));
     }
 
     private static void ValidateDepthStencilPipelineDescription(in GraphicsPipelineDescription description)

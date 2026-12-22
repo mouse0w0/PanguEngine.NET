@@ -21,13 +21,11 @@ internal sealed class OitRenderer
         TextureFormat colorFormat,
         TextureFormat depthStencilFormat,
         Shader vertexShader,
-        DescriptorSetLayout cameraLayout,
-        DescriptorSetLayout atlasLayout,
-        DescriptorSetLayout chunkLayout,
+        DescriptorSetLayout[] collectionLayouts,
         uint frameSlotCount)
     {
         _device = device;
-        _collectionShader = CreateShader("world_translucent.frag", ShaderStage.Fragment);
+        _collectionShader = WorldRenderer.CreateLitFragmentShader(device, "world_translucent.frag");
         _resolveVertexShader = CreateShader("oit_resolve.vert", ShaderStage.Vertex);
         _resolveFragmentShader = CreateShader("oit_resolve.frag", ShaderStage.Fragment);
         CollectionPipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
@@ -54,7 +52,7 @@ internal sealed class OitRenderer
                     DestinationAlphaFactor = ColorBlendFactor.OneMinusSourceAlpha
                 }
             ],
-            DescriptorSetLayouts = [cameraLayout, atlasLayout, chunkLayout],
+            DescriptorSetLayouts = collectionLayouts,
             Rasterizer = new RasterizerDescription
             {
                 CullMode = CullMode.Back,

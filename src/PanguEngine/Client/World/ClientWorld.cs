@@ -23,7 +23,7 @@ public sealed class ClientWorld : PanguEngine.World.World
 
     internal uint PlayerNetworkId => Player.NetworkId;
 
-    internal Vector3D<float> SkyLightColor { get; set; } = new(1, 1, 1);
+    internal Vector3D<float> SkyLightColor { get; set; } = new(0.33f, 0.33f, 0.33f);
     internal float SkyLightIntensity { get; set; } = 1;
 
     /// <summary>Raised after a block state is stored.</summary>

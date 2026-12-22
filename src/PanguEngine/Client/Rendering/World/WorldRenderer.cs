@@ -16,8 +16,8 @@ namespace PanguEngine.Client.Rendering.World;
 /// </summary>
 internal sealed class WorldRenderer
 {
-    private static readonly Vector3D<float> LightDirection =
-        Vector3D.Normalize(new Vector3D<float>(1, 2, 1));
+    private static readonly Vector3D<double> LightDirection =
+        Vector3D.Normalize(new Vector3D<double>(1, 2, 1));
 
     private static readonly Vector3D<float> LightColor = new(0.8f, 0.8f, 0.8f);
     private static readonly Vector3D<float> AmbientColor = new(0.01f, 0.01f, 0.01f);
@@ -106,9 +106,26 @@ internal sealed class WorldRenderer
             _worldDescriptorLayout, world, frameSlotCount);
     }
 
+    internal ShadowRenderer Shadows => _chunkRenderer.Shadows;
+
     internal OitRenderer Transparency => _chunkRenderer.Transparency;
 
+    internal static Shader CreateLitFragmentShader(GraphicsDevice device, string name)
+    {
+        var lighting = Engine.ResourceManager.ReadAllText("pangu/shaders/world_lighting.glsl");
+        var material = Engine.ResourceManager.ReadAllText($"pangu/shaders/{name}");
+        var bytecode = ShaderCompiler.CompileGlsl(ShaderStage.Fragment, lighting + "\n" + material, name: name);
+        return device.CreateShader(new ShaderDescription(ShaderStage.Fragment, bytecode, name));
+    }
+
     internal bool TryGetLight(BlockPos position, out ushort light) => _chunkRenderer.TryGetLight(position, out light);
+
+    internal void DrawShadow(RenderGraphContext context, int cascade)
+    {
+        context.CommandList.SetViewport(0, 0, context.Width, context.Height);
+        context.CommandList.SetScissor(0, 0, context.Width, context.Height);
+        _chunkRenderer.DrawShadow(context.CommandList, context.Frame.FrameSlot, cascade);
+    }
 
     internal void DrawTranslucent(CommandList commandList, uint frameSlot)
     {
@@ -136,7 +153,7 @@ internal sealed class WorldRenderer
         worldRenderState = camera.CreateWorldRenderState();
         var worldUniform = new WorldUniform(
             worldRenderState.ViewProjection,
-            LightDirection,
+            (Vector3D<float>)LightDirection,
             LightColor,
             AmbientColor,
             _world.SkyLightColor,
@@ -146,7 +163,7 @@ internal sealed class WorldRenderer
             checked(frame.FrameSlot * _worldUniformStride));
         if (uploadFailure is null)
         {
-            _chunkRenderer.PrepareDraw(frame.FrameSlot, worldRenderState);
+            _chunkRenderer.PrepareDraw(frame.FrameSlot, camera, worldRenderState, LightDirection);
             _selectionRenderer.Prepare(frame.FrameSlot, selection);
             _playerRenderer.Prepare(frame.FrameSlot, worldRenderState, _worldAlpha);
         }

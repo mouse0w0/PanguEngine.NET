@@ -64,9 +64,11 @@ internal sealed class ClientRenderer
             Format = DepthStencilFormat,
             Usage = TextureUsage.DepthStencilAttachment
         });
+        var shadowMaps = worldRenderer is null ? [] : AddShadowPasses(graph, worldRenderer);
         graph.AddPass(new RenderGraphPassDescription
         {
             Name = "World",
+            SampledTextures = shadowMaps,
             ColorAttachments =
             [
                 new RenderGraphColorAttachment(windowOutput)
@@ -75,9 +77,11 @@ internal sealed class ClientRenderer
                 }
             ],
             DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
-        }, DrawWorld);
+        }, DrawWorld, worldRenderer is null
+            ? null
+            : context => worldRenderer.Shadows.PrepareSampling(context, shadowMaps));
         if (worldRenderer is not null)
-            AddTransparencyPasses(graph, windowOutput, depthStencil, worldRenderer.Transparency);
+            AddTransparencyPasses(graph, windowOutput, depthStencil, shadowMaps, worldRenderer.Transparency);
         graph.AddPass(new RenderGraphPassDescription
         {
             Name = "UI",
@@ -97,10 +101,38 @@ internal sealed class ClientRenderer
         return (graph, windowOutput);
     }
 
+    private RenderGraphTexture[] AddShadowPasses(RenderGraph graph, WorldRenderer worldRenderer)
+    {
+        var maps = new RenderGraphTexture[ShadowCascade.Count];
+        for (var index = 0; index < maps.Length; index++)
+        {
+            var cascade = index;
+            var resolution = ShadowCascade.Resolution(cascade);
+            maps[cascade] = graph.CreateTexture(new RenderGraphTextureDescription
+            {
+                Format = TextureFormat.Depth32Float,
+                Usage = TextureUsage.DepthStencilAttachment | TextureUsage.Sampled,
+                Size = new RenderGraphTextureSize(resolution, resolution)
+            });
+            graph.AddPass(new RenderGraphPassDescription
+            {
+                Name = $"ShadowCascade{cascade}",
+                DepthStencilAttachment = new RenderGraphDepthStencilAttachment(maps[cascade])
+            }, context =>
+            {
+                if (_drawWorld)
+                    worldRenderer.DrawShadow(context, cascade);
+            });
+        }
+
+        return maps;
+    }
+
     private void AddTransparencyPasses(
         RenderGraph graph,
         RenderGraphTexture windowOutput,
         RenderGraphTexture depthStencil,
+        RenderGraphTexture[] shadowMaps,
         OitRenderer transparency)
     {
         var accumulation = graph.CreateTexture(new RenderGraphTextureDescription
@@ -116,6 +148,7 @@ internal sealed class ClientRenderer
         graph.AddPass(new RenderGraphPassDescription
         {
             Name = "TranslucentAccumulate",
+            SampledTextures = shadowMaps,
             ColorAttachments =
             [
                 new RenderGraphColorAttachment(accumulation) { ClearColor = Color.FromLinear(0, 0, 0, 0) },

@@ -5,6 +5,17 @@ namespace PanguEngine.Tests.Graphics.Vulkan;
 
 public sealed class VulkanAttachmentValidationTests
 {
+    [Fact]
+    public void VertexOnlyPipelineRequiresDepthWithoutColorOutputs()
+    {
+        VulkanGraphicsDevice.ValidatePipelineStages(ShaderStageFlags.Vertex, 0, TextureFormat.Depth32Float);
+
+        Assert.Throws<ArgumentException>(() => VulkanGraphicsDevice.ValidatePipelineStages(
+            ShaderStageFlags.Vertex, 1, TextureFormat.Depth32Float));
+        Assert.Throws<InvalidOperationException>(() => VulkanGraphicsDevice.ValidatePipelineStages(
+            ShaderStageFlags.Vertex, 0, TextureFormat.Undefined));
+    }
+
     [Theory]
     [InlineData(TextureUsage.ColorAttachment)]
     [InlineData(TextureUsage.DepthStencilAttachment)]

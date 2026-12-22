@@ -23,11 +23,13 @@ layout(set = 2, binding = 0, std430) readonly buffer ChunkData
 layout(location = 0) out vec2 fragTexCoord;
 layout(location = 1) out vec3 fragNormal;
 layout(location = 2) out vec4 fragLight;
+layout(location = 3) out vec4 fragPositionDepth;
 
 void main()
 {
     vec3 translatedVertexPosition = inPosition + chunks.translatedWorldPositions[gl_InstanceIndex].xyz;
     gl_Position = world.viewProjection * vec4(translatedVertexPosition, 1.0);
+    fragPositionDepth = vec4(translatedVertexPosition, gl_Position.w);
     fragTexCoord = inTexCoord;
     fragNormal = inNormal;
     fragLight = vec4(

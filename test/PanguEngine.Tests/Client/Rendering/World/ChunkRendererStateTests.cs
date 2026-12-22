@@ -1,4 +1,5 @@
 using System.Buffers;
+using PanguEngine.Client.Game;
 using PanguEngine.Client.Rendering.World;
 using PanguEngine.Graphics;
 using PanguEngine.World.Chunking;
@@ -228,6 +229,37 @@ public sealed class ChunkRendererStateTests : IDisposable
     }
 
     [Fact]
+    public void ShadowListsSelectOffscreenOpaqueRangesAndClearOnTheNextFrame()
+    {
+        var camera = new Camera(default, -90, 0);
+        var sun = Vector3D.Normalize(new Vector3D<double>(1, 2, 1));
+        var cascades = new ShadowCascade[ShadowCascade.Count];
+        ShadowCascade.Calculate(camera, sun, 100, cascades);
+        var viewProjection = camera.CreateWorldRenderState().ViewProjection;
+        var arena = new ChunkMeshArena(new TestGraphicsDevice(16), 32, 64);
+        var glass = new ChunkMeshRecord(arena.Allocate(CreateMesh(4, 6, 0)), 1);
+        var mixed = new ChunkMeshRecord(arena.Allocate(CreateMesh(8, 12, 6)), 2);
+        var distant = new ChunkMeshRecord(arena.Allocate(CreateMesh(4, 6)), 3);
+        var candidates = new ChunkDrawCandidates();
+        candidates.Begin(viewProjection, cascades);
+        candidates.Add(new Box3D<float>(32, 64, 16, 48, 80, 32), mixed);
+        candidates.Add(new Box3D<float>(-80, 64, 16, -64, 80, 32), distant);
+
+        Assert.Empty(candidates.Opaque);
+        Assert.Empty(candidates.Translucent);
+        var caster = Assert.Single(candidates.Shadows[0]);
+        Assert.Equal(mixed.InstanceSlot, caster.InstanceSlot);
+        Assert.Equal(mixed.Allocation.FirstIndex, caster.FirstIndex);
+        Assert.Equal(6u, caster.IndexCount);
+
+        candidates.Begin(viewProjection, cascades);
+        candidates.Add(new Box3D<float>(0, 0, -16, 16, 16, 0), glass);
+        Assert.Equal(glass.InstanceSlot, Assert.Single(candidates.Translucent).InstanceSlot);
+        Assert.All(candidates.Shadows, list => Assert.Empty(list));
+        arena.Destroy();
+    }
+
+    [Fact]
     public void EmptyMeshTransitionReleasesAllocationAndSlot()
     {
         var device = new TestGraphicsDevice(16);
@@ -259,11 +291,11 @@ public sealed class ChunkRendererStateTests : IDisposable
             mesh.Dispose();
     }
 
-    private ChunkMesh CreateMesh(int vertexCount, int indexCount)
+    private ChunkMesh CreateMesh(int vertexCount, int indexCount, int? opaqueIndexCount = null)
     {
         var mesh = new ChunkMesh(
             vertexCount == 0 ? [] : ArrayPool<WorldVertex>.Shared.Rent(vertexCount), vertexCount,
-            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount, indexCount);
+            indexCount == 0 ? [] : ArrayPool<uint>.Shared.Rent(indexCount), indexCount, opaqueIndexCount ?? indexCount);
         _meshes.Add(mesh);
         return mesh;
     }
