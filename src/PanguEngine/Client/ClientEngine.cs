@@ -303,6 +303,7 @@ public sealed class ClientEngine
         Input.RegisterHandler(BuiltinInputActions.OpenChat, args => HandleOpenChat(args, string.Empty));
         Input.RegisterHandler(BuiltinInputActions.OpenCommand, args => HandleOpenChat(args, "/"));
         Input.RegisterHandler(BuiltinInputActions.TogglePause, HandleTogglePause);
+        Input.RegisterHandler(BuiltinInputActions.ToggleHud, HandleToggleHud);
         Input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, HandleToggleDebugInfo);
         Ui.CurrentMenuChanged += OnCurrentMenuChanged;
         Engine.ModManager.RunClientSetup();
@@ -491,6 +492,15 @@ public sealed class ClientEngine
         }
 
         return InputHandling.Pass;
+    }
+
+    private InputHandling HandleToggleHud(InputActionEvent args)
+    {
+        if (args.Phase != InputActionPhase.Started || Game is not { IsPlaying: true } || Ui.CurrentMenu is not null)
+            return InputHandling.Pass;
+
+        Ui.Hud.IsVisible = !Ui.Hud.IsVisible;
+        return InputHandling.Handled;
     }
 
     private InputHandling HandleToggleDebugInfo(InputActionEvent args)

@@ -384,6 +384,44 @@ public sealed class HudRegistrationTests
     }
 
     [Fact]
+    public void HiddenHudKeepsUpdatingAndReappearsInTheNextGame()
+    {
+        var updates = new List<string>();
+        var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
+        definitions.Register(ResourceKey.Create("test", "hud"), new HudDefinition(() => new RecordingHud(new Crosshair())
+        {
+            FixedAction = () => updates.Add("fixed"),
+            FrameAction = _ => updates.Add("frame")
+        }));
+        definitions.Freeze();
+        var manager = new UIManager { IsGameActive = true };
+        try
+        {
+            manager.InitializeHud(definitions);
+            var game = ClientGameTests.CreateGame();
+            manager.Hud.GameStarted(game);
+            manager.Hud.IsVisible = false;
+            manager.Update();
+            manager.UpdateFrame(new Size(200, 100), 0);
+            var commands = new DrawCommandList();
+            manager.AppendDrawCommands(commands);
+            Assert.Equal(["fixed", "frame"], updates);
+            Assert.Empty(commands.OfType<FillRectangleCommand>());
+
+            manager.Hud.GameClosing(game);
+            manager.Hud.GameStarted(ClientGameTests.CreateGame());
+            commands.Clear();
+            manager.UpdateFrame(new Size(200, 100), 0);
+            manager.AppendDrawCommands(commands);
+            Assert.NotEmpty(commands.OfType<FillRectangleCommand>());
+        }
+        finally
+        {
+            manager.Destroy();
+        }
+    }
+
+    [Fact]
     public void ComponentsUpdateInRegistrationOrder()
     {
         var events = new List<string>();

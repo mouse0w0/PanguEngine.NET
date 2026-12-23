@@ -54,6 +54,12 @@ public sealed class HudManager
 
     internal HudWindow Window { get; }
 
+    internal bool IsVisible
+    {
+        get => _root.Visibility == Visibility.Visible;
+        set => _root.Visibility = value ? Visibility.Visible : Visibility.Hidden;
+    }
+
     internal void Initialize(IRegistry<HudDefinition> definitions)
     {
         foreach (var entry in definitions.Entries)
@@ -62,6 +68,7 @@ public sealed class HudManager
 
     internal void GameStarted(ClientGame game)
     {
+        IsVisible = true;
         foreach (var hud in _hudsInOrder)
             hud.GameStarted(game);
     }

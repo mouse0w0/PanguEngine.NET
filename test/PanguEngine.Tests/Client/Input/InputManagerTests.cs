@@ -1251,9 +1251,9 @@ public sealed class InputManagerTests
     }
 
     private static ClientGame CreatePlayingGame(InputManager input, UIManager ui, IClientConnection connection,
-        IDisposable activation, double yaw = 0, double pitch = 0)
+        IDisposable activation, double yaw = 0, double pitch = 0, ClientEngine? engine = null)
     {
-        var engine = ClientGameTests.CreateEngine();
+        engine ??= ClientGameTests.CreateEngine();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         var game = new ClientGame(engine);
@@ -1576,48 +1576,64 @@ public sealed class InputManagerTests
     }
 
     [Fact]
-    public void DebugInfoToggleIgnoresRepeatAndIsBlockedByOpenScene()
+    public void HudAndDebugInfoToggleIndependentlyAndIgnoreRepeatAndMenus()
     {
-        var action = BuiltinInputActions.ToggleDebugInfo;
-        var (input, window, ui) = CreateManager(("pangu:toggle_debug_info", action));
+        var (input, window, ui) = CreateManager(
+            ("pangu:toggle_hud", BuiltinInputActions.ToggleHud),
+            ("pangu:toggle_debug_info", BuiltinInputActions.ToggleDebugInfo));
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
-        var key = ResourceKey.Create("pangu", "debug_info");
-        definitions.Register(key, BuiltinHuds.DebugInfo);
+        var debugKey = ResourceKey.Create("pangu", "debug_info");
+        definitions.Register(debugKey, BuiltinHuds.DebugInfo);
         definitions.Freeze();
         ui.InitializeHud(definitions);
-        var debugInfo = Assert.IsType<DebugInfoHud>(ui.Hud.Get(key));
+        var debugInfo = ui.Hud.Get(debugKey);
         using var activation = input.ActivateContext(BuiltinInputContexts.Game);
-        input.RegisterHandler(action, args =>
-        {
-            if (args.Phase != InputActionPhase.Started)
-                return InputHandling.Pass;
-
-            debugInfo.Toggle();
-            return InputHandling.Handled;
-        });
+        var engine = ClientGameTests.CreateEngine();
+        var game = CreatePlayingGame(input, ui, new InMemoryConnection(), activation, engine: engine);
+        engine.PublishGame(game, null);
+        input.RegisterHandler(BuiltinInputActions.ToggleHud, Handler("HandleToggleHud"));
+        input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, Handler("HandleToggleDebugInfo"));
         input.Start();
-
-        Assert.Equal(Visibility.Collapsed, debugInfo.Root.Visibility);
-        window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None));
-        Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
-        window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None)
+        try
         {
-            IsRepeat = true
-        });
-        window.RaiseKeyUp(new KeyEventArgs(Key.F3, KeyAction.Release, KeyModifiers.None));
-        Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
+            window.RaiseKeyDown(new KeyEventArgs(Key.F1, KeyAction.Press, KeyModifiers.None));
+            Assert.False(ui.Hud.IsVisible);
+            PressAndRelease(Key.F1, isRepeat: true);
+            Assert.False(ui.Hud.IsVisible);
 
-        ui.Open(new GameMenu(new Panel()));
-        window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None));
-        window.RaiseKeyUp(new KeyEventArgs(Key.F3, KeyAction.Release, KeyModifiers.None));
-        Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
+            window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None));
+            Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
+            PressAndRelease(Key.F3, isRepeat: true);
+            Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
+            Assert.False(debugInfo.Root.IsEffectivelyVisible);
 
-        ui.Close();
-        window.RaiseKeyDown(new KeyEventArgs(Key.F3, KeyAction.Press, KeyModifiers.None));
-        window.RaiseKeyUp(new KeyEventArgs(Key.F3, KeyAction.Release, KeyModifiers.None));
-        Assert.Equal(Visibility.Collapsed, debugInfo.Root.Visibility);
-        input.Destroy();
-        ui.Destroy();
+            ui.Open(new GameMenu(new Panel()));
+            PressAndRelease(Key.F1);
+            PressAndRelease(Key.F3);
+            Assert.False(ui.Hud.IsVisible);
+            Assert.Equal(Visibility.Visible, debugInfo.Root.Visibility);
+
+            ui.Close();
+            PressAndRelease(Key.F1);
+            Assert.True(debugInfo.Root.IsEffectivelyVisible);
+            PressAndRelease(Key.F3);
+            Assert.Equal(Visibility.Collapsed, debugInfo.Root.Visibility);
+        }
+        finally
+        {
+            input.Destroy();
+            ui.Destroy();
+        }
+
+        Func<InputActionEvent, InputHandling> Handler(string name) =>
+            typeof(ClientEngine).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+                .CreateDelegate<Func<InputActionEvent, InputHandling>>(engine);
+
+        void PressAndRelease(Key key, bool isRepeat = false)
+        {
+            window.RaiseKeyDown(new KeyEventArgs(key, KeyAction.Press, KeyModifiers.None) { IsRepeat = isRepeat });
+            window.RaiseKeyUp(new KeyEventArgs(key, KeyAction.Release, KeyModifiers.None));
+        }
     }
 
     private static (InputManager Input, TestWindow Window, UIManager Ui) CreateManager(

@@ -250,8 +250,8 @@ internal sealed class ClientRenderer
                 _drawWorld = false;
                 if (game is not null)
                 {
-                    uploadFailure = _worldRenderer!.PrepareDraw(
-                        frame, game.Camera, game.SelectedBlock, out _worldRenderState);
+                    var selection = _uiManager.Hud.IsVisible ? game.SelectedBlock : null;
+                    uploadFailure = _worldRenderer!.PrepareDraw(frame, game.Camera, selection, out _worldRenderState);
                     _drawWorld = uploadFailure is null;
                 }
 

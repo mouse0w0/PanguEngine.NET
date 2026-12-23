@@ -64,6 +64,10 @@ public static class BuiltinInputActions
         InputBinding.Button("ui", BuiltinInputContexts.Ui, Key.Escape)
     ]);
 
+    /// <summary>The action that toggles the HUD and block selection outline.</summary>
+    public static InputAction ToggleHud { get; } = new(InputValueType.Button,
+        [InputBinding.Button("default", BuiltinInputContexts.Game, Key.F1)]);
+
     /// <summary>The debug information toggle action.</summary>
     public static InputAction ToggleDebugInfo { get; } = new(InputValueType.Button,
         [InputBinding.Button("default", BuiltinInputContexts.Game, Key.F3)]);
@@ -79,6 +83,7 @@ public static class BuiltinInputActions
         registry.Register(ResourceKey.Create("pangu", "open_chat"), OpenChat);
         registry.Register(ResourceKey.Create("pangu", "open_command"), OpenCommand);
         registry.Register(ResourceKey.Create("pangu", "toggle_pause"), TogglePause);
+        registry.Register(ResourceKey.Create("pangu", "toggle_hud"), ToggleHud);
         registry.Register(ResourceKey.Create("pangu", "toggle_debug_info"), ToggleDebugInfo);
     }
 }
