@@ -4,7 +4,7 @@ using Xunit.Sdk;
 namespace PanguEngine.Tests.UI;
 
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
-public sealed class UIThreadTestAttribute(bool initialize = true) : BeforeAfterTestAttribute
+public sealed class UIThreadTestAttribute(bool initialize = true, bool loadFont = false) : BeforeAfterTestAttribute
 {
 #if DEBUG
     public const string? DebugOnly = null;
@@ -12,14 +12,14 @@ public sealed class UIThreadTestAttribute(bool initialize = true) : BeforeAfterT
     public const string DebugOnly = "UI thread diagnostics are enabled only in Debug builds.";
 #endif
 
-    private TextTestContext? _context;
+    private UIToolkitTestContext? _context;
 
     public bool Initialize { get; } = initialize;
 
     public override void Before(MethodInfo methodUnderTest)
     {
         if (Initialize && methodUnderTest.GetCustomAttribute<UIThreadTestAttribute>()?.Initialize != false)
-            _context = new TextTestContext();
+            _context = loadFont ? new TextTestContext() : new UIToolkitTestContext();
     }
 
     public override void After(MethodInfo methodUnderTest)

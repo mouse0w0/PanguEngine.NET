@@ -23,20 +23,21 @@ public sealed class HudRegistrationTests
     {
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
 
         try
         {
-            manager.InitializeHud(definitions);
+            manager.Initialize(definitions);
 
             Assert.Empty(HudRoot(manager).Children);
-            Assert.Throws<KeyNotFoundException>(() => manager.Hud.Get(ResourceKey.Create("pangu", "missing")));
-            Assert.False(manager.Hud.TryGet(ResourceKey.Create("pangu", "missing"), out var hud));
+            var missing = ResourceKey.Create("pangu", "missing");
+            Assert.Throws<KeyNotFoundException>(() => manager.Get(missing));
+            Assert.False(manager.TryGet(missing, out var hud));
             Assert.Null(hud);
         }
         finally
         {
-            manager.Destroy();
+            manager.Close();
         }
     }
 
@@ -87,13 +88,13 @@ public sealed class HudRegistrationTests
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
         definitions.Register(key, new HudDefinition(static () => new RecordingHud()));
         definitions.Freeze();
-        var manager = new UIManager();
-        manager.InitializeHud(definitions);
+        var manager = new HudManager(new Surface());
+        manager.Initialize(definitions);
 
-        manager.Destroy();
+        manager.Close();
 
-        Assert.Throws<InvalidOperationException>(() => manager.Hud.Get(key));
-        Assert.Throws<InvalidOperationException>(() => manager.Hud.TryGet(key, out _));
+        Assert.Throws<InvalidOperationException>(() => manager.Get(key));
+        Assert.Throws<InvalidOperationException>(() => manager.TryGet(key, out _));
     }
 
     [Fact]
@@ -108,7 +109,7 @@ public sealed class HudRegistrationTests
         try
         {
             Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
-            Assert.Empty(HudRoot(manager).Children);
+            Assert.Empty(HudRoot(manager.Hud).Children);
 
             definitions.Freeze();
             manager.InitializeHud(definitions);
@@ -133,30 +134,30 @@ public sealed class HudRegistrationTests
             return new RecordingHud();
         }));
         definitions.Freeze();
-        var first = new UIManager();
-        first.InitializeHud(definitions);
-        var firstHud = first.Hud.Get(key);
-        Assert.True(first.Hud.TryGet(key, out var found));
+        var first = new HudManager(new Surface());
+        first.Initialize(definitions);
+        var firstHud = first.Get(key);
+        Assert.True(first.TryGet(key, out var found));
         Assert.Same(firstHud, found);
         Assert.Same(firstHud.Root, Assert.Single(HudRoot(first).Children));
-        Assert.Same(first.Hud.Window, firstHud.Root.Window);
-        first.Destroy();
+        Assert.Same(first.Window, firstHud.Root.Window);
+        first.Close();
 
-        var second = new UIManager();
+        var second = new HudManager(new Surface());
         try
         {
-            second.InitializeHud(definitions);
+            second.Initialize(definitions);
 
             Assert.Equal(2, calls);
-            var secondHud = second.Hud.Get(key);
+            var secondHud = second.Get(key);
             Assert.NotSame(firstHud, secondHud);
             Assert.NotSame(firstHud.Root, secondHud.Root);
             Assert.Same(secondHud.Root, Assert.Single(HudRoot(second).Children));
-            Assert.Same(second.Hud.Window, secondHud.Root.Window);
+            Assert.Same(second.Window, secondHud.Root.Window);
         }
         finally
         {
-            second.Destroy();
+            second.Close();
         }
     }
 
@@ -166,12 +167,13 @@ public sealed class HudRegistrationTests
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
         definitions.Register(ResourceKey.Create("test", "null"), new HudDefinition(() => null!));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
 
-        var error = Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
+        var error = Assert.Throws<InvalidOperationException>(() => manager.Initialize(definitions));
 
         Assert.Contains("test:null", error.Message);
         Assert.Empty(HudRoot(manager).Children);
+        manager.Close();
     }
 
     [Fact]
@@ -182,12 +184,13 @@ public sealed class HudRegistrationTests
         definitions.Register(ResourceKey.Create("test", "first"), new HudDefinition(() => shared));
         definitions.Register(ResourceKey.Create("test", "second"), new HudDefinition(() => shared));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
 
-        Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
+        Assert.Throws<InvalidOperationException>(() => manager.Initialize(definitions));
 
         Assert.Equal(0, shared.DestroyCalls);
         Assert.Same(shared.Root, Assert.Single(HudRoot(manager).Children));
+        manager.Close();
     }
 
     [Fact]
@@ -201,13 +204,14 @@ public sealed class HudRegistrationTests
             ResourceKey.Create("test", "mounted"),
             new HudDefinition(() => new RecordingHud(root: mounted)));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
 
-        Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
+        Assert.Throws<InvalidOperationException>(() => manager.Initialize(definitions));
 
         Assert.Same(parent, mounted.Parent);
         Assert.Same(mounted, Assert.Single(parent.Children));
         Assert.Empty(HudRoot(manager).Children);
+        manager.Close();
     }
 
     [Fact]
@@ -228,9 +232,9 @@ public sealed class HudRegistrationTests
             return new RecordingHud();
         }));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.InitializeHud(definitions));
+        var actual = Assert.Throws<InvalidOperationException>(() => manager.Initialize(definitions));
 
         Assert.Same(expected, actual);
         Assert.False(laterFactoryCalled);
@@ -238,6 +242,7 @@ public sealed class HudRegistrationTests
         Assert.Equal(0, first.DestroyCalls);
         Assert.Equal(0, second.DestroyCalls);
         Assert.Equal([first.Root, second.Root], HudRoot(manager).Children);
+        manager.Close();
     }
 
     [Fact]
@@ -320,29 +325,29 @@ public sealed class HudRegistrationTests
         definitions.Register(ResourceKey.Create("test", "third"),
             new HudDefinition(() => new RecordingHud(events: events, name: "third")));
         definitions.Freeze();
-        var manager = new UIManager();
+        var manager = new HudManager(new Surface());
         var game = ClientGameTests.CreateGame();
         try
         {
-            manager.InitializeHud(definitions);
+            manager.Initialize(definitions);
             game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
             if (closing)
             {
-                manager.Hud.GameStarted(game);
+                manager.GameStarted(game);
                 events.Clear();
-                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.Hud.GameClosing(game)));
+                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.GameClosing(game)));
                 Assert.Equal(["third:closing:1", "second:closing:1"], events);
             }
             else
             {
-                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.Hud.GameStarted(game)));
+                Assert.Same(expected, Assert.Throws<InvalidOperationException>(() => manager.GameStarted(game)));
                 Assert.Equal(["first:start:1", "second:start:1"], events);
             }
         }
         finally
         {
             ClientGameTests.GetWorld(game)?.Destroy();
-            manager.Destroy();
+            manager.Close();
         }
     }
 
@@ -431,14 +436,14 @@ public sealed class HudRegistrationTests
         definitions.Register(ResourceKey.Create("test", "second"),
             new HudDefinition(() => new RecordingHud(events: events, name: "second")));
         definitions.Freeze();
-        var manager = new UIManager { IsGameActive = true };
+        var manager = new HudManager(new Surface());
 
         try
         {
-            manager.InitializeHud(definitions);
+            manager.Initialize(definitions);
 
             manager.Update();
-            manager.UpdateFrame(new Size(200, 100), 0.5);
+            manager.UpdateFrame(0.5);
 
             Assert.Equal(
                 ["first:fixed", "second:fixed", "first:frame:0.5", "second:frame:0.5"],
@@ -446,7 +451,7 @@ public sealed class HudRegistrationTests
         }
         finally
         {
-            manager.Destroy();
+            manager.Close();
         }
     }
 
@@ -456,19 +461,18 @@ public sealed class HudRegistrationTests
         var events = new List<string>();
         var key = ResourceKey.Create("test", "hud");
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
-        RecordingHud? hud = null;
-        definitions.Register(key, new HudDefinition(() => hud = new RecordingHud(events: events, name: "hud")));
+        var component = new RecordingHud(events: events);
+        definitions.Register(key, new HudDefinition(() => component));
         definitions.Freeze();
-        var manager = new UIManager { IsGameActive = true };
+        var manager = new HudManager(new Surface());
 
         try
         {
-            manager.InitializeHud(definitions);
-            var component = Assert.IsType<RecordingHud>(hud);
+            manager.Initialize(definitions);
             component.Root.Visibility = Visibility.Hidden;
 
             manager.Update();
-            manager.UpdateFrame(new Size(200, 100), 0);
+            manager.UpdateFrame(0);
 
             Assert.Contains("hud:fixed", events);
             Assert.Contains("hud:frame:0", events);
@@ -479,15 +483,15 @@ public sealed class HudRegistrationTests
             events.Clear();
 
             manager.Update();
-            manager.UpdateFrame(new Size(200, 100), 0);
+            manager.UpdateFrame(0);
 
             Assert.Contains("hud:fixed", events);
             Assert.Contains("hud:frame:0", events);
-            Assert.Same(component, manager.Hud.Get(key));
+            Assert.Same(component, manager.Get(key));
         }
         finally
         {
-            manager.Destroy();
+            manager.Close();
         }
     }
 
@@ -536,7 +540,7 @@ public sealed class HudRegistrationTests
         Assert.Same(expected, actual);
         Assert.Equal(["third:destroy", "second:destroy"], events);
         Assert.False(manager.Hud.Window.IsOpen);
-        Assert.Equal(3, HudRoot(manager).Children.Count);
+        Assert.Equal(3, HudRoot(manager.Hud).Children.Count);
         Assert.Null(Record.Exception(() => UIToolkit.Post(static () => { })));
 
         var replacement = new UIManager();
@@ -643,8 +647,8 @@ public sealed class HudRegistrationTests
         }
     }
 
-    private static Panel HudRoot(UIManager manager) =>
-        Assert.IsType<Panel>(manager.Hud.Window.Content);
+    private static Panel HudRoot(HudManager manager) =>
+        Assert.IsType<Panel>(manager.Window.Content);
 
     private sealed class RecordingHud(UIElement? root = null, List<string>? events = null, string name = "hud")
         : Hud(root ?? new Panel())

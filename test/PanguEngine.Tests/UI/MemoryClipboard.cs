@@ -3,7 +3,7 @@ using PanguEngine.Desktop;
 
 namespace PanguEngine.Tests.UI;
 
-internal sealed class MemoryClipboard : Clipboard
+internal class MemoryClipboard : Clipboard
 {
     private string _text = string.Empty;
 

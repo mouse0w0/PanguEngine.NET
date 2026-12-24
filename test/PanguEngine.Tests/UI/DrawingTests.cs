@@ -1,5 +1,4 @@
 using System.Numerics;
-using PanguEngine.Client.UI;
 using PanguEngine.Graphics;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -1276,46 +1275,21 @@ public sealed class DrawingTests
 
     [Fact]
     [UIThreadTest]
-    public void DrawingRejectsManagerLifecycleOperationsBeforeManagerStateChanges()
-    {
-        var manager = new UIManager();
-        var root = new DrawingNode();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        Arrange(root, new Rect(0, 0, 10, 10));
-        var errors = new List<Exception?>();
-        root.DrawAction = _ =>
-        {
-            errors.Add(Record.Exception(() => manager.Open(new GameMenu())));
-            errors.Add(Record.Exception(manager.Close));
-            errors.Add(Record.Exception(manager.Destroy));
-        };
-
-        _ = scene.CreateDrawCommandList();
-
-        Assert.All(errors, error => Assert.IsType<InvalidOperationException>(error));
-        Assert.Same(scene, manager.CurrentMenu);
-        manager.Close();
-    }
-
-    [Fact]
-    [UIThreadTest]
     public void ClosedDrawingSceneCannotOpenUntilGenerationReturns()
     {
-        var manager = new UIManager();
         var node = new DrawingNode();
-        var scene = new GameMenu(node);
+        var scene = new Window(node);
         Arrange(node, new Rect(0, 0, 10, 10));
         Exception? openError = null;
         node.DrawAction = _ =>
-            openError = Record.Exception(() => manager.Open(scene));
+            openError = Record.Exception(scene.Show);
 
         _ = scene.CreateDrawCommandList();
 
         Assert.IsType<InvalidOperationException>(openError);
-        Assert.Null(manager.CurrentMenu);
-        manager.Open(scene);
-        manager.Close();
+        Assert.False(scene.IsOpen);
+        scene.Show();
+        scene.Close();
     }
 
     [Fact]

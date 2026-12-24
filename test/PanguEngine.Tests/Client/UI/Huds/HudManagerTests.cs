@@ -48,7 +48,7 @@ public sealed class HudManagerTests
     public void HudNodesDoNotReceiveManagerInputRouting()
     {
         var manager = new UIManager();
-        var leaf = new FocusableTestNode { Width = 200, Height = 100 };
+        var leaf = new Panel { Focusable = true, Width = 200, Height = 100 };
 
         try
         {
@@ -108,7 +108,7 @@ public sealed class HudManagerTests
         try
         {
             manager.Surface.Scale = 2;
-            InitializeHud(manager, new DrawingNode
+            InitializeHud(manager, new WindowLayoutProbe
             {
                 DrawAction = context =>
                 {
@@ -117,7 +117,7 @@ public sealed class HudManagerTests
                     context.FillRectangle(new Rect(1, 2, 4, 6), Color.Red);
                 }
             });
-            var scene = new GameMenu(new DrawingNode
+            var scene = new GameMenu(new WindowLayoutProbe
             {
                 DrawAction = context =>
                     context.FillRectangle(new Rect(1, 2, 4, 6), Color.Lime)
@@ -180,13 +180,13 @@ public sealed class HudManagerTests
         var manager = new UIManager();
         try
         {
-            InitializeHud(manager, new DrawingNode
+            InitializeHud(manager, new WindowLayoutProbe
             {
                 DrawAction = context =>
                     context.FillRectangle(new Rect(0, 0, 10, 10), Color.White)
             });
             var expected = new InvalidOperationException("scene drawing failed");
-            manager.Open(new GameMenu(new DrawingNode
+            manager.Open(new GameMenu(new WindowLayoutProbe
             {
                 DrawAction = _ => throw expected
             }));
@@ -220,13 +220,13 @@ public sealed class HudManagerTests
             var commands = new DrawCommandList();
             var errors = new List<Exception?>();
             var postedActionExecuted = false;
-            var node = new DrawingNode
+            var node = new WindowLayoutProbe
             {
                 DrawAction = context =>
                 {
                     errors.Add(Record.Exception(manager.Close));
                     errors.Add(Record.Exception(manager.Destroy));
-                    errors.Add(Record.Exception(() => manager.Open(new GameMenu(new Panel()))));
+                    errors.Add(Record.Exception(() => manager.Open(new GameMenu())));
                     errors.Add(Record.Exception(() => manager.AppendDrawCommands(commands)));
                     errors.Add(Record.Exception(() => manager.UpdateFrame(new Size(200, 100), 0)));
                     context.FillRectangle(new Rect(0, 0, 10, 10), Color.Red);
@@ -317,20 +317,5 @@ public sealed class HudManagerTests
 
     private sealed class TestHud(UIElement root) : Hud(root)
     {
-    }
-
-    private sealed class DrawingNode : UIElement
-    {
-        public Action<DrawingContext>? DrawAction { get; init; }
-
-        protected override void DrawCore(DrawingContext context) => DrawAction?.Invoke(context);
-    }
-
-    private sealed class FocusableTestNode : UIElement
-    {
-        public FocusableTestNode()
-        {
-            Focusable = true;
-        }
     }
 }

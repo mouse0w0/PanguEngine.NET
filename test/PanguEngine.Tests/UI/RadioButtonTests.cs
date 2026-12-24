@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -8,7 +7,7 @@ using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 [UIThreadTest]
 public sealed class RadioButtonTests
 {
@@ -313,64 +312,62 @@ public sealed class RadioButtonTests
     [Fact]
     public void MouseSelectsOnCompletedLeftClickAndKeepsAnAlreadySelectedButton()
     {
-        var (manager, _, _, group, buttons) = OpenScene();
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        var (scene, _, group, buttons) = OpenScene();
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Null(group.SelectedButton);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Same(buttons[0], group.SelectedButton);
-        Click(manager, new Point(5, 5));
+        Click(scene, new Point(5, 5));
         Assert.Same(buttons[0], group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void OutsideReleaseAndRightClickDoNotSelect()
     {
-        var (manager, _, _, group, _) = OpenScene();
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(250, 150), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        var (scene, _, group, _) = OpenScene();
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(250, 150), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
         Assert.Null(group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void SpaceRequiresAPairedReleaseAndEnterIgnoresRepeats()
     {
-        var (manager, _, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        var windows = manager.Windows;
-        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
-        windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+        scene.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Same(buttons[0], group.SelectedButton);
         group.Clear();
-        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Same(buttons[0], group.SelectedButton);
         group.Clear();
-        windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
         Assert.Null(group.SelectedButton);
-        windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
-        manager.Close();
+        scene.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+        scene.Close();
     }
 
     [Fact]
     public void FocusLossCancelsSpaceAndRepeatDoesNotReestablishThePair()
     {
-        var (manager, scene, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         scene.ClearFocus();
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
-        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+        scene.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Theory]
@@ -378,7 +375,7 @@ public sealed class RadioButtonTests
     [InlineData(Key.Space)]
     public void FocusLossAndReturnDuringAKeyCallbackCancelTheActivation(Key key)
     {
-        var (manager, scene, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
 
         void LoseAndReturnFocus(object? sender, KeyEventArgs args)
@@ -394,118 +391,117 @@ public sealed class RadioButtonTests
             buttons[0].KeyDown += LoseAndReturnFocus;
         else
             buttons[0].KeyUp += LoseAndReturnFocus;
-        manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
-        manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
+        scene.ProcessKeyDown(key, KeyModifiers.None, false);
+        scene.ProcessKeyUp(key, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.False(buttons[0].HasPseudoClass(PseudoClass.Pressed));
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void SpacePressedStyleIsSeparateFromMousePressedAndClearsOnFocusLoss()
     {
-        var (manager, scene, _, _, buttons) = OpenScene();
+        var (scene, _, _, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.False(buttons[0].IsPressed);
         Assert.True(buttons[0].HasPseudoClass(PseudoClass.Pressed));
         scene.ClearFocus();
         Assert.False(buttons[0].HasPseudoClass(PseudoClass.Pressed));
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void RawKeyHandlersCanHandleOrRemoveTheButtonBeforeSelection()
     {
-        var (manager, _, root, group, buttons) = OpenScene();
+        var (scene, root, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
         buttons[0].KeyDown += (_, args) => args.Handled = true;
-        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.True(buttons[1].Focus());
         buttons[1].KeyDown += (_, _) => root.Children.Remove(buttons[1]);
-        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void ArrowNavigationUsesRegistrationOrderSkipsUnavailableMembersAndWraps()
     {
-        var (manager, _, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         buttons[1].IsEnabled = false;
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.True(buttons[2].IsFocused);
         Assert.Same(buttons[2], group.SelectedButton);
-        manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Same(buttons[0], group.SelectedButton);
-        manager.Windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
         Assert.Same(buttons[2], group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void ModifiedArrowsAndDisabledAncestorsDoNotNavigateOrSelect()
     {
-        var (manager, _, root, group, buttons) = OpenScene();
+        var (scene, root, group, buttons) = OpenScene();
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.Shift, false);
+        scene.ProcessKeyDown(Key.Right, KeyModifiers.Shift, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Null(group.SelectedButton);
         buttons[0].KeyDown += (_, _) => root.IsEnabled = false;
-        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.False(buttons[0].IsFocused);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void NavigationSkipsDetachedAndOtherSceneMembers()
     {
-        var (manager, _, root, group, buttons) = OpenScene();
+        var (scene, root, group, buttons) = OpenScene();
         root.Children.Remove(buttons[1]);
         _ = new Window(buttons[1]);
         buttons[2].Visibility = Visibility.Hidden;
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.True(buttons[0].IsFocused);
         Assert.Null(group.SelectedButton);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void FocusCallbacksCanChangeMembershipWithoutSelectingTheOldCandidate()
     {
-        var (manager, _, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         buttons[1].GotFocus += (_, _) => buttons[1].Group = null;
         Assert.True(buttons[0].Focus());
-        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
         Assert.Null(group.SelectedButton);
         Assert.Null(buttons[1].Group);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void InteractiveContentHandlesItsOwnClickWithoutSelectingTheRadio()
     {
-        var (manager, _, _, group, buttons) = OpenScene();
+        var (scene, _, group, buttons) = OpenScene();
         var inner = new Button { Width = 35, Height = 20 };
         var clicks = 0;
         inner.Click += (_, _) => clicks++;
         buttons[0].Content = inner;
-        manager.UpdateFrame(new Size(300, 180), 0);
-        var point = ToScene(inner, new Point(5, 5));
-        Click(manager, point);
+        scene.PrepareFrame(new Size(300, 180));
+        var point = inner.LocalToWindow(new Point(5, 5));
+        Click(scene, point);
         Assert.Equal(1, clicks);
         Assert.Null(group.SelectedButton);
         Assert.True(inner.IsFocused);
-        manager.Close();
+        scene.Close();
     }
 
-    private static (UIManager Manager, GameMenu Menu, Canvas Root,
-        RadioGroup<int?> Group, RadioButton<int?>[] Buttons) OpenScene()
+    private static (Window Scene, Canvas Root, RadioGroup<int?> Group, RadioButton<int?>[] Buttons) OpenScene()
     {
         var group = new RadioGroup<int?>();
         var root = new Canvas();
@@ -519,24 +515,16 @@ public sealed class RadioButtonTests
             root.Children.Add(buttons[index]);
         }
 
-        var scene = new GameMenu(root);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(300, 180), 0);
-        return (manager, scene, root, group, buttons);
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(300, 180));
+        return (scene, root, group, buttons);
     }
 
-    private static void Click(UIManager manager, Point point)
+    private static void Click(Window scene, Point point)
     {
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
-    }
-
-    private static Point ToScene(UIElement node, Point local)
-    {
-        for (UIElement? current = node; current is not null; current = current.Parent)
-            local = new Point(local.X + current.Bounds.X, local.Y + current.Bounds.Y);
-        return local;
+        scene.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
     }
 
     private static IEnumerable<UIElement> Descendants(Container parent)

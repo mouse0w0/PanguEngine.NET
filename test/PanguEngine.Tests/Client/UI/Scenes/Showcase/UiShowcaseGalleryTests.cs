@@ -2,7 +2,7 @@ using PanguEngine.Client.UI.Scenes.Showcase;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Client.UI.Scenes.Showcase;
 
 public sealed class UiShowcaseGalleryTests
 {

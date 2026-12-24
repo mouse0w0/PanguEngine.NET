@@ -8,13 +8,13 @@ using PanguEngine.UI.Templates;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 public sealed class TreeViewTests
 {
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void ChildrenAreObtainedSynchronouslyOnceWithoutVisitingUnexpandedDescendants()
     {
-        using var text = new TextTestContext();
         var grandchild = new Node("grandchild");
         var child = Branch("child", grandchild);
         var root = Branch("root", child);
@@ -47,7 +47,6 @@ public sealed class TreeViewTests
     [Fact]
     public void ChildAccessorExceptionsPropagateBeforeExpansionIsCommitted()
     {
-        using var text = new TextTestContext();
         var root = new Node("root") { MayHaveChildren = true };
         var error = new InvalidOperationException("access failed");
         var tree = Create([root], _ => throw error);
@@ -61,7 +60,6 @@ public sealed class TreeViewTests
     [Fact]
     public void RefreshingAnUnvisitedNodeReevaluatesItsHintWithoutObtainingChildren()
     {
-        using var text = new TextTestContext();
         var root = new Node("root");
         var calls = 0;
         var tree = Create([root], node =>
@@ -83,7 +81,6 @@ public sealed class TreeViewTests
     [Fact]
     public void AnInitiallyEmptyChildCollectionRemainsLiveWithoutImplicitExpansion()
     {
-        using var text = new TextTestContext();
         var root = new Node("root") { MayHaveChildren = true };
         var calls = 0;
         var tree = Create([root], node =>
@@ -113,7 +110,6 @@ public sealed class TreeViewTests
     [InlineData(true)]
     public void AReaddedNodeObtainsItsCurrentCollectionAndDetachesTheOldCollection(bool replaceSource)
     {
-        using var text = new TextTestContext();
         var root = new Node("root") { MayHaveChildren = true };
         var previousChild = new Node("previous");
         var previous = new ObservableList<Node>([previousChild]);
@@ -124,7 +120,6 @@ public sealed class TreeViewTests
             calls++;
             return current;
         });
-        var scene = Open(tree);
         tree.Expand(root);
         tree.Selection.SelectOnly(previousChild);
         if (replaceSource)
@@ -147,13 +142,12 @@ public sealed class TreeViewTests
         tree.Selection.SelectOnly(obsoleteChild);
         Assert.Same(child, Assert.Single(tree.Selection.SelectedItems));
         Assert.Equal(2, calls);
-        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void RemovingHiddenChildrenCommitsSelectionOnceAndNormalizesTheEmptyParent()
     {
-        using var text = new TextTestContext();
         var a = new Node("same");
         var b = new Node("same");
         var root = Branch("root", a, b);
@@ -183,23 +177,20 @@ public sealed class TreeViewTests
     [Fact]
     public void ReplacingTheSameBusinessObjectEndsItsOldSelectionAssociation()
     {
-        using var text = new TextTestContext();
         var node = new Node("node");
         var tree = Create([node]);
-        var scene = Open(tree);
         tree.Selection.SelectOnly(node);
         var notifications = 0;
         tree.Selection.SelectedItems.Changed += (_, _) => notifications++;
         ((ObservableList<Node>)tree.ItemsSource!)[0] = node;
         Assert.Empty(tree.Selection.SelectedItems);
         Assert.Equal(1, notifications);
-        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest]
     public void NaturalWidthsGrowWithoutShrinkingWhileTheRealizedWindowRemainsBounded()
     {
-        using var text = new TextTestContext();
         var nodes = Enumerable.Range(0, 2000).Select(index => new Node($"node {index}")).ToArray();
         nodes[0].Children.Add(new Node("nested"));
         nodes[^1].ContentWidth = 700;
@@ -264,10 +255,10 @@ public sealed class TreeViewTests
     [InlineData(8, 120, false)]
     [InlineData(120, 0, true)]
     [InlineData(120, 8, true)]
+    [UIThreadTest]
     public void ScrollBarsStayInsideViewportsSmallerThanTheirNominalThickness(double width, double height,
         bool establishWidth)
     {
-        using var text = new TextTestContext();
         var tree = Create(Enumerable.Range(0, 100).Select(index => new Node($"node {index}") { ContentWidth = 400 }));
         tree.Width = width;
         tree.Height = establishWidth ? 120 : height;
@@ -297,9 +288,9 @@ public sealed class TreeViewTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [UIThreadTest]
     public void SceneScaleAndRoundingChangesResetTheObservedWidthHighWatermark(bool changeRounding)
     {
-        using var text = new TextTestContext();
         var nodes = Enumerable.Range(0, 200).Select(index => new Node($"node {index}")).ToArray();
         nodes[^1].ContentWidth = 700;
         var tree = Create(nodes);
@@ -323,9 +314,9 @@ public sealed class TreeViewTests
     }
 
     [Fact]
+    [UIThreadTest]
     public void LocationRequestedBeforeFirstLayoutUsesTheFinalViewportWithoutSelecting()
     {
-        using var text = new TextTestContext();
         var nodes = Enumerable.Range(0, 300).Select(index => new Node($"node {index}")).ToArray();
         var template = new RecordingTemplate();
         var tree = Create(nodes);
@@ -338,9 +329,9 @@ public sealed class TreeViewTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void ReorderingChildrenPreservesSelectionAndDynamicEmptyingCollapsesTheParentOnce()
     {
-        using var text = new TextTestContext();
         var a = new Node("a");
         var b = new Node("b");
         var root = Branch("root", a, b);

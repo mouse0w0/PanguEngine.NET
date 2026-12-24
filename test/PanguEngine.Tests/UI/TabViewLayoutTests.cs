@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Styling;
@@ -138,9 +137,9 @@ public sealed class TabViewLayoutTests
     public void SufficientSpaceHidesScrollButtons()
     {
         var (view, strip, _, _) = CreateView(3);
-        var manager = new UIManager();
-        manager.Open(new GameMenu(view));
-        manager.UpdateFrame(new Size(600, 100), 0);
+        var scene = new Window(view);
+        scene.Show();
+        scene.PrepareFrame(new Size(600, 100));
 
         Assert.False(strip.Viewport.HasOverflow);
         var buttons = ScrollButtons(strip);
@@ -150,7 +149,7 @@ public sealed class TabViewLayoutTests
             Assert.Equal(Visibility.Hidden, button.Visibility);
             Assert.False(button.IsEnabled);
         });
-        manager.Destroy();
+        scene.Close();
     }
 
     [Theory]

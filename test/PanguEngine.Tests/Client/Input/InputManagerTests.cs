@@ -23,7 +23,7 @@ using UiKeyEventArgs = PanguEngine.UI.Input.KeyEventArgs;
 namespace PanguEngine.Tests.Client.Input;
 
 [Collection(UIToolkitCollection.Name)]
-[UIThreadTest]
+[UIThreadTest(loadFont: true)]
 public sealed class InputManagerTests
 {
     [Fact]

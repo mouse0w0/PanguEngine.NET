@@ -1,16 +1,17 @@
 using PanguEngine.Client.UI;
+using PanguEngine.Tests.UI;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 using static PanguEngine.Tests.UI.TestThread;
 
-namespace PanguEngine.Tests.UI;
+namespace PanguEngine.Tests.Client.UI;
 
 [Collection(UIToolkitCollection.Name)]
+[UIThreadTest]
 public sealed class GameMenuTests
 {
     [Fact]
-    [UIThreadTest]
     public void ManagedMenuRequiresPostingCloseFromFrameUpdate()
     {
         var events = new List<string>();
@@ -45,7 +46,6 @@ public sealed class GameMenuTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void PreparingAStandaloneMenuLaysOutContentWithoutRunningGameUpdates()
     {
         var root = new Panel();
@@ -68,7 +68,6 @@ public sealed class GameMenuTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [UIThreadTest]
     public void TickerStartedFromGameFrameWaitsForTheNextToolkitFrame(bool post)
     {
         var times = new List<TimeSpan>();
@@ -103,7 +102,6 @@ public sealed class GameMenuTests
     [InlineData(null)]
     [InlineData(Visibility.Hidden)]
     [InlineData(Visibility.Collapsed)]
-    [UIThreadTest]
     public void MenuReceivesFixedAndFrameUpdatesWithoutVisibleContent(Visibility? visibility)
     {
         var fixedUpdates = 0;
@@ -130,7 +128,6 @@ public sealed class GameMenuTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void PostsFromFrameCallbackRunDuringTheNextToolkitUpdate()
     {
         var events = new List<string>();
@@ -158,7 +155,6 @@ public sealed class GameMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [UIThreadTest]
     public void UpdatingMenuRejectsReentryAndDirectDrawing(bool fixedUpdate)
     {
         var scene = new RecordingMenu();
@@ -191,7 +187,6 @@ public sealed class GameMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [UIThreadTest]
     public void ClosingDuringCallbackCannotReopenSameMenuUntilCallbackReturns(bool fixedUpdate)
     {
         var scene = new RecordingMenu();
@@ -219,7 +214,6 @@ public sealed class GameMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    [UIThreadTest]
     public void CallbackFailureAllowsTheNextUpdate(bool fixedUpdate)
     {
         var expected = new InvalidOperationException("update failed");
@@ -246,7 +240,6 @@ public sealed class GameMenuTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void FrameCallbackFailureStopsManagerUiPreparationAndAllowsNextFrame()
     {
         var events = new List<string>();
@@ -298,7 +291,6 @@ public sealed class GameMenuTests
     [Theory(Skip = UIThreadTestAttribute.DebugOnly)]
     [InlineData(true)]
     [InlineData(false)]
-    [UIThreadTest]
     public void OpenMenuRejectsUpdatesFromAnotherThreadWhenIdle(bool fixedUpdate)
     {
         var fixedUpdates = 0;
@@ -329,15 +321,6 @@ public sealed class GameMenuTests
         {
             scene.Close();
         }
-    }
-
-    private sealed class RecordingMenu(UIElement? root = null) : GameMenu(root)
-    {
-        internal Action? FixedAction { get; set; }
-        internal Action<double>? FrameAction { get; set; }
-
-        protected override void OnFixedUpdate() => FixedAction?.Invoke();
-        protected override void OnFrameUpdate(double alpha) => FrameAction?.Invoke(alpha);
     }
 
     private sealed class TickingPanel(List<string> events) : Panel

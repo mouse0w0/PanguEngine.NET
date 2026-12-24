@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -41,8 +40,7 @@ public sealed class ControlTests
         var control = Place(root, new TestControl(), 0, 0, 40, 40);
         var child = new TestNode();
         control.Add(child);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var states = new List<bool>();
         using var subscription = control.Subscribe(
             Control.IsPressedProperty,
@@ -68,25 +66,24 @@ public sealed class ControlTests
             if (args.Button == MouseButton.Left)
                 leftEvents.Add($"clicked:{control.IsPressed}");
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
 
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(control.IsPressed);
-        windows.ProcessPointerMoved(new Point(80, 80));
+        scene.ProcessPointerMoved(new Point(80, 80));
         Assert.False(control.IsHovered);
         Assert.True(control.IsPressed);
-        windows.ProcessPointerReleased(new Point(80, 80), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(80, 80), MouseButton.Left, KeyModifiers.None);
         Assert.False(control.IsPressed);
 
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         foreach (var button in new[] { MouseButton.Right, MouseButton.Middle, MouseButton.Button12 })
         {
-            windows.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None);
-            windows.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None);
+            scene.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None);
+            scene.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None);
         }
 
         Assert.Equal(
@@ -101,7 +98,7 @@ public sealed class ControlTests
         Assert.Equal([true, false, true, false], states);
         Assert.Equal(6, otherButtonStates.Count);
         Assert.All(otherButtonStates, value => Assert.False(value));
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -113,34 +110,33 @@ public sealed class ControlTests
         outer.Add(content);
         var first = Place(content, new TestControl(), 0, 0, 20, 20);
         var second = Place(content, new TestControl(), 30, 0, 20, 20);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var outerStates = new List<bool>();
         using var subscription = outer.Subscribe(
             Control.IsPressedProperty,
             (_, args) => outerStates.Add(args.NewValue));
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.True(outer.IsPressed);
         Assert.True(first.IsPressed);
         Assert.False(second.IsPressed);
 
-        manager.Windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.True(outer.IsPressed);
         Assert.False(first.IsPressed);
         Assert.True(second.IsPressed);
         Assert.Equal([true], outerStates);
 
-        manager.Windows.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.False(outer.IsPressed);
         Assert.False(second.IsPressed);
         Assert.Equal([true, false], outerStates);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -151,25 +147,24 @@ public sealed class ControlTests
         var newControl = Place(root, new TestControl(), 50, 0, 40, 40);
         var child = new TestNode();
         oldControl.Add(child);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         newControl.Add(child);
 
         Assert.False(oldControl.IsPressed);
         Assert.False(newControl.IsPressed);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.PrepareFrame(new Size(100, 100));
         Assert.False(oldControl.IsPressed);
         Assert.False(newControl.IsPressed);
 
-        manager.Windows.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.False(oldControl.IsPressed);
         Assert.False(newControl.IsPressed);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -180,13 +175,12 @@ public sealed class ControlTests
         var disabledControl = Place(root, new TestControl { IsEnabled = false }, 50, 0, 40, 40);
         var child = new TestNode { Focusable = true };
         oldControl.Add(child);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var releaseCalls = 0;
         child.PointerReleased += (_, _) => releaseCalls++;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(oldControl.IsPressed);
         Assert.Same(child, scene.FocusedElement);
 
@@ -195,13 +189,13 @@ public sealed class ControlTests
         Assert.False(oldControl.IsPressed);
         Assert.Null(scene.FocusedElement);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.PrepareFrame(new Size(100, 100));
 
         Assert.False(oldControl.IsPressed);
         Assert.Null(scene.FocusedElement);
-        manager.Windows.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, releaseCalls);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -211,20 +205,19 @@ public sealed class ControlTests
         var control = Place(root, new TestControl(), 0, 0, 40, 40);
         var child = new TestNode();
         control.Add(child);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var releaseCalls = 0;
         child.PointerReleased += (_, _) => releaseCalls++;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.True(root.Children.Remove(control));
 
         Assert.False(control.IsPressed);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, releaseCalls);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -235,8 +228,7 @@ public sealed class ControlTests
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 40, 40);
         var child = new TestNode();
         control.Add(child);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var backgroundEnters = 0;
         var childReleases = 0;
         var childClicks = 0;
@@ -258,11 +250,11 @@ public sealed class ControlTests
                 Assert.Null(scene.FocusedElement);
                 Assert.Equal(0, backgroundEnters);
             });
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
         Assert.True(control.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(control.IsHovered);
         Assert.True(control.IsPressed);
         Assert.True(control.IsFocused);
@@ -275,11 +267,11 @@ public sealed class ControlTests
         Assert.False(control.IsFocused);
         Assert.Null(scene.FocusedElement);
         Assert.Equal(0, backgroundEnters);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, childReleases);
         Assert.Equal(0, childClicks);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.PrepareFrame(new Size(100, 100));
         Assert.Equal(1, backgroundEnters);
 
         control.IsEnabled = true;
@@ -288,9 +280,9 @@ public sealed class ControlTests
         Assert.False(control.IsFocused);
         Assert.Null(scene.FocusedElement);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.PrepareFrame(new Size(100, 100));
         Assert.True(control.IsHovered);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -300,8 +292,7 @@ public sealed class ControlTests
         var outer = Place(root, new TestControl(), 0, 0, 40, 40);
         var inner = new TestControl();
         outer.Add(inner);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var innerError = new InvalidOperationException("inner pressed");
         var outerError = new InvalidOperationException("outer pressed");
         using var innerSubscription = inner.Subscribe(
@@ -322,21 +313,21 @@ public sealed class ControlTests
         var clickCalls = 0;
         inner.PointerReleased += (_, _) => releaseCalls++;
         inner.PointerClicked += (_, _) => clickCalls++;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
+            scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
 
         Assert.Same(innerError, actual);
         Assert.False(inner.IsPressed);
         Assert.True(outer.IsPressed);
         Assert.Equal(0, releaseCalls);
         Assert.Equal(0, clickCalls);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, releaseCalls);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -346,8 +337,7 @@ public sealed class ControlTests
         var outer = Place(root, new TestControl(), 0, 0, 40, 40);
         var inner = new TestControl { Focusable = true };
         outer.Add(inner);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var focusedError = new InvalidOperationException("focused");
         var innerPressedError = new InvalidOperationException("inner pressed");
         var outerPressedError = new InvalidOperationException("outer pressed");
@@ -392,10 +382,10 @@ public sealed class ControlTests
             throw exitError;
         };
         outer.PointerExited += (_, _) => events.Add("outer-exit");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(inner.IsFocused);
         Assert.True(inner.IsPressed);
         Assert.True(outer.IsPressed);
@@ -411,7 +401,7 @@ public sealed class ControlTests
         Assert.Null(scene.FocusedElement);
         Assert.Empty(events);
         Assert.Null(outer.Window);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -419,8 +409,7 @@ public sealed class ControlTests
     {
         var root = new Canvas();
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 40, 40);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         var cleanupError = new InvalidOperationException("cleanup");
         var enabledError = new InvalidOperationException("enabled");
         _ = control.Subscribe(Control.IsPressedProperty, (_, args) =>
@@ -433,11 +422,11 @@ public sealed class ControlTests
             if (ReferenceEquals(args.Property, UIElement.IsEnabledProperty))
                 throw enabledError;
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
         Assert.True(control.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() => control.IsEnabled = false);
 
@@ -447,7 +436,7 @@ public sealed class ControlTests
         Assert.False(control.IsPressed);
         Assert.False(control.IsFocused);
         Assert.Null(scene.FocusedElement);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -455,8 +444,7 @@ public sealed class ControlTests
     {
         var root = new Canvas();
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 40, 40);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
         scene.SetStyleSheets([
             new StyleSheet([
                 new StyleRule(StyleSelector.For<TestControl>([StyleSelectorCondition.Pseudo(PseudoClass.Disabled)]), [
@@ -483,11 +471,11 @@ public sealed class ControlTests
                 throw internalError;
             }
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
         Assert.True(control.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() => control.IsEnabled = false);
 
@@ -497,23 +485,22 @@ public sealed class ControlTests
         Assert.False(control.IsEnabled);
         Assert.True(control.HasPseudoClass(PseudoClass.Disabled));
         Assert.Equal(1, control.Opacity);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void ReopeningRecomputesHoverWithoutRestoringPressOrFocus()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 40, 40);
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
         Assert.True(control.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        manager.Close();
+        scene.Close();
 
         Assert.Same(scene, control.Window);
         Assert.False(control.IsHovered);
@@ -521,55 +508,64 @@ public sealed class ControlTests
         Assert.False(control.IsFocused);
         Assert.Null(scene.FocusedElement);
 
-        manager.Open(scene);
+        scene.Show();
         Assert.False(control.IsHovered);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        scene.PrepareFrame(new Size(100, 100));
+        scene.ProcessPointerMoved(new Point(5, 5));
 
         Assert.True(control.IsHovered);
         Assert.False(control.IsPressed);
         Assert.False(control.IsFocused);
         Assert.Null(scene.FocusedElement);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
     public void RootReplacementAndCrossSceneMoveClearControlInteractionState()
     {
-        var firstManager = new UIManager();
+        var windows = UIToolkit.WindowManager;
+        var surface = windows.CreateSurface();
+        surface.Resize(new Size(100, 100));
         var firstRoot = new Canvas();
         var control = Place(firstRoot, new TestControl { Focusable = true }, 0, 0, 40, 40);
-        var firstScene = new GameMenu(firstRoot);
-        firstManager.Open(firstScene);
-        firstManager.UpdateFrame(new Size(100, 100), 0);
-        firstManager.Windows.ProcessPointerMoved(new Point(5, 5));
-        Assert.True(control.Focus());
-        firstManager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        var firstScene = new Window(firstRoot) { FillSurface = true };
+        try
+        {
+            windows.SetBackgroundWindow(firstScene);
+            windows.PrepareFrame();
+            windows.ProcessPointerMoved(new Point(5, 5));
+            Assert.True(control.Focus());
+            windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        firstScene.Content = new Canvas();
+            firstScene.Content = new Canvas();
 
-        Assert.False(control.IsHovered);
-        Assert.False(control.IsPressed);
-        Assert.False(control.IsFocused);
-        Assert.Null(firstScene.FocusedElement);
+            Assert.False(control.IsHovered);
+            Assert.False(control.IsPressed);
+            Assert.False(control.IsFocused);
+            Assert.Null(firstScene.FocusedElement);
 
-        var secondRoot = new Canvas();
-        var secondScene = new Window(secondRoot) { X = 50, Width = 50, Height = 50 };
-        secondScene.Show();
-        firstScene.Focus();
-        firstScene.Content = firstRoot;
-        firstManager.UpdateFrame(new Size(100, 100), 0);
-        firstManager.Windows.ProcessPointerMoved(new Point(5, 5));
-        Assert.True(control.Focus());
-        firstManager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+            var secondRoot = new Canvas();
+            var secondScene = new Window(secondRoot) { X = 50, Width = 50, Height = 50 };
+            secondScene.Show();
+            firstScene.Focus();
+            firstScene.Content = firstRoot;
+            windows.PrepareFrame();
+            windows.ProcessPointerMoved(new Point(5, 5));
+            Assert.True(control.Focus());
+            windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        secondRoot.Children.Add(control);
+            secondRoot.Children.Add(control);
 
-        Assert.False(control.IsHovered);
-        Assert.False(control.IsPressed);
-        Assert.False(control.IsFocused);
-        Assert.Null(firstScene.FocusedElement);
-        Assert.Same(secondScene, control.Window);
-        firstManager.Destroy();
+            Assert.False(control.IsHovered);
+            Assert.False(control.IsPressed);
+            Assert.False(control.IsFocused);
+            Assert.Null(firstScene.FocusedElement);
+            Assert.Same(secondScene, control.Window);
+        }
+        finally
+        {
+            windows.DetachSurface();
+        }
     }
 
     private static T Place<T>(Canvas parent, T child, double x, double y, double width, double height)

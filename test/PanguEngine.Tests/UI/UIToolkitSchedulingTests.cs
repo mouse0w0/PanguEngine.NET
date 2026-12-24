@@ -4,10 +4,10 @@ using PanguEngine.UI.Controls;
 namespace PanguEngine.Tests.UI;
 
 [Collection(UIToolkitCollection.Name)]
+[UIThreadTest]
 public sealed class UIToolkitSchedulingTests
 {
     [Fact]
-    [UIThreadTest]
     public void PostStartsTickerBeforeTheSnapshotAndNestedPostWaits()
     {
         var calls = new List<string>();
@@ -29,7 +29,6 @@ public sealed class UIToolkitSchedulingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [UIThreadTest]
     public void SceneClosureAndDetachmentDoNotControlTickerExecution(bool closeScene)
     {
         var ticks = new List<TimeSpan>();
@@ -90,7 +89,6 @@ public sealed class UIToolkitSchedulingTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void PostIsIndependentOfSceneClosureAndRunsBeforeLayout()
     {
         var root = new Panel();
@@ -108,7 +106,6 @@ public sealed class UIToolkitSchedulingTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void PostFailurePreservesRemainingActionsAndSkipsTickers()
     {
         var expected = new InvalidOperationException("post failed");
@@ -126,7 +123,6 @@ public sealed class UIToolkitSchedulingTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void BackgroundPostIsDeferredAndDoesNotExtendTheCurrentBatch()
     {
         var calls = new List<string>();
@@ -149,13 +145,14 @@ public sealed class UIToolkitSchedulingTests
     }
 
     [Fact]
+    [UIThreadTest(false)]
     public void ShutdownEndsRunsAndDropsPostsBeforeTheNextLifecycle()
     {
         var calls = 0;
         var ticker = UIToolkit.CreateTicker(_ => calls++);
         Assert.Throws<InvalidOperationException>(ticker.Start);
         Assert.Throws<InvalidOperationException>(() => UIToolkit.Post(() => calls++));
-        using (var context = new TextTestContext())
+        using (var context = new UIToolkitTestContext())
         {
             ticker.Start();
             UIToolkit.Post(() => calls++);
@@ -164,13 +161,12 @@ public sealed class UIToolkitSchedulingTests
         Assert.False(ticker.IsActive);
         Assert.Throws<InvalidOperationException>(() => UIToolkit.Post(() => calls++));
         Assert.Throws<InvalidOperationException>(() => UIToolkit.UpdateFrame(TimeSpan.Zero));
-        using var next = new TextTestContext();
+        using var next = new UIToolkitTestContext();
         UIToolkit.UpdateFrame(TimeSpan.Zero);
         Assert.Equal(0, calls);
     }
 
     [Fact]
-    [UIThreadTest]
     public void FrameUpdateCannotBeReenteredFromPostsOrTickers()
     {
         var errors = new List<Exception?>();

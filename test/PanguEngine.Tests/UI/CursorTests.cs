@@ -22,9 +22,7 @@ public sealed class CursorTests
         root.Children.Add(first);
         root.Children.Add(second);
         root.Children.Add(third);
-        var scene = new Window(root);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
+        var scene = OpenWindow(root);
         var expected = new InvalidOperationException("pointer routing failed");
         first.PointerMoved += (_, _) =>
         {
@@ -70,9 +68,7 @@ public sealed class CursorTests
         var root = new Canvas();
         var child = new Panel { Width = 20, Height = 20, Cursor = CursorShape.Hand };
         root.Children.Add(child);
-        var scene = new Window(root);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
+        var scene = OpenWindow(root);
         scene.ProcessPointerMoved(new Point(5, 5));
         child.PointerExited += (_, _) => scene.Close();
 
@@ -90,9 +86,7 @@ public sealed class CursorTests
         var root = new Canvas();
         var child = new Panel { Width = 20, Height = 20, Cursor = CursorShape.Hand };
         root.Children.Add(child);
-        var scene = new Window(root);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
+        var scene = OpenWindow(root);
         scene.ProcessPointerMoved(new Point(5, 5));
         scene.PointerCursorChanged += (_, _) =>
         {
@@ -112,9 +106,7 @@ public sealed class CursorTests
         var root = new Canvas { Cursor = CursorShape.Hand };
         var child = new Panel { Width = 20, Height = 20 };
         root.Children.Add(child);
-        var scene = new Window(root);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
+        var scene = OpenWindow(root);
         scene.ProcessPointerMoved(new Point(5, 5));
 
         Assert.Equal(CursorShape.Hand, scene.PointerCursor);
@@ -165,9 +157,7 @@ public sealed class CursorTests
         var foreground = new Panel { Cursor = CursorShape.Hand, Width = 20, Height = 20 };
         root.Children.Add(background);
         root.Children.Add(foreground);
-        var scene = new Window(root);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
+        var scene = OpenWindow(root);
         scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(CursorShape.Hand, scene.PointerCursor);
 
@@ -220,5 +210,13 @@ public sealed class CursorTests
         root.Cursor = CursorShape.Crosshair;
         Assert.False(scene.IsOpen);
         Assert.Equal(CursorShape.Arrow, scene.PointerCursor);
+    }
+
+    private static Window OpenWindow(UIElement root)
+    {
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        return window;
     }
 }

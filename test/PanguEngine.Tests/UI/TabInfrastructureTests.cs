@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.Input;
 using PanguEngine.UI;
@@ -88,23 +87,22 @@ public sealed class TabInfrastructureTests
     {
         var root = new Canvas();
         var node = Place(root, new NoBaseControl { Focusable = true }, 0, 0, 40, 40);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
         Assert.True(node.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(node.IsFocused);
         Assert.True(node.IsPressed);
 
         node.Visibility = Visibility.Hidden;
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.False(node.IsFocused);
         Assert.False(node.IsHovered);
         Assert.False(node.IsPressed);
-        manager.Close();
+        window.Close();
     }
 
     private static T Place<T>(Canvas parent, T child, double x, double y, double width, double height)

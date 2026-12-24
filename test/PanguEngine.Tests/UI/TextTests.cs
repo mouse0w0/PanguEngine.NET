@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.UI;
@@ -7,19 +6,18 @@ using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 public sealed class TextTests
 {
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void InheritedShadowsFollowTheDrawingElementsColorWithoutReflow()
     {
-        using var context = new TextTestContext();
         var text = new Text { Content = "Sample", Color = Color.Red };
         var root = new Panel { Children = { text } };
-        var scene = new GameMenu(root);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var layout = GetCommand(scene).Layout;
 
         root.TextShadow = [new TextShadow(1, 2)];
@@ -34,7 +32,7 @@ public sealed class TextTests
         Assert.Same(layout, restored.Layout);
         Assert.Equal(Color.Blue, restored.ShadowColor);
         Assert.Single(restored.Shadows);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
@@ -45,17 +43,16 @@ public sealed class TextTests
         var root = new Panel();
         var text = new Text { Content = "Hello" };
         root.Children.Add(text);
-        var scene = new GameMenu(root) { UseLayoutRounding = false };
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(root) { UseLayoutRounding = false };
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var initial = GetCommand(scene);
 
         root.FontFamily = alias.FamilyName;
         root.LineHeight = 1.5;
 
         Assert.False(text.IsMeasureValid);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
         var reflow = GetCommand(scene);
         Assert.NotSame(initial.Layout, reflow.Layout);
         Assert.Same(context.FontManager.Match(alias), reflow.Layout.Lines[0].GlyphRuns[0].FontFace);
@@ -66,7 +63,7 @@ public sealed class TextTests
 
         Assert.Same(reflow.Layout, recolored.Layout);
         Assert.Equal(root.Color, recolored.Color);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
@@ -78,9 +75,9 @@ public sealed class TextTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void DetachedAndSceneOwnedTextUseSharedToolkitServices()
     {
-        using var context = new TextTestContext();
         var detached = new Text { Content = "Detached" };
         var sceneOwned = new Text { Content = "Screen owned" };
         _ = new Window(sceneOwned);
@@ -97,11 +94,9 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameMenu(text) { UseLayoutRounding = false };
-        var manager = new UIManager();
-        manager.Open(scene);
-
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text) { UseLayoutRounding = false };
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var first = GetCommand(scene);
         var second = GetCommand(scene);
 
@@ -109,23 +104,21 @@ public sealed class TextTests
         Assert.Same(context.DefaultFace, first.Layout.Lines[0].GlyphRuns[0].FontFace);
         Assert.Equal(text.DesiredSize.Width, first.Layout.Width);
         Assert.Equal(text.DesiredSize.Height, first.Layout.Height);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void EmptyContentMeasuresEmptyAndProducesNoCommand()
     {
-        using var context = new TextTestContext();
         var text = new Text();
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
 
         Assert.Equal(Size.Zero, text.DesiredSize);
         Assert.Empty(scene.CreateDrawCommandList());
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
@@ -138,29 +131,26 @@ public sealed class TextTests
             FontFamily = "Missing Family",
             Wrapping = TextWrapping.Wrap
         };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-
-        manager.UpdateFrame(new Size(60, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(60, 200));
         var command = GetCommand(scene);
 
         Assert.True(command.Layout.Lines.Count > 1);
         Assert.True(command.Layout.Width <= 60);
         Assert.All(command.Layout.Lines.SelectMany(line => line.GlyphRuns),
             run => Assert.Same(context.DefaultFace, run.FontFace));
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void ColorChangeKeepsLayoutInstance()
     {
-        using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var before = GetCommand(scene);
 
         text.Color = Color.FromSrgbBytes(10, 20, 30);
@@ -169,7 +159,7 @@ public sealed class TextTests
         Assert.Same(before.Layout, after.Layout);
         Assert.Equal(Color.FromSrgbBytes(10, 20, 30), after.Color);
         Assert.True(text.IsMeasureValid);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
@@ -177,10 +167,9 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello world" };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var previous = GetCommand(scene).Layout;
 
         ReplaceAfter(() => text.Content = "Changed");
@@ -193,17 +182,17 @@ public sealed class TextTests
         ReplaceAfter(() => text.Wrapping = TextWrapping.Wrap);
         ReplaceAfter(() => text.Alignment = TextAlignment.Center);
 
-        manager.UpdateFrame(new Size(300, 200), 0);
+        scene.PrepareFrame(new Size(300, 200));
         var widthChanged = GetCommand(scene).Layout;
         Assert.NotSame(previous, widthChanged);
         previous = widthChanged;
 
-        manager.Destroy();
+        scene.Close();
 
         void ReplaceAfter(Action change)
         {
             change();
-            manager.UpdateFrame(new Size(400, 200), 0);
+            scene.PrepareFrame(new Size(400, 200));
             var current = GetCommand(scene).Layout;
             Assert.NotSame(previous, current);
             previous = current;
@@ -222,26 +211,25 @@ public sealed class TextTests
             FontWeight = requestedFont.Weight,
             FontStyle = requestedFont.Style
         };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var initial = GetCommand(scene).Layout;
         Assert.Same(context.DefaultFace, initial.Lines[0].GlyphRuns[0].FontFace);
 
         var registered = context.RegisterAlias();
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
 
         Assert.Same(initial, GetCommand(scene).Layout);
 
         text.Content = "Changed";
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
         var refreshed = GetCommand(scene).Layout;
         Assert.NotSame(initial, refreshed);
         Assert.Same(
             context.FontManager.Match(registered),
             refreshed.Lines[0].GlyphRuns[0].FontFace);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
@@ -249,73 +237,70 @@ public sealed class TextTests
     {
         using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var initial = GetCommand(scene).Layout;
         var replacement = context.RegisterAlias();
 
         context.FontManager.DefaultFont = replacement;
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
 
         Assert.Same(initial, GetCommand(scene).Layout);
 
         text.Content = "Changed";
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
         var refreshed = GetCommand(scene).Layout;
         Assert.NotSame(initial, refreshed);
         Assert.Same(
             context.FontManager.Match(replacement),
             refreshed.Lines[0].GlyphRuns[0].FontFace);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void ScaleAndLayoutRoundingReflowReplaceLogicalLayout()
     {
-        using var context = new TextTestContext();
         var text = new Text { Content = "Hello" };
-        var scene = new GameMenu(text);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(text);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var initial = GetCommand(scene).Layout;
 
-        manager.Surface.Scale = 2;
-        manager.UpdateFrame(new Size(800, 400), 0);
+        scene.Scale = 2;
+        scene.PrepareFrame(new Size(800, 400));
         var scaled = GetCommand(scene).Layout;
         Assert.NotSame(initial, scaled);
 
         scene.UseLayoutRounding = false;
-        manager.UpdateFrame(new Size(800, 400), 0);
+        scene.PrepareFrame(new Size(800, 400));
         Assert.NotSame(scaled, GetCommand(scene).Layout);
-        manager.Destroy();
+        scene.Close();
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void InheritedFontSizeInvalidatesMeasurementAndReplacesTextLayout()
     {
-        using var context = new TextTestContext();
         var root = new Panel { FontSize = 18 };
         var text = new Text { Content = "Inherited size" };
         root.Children.Add(text);
-        var scene = new GameMenu(root);
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(400, 200));
         var before = GetCommand(scene);
         Assert.Equal(18d, before.FontSize);
 
         root.FontSize = 28;
 
         Assert.False(text.IsMeasureValid);
-        manager.UpdateFrame(new Size(400, 200), 0);
+        scene.PrepareFrame(new Size(400, 200));
         var after = GetCommand(scene);
         Assert.Equal(28d, after.FontSize);
         Assert.NotSame(before.Layout, after.Layout);
         Assert.True(after.Layout.Height > before.Layout.Height);
-        manager.Destroy();
+        scene.Close();
     }
 
     private static DrawTextCommand GetCommand(Window scene) =>

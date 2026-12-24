@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -6,7 +5,7 @@ using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 [UIThreadTest]
 public sealed class ContentActivationTests
 {
@@ -29,21 +28,21 @@ public sealed class ContentActivationTests
         var root = new Canvas();
         root.PointerClicked += (_, _) => ancestorClicks++;
         control.Content = slider;
-        var (manager, _) = Open(control, root);
+        var scene = Open(control, root);
         var point = slider.LocalToWindow(new Point(slider.Bounds.Width / 2, slider.Bounds.Height / 2));
 
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(1, innerClicks);
         Assert.Equal(0, ancestorClicks);
         Assert.Equal(0, activations());
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Right, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Right, KeyModifiers.None);
+        scene.ProcessPointerPressed(point, MouseButton.Right, KeyModifiers.None);
+        scene.ProcessPointerReleased(point, MouseButton.Right, KeyModifiers.None);
         Assert.Equal(2, innerClicks);
         Assert.Equal(1, ancestorClicks);
         Assert.Equal(0, activations());
-        manager.Close();
+        scene.Close();
     }
 
     [Theory]
@@ -57,20 +56,20 @@ public sealed class ContentActivationTests
         var (control, activations) = CreateControl(kind);
         var editor = new TextBox { Width = 90, Height = 24 };
         control.Content = editor;
-        var (manager, _) = Open(control);
+        var scene = Open(control);
         Assert.True(editor.Focus());
 
-        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
         Assert.True(control.Focus());
-        manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+        scene.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
         Assert.Equal(0, activations());
         Assert.True(editor.Focus());
-        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
-        manager.Windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        scene.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
 
         Assert.Equal(0, activations());
-        manager.Close();
+        scene.Close();
     }
 
     [Theory]
@@ -85,14 +84,14 @@ public sealed class ContentActivationTests
             control.KeyDown += (_, _) => control.Focusable = false;
         else
             control.KeyUp += (_, _) => control.Focusable = false;
-        var (manager, _) = Open(control);
+        var scene = Open(control);
         Assert.True(control.Focus());
 
-        manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
-        manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
+        scene.ProcessKeyDown(key, KeyModifiers.None, false);
+        scene.ProcessKeyUp(key, KeyModifiers.None, false);
 
         Assert.Equal(0, activations());
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -103,22 +102,22 @@ public sealed class ContentActivationTests
         content.Children.Add(child);
         var button = new Button { Content = content };
         var root = new Canvas();
-        var (manager, scene) = Open(button, root);
+        var scene = Open(button, root);
         var clicks = 0;
         button.Click += (_, _) => clicks++;
         var point = child.LocalToWindow(new Point(5, 5));
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
         Assert.True(button.HasPseudoClass(PseudoClass.Pressed));
 
         root.Children.Add(child);
 
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
         content.Children.Add(child);
-        manager.UpdateFrame(new Size(260, 100), 0);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        scene.PrepareFrame(new Size(260, 100));
+        scene.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
         Assert.Equal(0, clicks);
         Assert.Same(scene, button.Window);
-        manager.Close();
+        scene.Close();
     }
 
     [Fact]
@@ -129,15 +128,15 @@ public sealed class ContentActivationTests
         child.PointerClicked += (_, args) => args.Handled = true;
         var clicks = 0;
         button.Click += (_, _) => clicks++;
-        var (manager, _) = Open(button);
+        var scene = Open(button);
         var point = child.LocalToWindow(new Point(5, 5));
 
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        scene.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(0, clicks);
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
-        manager.Close();
+        scene.Close();
     }
 
     [Theory]
@@ -152,15 +151,15 @@ public sealed class ContentActivationTests
             button.KeyDown += (_, args) => args.Handled = true;
         else
             button.KeyUp += (_, args) => args.Handled = true;
-        var (manager, _) = Open(button);
+        var scene = Open(button);
         Assert.True(button.Focus());
 
-        manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
-        manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
+        scene.ProcessKeyDown(key, KeyModifiers.None, false);
+        scene.ProcessKeyUp(key, KeyModifiers.None, false);
 
         Assert.Equal(0, clicks);
         Assert.False(button.HasPseudoClass(PseudoClass.Pressed));
-        manager.Close();
+        scene.Close();
     }
 
     private static (ContentControl Control, Func<int> Activations) CreateControl(int kind)
@@ -189,16 +188,15 @@ public sealed class ContentActivationTests
         return (control, () => count);
     }
 
-    private static (UIManager Manager, GameMenu Menu) Open(ContentControl control, Canvas? root = null)
+    private static Window Open(ContentControl control, Canvas? root = null)
     {
         root ??= new Canvas();
         root.Children.Add(control);
         control.Width = 200;
         control.Height = 60;
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(260, 100), 0);
-        return (manager, scene);
+        var scene = new Window(root);
+        scene.Show();
+        scene.PrepareFrame(new Size(260, 100));
+        return scene;
     }
 }

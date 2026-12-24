@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -14,142 +13,140 @@ public sealed class TabViewInputTests
     [Fact]
     public void ArrowKeysMoveFocusWithoutChangingSelection()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         Assert.True(items[0].Focus());
 
-        var windows = manager.Windows;
-        windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
 
-        Assert.Same(items[1], scene.FocusedElement);
+        Assert.Same(items[1], window.FocusedElement);
         Assert.Same(items[0], view.Selection.SelectedItem);
 
-        windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
-        Assert.Same(items[2], scene.FocusedElement);
+        window.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        Assert.Same(items[2], window.FocusedElement);
 
-        windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
-        Assert.Same(items[2], scene.FocusedElement);
+        window.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        Assert.Same(items[2], window.FocusedElement);
 
-        windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
-        Assert.Same(items[1], scene.FocusedElement);
+        window.ProcessKeyDown(Key.Left, KeyModifiers.None, false);
+        Assert.Same(items[1], window.FocusedElement);
         Assert.Same(items[0], view.Selection.SelectedItem);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void HomeAndEndFocusTheFirstAndLastAvailableItem()
     {
-        var (manager, scene, _, items) = OpenScene(3);
+        var (window, _, items) = OpenScene(3);
         Assert.True(items[1].Focus());
 
-        manager.Windows.ProcessKeyDown(Key.End, KeyModifiers.None, false);
-        Assert.Same(items[2], scene.FocusedElement);
+        window.ProcessKeyDown(Key.End, KeyModifiers.None, false);
+        Assert.Same(items[2], window.FocusedElement);
 
-        manager.Windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
-        Assert.Same(items[0], scene.FocusedElement);
-        manager.Close();
+        window.ProcessKeyDown(Key.Home, KeyModifiers.None, false);
+        Assert.Same(items[0], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void EnterAndSpaceActivateTheFocusedTab()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         Assert.True(items[1].Focus());
 
-        manager.Windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
         Assert.Same(items[1], view.Selection.SelectedItem);
-        Assert.Same(items[1], scene.FocusedElement);
+        Assert.Same(items[1], window.FocusedElement);
 
         view.Selection.SelectedItem = items[0];
         Assert.True(items[2].Focus());
 
-        manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
         Assert.Same(items[2], view.Selection.SelectedItem);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ControlTabCyclesSelectionAndFocus()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         Assert.True(items[0].Focus());
 
-        manager.Windows.ProcessKeyDown(Key.Tab, KeyModifiers.Control, false);
+        window.ProcessKeyDown(Key.Tab, KeyModifiers.Control, false);
 
         Assert.Same(items[1], view.Selection.SelectedItem);
-        Assert.Same(items[1], scene.FocusedElement);
+        Assert.Same(items[1], window.FocusedElement);
 
-        manager.Windows.ProcessKeyDown(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift, false);
+        window.ProcessKeyDown(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift, false);
 
         Assert.Same(items[0], view.Selection.SelectedItem);
-        Assert.Same(items[0], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[0], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void ControlF4RequestsCloseOfTheSelectedClosableTabOnce()
     {
-        var (manager, _, view, items) = OpenScene(2, closable: true);
+        var (window, view, items) = OpenScene(2, closable: true);
         view.Selection.SelectedItem = items[1];
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(items[1].Focus());
         var requested = new List<TabItem>();
         view.TabCloseRequested += (_, args) => requested.Add(args.Item);
 
-        manager.Windows.ProcessKeyDown(Key.F4, KeyModifiers.Control, false);
+        window.ProcessKeyDown(Key.F4, KeyModifiers.Control, false);
 
         Assert.Same(items[1], Assert.Single(requested));
 
-        manager.Windows.ProcessKeyDown(Key.F4, KeyModifiers.Control, isRepeat: true);
+        window.ProcessKeyDown(Key.F4, KeyModifiers.Control, isRepeat: true);
 
         Assert.Single(requested);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ControlF4IsIgnoredWhenTheSelectedTabIsNotClosable()
     {
-        var (manager, _, view, items) = OpenScene(2);
+        var (window, view, items) = OpenScene(2);
         Assert.True(items[0].Focus());
         var count = 0;
         view.TabCloseRequested += (_, _) => count++;
 
-        manager.Windows.ProcessKeyDown(Key.F4, KeyModifiers.Control, false);
+        window.ProcessKeyDown(Key.F4, KeyModifiers.Control, false);
 
         Assert.Equal(0, count);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void VerticalPlacementUsesUpAndDownKeys()
     {
-        var (manager, scene, _, items) = OpenScene(3, placement: TabStripPlacement.Left, width: 400, height: 300);
+        var (window, _, items) = OpenScene(3, placement: TabStripPlacement.Left, width: 400, height: 300);
         Assert.True(items[0].Focus());
 
-        var windows = manager.Windows;
-        windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
-        Assert.Same(items[0], scene.FocusedElement);
+        window.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        Assert.Same(items[0], window.FocusedElement);
 
-        windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
-        Assert.Same(items[1], scene.FocusedElement);
+        window.ProcessKeyDown(Key.Down, KeyModifiers.None, false);
+        Assert.Same(items[1], window.FocusedElement);
 
-        windows.ProcessKeyDown(Key.Up, KeyModifiers.None, false);
-        Assert.Same(items[0], scene.FocusedElement);
-        manager.Close();
+        window.ProcessKeyDown(Key.Up, KeyModifiers.None, false);
+        Assert.Same(items[0], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void HandledChildKeyStopsViewShortcuts()
     {
-        var (manager, scene, _, items) = OpenScene(3);
+        var (window, _, items) = OpenScene(3);
         Assert.True(items[0].Focus());
         items[0].KeyDown += (_, args) => args.Handled = true;
 
-        manager.Windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.Right, KeyModifiers.None, false);
 
-        Assert.Same(items[0], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[0], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
@@ -168,85 +165,83 @@ public sealed class TabViewInputTests
         Canvas.SetLeft(other, 0);
         Canvas.SetTop(other, 200);
         root.Children.Add(other);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(600, 300), 0);
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(600, 300));
         Assert.True(other.Focus());
         var selected = view.Selection.SelectedItem;
 
-        manager.Windows.ProcessKeyDown(Key.Tab, KeyModifiers.Control, false);
+        window.ProcessKeyDown(Key.Tab, KeyModifiers.Control, false);
 
         Assert.Same(selected, view.Selection.SelectedItem);
-        Assert.Same(other, scene.FocusedElement);
-        manager.Close();
+        Assert.Same(other, window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void RemovingTheFocusedSelectedItemMovesFocusToTheNextSelection()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         view.Selection.SelectedItem = items[1];
         Assert.True(items[1].Focus());
 
         view.Items.Remove(items[1]);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Same(items[2], view.Selection.SelectedItem);
-        Assert.Same(items[2], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[2], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void PointerClickSelectsTabWhenReorderingIsDisabled()
     {
-        var (manager, _, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         var target = ItemCenter(items[1]);
 
-        manager.Windows.ProcessPointerPressed(target, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(target, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(target, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(target, MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(items[1], view.Selection.SelectedItem);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void CloseButtonClickRequestsCloseWithoutSelecting()
     {
-        var (manager, _, view, items) = OpenScene(2, closable: true);
+        var (window, view, items) = OpenScene(2, closable: true);
         view.Selection.SelectedItem = items[1];
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         var close = Assert.Single(items[0].Children.OfType<TabCloseButton>());
         var target = CloseCenter(close);
-        Assert.Same(close, manager.CurrentMenu!.HitTest(target));
+        Assert.Same(close, window.HitTest(target));
         TabItem? requested = null;
         view.TabCloseRequested += (_, args) => requested = args.Item;
 
-        manager.Windows.ProcessPointerPressed(target, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(target, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(target, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(target, MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(items[0], requested);
         Assert.Same(items[1], view.Selection.SelectedItem);
         Assert.Equal(2, view.Items.Count);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void DragCommitsReorderingOnReleaseInsideTheStrip()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var reordered = new List<TabReorderedEventArgs>();
         view.TabReordered += (_, args) => reordered.Add(args);
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
 
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(end);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(items[0].IsDragging);
         Assert.True(items[0].HasPseudoClass(PseudoClass.Dragging));
-        windows.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
 
         Assert.False(items[0].IsDragging);
         Assert.False(items[0].HasPseudoClass(PseudoClass.Dragging));
@@ -257,110 +252,109 @@ public sealed class TabViewInputTests
         Assert.Same(items[0], args.Item);
         Assert.Equal(0, args.OldIndex);
         Assert.Equal(2, args.NewIndex);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void EscapeCancelsAnActiveDragWithoutReordering()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var reorderCount = 0;
         view.TabReordered += (_, _) => reorderCount++;
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(end);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
         Assert.True(items[0].IsDragging);
 
-        windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[0]);
         Assert.Equal(0, reorderCount);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ReleaseOutsideTheStripCancelsTheDrag()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var reorderCount = 0;
         view.TabReordered += (_, _) => reorderCount++;
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(end);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
 
-        windows.ProcessPointerReleased(new Point(start.X + 400, 200), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(start.X + 400, 200), MouseButton.Left, KeyModifiers.None);
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[0]);
         Assert.Equal(0, reorderCount);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void FocusLossCommitsTheDragWithoutClickOrDuplicateReorder()
     {
-        var (manager, scene, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var reorderCount = 0;
         var clickCount = 0;
         view.TabReordered += (_, _) => reorderCount++;
         view.PointerClicked += (_, _) => clickCount++;
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(end);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
         Assert.True(items[0].IsDragging);
 
-        windows.ProcessFocusChanged(false);
+        UIToolkit.WindowManager.ProcessFocusChanged(false);
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[2]);
         Assert.Equal(1, reorderCount);
         Assert.Equal(0, clickCount);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
 
-        windows.ProcessFocusChanged(true);
-        windows.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        UIToolkit.WindowManager.ProcessFocusChanged(true);
+        window.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Equal(1, reorderCount);
         Assert.Equal(0, clickCount);
-        Assert.Null(scene.FocusedElement);
-        manager.Close();
+        Assert.Null(window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void ClosingMenuCommitsDragWithoutClickOrDuplicateReorder()
     {
-        var (manager, scene, view, items) = OpenScene(6, canReorder: true, width: 300);
+        var (window, view, items) = OpenScene(6, canReorder: true, width: 300);
         var reorderCount = 0;
         var clickCount = 0;
         view.TabReordered += (_, _) => reorderCount++;
         view.PointerClicked += (_, _) => clickCount++;
         var start = ItemCenter(items[0]);
-        manager.Windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
         var end = items[^1].LocalToWindow(new Point(items[^1].Bounds.Width, 0));
-        manager.Windows.ProcessPointerMoved(new Point(end.X + 10, start.Y));
+        window.ProcessPointerMoved(new Point(end.X + 10, start.Y));
         Assert.True(items[0].IsDragging);
-        manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.Zero);
+        UIToolkit.UpdateFrame(TimeSpan.Zero);
+        window.PrepareFrame(new Size(300, 100));
 
-        manager.Close();
+        window.Close();
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[^1]);
         Assert.Equal(1, reorderCount);
         Assert.Equal(0, clickCount);
 
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(2));
+        window.Show();
+        UIToolkit.UpdateFrame(TimeSpan.FromSeconds(2));
+        window.PrepareFrame(new Size(300, 100));
         Assert.False(items[0].IsDragging);
         Assert.Equal(1, reorderCount);
-        manager.Close();
+        window.Close();
         Assert.Equal(1, reorderCount);
         Assert.Equal(0, clickCount);
     }
@@ -370,32 +364,32 @@ public sealed class TabViewInputTests
     [InlineData(true)]
     public void InputLossClearsReplacementFocusWithoutRestoringItAfterLayout(bool closeScene)
     {
-        var (manager, scene, view, items) = OpenScene(2);
+        var (window, view, items) = OpenScene(2);
         var content = new TestControl { Focusable = true, Width = 40, Height = 20 };
         items[0].Content = content;
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(content.Focus());
         var replacement = new TabItem { Header = new Panel { Width = 40, Height = 20 } };
         view.Items[0] = replacement;
         Assert.False(replacement.IsArrangeValid);
-        Assert.Same(replacement, scene.FocusedElement);
+        Assert.Same(replacement, window.FocusedElement);
 
         if (closeScene)
         {
-            manager.Close();
-            manager.Open(scene);
+            window.Close();
+            window.Show();
         }
         else
         {
-            manager.Windows.ProcessFocusChanged(false);
-            manager.Windows.ProcessFocusChanged(true);
+            UIToolkit.WindowManager.ProcessFocusChanged(false);
+            UIToolkit.WindowManager.ProcessFocusChanged(true);
         }
 
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Same(replacement, view.Selection.SelectedItem);
-        Assert.Null(scene.FocusedElement);
-        manager.Close();
+        Assert.Null(window.FocusedElement);
+        window.Close();
     }
 
     [Theory]
@@ -416,7 +410,7 @@ public sealed class TabViewInputTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<TabView> CreateCanceledDragStartup(string cause)
     {
-        var (manager, scene, view, items) = OpenScene(6, canReorder: true, width: 300);
+        var (window, view, items) = OpenScene(6, canReorder: true, width: 300);
         var viewport = Assert.IsType<TabStripPanel>(view.Children[0]).Viewport;
         using var subscription = items[0].Subscribe(TabItem.IsDraggingProperty, (_, _) =>
         {
@@ -424,30 +418,32 @@ public sealed class TabViewInputTests
                 return;
             switch (cause)
             {
-                case "close": manager.Close(); break;
+                case "close": window.Close(); break;
                 case "disable": view.IsEnabled = false; break;
-                case "detach": scene.Content = null; break;
+                case "detach": window.Content = null; break;
             }
         });
         var start = ItemCenter(items[0]);
-        manager.Windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerMoved(new Point(295, start.Y));
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(new Point(295, start.Y));
         Assert.False(items[0].IsDragging);
-        if (!scene.IsOpen)
-            manager.Open(scene);
+        if (!window.IsOpen)
+            window.Show();
         view.IsEnabled = true;
-        scene.Content = view;
+        window.Content = view;
         try
         {
-            manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.Zero);
+            UIToolkit.UpdateFrame(TimeSpan.Zero);
+            window.PrepareFrame(new Size(300, 100));
             var offset = viewport.ScrollOffset;
-            manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(1));
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(1));
+            window.PrepareFrame(new Size(300, 100));
             Assert.Equal(offset, viewport.ScrollOffset);
             Assert.False(items[0].IsDragging);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
 
         return new WeakReference<TabView>(view);
@@ -456,58 +452,57 @@ public sealed class TabViewInputTests
     [Fact]
     public void DisablingReorderingCancelsTheDrag()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
-        manager.Windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerMoved(end);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
         Assert.True(items[0].IsDragging);
 
         view.CanReorderTabs = false;
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[0]);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ClickAfterAnUnchangedDragIsSuppressed()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         view.Selection.SelectedItem = items[0];
         var reorderCount = 0;
         view.TabReordered += (_, _) => reorderCount++;
         var start = ItemCenter(items[1]);
         var moved = new Point(start.X + 20, start.Y);
 
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(moved);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(moved);
         Assert.True(items[1].IsDragging);
-        windows.ProcessPointerReleased(moved, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(moved, MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(items[0], view.Selection.SelectedItem);
         Assert.Same(items[1], view.Items[1]);
         Assert.Equal(0, reorderCount);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void FocusTransfersToTheNewItemWhenTheOldContentWasFocused()
     {
-        var (manager, scene, view, items) = OpenScene(2);
+        var (window, view, items) = OpenScene(2);
         var content = new Panel();
         var child = new TestControl { Focusable = true, Width = 20, Height = 20 };
         content.Children.Add(child);
         items[0].Content = content;
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(child.Focus());
-        Assert.Same(child, scene.FocusedElement);
+        Assert.Same(child, window.FocusedElement);
 
         view.Selection.SelectedItem = items[1];
 
-        Assert.Same(items[1], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[1], window.FocusedElement);
+        window.Close();
     }
 
     [Theory]
@@ -515,97 +510,98 @@ public sealed class TabViewInputTests
     [InlineData("scene")]
     public void AutoScrollStopsAfterCancellation(string finish)
     {
-        var (manager, scene, view, items) = OpenScene(4, canReorder: true, width: 300, height: 100);
+        var (window, view, items) = OpenScene(4, canReorder: true, width: 300, height: 100);
         var strip = Assert.IsType<TabStripPanel>(view.Children[0]);
         var viewport = strip.Viewport;
         var start = ItemCenter(items[0]);
         var edge = viewport.LocalToWindow(new Point(viewport.Bounds.Width - 2, viewport.Bounds.Height / 2));
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(edge);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(edge);
         var before = viewport.ScrollOffset;
-        manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(1));
+        UIToolkit.UpdateFrame(TimeSpan.FromSeconds(1));
+        window.PrepareFrame(new Size(300, 100));
         Assert.Equal(before, viewport.ScrollOffset, 3);
 
         for (var frame = 1; frame <= 3; frame++)
         {
-            manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(1 + frame * 0.03));
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(1 + frame * 0.03));
+            window.PrepareFrame(new Size(300, 100));
         }
 
         var scrolled = viewport.ScrollOffset;
         if (finish == "scene")
         {
-            manager.Close();
+            window.Close();
             Assert.False(items[0].IsDragging);
-            manager.Open(scene);
-            manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(2));
+            window.Show();
+            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(2));
+            window.PrepareFrame(new Size(300, 100));
         }
         else
         {
-            windows.ProcessPointerReleased(new Point(260, 200), MouseButton.Left, KeyModifiers.None);
+            window.ProcessPointerReleased(new Point(260, 200), MouseButton.Left, KeyModifiers.None);
         }
 
         var settled = viewport.ScrollOffset;
-        manager.UpdateFrame(new Size(300, 100), 0, TimeSpan.FromSeconds(3));
+        UIToolkit.UpdateFrame(TimeSpan.FromSeconds(3));
+        window.PrepareFrame(new Size(300, 100));
 
         Assert.True(viewport.HasOverflow);
         Assert.Equal(before + TabView.AutoScrollSpeed * 0.09, scrolled, 3);
         Assert.Equal(settled, viewport.ScrollOffset, 3);
-        manager.Destroy();
+        window.Close();
     }
 
     [Fact]
     public void DragReorderedNotificationRejectsCollectionReentrancy()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         Exception? error = null;
         view.TabReordered += (_, _) => error = Record.Exception(() => view.Items.Clear());
         var start = ItemCenter(items[0]);
         var end = new Point(start.X + 400, start.Y);
 
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerMoved(end);
-        manager.UpdateFrame(new Size(600, 100), 0);
-        windows.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(end);
+        window.PrepareFrame(new Size(600, 100));
+        window.ProcessPointerReleased(end, MouseButton.Left, KeyModifiers.None);
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(3, view.Items.Count);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void FocusLossCancelsDragCandidateBeforeThreshold()
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var start = ItemCenter(items[0]);
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessFocusChanged(false);
-        windows.ProcessFocusChanged(true);
-        windows.ProcessPointerMoved(new Point(start.X + 100, start.Y));
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        UIToolkit.WindowManager.ProcessFocusChanged(false);
+        UIToolkit.WindowManager.ProcessFocusChanged(true);
+        window.ProcessPointerMoved(new Point(start.X + 100, start.Y));
 
         Assert.False(items[0].IsDragging);
         Assert.Same(items[0], view.Items[0]);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void InteractiveHeaderDoesNotActivateItsTabWithoutHandlingClick()
     {
-        var (manager, scene, view, items) = OpenScene(2, canReorder: true);
+        var (window, view, items) = OpenScene(2, canReorder: true);
         var header = new TestControl { Focusable = true, Width = 40, Height = 20 };
         items[1].Header = header;
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         var point = header.LocalToWindow(new Point(10, 10));
 
-        manager.Windows.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(point, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(point, MouseButton.Left, KeyModifiers.None);
 
-        Assert.Same(header, scene.FocusedElement);
+        Assert.Same(header, window.FocusedElement);
         Assert.Same(items[0], view.Selection.SelectedItem);
         Assert.False(items[1].IsDragging);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -613,124 +609,123 @@ public sealed class TabViewInputTests
     [InlineData(true)]
     public void EscapeDuringDragSuppressesTheFollowingClick(bool crossDragThreshold)
     {
-        var (manager, _, view, items) = OpenScene(3, canReorder: true);
+        var (window, view, items) = OpenScene(3, canReorder: true);
         var start = ItemCenter(items[1]);
         var moved = new Point(start.X + 10, start.Y);
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
         if (crossDragThreshold)
-            windows.ProcessPointerMoved(moved);
-        windows.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
-        manager.UpdateFrame(new Size(600, 100), 0);
-        windows.ProcessPointerReleased(start, MouseButton.Left, KeyModifiers.None);
+            window.ProcessPointerMoved(moved);
+        window.ProcessKeyDown(Key.Escape, KeyModifiers.None, false);
+        window.PrepareFrame(new Size(600, 100));
+        window.ProcessPointerReleased(start, MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(items[0], view.Selection.SelectedItem);
         Assert.False(items[1].IsDragging);
 
-        windows.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(start, MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(start, MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(items[1], view.Selection.SelectedItem);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void BringIntoViewUsesContentCoordinatesAfterScrolling()
     {
-        var (manager, _, view, items) = OpenScene(6, width: 300);
+        var (window, view, items) = OpenScene(6, width: 300);
         var viewport = Assert.IsType<TabStripPanel>(view.Children[0]).Viewport;
         view.Selection.SelectedItem = items[^1];
-        manager.UpdateFrame(new Size(300, 100), 0);
+        window.PrepareFrame(new Size(300, 100));
         Assert.True(viewport.ScrollOffset > 0);
 
         view.Selection.SelectedItem = items[1];
-        manager.UpdateFrame(new Size(300, 100), 0);
+        window.PrepareFrame(new Size(300, 100));
 
         Assert.True(items[1].Bounds.X >= 0);
         Assert.True(items[1].Bounds.X + items[1].Bounds.Width <= viewport.ViewportLength);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ReplacingItemWithFocusedContentTransfersFocusToTheNewSelection()
     {
-        var (manager, scene, view, items) = OpenScene(2);
+        var (window, view, items) = OpenScene(2);
         var content = new TestControl { Focusable = true, Width = 40, Height = 20 };
         items[0].Content = content;
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(content.Focus());
         var replacement = new TabItem { Header = new Panel { Width = 40, Height = 20 } };
 
         view.Items[0] = replacement;
         Assert.False(replacement.IsArrangeValid);
-        Assert.Same(replacement, scene.FocusedElement);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        Assert.Same(replacement, window.FocusedElement);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Same(replacement, view.Selection.SelectedItem);
-        Assert.Same(replacement, scene.FocusedElement);
-        manager.Close();
+        Assert.Same(replacement, window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void ReplacementFocusDoesNotOverrideLaterFocusWhenLayoutCompletes()
     {
-        var (manager, scene, view, items) = OpenScene(2);
+        var (window, view, items) = OpenScene(2);
         var content = new TestControl { Focusable = true, Width = 40, Height = 20 };
         items[0].Content = content;
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(content.Focus());
         var replacement = new TabItem { Header = new Panel { Width = 40, Height = 20 } };
 
         view.Items[0] = replacement;
         Assert.False(replacement.IsArrangeValid);
-        Assert.Same(replacement, scene.FocusedElement);
+        Assert.Same(replacement, window.FocusedElement);
         Assert.True(items[1].Focus());
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
 
-        Assert.Same(items[1], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[1], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void RemovingItemWithFocusedContentMovesFocusToTheNextSelection()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         var content = new TestControl { Focusable = true, Width = 40, Height = 20 };
         items[1].Content = content;
         view.Selection.SelectedItem = items[1];
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(content.Focus());
-        Assert.Same(content, scene.FocusedElement);
+        Assert.Same(content, window.FocusedElement);
 
         view.Items.Remove(items[1]);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Same(items[2], view.Selection.SelectedItem);
-        Assert.Same(items[2], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[2], window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void MigratingItemWithFocusedContentMovesFocusToTheNextSelection()
     {
-        var (manager, scene, view, items) = OpenScene(3);
+        var (window, view, items) = OpenScene(3);
         var content = new TestControl { Focusable = true, Width = 40, Height = 20 };
         var destination = new Panel();
         items[1].Content = content;
         view.Selection.SelectedItem = items[1];
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
         Assert.True(content.Focus());
-        Assert.Same(content, scene.FocusedElement);
+        Assert.Same(content, window.FocusedElement);
 
         destination.Children.Add(items[1]);
-        manager.UpdateFrame(new Size(600, 100), 0);
+        window.PrepareFrame(new Size(600, 100));
 
         Assert.Same(items[2], view.Selection.SelectedItem);
-        Assert.Same(items[2], scene.FocusedElement);
-        manager.Close();
+        Assert.Same(items[2], window.FocusedElement);
+        window.Close();
     }
 
-    private static (UIManager Manager, GameMenu Menu, TabView View, List<TabItem> Items) OpenScene(
+    private static (Window Window, TabView View, List<TabItem> Items) OpenScene(
         int itemCount,
         bool closable = false,
         bool canReorder = false,
@@ -755,11 +750,10 @@ public sealed class TabViewInputTests
             items.Add(item);
         }
 
-        var manager = new UIManager();
-        var scene = new GameMenu(view);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(width, height), 0);
-        return (manager, scene, view, items);
+        var window = new Window(view);
+        window.Show();
+        window.PrepareFrame(new Size(width, height));
+        return (window, view, items);
     }
 
     private static Point ItemCenter(TabItem item)

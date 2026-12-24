@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using static PanguEngine.Tests.UI.TestThread;
@@ -202,17 +201,16 @@ public sealed class HitTestTests
     [UIThreadTest]
     public void CoordinateConversionUsesOwnedSceneAndAllCommittedLayoutOffsets()
     {
-        var manager = new UIManager();
         var root = new TestParent();
         var branch = new TestParent();
         var leaf = new TestNode();
         root.Add(branch);
         branch.Add(leaf);
-        var scene = new GameMenu(root);
+        var scene = new Window(root);
 
         Assert.Same(scene, leaf.Window);
 
-        manager.Open(scene);
+        scene.Show();
         Arrange(root, new Rect(10, 20, 100, 100));
         Arrange(branch, new Rect(3, 4, 50, 50));
         Arrange(leaf, new Rect(5, 6, 20, 20));
@@ -224,7 +222,7 @@ public sealed class HitTestTests
         leaf.InvalidateArrange();
         Assert.Equal(new Point(1, 2), leaf.WindowToLocal(new Point(19, 32)));
 
-        manager.Close();
+        scene.Close();
 
         Assert.Same(scene, leaf.Window);
         Assert.Equal(new Point(1, 2), leaf.WindowToLocal(new Point(19, 32)));
@@ -259,17 +257,18 @@ public sealed class HitTestTests
     [UIThreadTest]
     public void CoordinateConversionRejectsNonFiniteAccumulation()
     {
-        var manager = new UIManager();
         var root = new TestParent();
         var leaf = new TestNode();
         root.Add(leaf);
-        manager.Open(new GameMenu(root));
+        var scene = new Window(root);
+        scene.Show();
         Arrange(root, new Rect(double.MaxValue, 0, 1, 1));
         Arrange(leaf, new Rect(double.MaxValue, 0, 1, 1));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => leaf.LocalToWindow(Point.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             leaf.WindowToLocal(new Point(-double.MaxValue, 0)));
+        scene.Close();
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]

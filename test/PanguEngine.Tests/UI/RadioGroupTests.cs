@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -683,8 +682,8 @@ public sealed class RadioGroupTests
     {
         var group = new RadioGroup<int?>();
         var button = new RadioButton<int?> { Group = group, Value = 1 };
-        var manager = new UIManager();
-        manager.Open(new GameMenu(button));
+        var scene = new Window(button);
+        scene.Show();
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -700,7 +699,7 @@ public sealed class RadioGroupTests
         thread.Start();
         thread.Join();
         Assert.IsType<InvalidOperationException>(failure);
-        manager.Close();
+        scene.Close();
     }
 
     private static void AssertNotification((object? Sender, PropertyChangedEventArgs Change) entry,

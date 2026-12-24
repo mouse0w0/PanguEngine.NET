@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Graphics;
 using PanguEngine.Input;
 using PanguEngine.UI;
@@ -75,7 +74,7 @@ public sealed class ToggleSwitchTests
     public void ClickingTheThumbTogglesOnceAndTargetsTheControl()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             var thumb = FindThumb(control);
@@ -87,7 +86,7 @@ public sealed class ToggleSwitchTests
             control.PointerClicked += (_, args) => source = args.Source;
             using var subscription = control.Subscribe(ToggleSwitch.IsOnProperty, (_, _) => changes++);
 
-            Click(manager, point);
+            Click(window, point);
 
             Assert.Same(control, source);
             Assert.True(control.IsOn);
@@ -96,7 +95,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -106,20 +105,20 @@ public sealed class ToggleSwitchTests
     public void OtherButtonsDoNotToggleAndContinueBubbling(MouseButton button)
     {
         var control = new ToggleSwitch();
-        var (manager, _, root) = OpenScene(control);
+        var (window, root) = OpenWindow(control);
         try
         {
             var bubbled = false;
             root.PointerClicked += (_, args) => bubbled = args.Button == button;
 
-            Click(manager, new Point(20, 20), button);
+            Click(window, new Point(20, 20), button);
 
             Assert.False(control.IsOn);
             Assert.True(bubbled);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -127,18 +126,18 @@ public sealed class ToggleSwitchTests
     public void ReleasingOutsideDoesNotToggle()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
-            manager.Windows.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
-            manager.Windows.ProcessPointerReleased(new Point(100, 70), MouseButton.Left, KeyModifiers.None);
+            window.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
+            window.ProcessPointerReleased(new Point(100, 70), MouseButton.Left, KeyModifiers.None);
 
             Assert.False(control.IsOn);
             Assert.False(control.IsPressed);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -153,19 +152,20 @@ public sealed class ToggleSwitchTests
     public void UnavailabilityCancelsPendingPointerClick(string reason)
     {
         var control = new ToggleSwitch();
-        var (manager, _, root) = OpenScene(control);
+        var (window, root) = OpenSharedWindow(control);
+        var windows = UIToolkit.WindowManager;
         try
         {
-            manager.Windows.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
-            MakeUnavailable(reason, manager, root, control);
-            manager.Windows.ProcessPointerReleased(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
+            windows.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
+            MakeUnavailable(reason, window, root, control);
+            windows.ProcessPointerReleased(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
 
             Assert.False(control.IsOn);
             Assert.False(control.IsPressed);
         }
         finally
         {
-            manager.Destroy();
+            windows.DetachSurface();
         }
     }
 
@@ -173,18 +173,18 @@ public sealed class ToggleSwitchTests
     public void HandledPointerClickSuppressesDefaultToggle()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             control.PointerClicked += (_, args) => args.Handled = true;
 
-            Click(manager, new Point(20, 20));
+            Click(window, new Point(20, 20));
 
             Assert.False(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -192,18 +192,18 @@ public sealed class ToggleSwitchTests
     public void DisablingAnAncestorInPointerClickSuppressesDefaultToggle()
     {
         var control = new ToggleSwitch();
-        var (manager, _, root) = OpenScene(control);
+        var (window, root) = OpenWindow(control);
         try
         {
             control.PointerClicked += (_, _) => root.IsEnabled = false;
 
-            Click(manager, new Point(20, 20));
+            Click(window, new Point(20, 20));
 
             Assert.False(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -211,15 +211,15 @@ public sealed class ToggleSwitchTests
     public void PointerCallbackExceptionSuppressesToggleAndPreservesException()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             var error = new InvalidOperationException("pointer callback");
             control.PointerClicked += (_, _) => throw error;
-            manager.Windows.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
+            window.ProcessPointerPressed(new Point(20, 20), MouseButton.Left, KeyModifiers.None);
 
             var actual = Assert.Throws<InvalidOperationException>(() =>
-                manager.Windows.ProcessPointerReleased(new Point(20, 20), MouseButton.Left, KeyModifiers.None));
+                window.ProcessPointerReleased(new Point(20, 20), MouseButton.Left, KeyModifiers.None));
 
             Assert.Same(error, actual);
             Assert.False(control.IsOn);
@@ -227,7 +227,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -235,25 +235,24 @@ public sealed class ToggleSwitchTests
     public void EnterTogglesOnInitialDownOnly()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
-            var windows = manager.Windows;
-            Assert.True(windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false));
+            Assert.True(window.ProcessKeyDown(Key.Enter, KeyModifiers.None, false));
             Assert.True(control.IsOn);
-            windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
-            windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
-            windows.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
+            window.ProcessKeyDown(Key.Enter, KeyModifiers.None, true);
+            window.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Enter, KeyModifiers.None, false);
             Assert.True(control.IsOn);
 
-            windows.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
+            window.ProcessKeyDown(Key.Enter, KeyModifiers.None, false);
 
             Assert.False(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -261,29 +260,28 @@ public sealed class ToggleSwitchTests
     public void SpaceTogglesOnlyOnPairedRelease()
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
-            var windows = manager.Windows;
-            windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
             Assert.False(control.IsOn);
-            windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
-            windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+            window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
             Assert.False(control.IsOn);
             Assert.True(control.HasPseudoClass(PseudoClass.Pressed));
             Assert.False(control.IsPressed);
 
-            windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
             Assert.True(control.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
-            windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
             Assert.True(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -293,24 +291,24 @@ public sealed class ToggleSwitchTests
     public void RepeatAfterFocusLossCannotReactivateAKey(Key key)
     {
         var control = new ToggleSwitch();
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
-            manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
+            window.ProcessKeyDown(key, KeyModifiers.None, false);
             var state = control.IsOn;
-            scene.ClearFocus();
+            window.ClearFocus();
             Assert.True(control.Focus());
 
-            manager.Windows.ProcessKeyDown(key, KeyModifiers.None, true);
-            manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
+            window.ProcessKeyDown(key, KeyModifiers.None, true);
+            window.ProcessKeyUp(key, KeyModifiers.None, false);
 
             Assert.Equal(state, control.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -325,12 +323,13 @@ public sealed class ToggleSwitchTests
     public void UnavailabilityCancelsSpaceEvenAfterInputIsRestored(string reason)
     {
         var control = new ToggleSwitch();
-        var (manager, scene, root) = OpenScene(control);
+        var (window, root) = OpenSharedWindow(control);
+        var windows = UIToolkit.WindowManager;
         try
         {
             Assert.True(control.Focus());
-            manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
-            MakeUnavailable(reason, manager, root, control);
+            windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+            MakeUnavailable(reason, window, root, control);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
             control.IsEnabled = true;
             control.Visibility = Visibility.Visible;
@@ -338,20 +337,20 @@ public sealed class ToggleSwitchTests
             root.Visibility = Visibility.Visible;
             if (control.Parent is null)
                 root.Children.Add(control);
-            if (manager.CurrentMenu is null)
-                manager.Open(scene);
-            manager.Windows.ProcessFocusChanged(true);
-            manager.UpdateFrame(new Size(120, 80), 0);
+            if (!window.IsOpen)
+                windows.SetBackgroundWindow(window);
+            windows.ProcessFocusChanged(true);
+            windows.PrepareFrame();
             Assert.True(control.Focus());
 
-            manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
-            manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            windows.ProcessKeyDown(Key.Space, KeyModifiers.None, true);
+            windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
             Assert.False(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            windows.DetachSurface();
         }
     }
 
@@ -361,7 +360,7 @@ public sealed class ToggleSwitchTests
     public void CanceledOrThrowingSpaceReleaseConsumesThePair(bool throws)
     {
         var control = new ToggleSwitch();
-        var (manager, _, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             var error = new InvalidOperationException("key callback");
@@ -372,20 +371,20 @@ public sealed class ToggleSwitchTests
                 args.Handled = true;
             };
             Assert.True(control.Focus());
-            manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
             if (throws)
                 Assert.Same(error, Assert.Throws<InvalidOperationException>(() =>
-                    manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false)));
+                    window.ProcessKeyUp(Key.Space, KeyModifiers.None, false)));
             else
-                manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+                window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
             Assert.False(control.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -393,21 +392,21 @@ public sealed class ToggleSwitchTests
     public void LosingFocusInSpaceReleaseCallbackSuppressesDefaultToggle()
     {
         var control = new ToggleSwitch();
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
-            control.KeyUp += (_, _) => scene.ClearFocus();
-            manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+            control.KeyUp += (_, _) => window.ClearFocus();
+            window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
-            manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
             Assert.False(control.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -417,25 +416,25 @@ public sealed class ToggleSwitchTests
     public void RefocusingInKeyDownCallbackAllowsDefaultKeyboardAction(Key key)
     {
         var control = new ToggleSwitch();
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
             control.KeyDown += (_, _) =>
             {
-                scene.ClearFocus();
+                window.ClearFocus();
                 Assert.True(control.Focus());
             };
 
-            manager.Windows.ProcessKeyDown(key, KeyModifiers.None, false);
-            manager.Windows.ProcessKeyUp(key, KeyModifiers.None, false);
+            window.ProcessKeyDown(key, KeyModifiers.None, false);
+            window.ProcessKeyUp(key, KeyModifiers.None, false);
 
             Assert.True(control.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -445,28 +444,28 @@ public sealed class ToggleSwitchTests
         var source = new ToggleSwitch();
         var control = new ToggleSwitch();
         control.BindTwoWay(ToggleSwitch.IsOnProperty, source, ToggleSwitch.IsOnProperty);
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
             Assert.True(control.Focus());
             control.KeyUp += (_, _) =>
             {
-                scene.ClearFocus();
+                window.ClearFocus();
                 Assert.True(control.Focus());
             };
-            manager.Windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
 
-            manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
 
             Assert.True(control.IsOn);
             Assert.True(source.IsOn);
             Assert.False(control.HasPseudoClass(PseudoClass.Pressed));
-            manager.Windows.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
+            window.ProcessKeyUp(Key.Space, KeyModifiers.None, false);
             Assert.True(control.IsOn);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -477,10 +476,10 @@ public sealed class ToggleSwitchTests
         var target = new ToggleSwitch();
         target.BindTwoWay(ToggleSwitch.IsOnProperty, source, ToggleSwitch.IsOnProperty);
         Assert.True(target.IsOn);
-        var (manager, _, _) = OpenScene(target);
+        var (window, _) = OpenWindow(target);
         try
         {
-            Click(manager, new Point(20, 20));
+            Click(window, new Point(20, 20));
 
             Assert.False(source.IsOn);
             Assert.False(target.IsOn);
@@ -493,7 +492,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -503,10 +502,10 @@ public sealed class ToggleSwitchTests
         var source = new ToggleSwitch();
         var target = new ToggleSwitch();
         target.Bind(ToggleSwitch.IsOnProperty, source, ToggleSwitch.IsOnProperty);
-        var (manager, _, _) = OpenScene(target);
+        var (window, _) = OpenWindow(target);
         try
         {
-            Click(manager, new Point(20, 20));
+            Click(window, new Point(20, 20));
 
             Assert.True(target.IsOn);
             Assert.False(source.IsOn);
@@ -525,7 +524,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -535,10 +534,10 @@ public sealed class ToggleSwitchTests
         var source = new ToggleSwitch();
         var target = new ToggleSwitch { IsEnabled = false };
         target.BindTwoWay(ToggleSwitch.IsOnProperty, source, ToggleSwitch.IsOnProperty);
-        var (manager, _, _) = OpenScene(target);
+        var (window, _) = OpenWindow(target);
         try
         {
-            Click(manager, new Point(20, 20));
+            Click(window, new Point(20, 20));
             Assert.False(target.IsOn);
             Assert.False(target.Focus());
 
@@ -549,7 +548,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -561,12 +560,12 @@ public sealed class ToggleSwitchTests
     public void StateMovesThumbBetweenContentEndpoints(double scale, bool rounding)
     {
         var control = new ToggleSwitch();
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
-            manager.Surface.Scale = scale;
-            scene.UseLayoutRounding = rounding;
-            manager.UpdateFrame(new Size(120, 80), 0);
+            window.Scale = scale;
+            window.UseLayoutRounding = rounding;
+            window.PrepareFrame(new Size(120, 80));
             var thumb = FindThumb(control);
             var off = thumb.Bounds;
             var tolerance = rounding ? 1 / scale : 1e-9;
@@ -575,7 +574,7 @@ public sealed class ToggleSwitchTests
 
             control.IsOn = true;
             Assert.False(control.IsArrangeValid);
-            manager.UpdateFrame(new Size(120, 80), 0);
+            window.PrepareFrame(new Size(120, 80));
             var on = thumb.Bounds;
 
             Assert.True(on.X > off.X);
@@ -585,7 +584,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -599,16 +598,16 @@ public sealed class ToggleSwitchTests
         double width, double height, double scale, bool rounding)
     {
         var control = new ToggleSwitch { Width = width, Height = height };
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
-            manager.Surface.Scale = scale;
-            scene.UseLayoutRounding = rounding;
+            window.Scale = scale;
+            window.UseLayoutRounding = rounding;
             var tolerance = rounding ? 1 / scale : 1e-9;
             foreach (var isOn in new[] { false, true })
             {
                 control.IsOn = isOn;
-                manager.UpdateFrame(new Size(120, 80), 0);
+                window.PrepareFrame(new Size(120, 80));
                 var thumb = FindThumb(control).Bounds;
 
                 Assert.InRange(thumb.Width, 0, control.ContentBounds.Width + tolerance);
@@ -619,7 +618,7 @@ public sealed class ToggleSwitchTests
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
@@ -627,17 +626,17 @@ public sealed class ToggleSwitchTests
     public void AuthorStylesConfigureTrackAndThumbAndLocalValuesTakePrecedence()
     {
         var control = new ToggleSwitch();
-        var (manager, scene, _) = OpenScene(control);
+        var (window, _) = OpenWindow(control);
         try
         {
-            scene.SetStyleSheets([
+            window.SetStyleSheets([
                 StyleSheet.Parse("""
                                  ToggleSwitch { width: 60px; padding: 4px; background-color: #112233; }
                                  ToggleSwitch:checked { background-color: #445566; }
                                  ToggleSwitch .toggle-switch-thumb { padding: 5px; background-color: #778899; }
                                  """)
             ]);
-            manager.UpdateFrame(new Size(120, 80), 0);
+            window.PrepareFrame(new Size(120, 80));
             Assert.Equal(60, control.Bounds.Width);
             Assert.Equal(new SolidColorBrush(17, 34, 51), control.Background);
             var thumb = FindThumb(control);
@@ -645,39 +644,53 @@ public sealed class ToggleSwitchTests
             Assert.Equal(new SolidColorBrush(Color.LightSlateGray), thumb.Background);
 
             control.IsOn = true;
-            manager.UpdateFrame(new Size(120, 80), 0);
+            window.PrepareFrame(new Size(120, 80));
             Assert.Equal(new SolidColorBrush(68, 85, 102), control.Background);
             var local = new SolidColorBrush(1, 2, 3);
             control.Background = local;
             control.IsOn = false;
-            manager.UpdateFrame(new Size(120, 80), 0);
+            window.PrepareFrame(new Size(120, 80));
             Assert.Same(local, control.Background);
             control.ClearValue(Region.BackgroundProperty);
             Assert.Equal(new SolidColorBrush(17, 34, 51), control.Background);
         }
         finally
         {
-            manager.Destroy();
+            window.Close();
         }
     }
 
-    private static (UIManager Manager, GameMenu Menu, Canvas Root) OpenScene(ToggleSwitch control)
+    private static (Window Window, Canvas Root) OpenWindow(ToggleSwitch control)
     {
         var root = new Canvas();
         Canvas.SetLeft(control, 10);
         Canvas.SetTop(control, 10);
         root.Children.Add(control);
-        var scene = new GameMenu(root) { UseLayoutRounding = false };
-        var manager = new UIManager();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(120, 80), 0);
-        return (manager, scene, root);
+        var window = new Window(root) { UseLayoutRounding = false };
+        window.Show();
+        window.PrepareFrame(new Size(120, 80));
+        return (window, root);
     }
 
-    private static void Click(UIManager manager, Point point, MouseButton button = MouseButton.Left)
+    private static (Window Window, Canvas Root) OpenSharedWindow(ToggleSwitch control)
     {
-        manager.Windows.ProcessPointerPressed(point, button, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(point, button, KeyModifiers.None);
+        var windows = UIToolkit.WindowManager;
+        var surface = windows.CreateSurface();
+        surface.Resize(new Size(120, 80));
+        var root = new Canvas();
+        Canvas.SetLeft(control, 10);
+        Canvas.SetTop(control, 10);
+        root.Children.Add(control);
+        var window = new Window(root) { UseLayoutRounding = false, FillSurface = true };
+        windows.SetBackgroundWindow(window);
+        windows.PrepareFrame();
+        return (window, root);
+    }
+
+    private static void Click(Window window, Point point, MouseButton button = MouseButton.Left)
+    {
+        window.ProcessPointerPressed(point, button, KeyModifiers.None);
+        window.ProcessPointerReleased(point, button, KeyModifiers.None);
     }
 
     private static Panel FindThumb(ToggleSwitch control) =>
@@ -686,7 +699,7 @@ public sealed class ToggleSwitchTests
     private static void AssertCentered(Rect content, Rect thumb, double tolerance) =>
         Assert.InRange(Math.Abs(content.Y + content.Height / 2 - thumb.Y - thumb.Height / 2), 0, tolerance);
 
-    private static void MakeUnavailable(string reason, UIManager manager, Canvas root, ToggleSwitch control)
+    private static void MakeUnavailable(string reason, Window window, Canvas root, ToggleSwitch control)
     {
         switch (reason)
         {
@@ -706,10 +719,10 @@ public sealed class ToggleSwitchTests
                 root.Children.Remove(control);
                 break;
             case "closed":
-                manager.Close();
+                window.Close();
                 break;
             case "window-focus":
-                manager.Windows.ProcessFocusChanged(false);
+                UIToolkit.WindowManager.ProcessFocusChanged(false);
                 break;
         }
     }

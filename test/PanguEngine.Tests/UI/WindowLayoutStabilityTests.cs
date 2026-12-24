@@ -1,17 +1,16 @@
-using PanguEngine.Client.UI;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.UI.Drawing;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 public sealed class WindowLayoutStabilityTests
 {
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void HoverTextChangeSettlesBeforeDrawingInSameFrame()
     {
-        using var context = new TextTestContext();
         var label = new Text { Content = "before", IsHitTestVisible = false };
         var root = new Panel { Background = new SolidColorBrush(12, 14, 18) };
         root.Children.Add(label);
@@ -21,22 +20,16 @@ public sealed class WindowLayoutStabilityTests
             entered++;
             label.Content = "after hover";
         };
-        var scene = new CountingScene(root);
+        var scene = new Window(root);
         scene.Show();
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
-            var posts = 0;
-            UIToolkit.Post(() => posts++);
-            UIToolkit.UpdateFrame(TimeSpan.Zero);
-            scene.UpdateFrame(0);
             scene.PrepareFrame(new Size(400, 300));
 
             Assert.Equal("after hover", label.Content);
             Assert.True(root.IsMeasureValid);
             Assert.True(root.IsArrangeValid);
-            Assert.Equal(1, scene.Updates);
-            Assert.Equal(1, posts);
             Assert.Equal(1, entered);
             Assert.Contains(scene.CreateDrawCommandList(), command => command is FillRectangleCommand);
         }
@@ -54,16 +47,14 @@ public sealed class WindowLayoutStabilityTests
     public void FiniteMeasureInvalidationSettles(int invalidations)
     {
         var root = new InvalidatingNode(invalidations);
-        var scene = new CountingScene(root);
+        var scene = new Window(root);
         scene.Show();
         try
         {
-            scene.UpdateFrame(0);
             scene.PrepareFrame(new Size(400, 300));
             Assert.Equal(invalidations + 1, root.Measures);
             Assert.True(root.IsMeasureValid);
             Assert.True(root.IsArrangeValid);
-            Assert.Equal(1, scene.Updates);
         }
         finally
         {
@@ -76,18 +67,16 @@ public sealed class WindowLayoutStabilityTests
     public void EndlessInvalidationThrowsAfterSixteenPasses()
     {
         var root = new InvalidatingNode(int.MaxValue);
-        var scene = new CountingScene(root);
+        var scene = new Window(root);
         scene.Show();
         try
         {
-            scene.UpdateFrame(0);
             var error = Assert.Throws<InvalidOperationException>(() =>
                 scene.PrepareFrame(new Size(400, 300)));
             Assert.Equal(16, root.Measures);
-            Assert.Contains(nameof(CountingScene), error.Message);
+            Assert.Contains(nameof(Window), error.Message);
             Assert.Contains("16", error.Message);
             Assert.Contains("Measure", error.Message);
-            Assert.Equal(1, scene.Updates);
         }
         finally
         {
@@ -101,7 +90,7 @@ public sealed class WindowLayoutStabilityTests
     {
         var root = new Panel();
         var replacement = new Panel();
-        var scene = new CountingScene(root);
+        var scene = new Window(root);
         root.PointerEntered += (_, _) =>
         {
             scene.Content = replacement;
@@ -111,7 +100,6 @@ public sealed class WindowLayoutStabilityTests
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
-            scene.UpdateFrame(0);
             scene.PrepareFrame(new Size(400, 300));
             Assert.Same(replacement, scene.Content);
             Assert.True(replacement.IsArrangeValid);
@@ -144,12 +132,11 @@ public sealed class WindowLayoutStabilityTests
             transitions++;
             Canvas.SetLeft(target, 0);
         };
-        var scene = new CountingScene(root) { Scale = 1 };
+        var scene = new Window(root) { Scale = 1 };
         scene.Show();
         try
         {
             scene.ProcessPointerMoved(new Point(10, 10));
-            scene.UpdateFrame(0);
             var error = Assert.Throws<InvalidOperationException>(() =>
                 scene.PrepareFrame(new Size(400, 300)));
             Assert.Equal(16, transitions);
@@ -158,19 +145,11 @@ public sealed class WindowLayoutStabilityTests
             Assert.False(target.IsHovered);
             Assert.False(root.IsStyleSubtreeValid);
             Assert.False(root.IsArrangeValid);
-            Assert.Equal(1, scene.Updates);
         }
         finally
         {
             scene.Close();
         }
-    }
-
-    private sealed class CountingScene(UIElement root) : GameMenu(root)
-    {
-        internal int Updates { get; private set; }
-
-        protected override void OnFrameUpdate(double alpha) => Updates++;
     }
 
     private sealed class InvalidatingNode(int invalidations) : UIElement

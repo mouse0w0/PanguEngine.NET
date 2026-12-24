@@ -7,13 +7,13 @@ using static PanguEngine.Tests.UI.TreeViewTests;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 public sealed class TreeViewInputTests
 {
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void VisibleRangesPreserveExistingSelectionOrderAndCollapseKeepsHiddenSelections()
     {
-        using var text = new TextTestContext();
         var a = new Node("a");
         var b = new Node("b");
         var c = new Node("c");
@@ -39,9 +39,9 @@ public sealed class TreeViewInputTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void CollapsingAnAncestorMovesHiddenNavigationAndRangeAnchorToVisibleNodes()
     {
-        using var text = new TextTestContext();
         var root = Branch("root", new Node("a"), new Node("b"), new Node("c"));
         var sibling = new Node("sibling");
         var tree = Create([root, sibling]);
@@ -64,9 +64,9 @@ public sealed class TreeViewInputTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void LeftAndRightNavigationSelectTargetsButExpansionDoesNotChangeSelection()
     {
-        using var text = new TextTestContext();
         var child = new Node("child");
         var root = Branch("root", child);
         var tree = Create([root]);
@@ -87,9 +87,9 @@ public sealed class TreeViewInputTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void BusinessTextBoxFocusDoesNotNavigateOrSelectTheTree()
     {
-        using var text = new TextTestContext();
         var editor = new TextBox { Text = "editable" };
         var node = new Node("node");
         var tree = Create([node]);
@@ -105,9 +105,9 @@ public sealed class TreeViewInputTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void TheDisclosureButtonExpandsSynchronouslyWithoutChangingSelection()
     {
-        using var text = new TextTestContext();
         var leaf = new Node("leaf");
         var child = new Node("child");
         var root = Branch("root", child);
@@ -125,9 +125,9 @@ public sealed class TreeViewInputTests
     }
 
     [Fact]
+    [UIThreadTest(loadFont: true)]
     public void SpaceSelectionMakesTheCurrentNodeTheNextRangeAnchor()
     {
-        using var text = new TextTestContext();
         var nodes = new[] { new Node("a"), new Node("b"), new Node("c"), new Node("d") };
         var tree = Create(nodes);
         tree.SelectionMode = SelectionMode.Multiple;
@@ -147,10 +147,10 @@ public sealed class TreeViewInputTests
     [InlineData(KeyModifiers.Shift, true)]
     [InlineData(KeyModifiers.Control | KeyModifiers.Shift, true)]
     [InlineData(KeyModifiers.Control, false)]
+    [UIThreadTest]
     public void SinglePointerSelectionLetsShiftChooseTheTargetAndControlAloneToggleIt(KeyModifiers modifiers,
         bool selected)
     {
-        using var text = new TextTestContext();
         var node = new Node("node");
         var tree = Create([node]);
         Panel? content = null;
@@ -165,15 +165,7 @@ public sealed class TreeViewInputTests
 
     private static void Click(Window scene, UIElement target, KeyModifiers modifiers = KeyModifiers.None)
     {
-        var x = target.Bounds.Width / 2;
-        var y = target.Bounds.Height / 2;
-        for (UIElement? node = target; node is not null; node = node.Parent)
-        {
-            x += node.Bounds.X;
-            y += node.Bounds.Y;
-        }
-
-        var point = new Point(x, y);
+        var point = target.LocalToWindow(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2));
         scene.ProcessPointerPressed(point, MouseButton.Left, modifiers);
         scene.ProcessPointerReleased(point, MouseButton.Left, modifiers);
     }

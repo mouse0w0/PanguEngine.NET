@@ -25,7 +25,7 @@ using PanguEngine.UI.Controls;
 namespace PanguEngine.Tests.Client;
 
 [Collection(UIToolkitCollection.Name)]
-[UIThreadTest]
+[UIThreadTest(loadFont: true)]
 public sealed class ClientEngineTests
 {
     [Fact]

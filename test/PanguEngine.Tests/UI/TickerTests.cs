@@ -1,13 +1,14 @@
 using System.Runtime.CompilerServices;
-using PanguEngine.Client.UI;
 using PanguEngine.UI;
 
 namespace PanguEngine.Tests.UI;
 
 [Collection(UIToolkitCollection.Name)]
+[UIThreadTest]
 public sealed class TickerTests
 {
     [Fact]
+    [UIThreadTest(false)]
     public void CreationDoesNotStartAndRequiresCallback()
     {
         var ticker = UIToolkit.CreateTicker(_ => { });
@@ -21,7 +22,6 @@ public sealed class TickerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [UIThreadTest]
     public void InactiveAndStoppedTickersAreNotRetained(bool start)
     {
         var weakTicker = CreateCollectibleTicker(start);
@@ -32,7 +32,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void ActiveTickerRunsWithoutConsumerReferenceAndIsReleasedOnStop()
     {
         var times = new List<TimeSpan>();
@@ -48,7 +47,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void StartAndStopAreIdempotentAndRestartMovesToTheEnd()
     {
         var calls = new List<string>();
@@ -78,7 +76,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void ConsumerIntegratesExplicitTimeAndResetsBaselineForNewRun()
     {
         TimeSpan? previous = null;
@@ -117,7 +114,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void EqualTimestampsStillRepresentSeparateFrames()
     {
         var calls = 0;
@@ -138,7 +134,6 @@ public sealed class TickerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [UIThreadTest]
     public void StoppingPendingRunSkipsItEvenIfRestarted(bool restart)
     {
         var calls = new List<string>();
@@ -168,7 +163,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void CallbackStartsNewTaskAndRestartsItselfOnlyForNextFrame()
     {
         var calls = new List<string>();
@@ -199,7 +193,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void TickersShareAbsoluteTimeInRegistrationOrder()
     {
         var calls = new List<(string Name, TimeSpan Time)>();
@@ -220,7 +213,6 @@ public sealed class TickerTests
     }
 
     [Fact]
-    [UIThreadTest]
     public void CallbackFailurePropagatesAndLeavesLaterRunsForTheNextFrame()
     {
         var expected = new InvalidOperationException("tick failed");
@@ -247,40 +239,7 @@ public sealed class TickerTests
         }
     }
 
-    [Fact]
-    [UIThreadTest]
-    public void TickerRunsAfterPostsAndBeforeGameFrameAndAllLayoutRetries()
-    {
-        var events = new List<string>();
-        var node = new MeasuringNode(events);
-        var scene = new CallbackScene(node, events);
-        var ticker = UIToolkit.CreateTicker(_ =>
-        {
-            events.Add("tick");
-            node.Width = 40;
-        });
-        scene.Show();
-        try
-        {
-            UIToolkit.Post(() => events.Add("post"));
-            ticker.Start();
-            UIToolkit.UpdateFrame(TimeSpan.FromSeconds(10));
-            scene.UpdateFrame(0);
-            scene.PrepareFrame(new Size(100, 100));
-
-            Assert.Equal(["post", "tick", "frame", "measure", "measure", "measure"], events);
-            Assert.Equal(40, node.Bounds.Width);
-            Assert.True(node.IsArrangeValid);
-        }
-        finally
-        {
-            ticker.Stop();
-            scene.Close();
-        }
-    }
-
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
-    [UIThreadTest]
     public void WrongThreadCannotStartOrStopAnActiveRun()
     {
         var ticker = UIToolkit.CreateTicker(_ => { });
@@ -333,24 +292,6 @@ public sealed class TickerTests
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-    }
-
-    private sealed class CallbackScene(UIElement root, List<string> events) : GameMenu(root)
-    {
-        protected override void OnFrameUpdate(double alpha) => events.Add("frame");
-    }
-
-    private sealed class MeasuringNode(List<string> events) : UIElement
-    {
-        private int _measures;
-
-        protected override Size MeasureCore(Size availableSize)
-        {
-            events.Add("measure");
-            if (_measures++ < 2)
-                InvalidateMeasure();
-            return new Size(40, 30);
-        }
     }
 
     private static Exception? OnOtherThread(Action action)

@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -18,10 +17,10 @@ public sealed class WheelSettingsTests
     {
         using var settings = new WheelSettingsScope(lines);
         var view = CreateView();
-        var manager = Open(view, new Size(200, 200));
+        var window = Open(view, new Size(200, 200));
         try
         {
-            var handled = manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None);
+            var handled = window.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(expected, view.Offset.Y);
             Assert.Equal(0, view.Offset.X);
@@ -29,7 +28,7 @@ public sealed class WheelSettingsTests
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -40,18 +39,18 @@ public sealed class WheelSettingsTests
     {
         using var settings = new WheelSettingsScope(-1);
         var view = CreateView();
-        var manager = Open(view, new Size(200, 100));
+        var window = Open(view, new Size(200, 100));
         try
         {
             var deltaX = modifiers == KeyModifiers.None ? -0.5 : 0;
             var deltaY = modifiers == KeyModifiers.Shift ? -0.5 : 0;
 
-            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), deltaX, deltaY, modifiers));
+            Assert.True(window.ProcessPointerWheel(new Point(50, 50), deltaX, deltaY, modifiers));
             Assert.Equal(new Point(100, 0), view.Offset);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -60,23 +59,23 @@ public sealed class WheelSettingsTests
     {
         using var settings = new WheelSettingsScope(5);
         var view = CreateView();
-        var manager = Open(view, new Size(200, 200));
+        var window = Open(view, new Size(200, 200));
         try
         {
-            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            Assert.True(window.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(80, view.Offset.Y);
             UIToolkit.WheelScrollLines = 2;
-            manager.UpdateFrame(new Size(200, 200), 0);
-            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            window.PrepareFrame(new Size(200, 200));
+            Assert.True(window.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(112, view.Offset.Y);
 
             Assert.True(view.Focus());
-            Assert.True(manager.Windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
+            Assert.True(window.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
             Assert.Equal(128, view.Offset.Y);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -88,18 +87,18 @@ public sealed class WheelSettingsTests
     {
         using var settings = new WheelSettingsScope(lines);
         var view = CreateView();
-        var manager = Open(view, new Size(200, 200));
+        var window = Open(view, new Size(200, 200));
         try
         {
             view.ScrollTo(0, 200);
-            manager.UpdateFrame(new Size(200, 200), 0);
+            window.PrepareFrame(new Size(200, 200));
 
-            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, delta, KeyModifiers.None));
+            Assert.True(window.ProcessPointerWheel(new Point(50, 50), 0, delta, KeyModifiers.None));
             Assert.Equal(200 + distance, view.Offset.Y);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -109,15 +108,15 @@ public sealed class WheelSettingsTests
         using var settings = new WheelSettingsScope(0);
         var view = CreateView();
         view.IsScrollChainingEnabled = false;
-        var manager = Open(view, new Size(200, 200));
+        var window = Open(view, new Size(200, 200));
         try
         {
-            Assert.False(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+            Assert.False(window.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
             Assert.Equal(Point.Zero, view.Offset);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -131,19 +130,19 @@ public sealed class WheelSettingsTests
         var content = new Canvas { Width = 200, Height = 1000 };
         content.Children.Add(inner);
         var outer = new ScrollView { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
-        var manager = Open(outer, new Size(200, 200));
+        var window = Open(outer, new Size(200, 200));
         try
         {
             inner.ScrollTo(0, 800);
-            manager.UpdateFrame(new Size(200, 200), 0);
+            window.PrepareFrame(new Size(200, 200));
 
-            Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
+            Assert.True(window.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
             Assert.Equal(800, inner.Offset.Y);
             Assert.Equal(40, outer.Offset.Y);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -156,17 +155,17 @@ public sealed class WheelSettingsTests
     {
         using var settings = new WheelSettingsScope(lines);
         var bar = new ScrollBar { Width = 16, Height = 200, Maximum = 1000, SmallChange = 16, LargeChange = 100 };
-        var manager = Open(bar, new Size(16, 200));
+        var window = Open(bar, new Size(16, 200));
         try
         {
-            var handled = manager.Windows.ProcessPointerWheel(new Point(8, 100), 0, -0.5, KeyModifiers.None);
+            var handled = window.ProcessPointerWheel(new Point(8, 100), 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(expected, bar.Value);
             Assert.Equal(lines != 0, handled);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -183,7 +182,7 @@ public sealed class WheelSettingsTests
         var view = new TabView { TabStripPlacement = placement };
         for (var index = 0; index < 20; index++)
             view.Items.Add(new TabItem { Header = new Panel { Width = 40, Height = 20 } });
-        var manager = Open(view, new Size(300, 200));
+        var window = Open(view, new Size(300, 200));
         try
         {
             var viewport = Assert.IsType<TabStripPanel>(view.Children[0]).Viewport;
@@ -192,14 +191,14 @@ public sealed class WheelSettingsTests
             var before = viewport.ScrollOffset;
             var expected = lines == -1 ? viewport.ViewportLength / 2 : lines * 8d;
 
-            var handled = manager.Windows.ProcessPointerWheel(position, 0, -0.5, KeyModifiers.None);
+            var handled = window.ProcessPointerWheel(position, 0, -0.5, KeyModifiers.None);
 
             Assert.Equal(before + expected, viewport.ScrollOffset, 8);
             Assert.Equal(lines != 0, handled);
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -211,15 +210,13 @@ public sealed class WheelSettingsTests
         Content = new Panel { Width = 1000, Height = 1000 }
     };
 
-    private static UIManager Open(UIElement root, Size size)
+    private static Window Open(UIElement root, Size size)
     {
-        var scene = new GameMenu(root);
-        scene.SetBaseStyleSheets([]);
-        var manager = new UIManager();
-        manager.Surface.Scale = 1;
-        manager.Open(scene);
-        manager.UpdateFrame(size, 0);
-        return manager;
+        var window = new Window(root);
+        window.SetBaseStyleSheets([]);
+        window.Show();
+        window.PrepareFrame(size);
+        return window;
     }
 
     private sealed class WheelSettingsScope : IDisposable

@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -14,14 +13,14 @@ public sealed class InputRoutingTests
     [Fact]
     public void InputEventArgsExposeSourceHandledAndRelativePositions()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 10, 20, 30, 40);
         PointerEventArgs? childArgs = null;
         PointerEventArgs? rootArgs = null;
         leaf.PointerMoved += (_, eventArgs) => childArgs = eventArgs;
         root.PointerMoved += (_, eventArgs) => rootArgs = eventArgs;
 
-        manager.Windows.ProcessPointerMoved(new Point(15, 27));
+        window.ProcessPointerMoved(new Point(15, 27));
 
         Assert.NotNull(childArgs);
         Assert.Same(childArgs, rootArgs);
@@ -37,7 +36,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void GetPositionForOffPathNodeUsesEventScenePointAndCurrentTree()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var sibling = Place(root, new TestNode(), 30, 0, 20, 20);
         Point? actual = null;
@@ -49,7 +48,7 @@ public sealed class InputRoutingTests
             captured = eventArgs;
         };
 
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
 
         Assert.Equal(new Point(-35, 5), actual);
 #if DEBUG
@@ -65,8 +64,8 @@ public sealed class InputRoutingTests
         var root = new Canvas();
         var sibling = new TestNode();
         root.Children.Add(sibling);
-        var scene = new GameMenu(root);
-        scene.Show();
+        var window = new Window(root);
+        window.Show();
         root.Measure(new Size(1, 1));
         root.Arrange(new Rect(-double.MaxValue, 0, 1, 1));
         sibling.Measure(new Size(1, 1));
@@ -77,14 +76,13 @@ public sealed class InputRoutingTests
             [new HitPathEntry(root, Point.Zero)]);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => eventArgs.GetPosition(sibling));
-        scene.Close();
+        window.Close();
     }
 
     [Fact]
     public void InputWithoutWindowsIsIgnoredOnOwnerThreadAndRejectsWrongThread()
     {
-        var ui = new UIManager();
-        var windows = ui.Windows;
+        var windows = UIToolkit.WindowManager;
         Assert.False(windows.ProcessPointerMoved(Point.Zero));
         Assert.False(windows.ProcessPointerPressed(Point.Zero, MouseButton.Left, KeyModifiers.None));
         Assert.False(windows.ProcessPointerReleased(Point.Zero, MouseButton.Left, KeyModifiers.None));
@@ -98,13 +96,12 @@ public sealed class InputRoutingTests
             Record.Exception(() => windows.ProcessPointerMoved(Point.Zero)));
         Assert.IsType<InvalidOperationException>(threadError);
 #endif
-        ui.Destroy();
     }
 
     [Fact]
     public void PointerMoveDiffsHoverThenBubblesMovedFromLeaf()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
@@ -116,14 +113,14 @@ public sealed class InputRoutingTests
         second.PointerEntered += (_, _) => events.Add("second-enter");
         second.PointerMoved += (_, _) => events.Add("second-move");
 
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
 
         Assert.Equal(
             ["root-enter", "first-enter", "first-move", "root-move"],
             events);
         events.Clear();
 
-        manager.Windows.ProcessPointerMoved(new Point(35, 5));
+        window.ProcessPointerMoved(new Point(35, 5));
 
         Assert.Equal(
             ["first-exit", "second-enter", "second-move", "root-move"],
@@ -133,7 +130,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void LeftPressedTargetReceivesMovedWhileHoverTracksActualLeaf()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
@@ -147,18 +144,18 @@ public sealed class InputRoutingTests
         second.PointerEntered += (_, _) => events.Add("second-enter");
         second.PointerMoved += (_, _) => events.Add("second-move");
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         events.Clear();
-        manager.Windows.ProcessPointerMoved(new Point(35, 5));
+        window.ProcessPointerMoved(new Point(35, 5));
 
         Assert.Equal(["first-exit", "second-enter", "first-move"], events);
         var movedArgs = Assert.IsType<PointerEventArgs>(moved);
         Assert.Same(first, movedArgs.Source);
         Assert.Equal(new Point(35, 5), movedArgs.WindowPosition);
 
-        manager.Windows.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
         events.Clear();
-        manager.Windows.ProcessPointerMoved(new Point(36, 5));
+        window.ProcessPointerMoved(new Point(36, 5));
 
         Assert.Equal(["second-move"], events);
     }
@@ -166,18 +163,18 @@ public sealed class InputRoutingTests
     [Fact]
     public void RemovingPressedTargetReturnsMovedRoutingToHover()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var firstMoves = 0;
         var secondMoves = 0;
         first.PointerMoved += (_, _) => firstMoves++;
         second.PointerMoved += (_, _) => secondMoves++;
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.True(root.Children.Remove(first));
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(35, 5));
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(35, 5));
 
         Assert.Equal(0, firstMoves);
         Assert.Equal(1, secondMoves);
@@ -186,7 +183,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void HandledStopsOnlyTheCurrentBubbleRoute()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = new List<string>();
         leaf.PointerMoved += (_, eventArgs) =>
@@ -198,8 +195,8 @@ public sealed class InputRoutingTests
         leaf.PointerWheel += (_, _) => events.Add("leaf-wheel");
         root.PointerWheel += (_, _) => events.Add("root-wheel");
 
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-        manager.Windows.ProcessPointerWheel(new Point(5, 5), 1, -2, KeyModifiers.None);
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerWheel(new Point(5, 5), 1, -2, KeyModifiers.None);
 
         Assert.Equal(["leaf-move", "leaf-wheel", "root-wheel"], events);
     }
@@ -207,24 +204,24 @@ public sealed class InputRoutingTests
     [Fact]
     public void WheelBubblesFromCurrentHitWithoutChangingFocusOrPressPairing()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var wheels = new List<(UIElement Source, double X, double Y)>();
         leaf.PointerWheel += (_, eventArgs) =>
             wheels.Add((eventArgs.Source, eventArgs.DeltaX, eventArgs.DeltaY));
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        manager.Windows.ProcessPointerWheel(new Point(5, 5), 2.5, -3.5, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerWheel(new Point(5, 5), 2.5, -3.5, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        Assert.Same(leaf, scene.FocusedElement);
+        Assert.Same(leaf, window.FocusedElement);
         Assert.Equal([(leaf, 2.5, -3.5)], wheels);
     }
 
     [Fact]
     public void PressFocusesNearestEligibleAncestorButRoutesToDeepestLeaf()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var container = Place(root, new Canvas { Focusable = true }, 10, 10, 40, 40);
         var leaf = Place(container, new TestNode(), 5, 5, 10, 10);
         var events = new List<string>();
@@ -232,33 +229,33 @@ public sealed class InputRoutingTests
         container.PointerPressed += (_, _) => events.Add("container");
         root.PointerPressed += (_, _) => events.Add("root");
 
-        manager.Windows.ProcessPointerPressed(new Point(16, 16), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(16, 16), MouseButton.Left, KeyModifiers.None);
 
-        Assert.Same(container, scene.FocusedElement);
+        Assert.Same(container, window.FocusedElement);
         Assert.Equal(["leaf", "container", "root"], events);
     }
 
     [Fact]
     public void PressWithoutEligibleCandidateClearsFocusBeforePressed()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var focused = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var target = Place(root, new TestNode(), 30, 0, 20, 20);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         UIElement? focusDuringPressed = focused;
-        target.PointerPressed += (_, _) => focusDuringPressed = scene.FocusedElement;
+        target.PointerPressed += (_, _) => focusDuringPressed = window.FocusedElement;
 
-        manager.Windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Null(focusDuringPressed);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
     }
 
     [Fact]
     public void ButtonEventsUsePressAndReleaseModifierSnapshots()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         KeyModifiers? pressed = null;
         KeyModifiers? released = null;
@@ -267,11 +264,11 @@ public sealed class InputRoutingTests
         leaf.PointerReleased += (_, eventArgs) => released = eventArgs.Modifiers;
         leaf.PointerClicked += (_, eventArgs) => clicked = eventArgs.Modifiers;
 
-        manager.Windows.ProcessPointerPressed(
+        window.ProcessPointerPressed(
             new Point(5, 5),
             MouseButton.Left,
             KeyModifiers.Control);
-        manager.Windows.ProcessPointerReleased(
+        window.ProcessPointerReleased(
             new Point(5, 5),
             MouseButton.Left,
             KeyModifiers.Shift | KeyModifiers.Alt);
@@ -284,21 +281,20 @@ public sealed class InputRoutingTests
     [Fact]
     public void MouseButtonsPairIndependentlyAndRepeatedPressReplacesTarget()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
         first.PointerReleased += (_, eventArgs) => events.Add($"first-{eventArgs.Button}");
         second.PointerReleased += (_, eventArgs) => events.Add($"second-{eventArgs.Button}");
 
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
-        windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
-        windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Button12, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(35, 5), MouseButton.Button12, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Button12, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(35, 5), MouseButton.Button12, KeyModifiers.None);
 
         Assert.Equal(["second-Left", "second-Right", "second-Button12"], events);
     }
@@ -306,7 +302,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void ReleaseRoutesToPressTargetAndClicksOnlyWhenSameLeafIsHit()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
@@ -315,14 +311,14 @@ public sealed class InputRoutingTests
         second.PointerReleased += (_, _) => events.Add("second-release");
         second.PointerClicked += (_, _) => events.Add("second-click");
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(35, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(["first-release"], events);
         events.Clear();
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(["first-release", "first-click"], events);
     }
@@ -330,7 +326,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void PointerReleasedHandledDoesNotCancelPointerClicked()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = new List<string>();
         leaf.PointerReleased += (_, eventArgs) =>
@@ -341,8 +337,8 @@ public sealed class InputRoutingTests
         root.PointerReleased += (_, _) => events.Add("root-release");
         leaf.PointerClicked += (_, _) => events.Add("click");
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(["release", "click"], events);
     }
@@ -350,19 +346,19 @@ public sealed class InputRoutingTests
     [Fact]
     public void PointerReleasedExceptionClearsPairAndSuppressesPointerClicked()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var expected = new InvalidOperationException("release failed");
         var clicked = 0;
         EventHandler<PointerButtonEventArgs> throwingHandler = (_, _) => throw expected;
         leaf.PointerReleased += throwingHandler;
         leaf.PointerClicked += (_, _) => clicked++;
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() =>
-            manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
+            window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None));
         leaf.PointerReleased -= throwingHandler;
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Same(expected, actual);
         Assert.Equal(0, clicked);
@@ -374,7 +370,7 @@ public sealed class InputRoutingTests
     [InlineData((MouseButton)int.MaxValue)]
     public void SceneRejectsInvalidMouseButtonsBeforeRouting(MouseButton button)
     {
-        var (_, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = 0;
         leaf.PointerEntered += (_, _) => events++;
@@ -382,36 +378,36 @@ public sealed class InputRoutingTests
         leaf.PointerReleased += (_, _) => events++;
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            scene.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None));
+            window.ProcessPointerPressed(new Point(5, 5), button, KeyModifiers.None));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            scene.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None));
+            window.ProcessPointerReleased(new Point(5, 5), button, KeyModifiers.None));
         Assert.Equal(0, events);
     }
 
     [Fact]
     public void SceneRejectsNonFiniteWheelDeltasBeforeRouting()
     {
-        var (_, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = 0;
         leaf.PointerEntered += (_, _) => events++;
         leaf.PointerWheel += (_, _) => events++;
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            scene.ProcessPointerWheel(new Point(5, 5), double.NaN, 0));
+            window.ProcessPointerWheel(new Point(5, 5), double.NaN, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            scene.ProcessPointerWheel(new Point(5, 5), 0, double.PositiveInfinity));
+            window.ProcessPointerWheel(new Point(5, 5), 0, double.PositiveInfinity));
         Assert.Equal(0, events);
     }
 
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     public void SceneInputRejectsWrongOwnerThread()
     {
-        var (_, scene, _) = OpenScene();
+        var (window, _) = OpenWindow();
 
         var errors = RunOnBackgroundThread(() =>
-            (Pointer: Record.Exception(() => scene.ProcessPointerMoved(Point.Zero)),
-                Key: Record.Exception(() => scene.ProcessKeyDown(Key.A, KeyModifiers.None))));
+            (Pointer: Record.Exception(() => window.ProcessPointerMoved(Point.Zero)),
+                Key: Record.Exception(() => window.ProcessKeyDown(Key.A, KeyModifiers.None))));
 
         Assert.IsType<InvalidOperationException>(errors.Pointer);
         Assert.IsType<InvalidOperationException>(errors.Key);
@@ -420,7 +416,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void FocusLossClearsFocusHoverPressedAndPointerState()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
         control.LostFocus += (_, _) => events.Add("lost");
@@ -430,7 +426,7 @@ public sealed class InputRoutingTests
             Assert.False(control.IsFocused);
             Assert.False(control.IsHovered);
             Assert.False(control.IsPressed);
-            Assert.Null(scene.FocusedElement);
+            Assert.Null(window.FocusedElement);
             Assert.Same(control, args.Source);
             Assert.Equal(MouseButton.Left, args.Button);
             Assert.Equal(new Point(5, 5), args.WindowPosition);
@@ -441,34 +437,34 @@ public sealed class InputRoutingTests
         control.KeyDown += (_, args) => events.Add($"down-{args.Key}");
         control.KeyUp += (_, _) => events.Add("up");
         root.KeyUp += (_, _) => events.Add("root-up");
-        var windows = manager.Windows;
-        windows.ProcessPointerMoved(new Point(5, 5));
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
+        var windows = UIToolkit.WindowManager;
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessKeyDown(Key.Space, KeyModifiers.None, false);
         Assert.True(control.IsFocused);
         Assert.True(control.IsHovered);
         Assert.True(control.IsPressed);
 
         windows.ProcessFocusChanged(false);
         windows.ProcessFocusChanged(true);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
 
         Assert.False(control.IsFocused);
         Assert.False(control.IsHovered);
         Assert.False(control.IsPressed);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         windows.ProcessFocusChanged(false);
         windows.ProcessFocusChanged(true);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(["down-Space", "lost", "exit", "cancel"], events);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InputLossCancelsEachButtonAtItsOriginalTargetAndBubblesWithLastPosition(bool closeScene)
+    public void InputLossCancelsEachButtonAtItsOriginalTargetAndBubblesWithLastPosition(bool closeWindow)
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 10, 10, 20, 20);
         var second = Place(root, new TestNode(), 40, 10, 20, 20);
         var events = new List<string>();
@@ -491,14 +487,14 @@ public sealed class InputRoutingTests
             Assert.Equal(KeyModifiers.None, args.Modifiers);
             events.Add($"root-{args.Button}");
         };
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(new Point(15, 15), MouseButton.Left, KeyModifiers.Shift);
-        windows.ProcessPointerPressed(new Point(45, 15), MouseButton.Right, KeyModifiers.Shift);
-        windows.ProcessPointerPressed(new Point(15, 15), MouseButton.Button12, KeyModifiers.None);
-        windows.ProcessPointerMoved(new Point(80, 70));
+        var windows = UIToolkit.WindowManager;
+        window.ProcessPointerPressed(new Point(15, 15), MouseButton.Left, KeyModifiers.Shift);
+        window.ProcessPointerPressed(new Point(45, 15), MouseButton.Right, KeyModifiers.Shift);
+        window.ProcessPointerPressed(new Point(15, 15), MouseButton.Button12, KeyModifiers.None);
+        window.ProcessPointerMoved(new Point(80, 70));
 
-        if (closeScene)
-            manager.Close();
+        if (closeWindow)
+            window.Close();
         else
             windows.ProcessFocusChanged(false);
 
@@ -510,24 +506,24 @@ public sealed class InputRoutingTests
     [Fact]
     public void PointerCanceledClosesImmediatelyWithoutRepeatingPendingButtonNotifications()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
         first.PointerCanceled += (_, _) =>
         {
             events.Add("first");
-            manager.Close();
-            Assert.False(scene.IsOpen);
+            window.Close();
+            Assert.False(window.IsOpen);
         };
         second.PointerCanceled += (_, _) => events.Add("second");
         root.PointerCanceled += (_, _) => events.Add("root");
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
 
-        manager.Windows.ProcessFocusChanged(false);
+        UIToolkit.WindowManager.ProcessFocusChanged(false);
 
-        Assert.False(scene.IsOpen);
+        Assert.False(window.IsOpen);
         Assert.Equal(["first", "root", "second", "root"], events);
     }
 
@@ -536,9 +532,9 @@ public sealed class InputRoutingTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void PointerCanceledSkipsLaterTargetMadeUnavailableByEarlierCallback(bool removeTarget, bool closeScene)
+    public void PointerCanceledSkipsLaterTargetMadeUnavailableByEarlierCallback(bool removeTarget, bool closeWindow)
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var events = new List<string>();
@@ -551,13 +547,13 @@ public sealed class InputRoutingTests
                 second.IsEnabled = false;
         };
         second.PointerCanceled += (_, _) => events.Add("second");
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(35, 5), MouseButton.Right, KeyModifiers.None);
 
-        if (closeScene)
-            manager.Close();
+        if (closeWindow)
+            window.Close();
         else
-            manager.Windows.ProcessFocusChanged(false);
+            UIToolkit.WindowManager.ProcessFocusChanged(false);
 
         Assert.Equal(["first"], events);
         if (removeTarget)
@@ -569,14 +565,18 @@ public sealed class InputRoutingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InputLossCancelsPendingButtonWithoutFocusHoverOrPressedControls(bool closeScene)
+    public void InputLossCancelsPendingButtonWithoutFocusHoverOrPressedControls(bool closeWindow)
     {
-        var (manager, scene, root) = OpenScene();
+        var windows = UIToolkit.WindowManager;
+        windows.CreateSurface().Resize(new Size(100, 100));
+        var root = new Canvas();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var windows = manager.Windows;
+        var window = new Window(root) { FillSurface = true };
+        window.Show();
+        windows.PrepareFrame();
         windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
         windows.ProcessPointerMoved(new Point(150, 150));
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.False(root.IsHovered);
         Assert.False(leaf.IsHovered);
         var events = new List<string>();
@@ -592,8 +592,8 @@ public sealed class InputRoutingTests
         leaf.PointerReleased += (_, _) => events.Add("release");
         leaf.PointerClicked += (_, _) => events.Add("click");
 
-        if (closeScene)
-            manager.Close();
+        if (closeWindow)
+            window.Close();
         else
             windows.ProcessFocusChanged(false);
         windows.ProcessFocusChanged(true);
@@ -605,7 +605,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void PointerCanceledExceptionPropagatesAndClearsAllPendingButtons()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var expected = new InvalidOperationException("canceled");
         var events = new List<string>();
@@ -617,98 +617,23 @@ public sealed class InputRoutingTests
         leaf.PointerCanceled += throwingHandler;
         leaf.PointerReleased += (_, _) => events.Add("release");
         leaf.PointerClicked += (_, _) => events.Add("click");
-        var windows = manager.Windows;
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        var windows = UIToolkit.WindowManager;
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
 
         var actual = Assert.Throws<InvalidOperationException>(() => windows.ProcessFocusChanged(false));
         leaf.PointerCanceled -= throwingHandler;
         windows.ProcessFocusChanged(true);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
 
         Assert.Same(expected, actual);
         Assert.Equal(["cancel-Left"], events);
 
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(["cancel-Left", "release", "click"], events);
-    }
-
-    [Fact]
-    public void CloseCancelsAfterStateLossBeforeClosedAndRejectsReentrantInput()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestControl { Focusable = true }, 0, 0, 20, 20);
-        var events = new List<string>();
-        var scene = new RecordingScene(root)
-        {
-            Closing = () =>
-            {
-                Assert.True(leaf.IsPressed);
-                events.Add("closing");
-            },
-            Closed = () => events.Add("closed")
-        };
-        leaf.LostFocus += (_, _) => events.Add("lost");
-        leaf.PointerExited += (_, _) => events.Add("exit");
-        root.PointerExited += (_, _) => events.Add("root-exit");
-        leaf.PointerCanceled += (_, args) =>
-        {
-            Assert.Null(scene.FocusedElement);
-            Assert.False(leaf.IsFocused);
-            Assert.False(leaf.IsHovered);
-            Assert.False(leaf.IsPressed);
-            Assert.Same(leaf, args.Source);
-            Assert.Equal(new Point(5, 5), args.WindowPosition);
-            Assert.Throws<InvalidOperationException>(() =>
-                scene.ProcessPointerPressed(Point.Zero, MouseButton.Left, KeyModifiers.None));
-            Assert.Throws<InvalidOperationException>(scene.Close);
-            manager.Close();
-            events.Add("cancel");
-        };
-        root.PointerCanceled += (_, _) => events.Add("root-cancel");
-        leaf.PointerReleased += (_, _) => events.Add("release");
-        leaf.PointerClicked += (_, _) => events.Add("click");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        manager.Close();
-        scene.Close();
-
-        Assert.Equal(["closing", "lost", "exit", "root-exit", "cancel", "root-cancel", "closed"], events);
-        Assert.False(scene.IsOpen);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
-        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        Assert.DoesNotContain("release", events);
-        Assert.DoesNotContain("click", events);
-        scene.Closing = null;
-        scene.Close();
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ManagerReplacementAndDestructionCancelPendingPress(bool destroy)
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        leaf.PointerCanceled += (_, _) => events.Add("cancel");
-        manager.CurrentMenuChanged += (_, _) => events.Add("changed");
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        if (destroy)
-            manager.Destroy();
-        else
-            manager.Open(new GameMenu());
-
-        Assert.False(scene.IsOpen);
-        Assert.Equal(["cancel", "changed"], events);
     }
 
     [Theory]
@@ -719,64 +644,24 @@ public sealed class InputRoutingTests
         var root = new Canvas();
         var leaf = Place(root, new TestControl { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
-        var scene = new RecordingScene(root) { Closed = () => events.Add("closed") };
+        var window = new RecordingWindow(root) { Closed = () => events.Add("closed") };
         var expected = new InvalidOperationException("state loss failed");
         if (failOnExit)
             leaf.PointerExited += (_, _) => throw expected;
         else
             leaf.LostFocus += (_, _) => throw expected;
         leaf.PointerCanceled += (_, _) => events.Add("cancel");
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
-        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(scene.Close));
+        Assert.Same(expected, Assert.Throws<InvalidOperationException>(window.Close));
 
         Assert.Empty(events);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.False(leaf.IsPressed);
-        scene.Close();
+        window.Close();
         Assert.Equal(["closed"], events);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PressRouteContinuesAfterImmediateCloseAndCancellation(bool directClose)
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        var scene = new RecordingScene(root)
-        {
-            Closing = () => events.Add("closing"),
-            Closed = () => events.Add("closed")
-        };
-        leaf.PointerPressed += (_, _) =>
-        {
-            events.Add("leaf-press");
-            if (directClose)
-            {
-                scene.Close();
-                scene.Close();
-            }
-            else
-                manager.Close();
-
-            Assert.False(scene.IsOpen);
-            Assert.Equal(["leaf-press", "closing", "leaf-cancel", "root-cancel", "closed"], events);
-        };
-        root.PointerPressed += (_, _) => events.Add("root-press");
-        leaf.PointerCanceled += (_, _) => events.Add("leaf-cancel");
-        root.PointerCanceled += (_, _) => events.Add("root-cancel");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        Assert.Equal(["leaf-press", "closing", "leaf-cancel", "root-cancel", "closed", "root-press"], events);
-        Assert.False(scene.IsOpen);
     }
 
     [Theory]
@@ -786,14 +671,14 @@ public sealed class InputRoutingTests
     [InlineData("pressed-state", true)]
     public void InputPreparationCloseStopsBeforePressRouting(string closeDuring, bool expectCancellation)
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestControl { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
 
         void RequestClose()
         {
             events.Add("request");
-            manager.Close();
+            window.Close();
         }
 
         switch (closeDuring)
@@ -824,232 +709,30 @@ public sealed class InputRoutingTests
         root.PointerPressed += (_, _) => events.Add("root-press");
         leaf.PointerCanceled += (_, _) => events.Add("cancel");
 
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
         string[] expected = expectCancellation ? ["request", "cancel"] : ["request"];
         Assert.Equal(expected, events);
-        Assert.False(scene.IsOpen);
-        Assert.Null(scene.FocusedElement);
+        Assert.False(window.IsOpen);
+        Assert.Null(window.FocusedElement);
         Assert.False(leaf.IsPressed);
         Assert.False(leaf.IsHovered);
         Assert.False(leaf.IsFocused);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void KeyRouteContinuesAfterImmediateClose(bool keyUp)
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var events = new List<string>();
-
-        void RequestClose(object? sender, KeyEventArgs args)
-        {
-            events.Add("leaf");
-            manager.Close();
-        }
-
-        leaf.KeyDown += RequestClose;
-        leaf.KeyUp += RequestClose;
-        root.KeyDown += (_, _) => events.Add("root");
-        root.KeyUp += (_, _) => events.Add("root");
-        manager.CurrentMenuChanged += (_, _) => events.Add("closed");
-        Assert.True(leaf.Focus());
-
-        if (keyUp)
-            manager.Windows.ProcessKeyUp(Key.A, KeyModifiers.None, false);
-        else
-            manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
-
-        Assert.Equal(["leaf", "closed", "root"], events);
-        Assert.False(scene.IsOpen);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ClosingDuringWheelRoutingPreservesHandledAndRejectsFurtherWindowInput(bool handled)
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        leaf.PointerWheel += (_, args) =>
-        {
-            events.Add("leaf");
-            manager.Close();
-            Assert.Throws<InvalidOperationException>(() => scene.ProcessPointerMoved(Point.Zero));
-            args.Handled = handled;
-        };
-        root.PointerWheel += (_, _) => events.Add("root");
-        manager.CurrentMenuChanged += (_, _) => events.Add("closed");
-
-        var result = scene.ProcessPointerWheel(new Point(5, 5), 0, 1);
-
-        Assert.Equal(handled, result);
-        string[] expected = handled ? ["leaf", "closed"] : ["leaf", "closed", "root"];
-        Assert.Equal(expected, events);
-        Assert.False(scene.IsOpen);
-    }
-
-    [Fact]
-    public void DestructionDuringInputCompletesBeforeRouteContinues()
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        leaf.PointerPressed += (_, _) =>
-        {
-            events.Add("leaf");
-            manager.Destroy();
-            Assert.False(scene.IsOpen);
-        };
-        root.PointerPressed += (_, _) => events.Add("root");
-        leaf.PointerCanceled += (_, _) => events.Add("cancel");
-        manager.CurrentMenuChanged += (_, _) => events.Add("destroyed");
-
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        Assert.Equal(["leaf", "cancel", "destroyed", "root"], events);
-        Assert.Throws<ObjectDisposedException>(manager.Close);
-    }
-
-    [Fact]
-    public void InputFailureDoesNotUndoCompletedDestruction()
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var expected = new InvalidOperationException("input failed");
-        EventHandler<PointerEventArgs> handler = (_, _) =>
-        {
-            manager.Destroy();
-            throw expected;
-        };
-        leaf.PointerMoved += handler;
-
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            manager.Windows.ProcessPointerMoved(new Point(5, 5))));
-
-        Assert.False(scene.IsOpen);
-        Assert.Throws<ObjectDisposedException>(manager.Close);
-    }
-
-    [Fact]
-    public void ClosingCallbackSceneChangeCompletesBeforeNextInputHandlerRequest()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        var firstReplacement = new RecordingScene { Opened = () => events.Add("first") };
-        var secondReplacement = new RecordingScene { Opened = () => events.Add("second") };
-        var scene = new RecordingScene(root) { Closing = () => manager.Open(secondReplacement) };
-        leaf.PointerMoved += (_, _) =>
-        {
-            manager.Close();
-            manager.Open(firstReplacement);
-        };
-        root.PointerMoved += (_, _) => events.Add("root");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-
-        Assert.Equal(["second", "first", "root"], events);
-        Assert.Same(firstReplacement, manager.CurrentMenu);
-    }
-
-    [Fact]
-    public void ReleaseRouteContinuesAfterCloseWithoutClickOrCancellation()
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var events = new List<string>();
-        leaf.PointerReleased += (_, _) =>
-        {
-            events.Add("leaf-release");
-            manager.Close();
-        };
-        root.PointerReleased += (_, _) => events.Add("root-release");
-        leaf.PointerClicked += (_, _) => events.Add("leaf-click");
-        root.PointerClicked += (_, _) => events.Add("root-click");
-        leaf.PointerCanceled += (_, _) => events.Add("cancel");
-        manager.CurrentMenuChanged += (_, _) => events.Add("closed");
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-
-        Assert.Equal(["leaf-release", "closed", "root-release"], events);
-        Assert.False(scene.IsOpen);
-    }
-
-    [Fact]
-    public void InputFailureDoesNotUndoCompletedCloseAndReplacement()
-    {
-        var (manager, scene, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var replacement = new GameMenu();
-        var expected = new InvalidOperationException("input failed");
-        EventHandler<PointerEventArgs> handler = (_, _) =>
-        {
-            manager.Close();
-            manager.Open(replacement);
-            throw expected;
-        };
-        leaf.PointerMoved += handler;
-
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            manager.Windows.ProcessPointerMoved(new Point(5, 5))));
-
-        Assert.Same(replacement, manager.CurrentMenu);
-        Assert.False(scene.IsOpen);
-        Assert.True(replacement.IsOpen);
-        manager.Close();
-        Assert.False(replacement.IsOpen);
-    }
-
-    [Fact]
-    public void CloseFailureInterruptsInputBeforeLaterRequestsAndBubbling()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var expected = new InvalidOperationException("close failed");
-        var events = new List<string>();
-        var scene = new RecordingScene(root) { Closing = () => throw expected };
-        var replacement = new GameMenu();
-        leaf.PointerMoved += (_, _) =>
-        {
-            manager.Close();
-            manager.Open(replacement);
-        };
-        root.PointerMoved += (_, _) => events.Add("root");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-
-        Assert.Same(expected, Assert.Throws<InvalidOperationException>(() =>
-            manager.Windows.ProcessPointerMoved(new Point(5, 5))));
-
-        Assert.Empty(events);
-        Assert.Null(manager.CurrentMenu);
-        Assert.False(replacement.IsOpen);
-        manager.Open(new GameMenu());
-        Assert.False(replacement.IsOpen);
-    }
-
     [Fact]
     public void FocusLossThenCloseDoesNotCancelAgain()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var buttons = new List<MouseButton>();
         leaf.PointerCanceled += (_, args) => buttons.Add(args.Button);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
 
-        manager.Windows.ProcessFocusChanged(false);
-        manager.Close();
-        scene.Close();
+        UIToolkit.WindowManager.ProcessFocusChanged(false);
+        UIToolkit.WindowManager.Close(window);
+        window.Close();
 
         Assert.Equal([MouseButton.Left, MouseButton.Right], buttons);
     }
@@ -1061,18 +744,18 @@ public sealed class InputRoutingTests
     {
         var root = new Canvas();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new RecordingScene(root);
+        var window = new RecordingWindow(root);
         var canceled = 0;
         leaf.PointerCanceled += (_, _) => canceled++;
         if (removeOnClosing)
-            scene.Closing = () => root.Children.Remove(leaf);
+            window.Closing = () => root.Children.Remove(leaf);
         else
             leaf.LostFocus += (_, _) => root.Children.Remove(leaf);
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
-        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        scene.Close();
+        window.Close();
 
         Assert.Equal(0, canceled);
         Assert.Null(leaf.Window);
@@ -1081,7 +764,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void CloseCancellationKeepsRouteSnapshotAndSkipsDetachedAncestors()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var branch = Place(root, new Canvas(), 0, 0, 30, 30);
         var leaf = Place(branch, new TestNode(), 0, 0, 20, 20);
         var events = new List<string>();
@@ -1096,59 +779,26 @@ public sealed class InputRoutingTests
             Assert.Same(leaf, args.Source);
             events.Add("root");
         };
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        manager.Close();
+        window.Close();
 
         Assert.Equal(["leaf", "root"], events);
     }
 
     [Fact]
-    public void CloseCancellationFailurePropagatesAndStopsLaterCallbacksAfterClearingButtons()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestControl(), 0, 0, 20, 20);
-        var events = new List<string>();
-        var scene = new RecordingScene(root) { Closed = () => events.Add("closed") };
-        var expected = new InvalidOperationException("cancel failed");
-        leaf.PointerCanceled += (_, args) =>
-        {
-            Assert.False(leaf.IsPressed);
-            events.Add($"cancel-{args.Button}");
-            throw expected;
-        };
-        root.PointerCanceled += (_, _) => events.Add("root");
-        manager.CurrentMenuChanged += (_, _) => events.Add("changed");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Right, KeyModifiers.None);
-        events.Clear();
-
-        var actual = Assert.Throws<InvalidOperationException>(manager.Close);
-
-        Assert.Same(expected, actual);
-        Assert.Equal(["cancel-Left"], events);
-        Assert.False(scene.IsOpen);
-        Assert.Null(manager.CurrentMenu);
-        scene.Close();
-        Assert.Equal(["cancel-Left", "closed"], events);
-    }
-
-    [Fact]
     public void NodeUnavailabilityDoesNotRaisePointerCanceled()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestControl(), 0, 0, 20, 20);
         var canceled = 0;
         leaf.PointerCanceled += (_, _) => canceled++;
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(leaf.IsPressed);
 
         leaf.IsEnabled = false;
-        manager.Windows.ProcessFocusChanged(false);
-        manager.Close();
+        UIToolkit.WindowManager.ProcessFocusChanged(false);
+        window.Close();
 
         Assert.False(leaf.IsPressed);
         Assert.Equal(0, canceled);
@@ -1157,22 +807,22 @@ public sealed class InputRoutingTests
     [Fact]
     public void NormalReleaseAndFocusChangesWithoutPendingPressDoNotRaisePointerCanceled()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = new List<string>();
         leaf.PointerCanceled += (_, _) => events.Add("cancel");
         leaf.PointerReleased += (_, _) => events.Add("release");
         leaf.PointerClicked += (_, _) => events.Add("click");
 
-        var windows = manager.Windows;
-        windows.ProcessPointerMoved(new Point(5, 5));
+        var windows = UIToolkit.WindowManager;
+        window.ProcessPointerMoved(new Point(5, 5));
         windows.ProcessFocusChanged(false);
         windows.ProcessFocusChanged(true);
-        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         windows.ProcessFocusChanged(true);
-        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         windows.ProcessFocusChanged(false);
-        manager.Close();
+        window.Close();
 
         Assert.Equal(["release", "click"], events);
     }
@@ -1180,7 +830,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void FocusLossStopsAtFirstNotificationFailureAfterStateCommit()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var control = Place(root, new TestControl { Focusable = true }, 0, 0, 20, 20);
         var focusedError = new InvalidOperationException("focused");
         var pressedError = new InvalidOperationException("pressed");
@@ -1204,16 +854,16 @@ public sealed class InputRoutingTests
         });
         control.LostFocus += (_, _) => throw lostError;
         control.PointerExited += (_, _) => throw exitError;
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.Windows.ProcessFocusChanged(false));
+        var actual = Assert.Throws<InvalidOperationException>(() => UIToolkit.WindowManager.ProcessFocusChanged(false));
 
         Assert.Same(focusedError, actual);
         Assert.False(control.IsFocused);
         Assert.True(control.IsHovered);
         Assert.True(control.IsPressed);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
     }
 
     [Fact]
@@ -1222,7 +872,7 @@ public sealed class InputRoutingTests
         var inactive = new TestNode { Focusable = true };
         Assert.False(inactive.Focus());
 
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var eligible = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var hitTestInvisible = Place(
             root,
@@ -1240,25 +890,26 @@ public sealed class InputRoutingTests
             20);
 
         Assert.True(eligible.Focus());
-        Assert.Same(eligible, scene.FocusedElement);
+        Assert.Same(eligible, window.FocusedElement);
         Assert.True(hitTestInvisible.Focus());
-        Assert.Same(hitTestInvisible, scene.FocusedElement);
+        Assert.Same(hitTestInvisible, window.FocusedElement);
         Assert.False(hidden.Focus());
-        Assert.Same(hitTestInvisible, scene.FocusedElement);
+        Assert.Same(hitTestInvisible, window.FocusedElement);
 
         eligible.InvalidateArrange();
         Assert.False(eligible.IsArrangeValid);
         Assert.True(eligible.Focus());
-        Assert.Same(eligible, scene.FocusedElement);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        Assert.Same(eligible, scene.FocusedElement);
-        manager.Close();
+        Assert.Same(eligible, window.FocusedElement);
+        window.PrepareFrame(new Size(100, 100));
+        Assert.Same(eligible, window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void AttachedNodeCanReceiveFocusAndKeyboardInputBeforeItsFirstLayout()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
+        window.PrepareFrame(new Size(100, 100));
         var node = new TestNode { Focusable = true, Width = 20, Height = 20 };
         root.Children.Add(node);
         var gotFocus = 0;
@@ -1269,40 +920,40 @@ public sealed class InputRoutingTests
         Assert.False(node.IsArrangeValid);
         Assert.True(node.Focus());
         Assert.True(node.IsFocused);
-        Assert.Same(node, scene.FocusedElement);
+        Assert.Same(node, window.FocusedElement);
         Assert.Equal(1, gotFocus);
 
-        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.A, KeyModifiers.None, false);
         Assert.Equal(1, keyDown);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        Assert.Same(node, scene.FocusedElement);
+        window.PrepareFrame(new Size(100, 100));
+        Assert.Same(node, window.FocusedElement);
         Assert.Equal(1, gotFocus);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void FocusAndClearFocusCommitBeforeDirectNotifications()
     {
-        var (_, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var second = Place(root, new TestNode { Focusable = true }, 30, 0, 20, 20);
         var events = new List<string>();
         first.GotFocus += (_, eventArgs) =>
-            events.Add($"first-got:{ReferenceEquals(scene.FocusedElement, first)}:{eventArgs.OldFocus is null}");
+            events.Add($"first-got:{ReferenceEquals(window.FocusedElement, first)}:{eventArgs.OldFocus is null}");
         first.LostFocus += (_, eventArgs) =>
             events.Add(
-                $"first-lost:{ReferenceEquals(scene.FocusedElement, second)}:{ReferenceEquals(eventArgs.NewFocus, second)}");
+                $"first-lost:{ReferenceEquals(window.FocusedElement, second)}:{ReferenceEquals(eventArgs.NewFocus, second)}");
         second.GotFocus += (_, eventArgs) =>
             events.Add(
-                $"second-got:{ReferenceEquals(scene.FocusedElement, second)}:{ReferenceEquals(eventArgs.OldFocus, first)}");
+                $"second-got:{ReferenceEquals(window.FocusedElement, second)}:{ReferenceEquals(eventArgs.OldFocus, first)}");
         second.LostFocus += (_, eventArgs) =>
-            events.Add($"second-lost:{scene.FocusedElement is null}:{eventArgs.NewFocus is null}");
+            events.Add($"second-lost:{window.FocusedElement is null}:{eventArgs.NewFocus is null}");
 
         Assert.True(first.Focus());
         Assert.True(second.Focus());
-        scene.ClearFocus();
+        window.ClearFocus();
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Equal(
             [
                 "first-got:True:True",
@@ -1316,7 +967,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void RepeatedFocusIsANoOpAndKeyEventsBubbleFromFocusedNode()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var focusCalls = 0;
         var events = new List<string>();
@@ -1332,10 +983,10 @@ public sealed class InputRoutingTests
 
         Assert.True(leaf.Focus());
         Assert.True(leaf.Focus());
-        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.Control, false);
-        manager.Windows.ProcessKeyUp(Key.A, KeyModifiers.Control, false);
-        scene.ClearFocus();
-        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.A, KeyModifiers.Control, false);
+        window.ProcessKeyUp(Key.A, KeyModifiers.Control, false);
+        window.ClearFocus();
+        window.ProcessKeyDown(Key.A, KeyModifiers.None, false);
 
         Assert.Equal(1, focusCalls);
         Assert.Equal(
@@ -1346,7 +997,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void TextInputAndKeyRepeatBubbleFromFocusedNode()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
         TextInputEventArgs? leafTextArgs = null;
@@ -1365,8 +1016,8 @@ public sealed class InputRoutingTests
         leaf.KeyDown += (_, args) => keyArgs = args;
         Assert.True(leaf.Focus());
 
-        manager.Windows.ProcessTextInput("A\U0001F600中");
-        manager.Windows.ProcessKeyDown(Key.Left, KeyModifiers.Shift, isRepeat: true);
+        window.ProcessTextInput("A\U0001F600中");
+        window.ProcessKeyDown(Key.Left, KeyModifiers.Shift, isRepeat: true);
 
         Assert.Equal(["leaf:A\U0001F600中", "root"], events);
         var textArgs = Assert.IsType<TextInputEventArgs>(leafTextArgs);
@@ -1380,7 +1031,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void HandledTextInputStopsAncestorAndNoFocusIsNoOp()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
         leaf.TextInput += (_, args) =>
@@ -1390,45 +1041,21 @@ public sealed class InputRoutingTests
         };
         root.TextInput += (_, _) => events.Add("root");
 
-        manager.Windows.ProcessTextInput("ignored");
+        window.ProcessTextInput("ignored");
         Assert.Empty(events);
 
         Assert.True(leaf.Focus());
-        manager.Windows.ProcessTextInput("handled");
-        scene.ClearFocus();
-        manager.Windows.ProcessTextInput("ignored");
+        window.ProcessTextInput("handled");
+        window.ClearFocus();
+        window.ProcessTextInput("ignored");
 
         Assert.Equal(["leaf"], events);
     }
 
     [Fact]
-    public void TextInputRouteContinuesAfterReplacingScene()
-    {
-        var (manager, _, root) = OpenScene();
-        var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var replacementRoot = new TestNode();
-        var replacement = new GameMenu(replacementRoot);
-        var events = new List<string>();
-        leaf.TextInput += (_, _) =>
-        {
-            events.Add("old-leaf");
-            manager.Open(replacement);
-            Assert.Same(replacement, manager.CurrentMenu);
-        };
-        root.TextInput += (_, _) => events.Add("old-root");
-        replacementRoot.TextInput += (_, _) => events.Add("new-root");
-        Assert.True(leaf.Focus());
-
-        manager.Windows.ProcessTextInput("replace");
-
-        Assert.Equal(["old-leaf", "old-root"], events);
-        Assert.Same(replacement, manager.CurrentMenu);
-    }
-
-    [Fact]
     public void TextInputHandlerExceptionStopsRouteAndPreservesInstance()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var expected = new InvalidOperationException("text input");
         var rootCalls = 0;
@@ -1436,7 +1063,7 @@ public sealed class InputRoutingTests
         root.TextInput += (_, _) => rootCalls++;
         Assert.True(leaf.Focus());
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.Windows.ProcessTextInput("text"));
+        var actual = Assert.Throws<InvalidOperationException>(() => window.ProcessTextInput("text"));
 
         Assert.Same(expected, actual);
         Assert.Equal(0, rootCalls);
@@ -1445,7 +1072,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void InvalidFocusIsClearedBeforeKeyboardRouting()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
         leaf.LostFocus += (_, _) => events.Add("lost");
@@ -1453,16 +1080,16 @@ public sealed class InputRoutingTests
         Assert.True(leaf.Focus());
         leaf.Focusable = false;
 
-        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        window.ProcessKeyDown(Key.A, KeyModifiers.None, false);
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Equal(["lost"], events);
     }
 
     [Fact]
     public void FocusedNodeRetainsKeyboardFocusWhileLayoutIsInvalid()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
         leaf.KeyDown += (_, _) => events.Add("key");
@@ -1470,17 +1097,17 @@ public sealed class InputRoutingTests
         Assert.True(leaf.Focus());
         leaf.InvalidateMeasure();
 
-        manager.Windows.ProcessKeyDown(Key.A, KeyModifiers.None, false);
-        manager.Windows.ProcessTextInput("a");
+        window.ProcessKeyDown(Key.A, KeyModifiers.None, false);
+        window.ProcessTextInput("a");
 
-        Assert.Same(leaf, scene.FocusedElement);
+        Assert.Same(leaf, window.FocusedElement);
         Assert.Equal(["key", "text"], events);
     }
 
     [Fact]
     public void FocusNotificationFailureStopsLaterNotifications()
     {
-        var (_, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var second = Place(root, new TestNode { Focusable = true }, 30, 0, 20, 20);
         var lostError = new InvalidOperationException("lost");
@@ -1496,7 +1123,7 @@ public sealed class InputRoutingTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => second.Focus());
 
-        Assert.Same(second, scene.FocusedElement);
+        Assert.Same(second, window.FocusedElement);
         Assert.Same(lostError, actual);
         Assert.Equal(0, gotCalls);
     }
@@ -1504,7 +1131,7 @@ public sealed class InputRoutingTests
     [Fact]
     public void SingleFocusNotificationErrorKeepsCommittedFocusAndOriginalException()
     {
-        var (_, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var second = Place(root, new TestNode { Focusable = true }, 30, 0, 20, 20);
         var expected = new InvalidOperationException("lost");
@@ -1514,13 +1141,13 @@ public sealed class InputRoutingTests
         var actual = Assert.Throws<InvalidOperationException>(() => second.Focus());
 
         Assert.Same(expected, actual);
-        Assert.Same(second, scene.FocusedElement);
+        Assert.Same(second, window.FocusedElement);
     }
 
     [Fact]
     public void SynchronousFocusReentryFailsAndPostedFocusRunsOnNextUpdate()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var second = Place(root, new TestNode { Focusable = true }, 30, 0, 20, 20);
         Exception? reentryError = null;
@@ -1531,41 +1158,19 @@ public sealed class InputRoutingTests
         };
 
         Assert.True(first.Focus());
-        Assert.Same(first, scene.FocusedElement);
+        Assert.Same(first, window.FocusedElement);
         Assert.IsType<InvalidOperationException>(reentryError);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
+        UIToolkit.UpdateFrame(TimeSpan.Zero);
+        window.PrepareFrame(new Size(100, 100));
 
-        Assert.Same(second, scene.FocusedElement);
-    }
-
-    [Fact]
-    public void BubbleSnapshotContinuesAfterReplacementAndNeverEntersReplacementScene()
-    {
-        var (manager, _, root) = OpenScene();
-        var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var replacementRoot = new Canvas();
-        var replacement = new GameMenu(replacementRoot);
-        var events = new List<string>();
-        leaf.PointerMoved += (_, _) =>
-        {
-            events.Add("old-leaf");
-            manager.Open(replacement);
-            Assert.Same(replacement, manager.CurrentMenu);
-        };
-        root.PointerMoved += (_, _) => events.Add("old-root");
-        replacementRoot.PointerMoved += (_, _) => events.Add("new-root");
-
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-
-        Assert.Equal(["old-leaf", "old-root"], events);
-        Assert.Same(replacement, manager.CurrentMenu);
+        Assert.Same(second, window.FocusedElement);
     }
 
     [Fact]
     public void SameSceneReparentClearsFocusPressAndHoverDuringRemoval()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var oldParent = Place(root, new Canvas(), 0, 0, 40, 40);
         var newParent = Place(root, new Canvas(), 50, 0, 40, 40);
         var leaf = Place(oldParent, new TestNode { Focusable = true }, 0, 0, 20, 20);
@@ -1573,58 +1178,60 @@ public sealed class InputRoutingTests
         leaf.PointerExited += (_, _) => events.Add("leaf-exit");
         leaf.PointerEntered += (_, _) => events.Add("leaf-enter");
         leaf.PointerClicked += (_, _) => events.Add("leaf-click");
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
         Assert.True(leaf.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         events.Clear();
 
         newParent.Children.Add(leaf);
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Equal(["leaf-exit"], events);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerReleased(new Point(55, 5), MouseButton.Left, KeyModifiers.None);
 
         Assert.Equal(["leaf-exit", "leaf-enter"], events);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
     }
 
     [Fact]
-    public void CrossSceneMoveClearsOldSceneInteractionState()
+    public void MovingToAnotherWindowClearsThePreviousWindowInteractionState()
     {
-        var (oldManager, oldScene, oldRoot) = OpenScene();
+        var windows = UIToolkit.WindowManager;
+        windows.CreateSurface().Resize(new Size(100, 100));
+        var oldRoot = new Canvas();
         var leaf = Place(oldRoot, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var newRoot = new Canvas();
-        var newScene = new Window(newRoot) { X = 50, Width = 50, Height = 50 };
-        newScene.Show();
-        oldScene.Focus();
-        oldManager.UpdateFrame(new Size(100, 100), 0);
+        var window = new Window(oldRoot) { FillSurface = true };
+        var newWindow = new Window(newRoot) { X = 50, Width = 50, Height = 50 };
+        windows.SetBackgroundWindow(window);
+        newWindow.Show();
+        windows.PrepareFrame();
         var events = new List<string>();
         leaf.LostFocus += (_, _) => events.Add("lost");
         leaf.PointerExited += (_, _) => events.Add("exit");
         leaf.PointerReleased += (_, _) => events.Add("release");
-        oldManager.Windows.ProcessPointerMoved(new Point(5, 5));
+        windows.ProcessPointerMoved(new Point(5, 5));
         Assert.True(leaf.Focus());
-        oldManager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         events.Clear();
 
         newRoot.Children.Add(leaf);
 
         Assert.Equal(["lost", "exit"], events);
-        Assert.Null(oldScene.FocusedElement);
-        Assert.Same(newScene, leaf.Window);
+        Assert.Null(window.FocusedElement);
+        Assert.Same(newWindow, leaf.Window);
 
-        oldManager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.DoesNotContain("release", events);
-        oldManager.UpdateFrame(new Size(100, 100), 0);
-        oldManager.Destroy();
+        windows.PrepareFrame();
     }
 
     [Fact]
     public void SubtreeRemovalClearsFocusPressAndExitsOldHoverPathAfterCommit()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var branch = Place(root, new Canvas(), 10, 10, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var events = new List<string>();
@@ -1642,27 +1249,27 @@ public sealed class InputRoutingTests
         branch.PointerExited += (_, _) =>
             events.Add($"branch-exit:{branch.Window is null}");
         leaf.PointerReleased += (_, _) => events.Add("release");
-        manager.Windows.ProcessPointerMoved(new Point(15, 15));
+        window.ProcessPointerMoved(new Point(15, 15));
         Assert.True(leaf.Focus());
-        manager.Windows.ProcessPointerPressed(new Point(15, 15), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerPressed(new Point(15, 15), MouseButton.Left, KeyModifiers.None);
         events.Clear();
 
         Assert.True(root.Children.Remove(branch));
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Equal(
             ["lost:True:True", "leaf-exit:True", "branch-exit:True"],
             events);
         Assert.Equal(new Point(5, 5), exitPosition);
         Assert.IsType<InvalidOperationException>(conversionError);
-        manager.Windows.ProcessPointerReleased(new Point(15, 15), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(15, 15), MouseButton.Left, KeyModifiers.None);
         Assert.DoesNotContain("release", events);
     }
 
     [Fact]
     public void CleanupFailureStopsLaterNotificationsAndLeavesCommittedState()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var branch = Place(root, new Canvas(), 10, 10, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var lostError = new InvalidOperationException("lost");
@@ -1679,7 +1286,7 @@ public sealed class InputRoutingTests
             throw exitError;
         };
         branch.PointerExited += (_, _) => notifications.Add("branch-exit");
-        manager.Windows.ProcessPointerMoved(new Point(15, 15));
+        window.ProcessPointerMoved(new Point(15, 15));
         Assert.True(leaf.Focus());
         notifications.Clear();
 
@@ -1690,13 +1297,13 @@ public sealed class InputRoutingTests
         Assert.DoesNotContain(branch, root.Children);
         Assert.Null(branch.Window);
         Assert.Null(leaf.Window);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
     }
 
     [Fact]
     public void ClearAndReplaceMergeRemovedSubtreesIntoOneSceneCleanup()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode(), 0, 0, 20, 20);
         var second = Place(root, new TestNode(), 30, 0, 20, 20);
         var replacement = new TestNode { Width = 20, Height = 20 };
@@ -1705,7 +1312,7 @@ public sealed class InputRoutingTests
         var events = new List<string>();
         first.PointerExited += (_, _) => events.Add("first-exit");
         second.PointerExited += (_, _) => events.Add("second-exit");
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
 
         root.Children[0] = replacement;
         root.Children.Clear();
@@ -1720,20 +1327,20 @@ public sealed class InputRoutingTests
     [Fact]
     public void UpdateRefreshesHoverAfterLayoutOrInputPropertyChanges()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         var events = new List<string>();
         leaf.PointerEntered += (_, _) => events.Add("enter");
         leaf.PointerExited += (_, _) => events.Add("exit");
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
         events.Clear();
 
         leaf.IsHitTestVisible = false;
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
         leaf.IsHitTestVisible = true;
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
         Canvas.SetLeft(leaf, 30);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
 
         Assert.Equal(["exit", "enter", "exit"], events);
     }
@@ -1741,99 +1348,95 @@ public sealed class InputRoutingTests
     [Fact]
     public void ScaleChangeInHandlerKeepsCurrentEventAndInvalidatesNewHitTests()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var leaf = new TestNode { Width = 10, Height = 10 };
         Canvas.SetLeft(leaf, 10);
         Canvas.SetTop(leaf, 0);
         root.Children.Add(leaf);
-        var scene = new GameMenu(root);
-        manager.Surface.Scale = 2;
+        var window = new Window(root);
+        window.Show();
+        window.Scale = 2;
         PointerEventArgs? moved = null;
         PointerWheelEventArgs? wheel = null;
         leaf.PointerMoved += (_, eventArgs) =>
         {
             moved = eventArgs;
-            manager.Surface.Scale = 4;
+            window.Scale = 4;
         };
         leaf.PointerWheel += (_, eventArgs) => wheel = eventArgs;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 80), 0);
+        window.PrepareFrame(new Size(100, 80));
 
-        manager.Windows.ProcessPointerMoved(new Point(24, 8));
+        window.ProcessPointerMoved(new Point(24, 8));
 
         Assert.NotNull(moved);
         Assert.Equal(new Point(12, 4), moved.WindowPosition);
         Assert.Equal(new Point(2, 4), moved.GetPosition(leaf));
-        Assert.Equal(4, scene.Scale);
-        Assert.Null(scene.HitTest(new Point(12, 4)));
+        Assert.Equal(4, window.Scale);
+        Assert.Null(window.HitTest(new Point(12, 4)));
         Assert.False(root.IsArrangeValid);
         Assert.False(leaf.IsArrangeValid);
 
-        manager.UpdateFrame(new Size(100, 80), 0);
-        manager.Windows.ProcessPointerWheel(new Point(48, 16), 3, -5, KeyModifiers.None);
+        window.PrepareFrame(new Size(100, 80));
+        window.ProcessPointerWheel(new Point(48, 16), 3, -5, KeyModifiers.None);
 
         Assert.NotNull(wheel);
         Assert.Equal(new Point(12, 4), wheel.WindowPosition);
         Assert.Equal(3, wheel.DeltaX);
         Assert.Equal(-5, wheel.DeltaY);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void MeasureCallbackReentrantPointerRoutingFailsAndRecoversAfterFinally()
     {
-        var manager = new UIManager();
-        var root = new LayoutActionNode();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        var root = new WindowLayoutProbe { CoreDesiredSize = new Size(10, 10) };
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
 
-        root.MeasureAction = () => manager.Windows.ProcessPointerMoved(new Point(1, 1));
+        root.MeasureAction = () => window.ProcessPointerMoved(new Point(1, 1));
 
-        Assert.Throws<InvalidOperationException>(() => manager.UpdateFrame(new Size(200, 200), 0));
+        Assert.Throws<InvalidOperationException>(() => window.PrepareFrame(new Size(200, 200)));
         root.MeasureAction = null;
 
         Assert.Null(Record.Exception(() =>
         {
-            manager.UpdateFrame(new Size(100, 100), 0);
-            manager.Windows.ProcessPointerMoved(new Point(1, 1));
+            window.PrepareFrame(new Size(100, 100));
+            window.ProcessPointerMoved(new Point(1, 1));
         }));
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ArrangeCallbackReentrantPointerRoutingFailsAndRecoversAfterFinally()
     {
-        var manager = new UIManager();
-        var root = new LayoutActionNode();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        var root = new WindowLayoutProbe { CoreDesiredSize = new Size(10, 10) };
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
 
-        root.ArrangeAction = () => manager.Windows.ProcessPointerMoved(new Point(1, 1));
+        root.ArrangeAction = () => window.ProcessPointerMoved(new Point(1, 1));
 
-        Assert.Throws<InvalidOperationException>(() => manager.UpdateFrame(new Size(200, 200), 0));
+        Assert.Throws<InvalidOperationException>(() => window.PrepareFrame(new Size(200, 200)));
         root.ArrangeAction = null;
 
         Assert.Null(Record.Exception(() =>
         {
-            manager.UpdateFrame(new Size(100, 100), 0);
-            manager.Windows.ProcessPointerMoved(new Point(1, 1));
+            window.PrepareFrame(new Size(100, 100));
+            window.ProcessPointerMoved(new Point(1, 1));
         }));
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void PendingActionInputUsesCurrentScaleAndSkipsInvalidLayout()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var leaf = new TestNode { Width = 10, Height = 10 };
         Canvas.SetLeft(leaf, 15);
         Canvas.SetTop(leaf, 0);
         root.Children.Add(leaf);
-        var scene = new GameMenu(root);
+        var window = new Window(root);
         var positions = new List<Point>();
         var leafPositions = new List<Point>();
         leaf.PointerMoved += (_, eventArgs) =>
@@ -1841,34 +1444,35 @@ public sealed class InputRoutingTests
             positions.Add(eventArgs.WindowPosition);
             leafPositions.Add(eventArgs.GetPosition(leaf));
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 80), 0);
+        window.Show();
+        window.PrepareFrame(new Size(100, 80));
 
         UIToolkit.Post(() =>
         {
-            manager.Surface.Scale = 2;
-            manager.Windows.ProcessPointerMoved(new Point(24, 8));
+            window.Scale = 2;
+            window.ProcessPointerMoved(new Point(24, 8));
         });
-        manager.UpdateFrame(new Size(100, 80), 0);
-        manager.Windows.ProcessPointerMoved(new Point(40, 16));
+        UIToolkit.UpdateFrame(TimeSpan.Zero);
+        window.PrepareFrame(new Size(100, 80));
+        window.ProcessPointerMoved(new Point(40, 16));
 
-        Assert.Equal(2, scene.Scale);
+        Assert.Equal(2, window.Scale);
         Assert.Equal([new Point(20, 8)], positions);
         Assert.Equal([new Point(5, 8)], leafPositions);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void HandlerLayoutChangesKeepCurrentRouteAndWheelDelta()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var leaf = new TestNode { Width = 20, Height = 20 };
         Canvas.SetLeft(leaf, 20);
         Canvas.SetTop(leaf, 0);
         root.Children.Add(leaf);
-        var scene = new GameMenu(root);
-        manager.Surface.Scale = 2;
+        var window = new Window(root);
+        window.Show();
+        window.Scale = 2;
         var events = new List<string>();
         Point? movedPosition = null;
         Point? movedLeafPosition = null;
@@ -1877,8 +1481,8 @@ public sealed class InputRoutingTests
             events.Add("leaf-move");
             movedPosition = eventArgs.WindowPosition;
             movedLeafPosition = eventArgs.GetPosition(leaf);
-            manager.Surface.Scale = 4;
-            scene.UseLayoutRounding = false;
+            window.Scale = 4;
+            window.UseLayoutRounding = false;
         };
         root.PointerMoved += (_, _) => events.Add("root-move");
         double? wheelX = null;
@@ -1888,45 +1492,43 @@ public sealed class InputRoutingTests
             events.Add("leaf-wheel");
             wheelX = eventArgs.DeltaX;
             wheelY = eventArgs.DeltaY;
-            manager.Surface.Scale = 5;
-            scene.UseLayoutRounding = true;
+            window.Scale = 5;
+            window.UseLayoutRounding = true;
         };
         root.PointerWheel += (_, _) => events.Add("root-wheel");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
 
-        manager.Windows.ProcessPointerMoved(new Point(44, 8));
+        window.ProcessPointerMoved(new Point(44, 8));
 
         Assert.Equal(["leaf-move", "root-move"], events);
         Assert.Equal(new Point(22, 4), movedPosition);
         Assert.Equal(new Point(2, 4), movedLeafPosition);
-        Assert.Equal(4, scene.Scale);
-        Assert.False(scene.UseLayoutRounding);
+        Assert.Equal(4, window.Scale);
+        Assert.False(window.UseLayoutRounding);
         Assert.False(leaf.IsArrangeValid);
 
         events.Clear();
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerWheel(new Point(84, 8), 2.5, -1.5, KeyModifiers.None);
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerWheel(new Point(84, 8), 2.5, -1.5, KeyModifiers.None);
 
         Assert.Equal(["leaf-wheel", "root-wheel"], events);
         Assert.Equal(2.5, wheelX);
         Assert.Equal(-1.5, wheelY);
-        Assert.Equal(5, scene.Scale);
-        Assert.True(scene.UseLayoutRounding);
+        Assert.Equal(5, window.Scale);
+        Assert.True(window.UseLayoutRounding);
         Assert.False(leaf.IsArrangeValid);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ScaleChangeReprojectsStoredOutputPointerWhenHoverRefreshes()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var leaf = new TestNode { Width = 20, Height = 20 };
         Canvas.SetLeft(leaf, 30);
         Canvas.SetTop(leaf, 0);
         root.Children.Add(leaf);
-        var scene = new GameMenu(root);
+        var window = new Window(root);
         var events = new List<string>();
         Point? enteredPosition = null;
         Point? exitedPosition = null;
@@ -1942,223 +1544,83 @@ public sealed class InputRoutingTests
             exitedPosition = eventArgs.WindowPosition;
         };
         leaf.PointerMoved += (_, eventArgs) => movedPosition = eventArgs.WindowPosition;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(15, 5));
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(15, 5));
 
-        manager.Surface.Scale = 0.5;
-        manager.Windows.ProcessPointerMoved(new Point(15, 5));
+        window.Scale = 0.5;
+        window.ProcessPointerMoved(new Point(15, 5));
         Assert.Empty(events);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.PrepareFrame(new Size(100, 100));
 
         Assert.Equal(["enter"], events);
         Assert.Equal(new Point(30, 10), enteredPosition);
 
-        manager.Windows.ProcessPointerMoved(new Point(16, 6));
+        window.ProcessPointerMoved(new Point(16, 6));
         Assert.Equal(new Point(32, 12), movedPosition);
 
-        manager.Surface.Scale = 2;
-        manager.UpdateFrame(new Size(100, 100), 0);
+        window.Scale = 2;
+        window.PrepareFrame(new Size(100, 100));
 
         Assert.Equal(["enter", "exit"], events);
         Assert.Equal(new Point(8, 3), exitedPosition);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void SceneCloseAndReuseStartsWithEmptyInteractionState()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new GameMenu(root);
+        var window = new Window(root);
         var events = new List<string>();
         leaf.PointerEntered += (_, _) => events.Add("enter");
         leaf.PointerReleased += (_, _) => events.Add("release");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         events.Clear();
 
-        manager.Close();
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.Close();
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerMoved(new Point(5, 5));
 
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Equal(["enter"], events);
-    }
-
-    [Fact]
-    public void OpenedFailurePreservesInputStateAndSceneOwnership()
-    {
-        var manager = new UIManager();
-        var root = new TestNode { Focusable = true };
-        var expected = new InvalidOperationException("opened");
-        var scene = new RecordingScene(root)
-        {
-            Opened = () =>
-            {
-                root.Measure(new Size(20, 20));
-                root.Arrange(new Rect(0, 0, 20, 20));
-                Assert.True(root.Focus());
-                throw expected;
-            }
-        };
-
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.Open(scene));
-
-        Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentMenu);
-        Assert.Same(scene, root.Window);
-        Assert.Same(root, scene.FocusedElement);
-        Assert.True(root.IsFocused);
-        Assert.True(scene.IsOpen);
-        Assert.Throws<InvalidOperationException>(() => manager.Open(scene));
-        Assert.Null(manager.CurrentMenu);
-        var next = new GameMenu(new Panel());
-        manager.Open(next);
-        Assert.Same(next, manager.Windows.FocusedWindow);
-        scene.Close();
-        Assert.Null(scene.Surface);
-        Assert.Same(next, manager.CurrentMenu);
-        manager.Destroy();
-    }
-
-    [Fact]
-    public void ReplacementCleanupFailureLeavesCandidateUnopened()
-    {
-        var manager = new UIManager();
-        var oldRoot = new TestNode { Focusable = true };
-        var oldScene = new GameMenu(oldRoot);
-        var expected = new InvalidOperationException("lost");
-        oldRoot.LostFocus += (_, _) => throw expected;
-        manager.Open(oldScene);
-        oldRoot.Measure(new Size(20, 20));
-        oldRoot.Arrange(new Rect(0, 0, 20, 20));
-        Assert.True(oldRoot.Focus());
-        var candidate = new GameMenu(new TestNode());
-
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.Open(candidate));
-
-        Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentMenu);
-        Assert.False(candidate.IsOpen);
-        manager.Open(candidate);
-        Assert.Same(candidate, manager.CurrentMenu);
-        manager.Destroy();
-    }
-
-    [Fact]
-    public void DestroyStopsBeforeHudAfterInputCleanupFailure()
-    {
-        var manager = new UIManager();
-        var root = new TestNode { Focusable = true };
-        var scene = new GameMenu(root);
-        var expected = new InvalidOperationException("lost");
-        root.LostFocus += (_, _) => throw expected;
-        manager.Open(scene);
-        root.Measure(new Size(20, 20));
-        root.Arrange(new Rect(0, 0, 20, 20));
-        Assert.True(root.Focus());
-
-        var actual = Assert.Throws<InvalidOperationException>(manager.Destroy);
-
-        Assert.Same(expected, actual);
-        Assert.Null(manager.CurrentMenu);
-        Assert.Same(scene, root.Window);
-        Assert.True(manager.Hud.Window.IsOpen);
+        window.Close();
     }
 
     [Fact]
     public void OpeningCannotFocusAndOpenedCanFocus()
     {
-        var manager = new UIManager();
         var root = new TestNode { Focusable = true };
-        var scene = new RecordingScene(root);
+        var window = new RecordingWindow(root);
         bool? openingResult = null;
         bool? openedResult = null;
-        scene.Opening = () => openingResult = root.Focus();
-        scene.Opened = () =>
+        window.Opening = () => openingResult = root.Focus();
+        window.Opened = () =>
         {
             root.Measure(new Size(20, 20));
             root.Arrange(new Rect(0, 0, 20, 20));
             openedResult = root.Focus();
         };
 
-        manager.Open(scene);
+        window.Show();
 
         Assert.Equal(false, openingResult);
         Assert.Equal(true, openedResult);
-        Assert.Same(root, scene.FocusedElement);
-    }
-
-    [Fact]
-    public void CloseStopsAfterCommittedCleanupFailureWithoutReleasingScene()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var closedCalls = 0;
-        var scene = new RecordingScene(root)
-        {
-            Closed = () => closedCalls++
-        };
-        var expected = new InvalidOperationException("lost");
-        leaf.LostFocus += (_, _) => throw expected;
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        Assert.True(leaf.Focus());
-
-        var actual = Assert.Throws<InvalidOperationException>(manager.Close);
-
-        Assert.Same(expected, actual);
-        Assert.Equal(0, closedCalls);
-        Assert.Null(manager.CurrentMenu);
-        Assert.Same(scene, root.Window);
-        Assert.Null(scene.FocusedElement);
-        Assert.False(scene.IsOpen);
-        Assert.Throws<InvalidOperationException>(() => manager.Open(scene));
-        Assert.Null(manager.CurrentMenu);
-        manager.Destroy();
-    }
-
-    [Fact]
-    public void InputDuringCommittedCloseCleanupUsesHostAndSceneTransitionPolicies()
-    {
-        var manager = new UIManager();
-        var root = new Canvas();
-        var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new GameMenu(root);
-        Exception? managerError = null;
-        Exception? sceneError = null;
-        var routedMoves = 0;
-        root.PointerMoved += (_, _) => routedMoves++;
-        leaf.LostFocus += (_, _) =>
-        {
-            managerError = Record.Exception(() => manager.Windows.ProcessPointerMoved(Point.Zero));
-            sceneError = Record.Exception(() => scene.ProcessPointerMoved(Point.Zero));
-        };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        Assert.True(leaf.Focus());
-
-        manager.Close();
-
-        Assert.Null(managerError);
-        Assert.IsType<InvalidOperationException>(sceneError);
-        Assert.Equal(0, routedMoves);
-        Assert.Null(manager.CurrentMenu);
-        Assert.Same(scene, root.Window);
+        Assert.Same(root, window.FocusedElement);
+        window.Close();
     }
 
     [Fact]
     public void DetachCallbackCannotReopenSameSceneBeforeCleanupReturns()
     {
-        var (manager, scene, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var branch = Place(root, new Canvas(), 10, 10, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var notifications = new List<string>();
@@ -2166,21 +1628,21 @@ public sealed class InputRoutingTests
         leaf.LostFocus += (_, _) =>
         {
             notifications.Add("lost");
-            manager.Close();
-            reopenError = Record.Exception(() => manager.Open(scene));
+            window.Close();
+            reopenError = Record.Exception(window.Show);
         };
         leaf.PointerExited += (_, _) => notifications.Add("leaf-exit");
         branch.PointerExited += (_, _) => notifications.Add("branch-exit");
-        manager.Windows.ProcessPointerMoved(new Point(15, 15));
+        window.ProcessPointerMoved(new Point(15, 15));
         Assert.True(leaf.Focus());
 
         Assert.True(root.Children.Remove(branch));
 
         Assert.IsType<InvalidOperationException>(reopenError);
         Assert.Equal(["lost", "leaf-exit", "branch-exit"], notifications);
-        Assert.Null(manager.CurrentMenu);
-        manager.Open(scene);
-        manager.Close();
+        Assert.False(window.IsOpen);
+        window.Show();
+        window.Close();
     }
 
     [Fact]
@@ -2188,7 +1650,7 @@ public sealed class InputRoutingTests
     {
         var root = new Canvas();
         var leaf = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new Window(root);
+        var window = new Window(root);
         var events = new List<string>();
         leaf.PointerMoved += (_, _) => events.Add("move");
         leaf.PointerPressed += (_, _) => events.Add("press");
@@ -2198,35 +1660,35 @@ public sealed class InputRoutingTests
         leaf.LostFocus += (_, _) => events.Add("lost-focus");
         leaf.PointerExited += (_, _) => events.Add("exit");
 
-        scene.Show();
-        scene.PrepareFrame(new Size(100, 100));
-        scene.ProcessPointerMoved(new Point(5, 5));
-        scene.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        scene.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
-        scene.ProcessKeyDown(Key.A, KeyModifiers.None);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.ProcessKeyDown(Key.A, KeyModifiers.None);
         Assert.True(root.Children.Remove(leaf));
-        scene.Close();
+        window.Close();
 
         Assert.Equal(
             ["move", "press", "release", "click", "key-down", "lost-focus", "exit"],
             events);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.Null(leaf.Window);
-        Assert.Same(scene, scene.Content!.Window);
+        Assert.Same(window, window.Content!.Window);
     }
 
     [Fact]
     public void NestedPhysicalInputRoutingIsRejectedWithoutReplacingOuterRoute()
     {
-        var (manager, _, root) = OpenScene();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
         Exception? nestedError = null;
         var rootMoves = 0;
         leaf.PointerMoved += (_, _) =>
-            nestedError = Record.Exception(() => manager.Windows.ProcessPointerMoved(new Point(6, 6)));
+            nestedError = Record.Exception(() => window.ProcessPointerMoved(new Point(6, 6)));
         root.PointerMoved += (_, _) => rootMoves++;
 
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
 
         Assert.IsType<InvalidOperationException>(nestedError);
         Assert.Equal(1, rootMoves);
@@ -2235,160 +1697,147 @@ public sealed class InputRoutingTests
     [Fact]
     public void PointerCallbackCannotReopenSameSceneBeforeRoutingCompletes()
     {
-        var manager = new UIManager();
-        var root = new Canvas();
+        var (window, root) = OpenWindow();
         var leaf = Place(root, new TestNode(), 0, 0, 20, 20);
-        var scene = new GameMenu(root);
         var events = new List<string>();
         Exception? reopenError = null;
         leaf.PointerMoved += (_, _) =>
         {
             events.Add("leaf");
-            manager.Close();
-            reopenError = Record.Exception(() => manager.Open(scene));
-            Assert.Null(manager.CurrentMenu);
-            Assert.False(scene.IsOpen);
+            window.Close();
+            reopenError = Record.Exception(window.Show);
+            Assert.False(window.IsOpen);
         };
         root.PointerMoved += (_, _) => events.Add("root");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
 
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerMoved(new Point(5, 5));
 
         Assert.Equal(["leaf", "root"], events);
         Assert.IsType<InvalidOperationException>(reopenError);
-        Assert.Null(manager.CurrentMenu);
-        manager.Open(scene);
-        manager.Close();
+        Assert.False(window.IsOpen);
+        window.Show();
+        window.Close();
     }
 
     [Fact]
     public void FocusCallbackCannotReopenSameSceneBeforeTransitionReturns()
     {
-        var manager = new UIManager();
-        var root = new Canvas();
+        var (window, root) = OpenWindow();
         var first = Place(root, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new GameMenu(root);
         Exception? reopenError = null;
         first.LostFocus += (_, _) =>
         {
-            manager.Close();
-            reopenError = Record.Exception(() => manager.Open(scene));
+            window.Close();
+            reopenError = Record.Exception(window.Show);
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
         Assert.True(first.Focus());
 
-        scene.ClearFocus();
+        window.ClearFocus();
 
         Assert.IsType<InvalidOperationException>(reopenError);
-        Assert.Null(manager.CurrentMenu);
-        manager.Open(scene);
-        manager.Close();
+        Assert.False(window.IsOpen);
+        window.Show();
+        window.Close();
     }
 
     [Fact]
     public void CloseNotifiesInteractionLossWithoutClearingSceneOwnership()
     {
-        var manager = new UIManager();
         var root = new Canvas();
         var branch = Place(root, new Canvas(), 0, 0, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new GameMenu(root);
+        var window = new Window(root);
         var events = new List<string>();
         leaf.LostFocus += (_, _) =>
         {
-            Assert.Same(scene, leaf.Window);
+            Assert.Same(window, leaf.Window);
             events.Add("lost");
         };
         leaf.PointerExited += (_, _) =>
         {
-            Assert.Same(scene, leaf.Window);
+            Assert.Same(window, leaf.Window);
             events.Add("leaf-exit");
         };
         branch.PointerExited += (_, _) =>
         {
-            Assert.Same(scene, branch.Window);
+            Assert.Same(window, branch.Window);
             events.Add("branch-exit");
         };
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
         Assert.True(leaf.Focus());
 
-        manager.Close();
+        window.Close();
 
         Assert.Equal(["lost", "leaf-exit", "branch-exit"], events);
-        Assert.Same(scene, root.Window);
-        Assert.Same(scene, branch.Window);
-        Assert.Same(scene, leaf.Window);
+        Assert.Same(window, root.Window);
+        Assert.Same(window, branch.Window);
+        Assert.Same(window, leaf.Window);
     }
 
     [Fact]
     public void CloseNotificationCanReplaceRootAndStillCompletesSnapshot()
     {
-        var manager = new UIManager();
         var oldRoot = new Canvas();
         var branch = Place(oldRoot, new Canvas(), 0, 0, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var newRoot = new Canvas();
-        var scene = new GameMenu(oldRoot);
+        var window = new Window(oldRoot);
         var events = new List<string>();
         leaf.LostFocus += (_, _) =>
         {
             events.Add("lost");
-            scene.Content = newRoot;
+            window.Content = newRoot;
         };
         leaf.PointerExited += (_, _) => events.Add("leaf-exit");
         branch.PointerExited += (_, _) => events.Add("branch-exit");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
         Assert.True(leaf.Focus());
 
-        manager.Close();
+        window.Close();
 
         Assert.Equal(["lost", "leaf-exit", "branch-exit"], events);
         Assert.Null(oldRoot.Window);
         Assert.Null(branch.Window);
         Assert.Null(leaf.Window);
-        Assert.Same(newRoot, scene.Content);
-        Assert.Same(scene, newRoot.Window);
+        Assert.Same(newRoot, window.Content);
+        Assert.Same(window, newRoot.Window);
     }
 
     [Fact]
     public void ReplacingRootSynchronouslyCleansOutgoingInteraction()
     {
-        var manager = new UIManager();
         var oldRoot = new Canvas();
         var branch = Place(oldRoot, new Canvas(), 0, 0, 30, 30);
         var leaf = Place(branch, new TestNode { Focusable = true }, 0, 0, 20, 20);
         var newRoot = new Canvas();
-        var scene = new GameMenu(oldRoot);
+        var window = new Window(oldRoot);
         var events = new List<string>();
         leaf.LostFocus += (_, _) => events.Add("lost");
         leaf.PointerExited += (_, _) => events.Add("leaf-exit");
         branch.PointerExited += (_, _) => events.Add("branch-exit");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
         Assert.True(leaf.Focus());
 
-        scene.Content = newRoot;
+        window.Content = newRoot;
 
         Assert.Equal(["lost", "leaf-exit", "branch-exit"], events);
         Assert.Null(oldRoot.Window);
         Assert.Null(branch.Window);
         Assert.Null(leaf.Window);
-        Assert.Same(scene, newRoot.Window);
-        Assert.Same(newRoot, scene.Content);
-        manager.Close();
+        Assert.Same(window, newRoot.Window);
+        Assert.Same(newRoot, window.Content);
+        window.Close();
     }
 
     [Fact]
     public void PromotingDescendantRootClearsItsInteractionState()
     {
-        var manager = new UIManager();
         var oldRoot = new Canvas();
         var incoming = Place(oldRoot, new Canvas(), 0, 0, 30, 30);
         // Explicit alignment keeps the fixed-size node at the origin after promotion;
@@ -2396,33 +1845,33 @@ public sealed class InputRoutingTests
         incoming.HorizontalAlignment = HorizontalAlignment.Left;
         incoming.VerticalAlignment = VerticalAlignment.Top;
         var leaf = Place(incoming, new TestNode { Focusable = true }, 0, 0, 20, 20);
-        var scene = new GameMenu(oldRoot);
+        var window = new Window(oldRoot);
         var events = new List<string>();
         incoming.PointerExited += (_, _) => events.Add("incoming-exit");
         leaf.LostFocus += (_, _) => events.Add("lost");
         leaf.PointerExited += (_, _) => events.Add("leaf-exit");
         leaf.PointerClicked += (_, _) => events.Add("click");
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerMoved(new Point(5, 5));
-        manager.Windows.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerMoved(new Point(5, 5));
+        window.ProcessPointerPressed(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.True(leaf.Focus());
 
-        scene.Content = incoming;
+        window.Content = incoming;
 
         Assert.Equal(["lost", "leaf-exit", "incoming-exit"], events);
-        Assert.Null(scene.FocusedElement);
+        Assert.Null(window.FocusedElement);
         Assert.False(leaf.IsFocused);
         Assert.False(leaf.IsHovered);
         Assert.False(incoming.IsHovered);
         Assert.Null(oldRoot.Window);
-        Assert.Same(scene, incoming.Window);
-        Assert.Same(scene, leaf.Window);
+        Assert.Same(window, incoming.Window);
+        Assert.Same(window, leaf.Window);
 
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Windows.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
+        window.PrepareFrame(new Size(100, 100));
+        window.ProcessPointerReleased(new Point(5, 5), MouseButton.Left, KeyModifiers.None);
         Assert.Equal(["lost", "leaf-exit", "incoming-exit"], events);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -2527,14 +1976,12 @@ public sealed class InputRoutingTests
         Assert.Null(sourceReopenError);
     }
 
-    private static (UIManager Manager, GameMenu Menu, Canvas Root) OpenScene()
+    private static (Window Window, Canvas Root) OpenWindow()
     {
-        var manager = new UIManager();
         var root = new Canvas();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        return (manager, scene, root);
+        var window = new Window(root);
+        window.Show();
+        return (window, root);
     }
 
     private static T Place<T>(Canvas parent, T child, double x, double y, double width, double height)
@@ -2545,15 +1992,7 @@ public sealed class InputRoutingTests
         Canvas.SetLeft(child, x);
         Canvas.SetTop(child, y);
         parent.Children.Add(child);
-        if (parent.Window?.IsOpen == true)
-        {
-            var root = parent;
-            while (root.Parent is Canvas ancestor)
-                root = ancestor;
-            root.Measure(new Size(100, 100));
-            root.Arrange(new Rect(0, 0, 100, 100));
-        }
-
+        parent.Window?.PrepareFrame(new Size(100, 100));
         return child;
     }
 
@@ -2563,33 +2002,5 @@ public sealed class InputRoutingTests
 
     private sealed class TestControl : Control
     {
-    }
-
-    private sealed class LayoutActionNode : UIElement
-    {
-        internal Action? MeasureAction { get; set; }
-        internal Action? ArrangeAction { get; set; }
-
-        protected override Size MeasureCore(Size availableSize)
-        {
-            MeasureAction?.Invoke();
-            return new Size(10, 10);
-        }
-
-        protected override void ArrangeCore(Size finalSize) =>
-            ArrangeAction?.Invoke();
-    }
-
-    private sealed class RecordingScene(UIElement? root = null) : GameMenu(root)
-    {
-        internal Action? Opening { get; set; }
-        internal Action? Opened { get; set; }
-        internal Action? Closing { get; set; }
-        internal Action? Closed { get; set; }
-
-        protected override void OnOpening() => Opening?.Invoke();
-        protected override void OnOpened() => Opened?.Invoke();
-        protected override void OnClosing() => Closing?.Invoke();
-        protected override void OnClosed() => Closed?.Invoke();
     }
 }

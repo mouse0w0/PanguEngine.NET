@@ -22,7 +22,7 @@ public sealed class UIToolkitTests
     [InlineData(true)]
     public void OfflineTreesIgnoreTheInitializedUIThread(bool previouslyOpened)
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         var root = new Panel();
         var scene = new Window(root);
         if (previouslyOpened)
@@ -62,7 +62,7 @@ public sealed class UIToolkitTests
     [Fact]
     public void ANewLifecycleCanOpenScenesOnAnotherThreadWithNewServices()
     {
-        using (var context = new TextTestContext())
+        using (var context = new UIToolkitTestContext())
         {
             var scene = new Window();
             scene.Show();
@@ -72,7 +72,7 @@ public sealed class UIToolkitTests
         Exception? error = null;
         var thread = new Thread(() => error = Record.Exception(() =>
         {
-            using var context = new TextTestContext();
+            using var context = new UIToolkitTestContext();
             var scene = new Window();
             scene.Show();
             Assert.True(scene.IsOpen);
@@ -89,7 +89,7 @@ public sealed class UIToolkitTests
     [Fact]
     public void InitializationBorrowsTheHostsServicesAndRejectsASecondBinding()
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
 
         Assert.Same(context.FontManager, UIToolkit.FontManager);
         Assert.Same(context.LayoutEngine, UIToolkit.TextLayoutEngine);
@@ -138,7 +138,7 @@ public sealed class UIToolkitTests
     [Fact]
     public void InvalidInitializationSettingsDoNotBindOrChangeExistingSettings()
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         UIToolkit.Shutdown();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => UIToolkit.Initialize(
@@ -160,7 +160,7 @@ public sealed class UIToolkitTests
         TextLayoutEngine firstLayout;
         MemoryClipboard firstClipboard;
         WindowManager firstWindows;
-        using (var first = new TextTestContext(firstLogger))
+        using (var first = new UIToolkitTestContext(firstLogger))
         {
             firstFonts = UIToolkit.FontManager;
             firstLayout = UIToolkit.TextLayoutEngine;
@@ -168,7 +168,7 @@ public sealed class UIToolkitTests
             firstWindows = UIToolkit.WindowManager;
         }
 
-        using var second = new TextTestContext(secondLogger);
+        using var second = new UIToolkitTestContext(secondLogger);
 
         Assert.NotSame(firstFonts, UIToolkit.FontManager);
         Assert.NotSame(firstLayout, UIToolkit.TextLayoutEngine);
@@ -188,7 +188,7 @@ public sealed class UIToolkitTests
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     public void ShutdownFromAnotherThreadRejectsTheOperationAndPreservesTheBinding()
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         Exception? error = null;
         var thread = new Thread(() => error = Record.Exception(UIToolkit.Shutdown));
 
@@ -205,7 +205,7 @@ public sealed class UIToolkitTests
     [InlineData(1)]
     public void SettingChangesFromAnotherThreadAreRejectedWithoutChangingState(int setting)
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         Exception? error = null;
         var thread = new Thread(() => error = Record.Exception(() =>
         {
@@ -230,7 +230,7 @@ public sealed class UIToolkitTests
     [InlineData(3)]
     public void MissingServicesAreRejectedBeforeBindingOrChangingSettings(int missingService)
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         UIToolkit.Shutdown();
 
         Assert.Throws<ArgumentNullException>(() => UIToolkit.Initialize(
@@ -271,7 +271,7 @@ public sealed class UIToolkitTests
     [Fact]
     public void PublicTextBoxClipboardOperationsUseTheToolkitWithoutAClientEngine()
     {
-        using var context = new TextTestContext();
+        using var context = new UIToolkitTestContext();
         var box = new TextBox { Text = "abcdef" };
         box.Select(1, 3);
 

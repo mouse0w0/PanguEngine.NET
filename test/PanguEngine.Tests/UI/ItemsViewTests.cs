@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Collections;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -8,7 +7,7 @@ using PanguEngine.UI.Templates;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 [UIThreadTest]
 public sealed class ItemsViewTests
 {
@@ -24,12 +23,12 @@ public sealed class ItemsViewTests
             Width = 240,
             Height = 144
         };
-        var (manager, _) = Open(view, new Size(240, 144));
+        var window = Open(view, new Size(240, 144));
         Assert.InRange(template.Active.Count, 1, 40);
         var initialBuilds = template.Builds;
 
         view.ScrollIntoView(9000);
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
 
         Assert.Contains(9000, template.Active.Keys);
         Assert.DoesNotContain(0, template.Active.Keys);
@@ -39,7 +38,7 @@ public sealed class ItemsViewTests
         Assert.True(template.Builds < initialBuilds + 40);
         view.ItemsSource = null;
         Assert.Empty(template.Active);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -58,9 +57,9 @@ public sealed class ItemsViewTests
             Width = 260,
             Height = 220
         };
-        var (manager, _) = Open(view, new Size(260, 220));
-        var first = ScenePosition(template.Active[0]);
-        var second = ScenePosition(template.Active[1]);
+        var window = Open(view, new Size(260, 220));
+        var first = template.Active[0].LocalToWindow(Point.Zero);
+        var second = template.Active[1].LocalToWindow(Point.Zero);
         if (flow == Orientation.Horizontal)
         {
             Assert.True(second.X > first.X);
@@ -73,14 +72,14 @@ public sealed class ItemsViewTests
         }
 
         view.ScrollIntoView(9998);
-        manager.UpdateFrame(new Size(260, 220), 0);
+        window.PrepareFrame(new Size(260, 220));
 
-        var target = ScenePosition(template.Active[9998]);
+        var target = template.Active[9998].LocalToWindow(Point.Zero);
         Assert.InRange(target.X, 0, 259);
         Assert.InRange(target.Y, 0, 219);
         Assert.Empty(view.Selection.SelectedIndices);
         view.ItemsSource = null;
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -97,12 +96,12 @@ public sealed class ItemsViewTests
         });
         var view = new ListView<Panel> { ItemsSource = source, ItemExtent = 24, Width = 240, Height = 120 };
 
-        var (manager, _) = Open(view, new Size(240, 120));
+        var window = Open(view, new Size(240, 120));
 
         Assert.Null(middle.Parent);
         Assert.True(last.IsArrangeValid);
-        Assert.Equal(ScenePosition(first).Y + view.ItemExtent, ScenePosition(last).Y);
-        manager.Close();
+        Assert.Equal(first.LocalToWindow(Point.Zero).Y + view.ItemExtent, last.LocalToWindow(Point.Zero).Y);
+        window.Close();
     }
 
     [Fact]
@@ -117,7 +116,7 @@ public sealed class ItemsViewTests
             Width = 240,
             Height = 120
         };
-        var (manager, _) = Open(view, new Size(240, 120));
+        var window = Open(view, new Size(240, 120));
         view.Visibility = Visibility.Collapsed;
         var clears = template.Clears;
 
@@ -130,7 +129,7 @@ public sealed class ItemsViewTests
         var cleared = template.Clears;
         view.ItemTemplate = null;
         Assert.Equal(cleared, template.Clears);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -144,15 +143,15 @@ public sealed class ItemsViewTests
             Width = 200,
             Height = 120
         };
-        var (manager, _) = Open(view, new Size(200, 120));
+        var window = Open(view, new Size(200, 120));
         view.ScrollIntoView(800);
-        manager.UpdateFrame(new Size(200, 120), 0);
+        window.PrepareFrame(new Size(200, 120));
 
         Assert.True(template.Updates > 0);
         Assert.Contains(800, template.Active.Keys);
         view.ItemsSource = null;
         Assert.Empty(template.Active);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -164,9 +163,9 @@ public sealed class ItemsViewTests
         Assert.Throws<InvalidOperationException>(() => view.Measure(Size.Infinite));
         view.Width = 100;
         view.Height = 100;
-        var (manager, _) = Open(view, new Size(100, 100));
+        var window = Open(view, new Size(100, 100));
         Assert.True(view.IsMeasureValid);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -187,17 +186,17 @@ public sealed class ItemsViewTests
         };
         view.ScrollIntoView(480);
         view.Selection.SelectOnly(4);
-        var (manager, _) = Open(view, new Size(240, 180));
-        var target = ScenePosition(template.Active[480]);
+        var window = Open(view, new Size(240, 180));
+        var target = template.Active[480].LocalToWindow(Point.Zero);
         Assert.InRange(target.X, 0, 239);
         Assert.InRange(target.Y, 0, 179);
         Assert.Equal(new[] { 4 }, view.Selection.SelectedIndices);
         view.Orientation = orientation == Orientation.Vertical ? Orientation.Horizontal : Orientation.Vertical;
-        manager.UpdateFrame(new Size(240, 180), 0);
+        window.PrepareFrame(new Size(240, 180));
         Assert.Contains(0, template.Active.Keys);
         Assert.Equal(new[] { 4 }, view.Selection.SelectedIndices);
         view.ItemsSource = null;
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -212,9 +211,8 @@ public sealed class ItemsViewTests
         root.Children.Add(first);
         root.Children.Add(second);
         root.Children.Add(grid);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        scene.SetStyleSheets([
+        var window = new Window(root);
+        window.SetStyleSheets([
             StyleSheet.Parse("""
                              ListView { item-extent: 25px; }
                              GridView { item-width: 45px; item-height: 35px; }
@@ -222,19 +220,19 @@ public sealed class ItemsViewTests
                              ItemContainer:selected { opacity: 0.5; }
                              """)
         ]);
-        manager.Open(scene);
-        manager.UpdateFrame(new Size(240, 400), 0);
+        window.Show();
+        window.PrepareFrame(new Size(240, 400));
         Assert.Equal(25, first.ItemExtent);
         Assert.Equal(25, second.ItemExtent);
         Assert.Equal(45, grid.ItemWidth);
         first.Selection.SelectOnly(0);
-        manager.UpdateFrame(new Size(240, 400), 0);
+        window.PrepareFrame(new Size(240, 400));
         Assert.Equal(0.5, FindContainer(first, 0).Opacity);
         first.ScrollIntoView(180);
-        manager.UpdateFrame(new Size(240, 400), 0);
+        window.PrepareFrame(new Size(240, 400));
         Assert.Equal(0.8, FindContainer(first, 180).Opacity);
         Assert.Equal(new[] { 0 }, first.Selection.SelectedIndices);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -279,7 +277,7 @@ public sealed class ItemsViewTests
         view.BindTwoWay(ItemsView<int>.ItemTemplateProperty, bindingSource, ListView<int>.ItemTemplateProperty);
         view.Width = 240;
         view.Height = 120;
-        var (manager, _) = Open(view, new Size(240, 120));
+        var window = Open(view, new Size(240, 120));
         view.Selection.SelectOnly(1);
         var builds = template.Builds;
         var changes = 0;
@@ -295,7 +293,7 @@ public sealed class ItemsViewTests
         });
         view.SetValue(ItemsView<int>.ItemsSourceProperty, source);
         view.SetValue(ItemsView<int>.ItemTemplateProperty, template);
-        manager.UpdateFrame(new Size(240, 120), 0);
+        window.PrepareFrame(new Size(240, 120));
         Assert.Equal(0, changes);
         Assert.Equal(0, template.Clears);
         Assert.Equal(builds, template.Builds);
@@ -303,7 +301,7 @@ public sealed class ItemsViewTests
 
         bindingSource.ItemsSource = nextSource;
         Assert.Equal(1, changes);
-        manager.UpdateFrame(new Size(240, 120), 0);
+        window.PrepareFrame(new Size(240, 120));
         Assert.Contains(3, template.Active.Keys);
         var replacement = new RecordingTemplate();
         var templateChanges = 0;
@@ -317,9 +315,9 @@ public sealed class ItemsViewTests
         view.ItemTemplate = replacement;
         Assert.Same(replacement, bindingSource.ItemTemplate);
         Assert.Equal(1, templateChanges);
-        manager.UpdateFrame(new Size(240, 120), 0);
+        window.PrepareFrame(new Size(240, 120));
         Assert.Contains(3, replacement.Active.Keys);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -335,7 +333,7 @@ public sealed class ItemsViewTests
             Width = 240,
             Height = 120
         };
-        var (manager, _) = Open(view, new Size(240, 120));
+        var window = Open(view, new Size(240, 120));
         var changes = 0;
         using var sourceSubscription = view.Subscribe(ItemsView<int>.ItemsSourceProperty, (_, _) => changes++);
         using var templateSubscription = view.Subscribe(ItemsView<int>.ItemTemplateProperty, (_, _) => changes++);
@@ -363,7 +361,7 @@ public sealed class ItemsViewTests
         template.ClearFailure = null;
         view.ItemsSource = null;
         Assert.Empty(template.Active);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -377,17 +375,17 @@ public sealed class ItemsViewTests
             Width = 200,
             Height = 120
         };
-        var (manager, _) = Open(view, new Size(200, 120));
+        var window = Open(view, new Size(200, 120));
         view.ScrollIntoView(800);
-        manager.UpdateFrame(new Size(200, 120), 0);
+        window.PrepareFrame(new Size(200, 120));
         Assert.True(template.Updates > 0);
         var emptyIndex = template.EmptyResults.Min();
         view.Selection.SelectOnly(emptyIndex);
-        manager.UpdateFrame(new Size(200, 120), 0);
+        window.PrepareFrame(new Size(200, 120));
         Assert.True(FindContainer(view, emptyIndex).HasPseudoClass(PseudoClass.Selected));
         view.ItemsSource = null;
         Assert.Empty(template.Active);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -404,17 +402,17 @@ public sealed class ItemsViewTests
             Padding = Thickness.Zero,
             BorderThickness = Thickness.Zero
         };
-        var (manager, _) = Open(view, new Size(240, 100));
-        var first = ScenePosition(template.Active[1]).Y;
+        var window = Open(view, new Size(240, 100));
+        var first = template.Active[1].LocalToWindow(Point.Zero).Y;
         var builds = template.Builds;
         var clears = template.Clears;
         view.ScrollIntoView(1);
-        manager.UpdateFrame(new Size(240, 100), 0);
-        Assert.Equal(first - 20, ScenePosition(template.Active[1]).Y);
+        window.PrepareFrame(new Size(240, 100));
+        Assert.Equal(first - 20, template.Active[1].LocalToWindow(Point.Zero).Y);
         Assert.Equal(builds, template.Builds);
         Assert.Equal(clears, template.Clears);
         view.ItemsSource = null;
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -436,15 +434,15 @@ public sealed class ItemsViewTests
             };
         view.Width = 240;
         view.Height = 160;
-        var (manager, _) = Open(view, new Size(120, 160));
+        var window = Open(view, new Size(120, 160));
         Assert.True(view.IsMeasureValid);
         Assert.True(view.IsArrangeValid);
         Assert.Equal(240, view.Bounds.Width);
         var builds = template.Builds;
-        manager.UpdateFrame(new Size(100, 160), 0);
+        window.PrepareFrame(new Size(100, 160));
         Assert.True(view.IsArrangeValid);
         Assert.Equal(builds, template.Builds);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -460,12 +458,12 @@ public sealed class ItemsViewTests
             ItemWidth = 60,
             ItemHeight = 40
         };
-        var (manager, _) = Open(view, new Size(240, 160));
+        var window = Open(view, new Size(240, 160));
         var initialWidth = view.Bounds.Width;
         source.AddRange(Enumerable.Range(1, 99));
-        manager.UpdateFrame(new Size(240, 160), 0);
+        window.PrepareFrame(new Size(240, 160));
         Assert.True(view.Bounds.Width > initialWidth);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -485,22 +483,20 @@ public sealed class ItemsViewTests
             BorderThickness = Thickness.Zero,
             Padding = Thickness.Zero
         };
-        var manager = new UIManager();
-        manager.Surface.Scale = scale;
-        var scene = new GameMenu(view) { UseLayoutRounding = rounding };
-        manager.Open(scene);
+        var window = new Window(view) { Scale = scale, UseLayoutRounding = rounding };
+        window.Show();
         var size = new Size(240 * scale, 160 * scale);
-        manager.UpdateFrame(size, 0);
+        window.PrepareFrame(size);
         var first = FindContainer(view, 0);
         var second = FindContainer(view, 1);
         Assert.Equal(first.Bounds.Height, second.Bounds.Y);
         view.ScrollIntoView(99);
-        manager.UpdateFrame(size, 0);
+        window.PrepareFrame(size);
         var last = FindContainer(view, 99);
-        var bottom = ScenePosition(last).Y + last.Bounds.Height;
+        var bottom = last.LocalToWindow(Point.Zero).Y + last.Bounds.Height;
         Assert.Equal(160, bottom, 8);
         view.ItemsSource = null;
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -518,10 +514,10 @@ public sealed class ItemsViewTests
             Padding = Thickness.Zero,
             BorderThickness = Thickness.Zero
         };
-        var (manager, _) = Open(view, new Size(65, 100));
-        Assert.True(ScenePosition(template.Active[1]).Y > ScenePosition(template.Active[0]).Y);
+        var window = Open(view, new Size(65, 100));
+        Assert.True(template.Active[1].LocalToWindow(Point.Zero).Y > template.Active[0].LocalToWindow(Point.Zero).Y);
         view.ItemsSource = null;
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -553,11 +549,11 @@ public sealed class ItemsViewTests
             scrollIntoView = list.ScrollIntoView;
         }
 
-        var (manager, _) = Open(view, new Size(240, 144));
+        var window = Open(view, new Size(240, 144));
         var previous = RealizedItems(view).Select(item => Assert.IsType<Text>(item.ContentRoot)).ToArray();
         Assert.NotEmpty(previous);
         scrollIntoView(900);
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         var current = RealizedItems(view).Select(item => Assert.IsType<Text>(item.ContentRoot)).ToArray();
         Assert.Contains(previous, root => current.Contains(root));
         Assert.Contains(current, root => root.Content == source[900]);
@@ -570,7 +566,7 @@ public sealed class ItemsViewTests
 
         foreach (var root in previous.Except(current))
             Assert.Equal(string.Empty, root.Content);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -582,18 +578,18 @@ public sealed class ItemsViewTests
         var source = new ObservableList<object>(Enumerable.Range(0, 1000).Select(index => (object)$"item {index}"));
         source[0] = businessRoot;
         var view = new ListView<object> { ItemsSource = source, ItemExtent = 24, Width = 240, Height = 144 };
-        var (manager, _) = Open(view, new Size(240, 144));
+        var window = Open(view, new Size(240, 144));
         Assert.Same(businessRoot, FindContainer(view, 0).ContentRoot);
         view.ScrollIntoView(900);
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         Assert.Null(businessRoot.Parent);
         Assert.Equal("business", businessRoot.Content);
         Assert.DoesNotContain(RealizedItems(view), item => ReferenceEquals(item.ContentRoot, businessRoot));
         view.ScrollIntoView(0);
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         Assert.Same(businessRoot, FindContainer(view, 0).ContentRoot);
         Assert.Null(view.ItemTemplate);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -606,7 +602,7 @@ public sealed class ItemsViewTests
             ItemsSource = new ObservableList<int>(Enumerable.Range(0, 1000)),
             ItemExtent = 24, Width = 240, Height = 144
         };
-        var (manager, _) = Open(view, new Size(240, 144));
+        var window = Open(view, new Size(240, 144));
         var defaults = RealizedItems(view).Select(item => Assert.IsType<Text>(item.ContentRoot)).ToArray();
         var builds = 0;
         view.ItemTemplate = new FuncDataTemplate<int>(value =>
@@ -614,21 +610,21 @@ public sealed class ItemsViewTests
             builds++;
             return new Text { Content = $"custom {value}" };
         });
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         var custom = Assert.IsType<Text>(FindContainer(view, 0).ContentRoot);
         Assert.DoesNotContain(custom, defaults);
         var initialBuilds = builds;
         view.ScrollIntoView(900);
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         Assert.True(builds > initialBuilds);
         Assert.Null(custom.Parent);
         Assert.Equal("custom 0", custom.Content);
         view.ItemTemplate = null;
-        manager.UpdateFrame(new Size(240, 144), 0);
+        window.PrepareFrame(new Size(240, 144));
         var root = Assert.IsType<Text>(FindContainer(view, 900).ContentRoot);
         Assert.Equal("900", root.Content);
         Assert.DoesNotContain(root, defaults);
-        manager.Close();
+        window.Close();
     }
 
     private static IEnumerable<ItemContainer> RealizedItems(Container root)
@@ -660,26 +656,12 @@ public sealed class ItemsViewTests
         throw new InvalidOperationException("The requested item was not realized.");
     }
 
-    private static (UIManager Manager, GameMenu Menu) Open(UIElement root, Size size)
+    private static Window Open(UIElement root, Size size)
     {
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        manager.Open(scene);
-        manager.UpdateFrame(size, 0);
-        return (manager, scene);
-    }
-
-    private static Point ScenePosition(UIElement element)
-    {
-        var x = 0d;
-        var y = 0d;
-        for (UIElement? node = element; node is not null; node = node.Parent)
-        {
-            x += node.Bounds.X;
-            y += node.Bounds.Y;
-        }
-
-        return new Point(x, y);
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(size);
+        return window;
     }
 
     private sealed class RecordingTemplate : IRecyclingDataTemplate

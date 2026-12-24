@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -7,7 +6,7 @@ using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI;
 
-[Collection(TextServicesCollection.Name)]
+[Collection(UIToolkitCollection.Name)]
 [UIThreadTest]
 public sealed class ScrollViewTests
 {
@@ -31,7 +30,7 @@ public sealed class ScrollViewTests
         {
             Content = new Panel { Width = 50, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(50, 600), view.Extent);
         Assert.Equal(new Size(184, 200), view.Viewport);
@@ -40,7 +39,7 @@ public sealed class ScrollViewTests
 
         Assert.Equal(0, view.Offset.X);
         Assert.Equal(400, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -76,7 +75,7 @@ public sealed class ScrollViewTests
     {
         var content = new Panel { Height = 600 };
         var view = new ScrollView { Content = content };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         using var subscription = content.Subscribe(UIElement.BoundsProperty, (_, args) =>
         {
             if (args.NewValue.Y == -40)
@@ -84,11 +83,11 @@ public sealed class ScrollViewTests
         });
 
         view.ScrollTo(0, 40);
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(80, view.Offset.Y);
         Assert.Equal(-80, content.Bounds.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -100,7 +99,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new Panel { Width = 400, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(400, 600), view.Extent);
         Assert.Equal(new Size(200, 200), view.Viewport);
@@ -108,7 +107,7 @@ public sealed class ScrollViewTests
         view.ScrollTo(100, 100);
 
         Assert.Equal(Point.Zero, view.Offset);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -120,11 +119,11 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new Panel { Width = 50, Height = 50 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(200, 184), view.Viewport);
         Assert.Equal(new Size(50, 50), view.Extent);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -167,7 +166,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
             Content = new Panel { Width = 400, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         try
         {
             var source = new OffsetSource { Offset = new Point(80, 120) };
@@ -189,7 +188,7 @@ public sealed class ScrollViewTests
             Assert.Equal([expected], changes);
 
             view.SetValue(property, ScrollBarVisibility.Visible);
-            manager.UpdateFrame(new Size(200, 200), 0);
+            window.PrepareFrame(new Size(200, 200));
             Assert.Equal(expected, view.Offset);
             Assert.Equal(expected, source.Offset);
             Assert.Equal(0, bar.Value);
@@ -197,7 +196,7 @@ public sealed class ScrollViewTests
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -210,7 +209,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new Panel { Width = 400, Height = 50 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(200, 200), view.Viewport);
         Assert.Equal(new Size(400, 50), view.Extent);
@@ -218,7 +217,7 @@ public sealed class ScrollViewTests
         view.ScrollTo(1000, 0);
 
         Assert.Equal(200, view.Offset.X);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -230,11 +229,11 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Panel { Width = 400, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(400, 600), view.Extent);
         Assert.Equal(new Size(184, 184), view.Viewport);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -250,10 +249,10 @@ public sealed class ScrollViewTests
                 Margin = new Thickness(10)
             }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(new Size(70, 620), view.Extent);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -266,17 +265,17 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.ScrollTo(0, 400);
         Assert.Equal(400, view.Offset.Y);
 
         content.Height = 100;
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(new Size(400, 100), view.Extent);
         Assert.Equal(new Size(200, 200), view.Viewport);
         Assert.Equal(0, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -288,15 +287,15 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.ScrollTo(0, 9999);
 
         content.Height = 1200;
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(new Size(50, 1200), view.Extent);
         Assert.Equal(400, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -313,10 +312,10 @@ public sealed class ScrollViewTests
         Assert.Equal(120, view.Offset.Y);
 
         view.Content = new Panel { Width = 50, Height = 100 };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(0, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -327,7 +326,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Panel { Width = 50, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         view.ScrollTo(0, 1000);
         Assert.Equal(400, view.Offset.Y);
@@ -341,7 +340,7 @@ public sealed class ScrollViewTests
         Assert.Throws<ArgumentOutOfRangeException>(() => view.ScrollTo(double.NaN, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => view.ScrollBy(0, double.PositiveInfinity));
         Assert.Equal(0, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -352,7 +351,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Panel { Width = 50, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         view.SetValue(ScrollView.OffsetProperty, new Point(0, 9999));
         Assert.Equal(400, view.Offset.Y);
@@ -362,7 +361,7 @@ public sealed class ScrollViewTests
 
         view.SetValue(ScrollView.OffsetProperty, new Point(0, -5));
         Assert.Equal(0, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -374,7 +373,7 @@ public sealed class ScrollViewTests
             Content = new Panel { Width = 50, Height = 600 }
         };
         var source = new OffsetSource();
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.BindTwoWay(ScrollView.OffsetProperty, source, item => item.Offset);
 
         source.Offset = new Point(0, 9999);
@@ -386,14 +385,14 @@ public sealed class ScrollViewTests
 
         Assert.Equal(100, view.Offset.Y);
         Assert.Equal(100, source.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
     public void ClearingOffsetResetsTheDirectPropertyAndDetachesItsBinding()
     {
         var view = new ScrollView { Content = new Panel { Width = 50, Height = 600 } };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         try
         {
             var source = new OffsetSource { Offset = new Point(0, 80) };
@@ -416,7 +415,7 @@ public sealed class ScrollViewTests
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -425,20 +424,20 @@ public sealed class ScrollViewTests
     {
         var content = new Panel { Width = 50, Height = 600 };
         var view = new ScrollView { Content = content };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         try
         {
             var source = new OffsetSource { Offset = new Point(0, 350) };
             view.Bind(ScrollView.OffsetProperty, source, item => item.Offset);
 
             content.Height = 250;
-            manager.UpdateFrame(new Size(200, 200), 0);
+            window.PrepareFrame(new Size(200, 200));
             Assert.Equal(50, view.Offset.Y);
             Assert.Equal(350, source.Offset.Y);
             Assert.True(view.IsBound(ScrollView.OffsetProperty));
 
             content.Height = 600;
-            manager.UpdateFrame(new Size(200, 200), 0);
+            window.PrepareFrame(new Size(200, 200));
             Assert.Equal(50, view.Offset.Y);
             Assert.Equal(350, source.Offset.Y);
 
@@ -447,7 +446,7 @@ public sealed class ScrollViewTests
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -460,7 +459,7 @@ public sealed class ScrollViewTests
             Content = new Panel { Width = 50, Height = 600 }
         };
         var source = new ClampingOffsetSource(maximum: 50) { Offset = new Point(0, 48) };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.BindTwoWay(ScrollView.OffsetProperty, source, item => item.Offset);
 
         var bar = view.Children.OfType<ScrollBar>()
@@ -473,7 +472,7 @@ public sealed class ScrollViewTests
         Assert.Equal(50, source.Offset.Y);
         Assert.Equal(50, view.Offset.Y);
         Assert.Equal(50, bar.Value);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -483,7 +482,7 @@ public sealed class ScrollViewTests
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Equal(Size.Zero, view.Extent);
         Assert.Equal(new Size(200, 200), view.Viewport);
@@ -496,11 +495,11 @@ public sealed class ScrollViewTests
             Height = 600,
             Visibility = Visibility.Collapsed
         };
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(Size.Zero, view.Extent);
         Assert.Equal(Point.Zero, view.Offset);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -532,7 +531,7 @@ public sealed class ScrollViewTests
     {
         var content = new Panel { Width = 50, Height = 600 };
         var view = new ScrollView { Content = content };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         var other = new Panel();
         other.Children.Add(content);
@@ -541,10 +540,10 @@ public sealed class ScrollViewTests
         Assert.Same(other, content.Parent);
         Assert.Contains(content, other.Children);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(Size.Zero, view.Extent);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -556,7 +555,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         var other = new Panel();
         other.Children.Add(content);
@@ -568,10 +567,10 @@ public sealed class ScrollViewTests
         Assert.Same(view, content.Parent!.Parent);
         Assert.DoesNotContain(content, other.Children);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Equal(new Size(50, 600), view.Extent);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -579,21 +578,21 @@ public sealed class ScrollViewTests
     {
         var content = new Panel { Width = 50, Height = 600 };
         var view = new ScrollView { Content = content };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         Assert.True(view.IsMeasureValid);
         Assert.True(view.IsArrangeValid);
 
         content.Height = 800;
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.True(view.IsMeasureValid);
         Assert.True(view.IsArrangeValid);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.True(view.IsMeasureValid);
         Assert.True(view.IsArrangeValid);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -623,23 +622,23 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
             Content = new Panel { Width = 400, Height = 600 }
         };
-        var manager = OpenView(view);
-        manager.Windows.ProcessPointerMoved(new Point(50, 50));
+        var window = OpenView(view);
+        window.ProcessPointerMoved(new Point(50, 50));
 
-        Assert.True(manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
+        Assert.True(window.ProcessPointerWheel(new Point(50, 50), 0, -0.5, KeyModifiers.None));
         Assert.Equal(24, view.Offset.Y);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         var verticalBar = view.Children.OfType<ScrollBar>()
             .Single(bar => bar.Orientation == Orientation.Vertical);
         var barPosition = verticalBar.LocalToWindow(new Point(
             verticalBar.Bounds.Width / 2,
             verticalBar.Bounds.Height / 2));
-        Assert.True(manager.Windows.ProcessPointerWheel(barPosition, 0, -1, KeyModifiers.Shift));
+        Assert.True(window.ProcessPointerWheel(barPosition, 0, -1, KeyModifiers.Shift));
         Assert.Equal(48, view.Offset.X);
         Assert.Equal(24, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Theory]
@@ -653,13 +652,13 @@ public sealed class ScrollViewTests
             IsScrollChainingEnabled = chaining,
             Content = new Panel { Width = 50, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.ScrollTo(0, 400);
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
-        Assert.Equal(handled, manager.Windows.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
+        Assert.Equal(handled, window.ProcessPointerWheel(new Point(50, 50), 0, -1, KeyModifiers.None));
         Assert.Equal(400, view.Offset.Y);
-        manager.Destroy();
+        window.Close();
     }
 
     [Fact]
@@ -671,31 +670,30 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Panel { Width = 50, Height = 600 }
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         Assert.True(view.Focus());
 
-        var windows = manager.Windows;
-        Assert.True(windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
         Assert.Equal(16, view.Offset.Y);
 
-        Assert.False(windows.ProcessKeyDown(Key.Down, KeyModifiers.Shift, false));
+        Assert.False(window.ProcessKeyDown(Key.Down, KeyModifiers.Shift, false));
         Assert.Equal(16, view.Offset.Y);
 
-        Assert.False(windows.ProcessKeyDown(Key.Right, KeyModifiers.None, false));
+        Assert.False(window.ProcessKeyDown(Key.Right, KeyModifiers.None, false));
 
-        Assert.True(windows.ProcessKeyDown(Key.PageDown, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.PageDown, KeyModifiers.None, false));
         Assert.Equal(216, view.Offset.Y);
 
-        Assert.True(windows.ProcessKeyDown(Key.End, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.End, KeyModifiers.None, false));
         Assert.Equal(400, view.Offset.Y);
 
-        Assert.True(windows.ProcessKeyDown(Key.Home, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.Home, KeyModifiers.None, false));
         Assert.Equal(0, view.Offset.Y);
 
         view.KeyDown += static (_, eventArgs) => eventArgs.Handled = true;
-        Assert.True(windows.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.Down, KeyModifiers.None, false));
         Assert.Equal(0, view.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -712,16 +710,16 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         Assert.Same(child, view.HitTest(new Point(5, 105)));
 
         view.ScrollTo(0, 50);
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Same(child, view.HitTest(new Point(5, 55)));
         Assert.NotSame(child, view.HitTest(new Point(190, 5)));
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -733,7 +731,7 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         var bar = view.Children.OfType<ScrollBar>()
             .Single(item => item.Orientation == Orientation.Vertical);
         Assert.True(view.IsArrangeValid);
@@ -743,12 +741,12 @@ public sealed class ScrollViewTests
         Assert.Equal(100, view.Offset.Y);
         Assert.False(view.IsArrangeValid);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.True(view.IsArrangeValid);
         Assert.True(content.IsArrangeValid);
         Assert.Equal(-100, content.Bounds.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -767,7 +765,7 @@ public sealed class ScrollViewTests
             bar.Height = 16;
         }
 
-        var manager = OpenView(view);
+        var window = OpenView(view);
 
         foreach (var bar in bars)
         {
@@ -778,7 +776,7 @@ public sealed class ScrollViewTests
         var hit = view.HitTest(new Point(10, 10));
         foreach (var bar in bars)
             Assert.False(IsSelfOrDescendant(hit, bar));
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -790,24 +788,24 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         var bar = view.Children.OfType<ScrollBar>().Single(item => item.Orientation == Orientation.Vertical);
 
         Assert.True(bar.IsHitTestVisible);
         Assert.Equal(1d, bar.Opacity);
 
         content.Height = 100;
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.False(bar.IsHitTestVisible);
         Assert.Equal(0d, bar.Opacity);
 
         content.Height = 600;
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.True(bar.IsHitTestVisible);
         Assert.Equal(1d, bar.Opacity);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -820,23 +818,22 @@ public sealed class ScrollViewTests
         };
         var root = new Canvas { Width = 300, Height = 200 };
         root.Children.Add(scroll);
-        var manager = new UIManager();
-        var scene = new GameMenu(root);
-        scene.SetBaseStyleSheets([]);
-        manager.Open(scene);
+        var window = new Window(root);
+        window.SetBaseStyleSheets([]);
+        window.Show();
 
-        manager.UpdateFrame(new Size(300, 200), 0);
+        window.PrepareFrame(new Size(300, 200));
 
         Assert.True(scroll.IsMeasureValid);
         Assert.True(scroll.IsArrangeValid);
         Assert.Equal(new Size(50, 600), scroll.Viewport);
         Assert.Equal(Point.Zero, scroll.Offset);
 
-        manager.UpdateFrame(new Size(300, 200), 0);
+        window.PrepareFrame(new Size(300, 200));
 
         Assert.True(scroll.IsMeasureValid);
         Assert.True(scroll.IsArrangeValid);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -845,7 +842,7 @@ public sealed class ScrollViewTests
         var content = new Panel { Width = 50, Height = 600 };
         var source = new ContentSource { Child = content };
         var view = new ScrollView { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.Bind(ScrollView.ContentProperty, source, item => item.Child);
         Assert.Same(content, view.Content);
 
@@ -855,7 +852,7 @@ public sealed class ScrollViewTests
         Assert.Null(view.Content);
         Assert.Same(other, content.Parent);
         Assert.Same(content, source.Child);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -864,7 +861,7 @@ public sealed class ScrollViewTests
         var content = new Panel { Width = 50, Height = 600 };
         var replacement = new Panel { Width = 50, Height = 300 };
         var view = new ScrollView { Content = content };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         var notificationRaised = false;
 
         view.PropertyChanged += (_, eventArgs) =>
@@ -884,12 +881,13 @@ public sealed class ScrollViewTests
         Assert.True(notificationRaised);
         Assert.Null(view.Content);
 
-        manager.UpdateFrame(new Size(200, 200), 0);
+        UIToolkit.UpdateFrame(TimeSpan.Zero);
+        window.PrepareFrame(new Size(200, 200));
 
         Assert.Same(replacement, view.Content);
-        Assert.Same(manager.CurrentMenu, replacement.Window);
+        Assert.Same(window, replacement.Window);
         Assert.Same(other, content.Parent);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -909,18 +907,18 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = outerContent
         };
-        var manager = OpenView(outer, new Size(300, 300));
+        var window = OpenView(outer, new Size(300, 300));
 
         inner.ScrollTo(0, 500);
-        manager.UpdateFrame(new Size(300, 300), 0);
+        window.PrepareFrame(new Size(300, 300));
         Assert.Equal(500, inner.Offset.Y);
 
-        manager.Windows.ProcessPointerMoved(new Point(100, 150));
-        Assert.True(manager.Windows.ProcessPointerWheel(new Point(100, 150), 0, -1, KeyModifiers.None));
+        window.ProcessPointerMoved(new Point(100, 150));
+        Assert.True(window.ProcessPointerWheel(new Point(100, 150), 0, -1, KeyModifiers.None));
 
         Assert.Equal(500, inner.Offset.Y);
         Assert.Equal(48, outer.Offset.Y);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -935,13 +933,13 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = textBox
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         Assert.True(textBox.Focus());
 
-        Assert.True(manager.Windows.ProcessKeyDown(Key.Left, KeyModifiers.None, false));
+        Assert.True(window.ProcessKeyDown(Key.Left, KeyModifiers.None, false));
 
         Assert.Equal(0, view.Offset.X);
-        manager.Close();
+        window.Close();
     }
 
     [Fact]
@@ -953,16 +951,16 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = content
         };
-        var manager = OpenView(view);
+        var window = OpenView(view);
         view.ScrollTo(0, 100);
-        manager.UpdateFrame(new Size(200, 200), 0);
+        window.PrepareFrame(new Size(200, 200));
 
         var local = new Point(5, 105);
         var windowPoint = content.LocalToWindow(local);
 
         Assert.Equal(local, content.WindowToLocal(windowPoint));
-        Assert.Same(content, manager.CurrentMenu!.HitTest(windowPoint));
-        manager.Close();
+        Assert.Same(content, window.HitTest(windowPoint));
+        window.Close();
     }
 
     [Fact]
@@ -994,12 +992,11 @@ public sealed class ScrollViewTests
             VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
             Content = new Panel { Width = 600, Height = 600 }
         };
-        var manager = OpenView(view);
-        var menu = manager.CurrentMenu!;
-        manager.Surface.Scale = scale;
-        menu.UseLayoutRounding = useLayoutRounding;
-        menu.SetStyleSheets([StyleSheet.Parse("ScrollBar { bar-thickness: 16.5px; }")]);
-        manager.UpdateFrame(new Size(200 * scale, 200 * scale), 0);
+        var window = OpenView(view);
+        window.Scale = scale;
+        window.UseLayoutRounding = useLayoutRounding;
+        window.SetStyleSheets([StyleSheet.Parse("ScrollBar { bar-thickness: 16.5px; }")]);
+        window.PrepareFrame(new Size(200 * scale, 200 * scale));
         try
         {
             var horizontal = view.Children.OfType<ScrollBar>()
@@ -1022,7 +1019,7 @@ public sealed class ScrollViewTests
         }
         finally
         {
-            manager.Close();
+            window.Close();
         }
     }
 
@@ -1037,14 +1034,13 @@ public sealed class ScrollViewTests
         return false;
     }
 
-    private static UIManager OpenView(ScrollView view, Size? viewport = null)
+    private static Window OpenView(ScrollView view, Size? viewport = null)
     {
-        var manager = new UIManager();
-        var menu = new GameMenu(view);
-        menu.SetBaseStyleSheets([]);
-        manager.Open(menu);
-        manager.UpdateFrame(viewport ?? new Size(200, 200), 0);
-        return manager;
+        var window = new Window(view);
+        window.SetBaseStyleSheets([]);
+        window.Show();
+        window.PrepareFrame(viewport ?? new Size(200, 200));
+        return window;
     }
 
     private sealed class TestNode : UIElement

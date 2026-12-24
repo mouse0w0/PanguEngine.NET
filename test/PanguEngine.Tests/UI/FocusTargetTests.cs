@@ -1,4 +1,3 @@
-using PanguEngine.Client.UI;
 using PanguEngine.Input;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
@@ -202,14 +201,13 @@ public sealed class FocusTargetTests
         root.Children.Add(old);
         root.Children.Add(proxy);
         proxy.Children.Add(target);
-        var scene = new GameMenu(root);
-        var manager = new UIManager();
-        manager.Open(scene);
+        var scene = new Window(root);
+        scene.Show();
         try
         {
-            manager.UpdateFrame(new Size(100, 100), 0, TimeSpan.Zero);
+            scene.PrepareFrame(new Size(100, 100));
             Assert.True(old.Focus());
-            manager.Windows.ProcessPointerPressed(new Point(10, 10), MouseButton.Left, KeyModifiers.None);
+            scene.ProcessPointerPressed(new Point(10, 10), MouseButton.Left, KeyModifiers.None);
             Assert.Equal(1, proxy.ResolveCalls);
             Assert.False(old.IsFocused);
             Assert.False(old.IsFocusWithin);
@@ -222,7 +220,7 @@ public sealed class FocusTargetTests
         }
         finally
         {
-            manager.Close();
+            scene.Close();
         }
     }
 

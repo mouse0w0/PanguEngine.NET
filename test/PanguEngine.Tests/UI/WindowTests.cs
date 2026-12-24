@@ -1,8 +1,6 @@
-using PanguEngine.Client.UI;
 using PanguEngine.ComponentModel;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
-using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Styling;
 using static PanguEngine.Tests.UI.TestThread;
 
@@ -230,13 +228,12 @@ public sealed class WindowTests
     [UIThreadTest]
     public void RootTransferWhileClosedInvalidatesExistingLayoutCacheOnReopen()
     {
-        var manager = new UIManager();
         var incoming = new LayoutNode { Width = 50, Height = 50 };
-        var source = new GameMenu(incoming);
-        var target = new GameMenu(new LayoutNode());
-        manager.Open(source);
-        manager.UpdateFrame(new Size(100, 100), 0);
-        manager.Close();
+        var source = new Window(incoming);
+        var target = new Window(new LayoutNode());
+        source.Show();
+        source.PrepareFrame(new Size(100, 100));
+        source.Close();
         Assert.True(incoming.IsMeasureValid);
         Assert.True(incoming.IsArrangeValid);
         Assert.Equal(1, incoming.ArrangeCalls);
@@ -247,14 +244,14 @@ public sealed class WindowTests
         Assert.False(incoming.IsMeasureValid);
         Assert.False(incoming.IsArrangeValid);
 
-        manager.Open(target);
-        manager.UpdateFrame(new Size(100, 100), 0);
+        target.Show();
+        target.PrepareFrame(new Size(100, 100));
 
         Assert.True(incoming.IsMeasureValid);
         Assert.True(incoming.IsArrangeValid);
         Assert.Equal(new Rect(25, 25, 50, 50), incoming.Bounds);
         Assert.Equal(2, incoming.ArrangeCalls);
-        manager.Close();
+        target.Close();
     }
 
     [Fact]
@@ -583,28 +580,6 @@ public sealed class WindowTests
         scene.Close();
     }
 
-    [Fact]
-    [UIThreadTest]
-    public void GlobalPostCanReopenAWindowForLayoutInTheSameFrame()
-    {
-        var manager = new UIManager();
-        var window = new Window { FillSurface = true };
-        window.Show();
-        var root = new LayoutNode();
-        UIToolkit.Post(() =>
-        {
-            window.Close();
-            window.Content = root;
-            window.Show();
-        });
-
-        manager.UpdateFrame(new Size(40, 30), 0);
-
-        Assert.True(window.IsOpen);
-        Assert.Equal(new Size(40, 30), root.LastArrangeSize);
-        manager.Destroy();
-    }
-
     [Fact(Skip = UIThreadTestAttribute.DebugOnly)]
     [UIThreadTest]
     public void CloseInsideGlobalPostStillRejectsBackgroundReopen()
@@ -723,6 +698,81 @@ public sealed class WindowTests
         Assert.Equal(expectedCallbacks, callbacks);
         Assert.False(scene.IsOpen);
         Assert.Null(Record.Exception(() => UIToolkit.Post(() => { })));
+    }
+
+    [Fact]
+    [UIThreadTest]
+    public void LayoutRoundingChangeInvalidatesAndReflowsLayout()
+    {
+        var root = new WindowLayoutProbe { CoreDesiredSize = new Size(10.25, 10.25) };
+        var window = new Window(root);
+        window.Show();
+        window.PrepareFrame(new Size(100, 100));
+        Assert.Equal(new Size(11, 11), root.DesiredSize);
+
+        window.UseLayoutRounding = false;
+
+        Assert.False(root.IsMeasureValid);
+        Assert.False(root.IsArrangeValid);
+        window.PrepareFrame(new Size(100, 100));
+        Assert.Equal(new Size(10.25, 10.25), root.DesiredSize);
+        window.Close();
+    }
+
+    [Fact]
+    [UIThreadTest]
+    public void ReopeningReusesLayoutCacheUntilLayoutEnvironmentChanges()
+    {
+        var root = new WindowLayoutProbe { CoreDesiredSize = new Size(10.25, 10.25) };
+        var window = new Window(root);
+        var viewport = new Size(100, 100);
+        window.Show();
+        window.PrepareFrame(viewport);
+        window.Close();
+        var measureCalls = root.MeasureCalls;
+        var arrangeCalls = root.ArrangeCalls;
+
+        window.Show();
+        window.PrepareFrame(viewport);
+        window.Close();
+
+        Assert.Equal(measureCalls, root.MeasureCalls);
+        Assert.Equal(arrangeCalls, root.ArrangeCalls);
+
+        window.UseLayoutRounding = false;
+        window.Show();
+        window.PrepareFrame(viewport);
+
+        Assert.Equal(measureCalls + 1, root.MeasureCalls);
+        Assert.Equal(arrangeCalls + 1, root.ArrangeCalls);
+        window.Close();
+    }
+
+    [Fact]
+    [UIThreadTest]
+    public void UpdateUsesViewportBoundsAndExistingLayoutCaches()
+    {
+        var root = new WindowLayoutProbe { CoreDesiredSize = new Size(5, 5) };
+        var window = new Window(root);
+        window.Show();
+
+        window.PrepareFrame(new Size(20, 10));
+
+        Assert.Equal(new Size(20, 10), root.LastMeasureConstraint);
+        Assert.Equal(new Size(20, 10), root.LastArrangeSize);
+        Assert.Equal(new Rect(0, 0, 20, 10), root.Bounds);
+        Assert.Equal(1, root.MeasureCalls);
+        Assert.Equal(1, root.ArrangeCalls);
+
+        window.PrepareFrame(new Size(20, 10));
+        Assert.Equal(1, root.MeasureCalls);
+        Assert.Equal(1, root.ArrangeCalls);
+
+        window.PrepareFrame(new Size(30, 15));
+        Assert.Equal(2, root.MeasureCalls);
+        Assert.Equal(2, root.ArrangeCalls);
+        Assert.Equal(new Rect(0, 0, 30, 15), root.Bounds);
+        window.Close();
     }
 
     [Fact]
@@ -849,19 +899,6 @@ public sealed class WindowTests
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(originalScale, scene.Scale);
-    }
-
-    private sealed class RecordingWindow(UIElement? content = null) : Window(content)
-    {
-        internal Action? Opening { get; set; }
-        internal Action? Opened { get; set; }
-        internal Action? Closing { get; set; }
-        internal Action? Closed { get; set; }
-
-        protected override void OnOpening() => Opening?.Invoke();
-        protected override void OnOpened() => Opened?.Invoke();
-        protected override void OnClosing() => Closing?.Invoke();
-        protected override void OnClosed() => Closed?.Invoke();
     }
 
     [Fact]
@@ -1020,9 +1057,9 @@ public sealed class WindowTests
     {
         Window scene = null!;
         Exception? error = null;
-        var root = new DrawingNode
+        var root = new WindowLayoutProbe
         {
-            DrawAction = () => error = Record.Exception(() => scene.SetStyleSheets(SourceStyleSheets))
+            DrawAction = _ => error = Record.Exception(() => scene.SetStyleSheets(SourceStyleSheets))
         };
         scene = new Window(root);
         scene.Show();
@@ -1253,13 +1290,6 @@ public sealed class WindowTests
             LastArrangeSize = finalSize;
             ArrangeCalls++;
         }
-    }
-
-    private sealed class DrawingNode : UIElement
-    {
-        internal Action? DrawAction { get; set; }
-
-        protected override void DrawCore(DrawingContext context) => DrawAction?.Invoke();
     }
 
     private sealed class ThrowingStyleNode : UIElement
