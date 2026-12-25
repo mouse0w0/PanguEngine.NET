@@ -9,6 +9,29 @@
 
     <ItemGroup>
         <ProjectReference Include="..\PanguEngine\PanguEngine.csproj"/>
+        <ProjectReference Include="..\PanguEngine.Mods.Shanhe\PanguEngine.Mods.Shanhe.csproj"
+                          ReferenceOutputAssembly="false" Private="false"
+                          OutputItemType="ProjectModAssembly"/>
     </ItemGroup>
+
+    <Target Name="WriteProjectModList" AfterTargets="CopyFilesToOutputDirectory">
+        <ItemGroup>
+            <ProjectModDirectory Include="%(ProjectModAssembly.RootDir)%(ProjectModAssembly.Directory)"/>
+            <FileWrites Include="$(TargetDir)project-mods.txt"/>
+        </ItemGroup>
+        <WriteLinesToFile File="$(TargetDir)project-mods.txt" Lines="@(ProjectModDirectory)"
+                          Overwrite="true" WriteOnlyWhenDifferent="true"/>
+    </Target>
+
+    <Target Name="PackageProjectMods" AfterTargets="ComputeFilesToPublish">
+        <MSBuild Projects="%(ProjectModAssembly.MSBuildSourceProjectFile)" Targets="PackageMod"
+                 Properties="Configuration=$(Configuration);ModAssembly=%(ProjectModAssembly.FullPath)" RebaseOutputs="true">
+            <Output TaskParameter="TargetOutputs" ItemName="ProjectModPackage"/>
+        </MSBuild>
+        <ItemGroup>
+            <ResolvedFileToPublish Include="@(ProjectModPackage)" RelativePath="mods/%(Filename)%(Extension)"
+                                   CopyToPublishDirectory="Always" ExcludeFromSingleFile="true"/>
+        </ItemGroup>
+    </Target>
 
 </Project>

@@ -1,19 +1,31 @@
 {
   "profiles": {
     "Client": {
-      "commandName": "Project"
+      "commandName": "Project",
+      "environmentVariables": {
+        "PANGU_LOAD_PROJECT_MODS": "1"
+      }
     },
     "Server": {
       "commandName": "Project",
-      "commandLineArgs": "--server --listen 127.0.0.1:20202"
+      "commandLineArgs": "--server --listen 127.0.0.1:20202",
+      "environmentVariables": {
+        "PANGU_LOAD_PROJECT_MODS": "1"
+      }
     },
     "Client 1 (Auto Connect)": {
       "commandName": "Project",
-      "commandLineArgs": "--connect 127.0.0.1:20202 --username Player1 --window-title \"Client 1\""
+      "commandLineArgs": "--connect 127.0.0.1:20202 --username Player1 --window-title \"Client 1\"",
+      "environmentVariables": {
+        "PANGU_LOAD_PROJECT_MODS": "1"
+      }
     },
     "Client 2 (Auto Connect)": {
       "commandName": "Project",
-      "commandLineArgs": "--connect 127.0.0.1:20202 --username Player2 --window-title \"Client 2\""
+      "commandLineArgs": "--connect 127.0.0.1:20202 --username Player2 --window-title \"Client 2\"",
+      "environmentVariables": {
+        "PANGU_LOAD_PROJECT_MODS": "1"
+      }
     }
   }
 }

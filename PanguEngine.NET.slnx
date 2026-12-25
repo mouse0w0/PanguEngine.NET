@@ -1,6 +1,7 @@
 <Solution>
     <Project Path="src/PanguEngine.App/PanguEngine.App.csproj"/>
     <Project Path="src/PanguEngine/PanguEngine.csproj"/>
+    <Project Path="src/PanguEngine.Mods.Shanhe/PanguEngine.Mods.Shanhe.csproj"/>
     <Project Path="test/PanguEngine.Tests/PanguEngine.Tests.csproj"/>
     <Project Path="test/PanguEngine.Client.Tests/PanguEngine.Client.Tests.csproj"/>
     <Project Path="test/PanguEngine.Client.Tests.BufferLifecycle/PanguEngine.Client.Tests.BufferLifecycle.csproj"/>

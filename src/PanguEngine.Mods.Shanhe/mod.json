@@ -1,0 +1,6 @@
+{
+  "id": "shanhe",
+  "version": "0.1.0",
+  "assembly": "PanguEngine.Mods.Shanhe.dll",
+  "entry": "PanguEngine.Mods.Shanhe.ShanheMod"
+}

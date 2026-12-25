@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPublishable>false</IsPublishable>
+        <GenerateDependencyFile>false</GenerateDependencyFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\PanguEngine\PanguEngine.csproj" Private="false"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ModContent Include="mod.json;assets\**\*" Exclude="assets\.gitkeep"/>
+        <Content Include="@(ModContent)" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+
+    <Target Name="PackageMod" Returns="@(ModPackage)">
+        <PropertyGroup>
+            <_ModStagingDir>$(IntermediateOutputPath)mod-package\</_ModStagingDir>
+        </PropertyGroup>
+        <ItemGroup>
+            <ModPackage Include="$(IntermediateOutputPath)shanhe.zip"/>
+        </ItemGroup>
+        <RemoveDir Directories="$(_ModStagingDir)"/>
+        <Copy SourceFiles="$(ModAssembly)" DestinationFolder="$(_ModStagingDir)"/>
+        <Copy SourceFiles="@(ModContent)" DestinationFiles="@(ModContent->'$(_ModStagingDir)%(Identity)')"/>
+        <ZipDirectory SourceDirectory="$(_ModStagingDir)" DestinationFile="@(ModPackage)" Overwrite="true"/>
+    </Target>
+
+</Project>
