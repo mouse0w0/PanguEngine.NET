@@ -51,4 +51,11 @@
         <None Update="buildTransitive\PanguEngine.targets" Pack="true" PackagePath="buildTransitive\PanguEngine.targets" />
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\PanguEngine.Generators\PanguEngine.Generators.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <None Include="..\PanguEngine.Generators\bin\$(Configuration)\netstandard2.0\PanguEngine.Generators.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+
 </Project>
