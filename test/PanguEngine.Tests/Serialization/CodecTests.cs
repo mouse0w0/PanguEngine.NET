@@ -63,8 +63,9 @@ public sealed class CodecTests
         AssertRoundTrip(Codecs.Single, 1.2345678f);
         AssertRoundTrip(Codecs.Single, float.MaxValue);
 
-        var bytes = MessagePackDataSerializer.Serialize(Codecs.Single, 1.25f);
-        Assert.Equal(MessagePackCode.Float32, bytes[0]);
+        byte[] expected = [0xca, 0x3f, 0xa0, 0, 0];
+        Assert.Equal(expected, MessagePackDataSerializer.Serialize(Codecs.Single, 1.25f));
+        Assert.Equal(1.25, MessagePackDataSerializer.Deserialize(Codecs.Double, expected));
     }
 
     [Theory]
@@ -100,8 +101,8 @@ public sealed class CodecTests
 
         Assert.Equal("\"AH//\"", JsonDataSerializer.Serialize(Codecs.Bytes, value));
         Assert.Equal("[0,127,255]", JsonDataSerializer.Serialize(arrayCodec, value));
-        Assert.Equal(MessagePackType.Binary, new MessagePackReader(binary).NextMessagePackType);
-        Assert.Equal(MessagePackType.Array, new MessagePackReader(array).NextMessagePackType);
+        Assert.Equal(MessagePackType.Binary, MessagePackCode.ToMessagePackType(binary[0]));
+        Assert.Equal(MessagePackType.Array, MessagePackCode.ToMessagePackType(array[0]));
         Assert.Equal(value, JsonDataSerializer.Deserialize(Codecs.Bytes, "\"AH//\""));
         Assert.Equal(value, JsonDataSerializer.Deserialize(arrayCodec, "[0,127,255]"));
         Assert.Equal(value, MessagePackDataSerializer.Deserialize(Codecs.Bytes, binary));
@@ -134,6 +135,16 @@ public sealed class CodecTests
         Assert.Empty(MessagePackDataSerializer.Deserialize(codec, MessagePackDataSerializer.Serialize(codec, empty))!);
         Assert.Null(JsonDataSerializer.Deserialize(codec, JsonDataSerializer.Serialize(codec, null)));
         Assert.Null(MessagePackDataSerializer.Deserialize(codec, MessagePackDataSerializer.Serialize(codec, null)));
+    }
+
+    [Fact]
+    public void MessagePackNullProbeRejectsEmptyInput()
+    {
+        var codec = Codecs.Nullable(Codecs.Int32);
+
+        Assert.Throws<EndOfStreamException>(() => new MessagePackDataReader(default).TryReadNull());
+        var error = Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(codec, default));
+        Assert.IsType<EndOfStreamException>(error.InnerException);
     }
 
     [Fact]
@@ -177,11 +188,23 @@ public sealed class CodecTests
     }
 
     [Fact]
-    public void MessagePackStringReplacesInvalidUtf8()
+    public void MessagePackReplacesInvalidUtf8InKeysAndValues()
     {
-        byte[] input = [0xa1, 0xff];
+        byte[] input = [0x81, 0xa1, 0xff, 0xa1, 0xff];
 
-        Assert.Equal("\uFFFD", MessagePackDataSerializer.Deserialize(Codecs.String, input));
+        var map = MessagePackDataSerializer.Deserialize(Codecs.MapOf(Codecs.String), input);
+
+        Assert.Equal("\uFFFD", map["\uFFFD"]);
+    }
+
+    [Fact]
+    public void MessagePackStringRejectsBinaryAndNil()
+    {
+        byte[] binary = [0xc4, 1, (byte)'x'];
+        byte[] nil = [0xc0];
+
+        Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(Codecs.String, binary));
+        Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(Codecs.String, nil));
     }
 
     [Fact]
@@ -207,11 +230,26 @@ public sealed class CodecTests
     }
 
     [Fact]
-    public void TruncatedMessagePackArrayIsReportedAsADataError()
+    public void TruncatedMessagePackArrayReportsThePathOfItsHeader()
     {
-        var codec = Codecs.ArrayOf(Codecs.Int32);
+        var codec = Codecs.ArrayOf(Codecs.ArrayOf(Codecs.Int32));
+        byte[] input = [0x91, 0x92, 1];
 
-        Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(codec, new byte[] { 0x92, 1 }));
+        var error = Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(codec, input));
+
+        Assert.Equal("$[0]", error.Path);
+        Assert.NotNull(error.InnerException);
+    }
+
+    [Fact]
+    public void MessagePackRejectsNestedCountsThatExceedTheInputAtTheOffendingField()
+    {
+        var codec = Codecs.MapOf(Codecs.ArrayOf(Codecs.Int32));
+        byte[] input = [0x83, 0xa1, (byte)'x', 0x93, 1, 2, 3];
+
+        var error = Assert.Throws<DataFormatException>(() => MessagePackDataSerializer.Deserialize(codec, input));
+
+        Assert.Equal("$[\"x\"]", error.Path);
     }
 
     [Fact]
@@ -272,7 +310,7 @@ public sealed class CodecTests
 
         Assert.Equal((1, 7, 3), sample);
         Assert.Contains("\"optional\":7", JsonDataSerializer.Serialize(codec, sample));
-        var binary = new MessagePackReader(MessagePackDataSerializer.Serialize(codec, sample));
+        using var binary = new MessagePackReader(MessagePackDataSerializer.Serialize(codec, sample));
         Assert.Equal(3, binary.ReadMapHeader());
         Assert.Equal((1, 0, 3), JsonDataSerializer.Deserialize(codec, """{"optional":0,"second":3,"first":1}"""));
     }

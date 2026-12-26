@@ -11,7 +11,6 @@ public sealed class VersionedCodecTests
     public void RunsOnlyTheMigrationStepsAfterTheStoredVersion()
     {
         var first = new VersionedCodec<string>(1, Codecs.String);
-        var second = new VersionedCodec<ulong>(2, Codecs.UInt64);
         var calls = new List<int>();
         var current = Codecs.Versioned(3, Codecs.UInt64, new Dictionary<int, Func<DataValue, DataValue>>
         {
@@ -28,11 +27,11 @@ public sealed class VersionedCodecTests
         });
         var currentRecord = MessagePackDataSerializer.Serialize(current, 17UL);
         var firstRecord = MessagePackDataSerializer.Serialize(first, "73");
-        var secondRecord = MessagePackDataSerializer.Serialize(second, 91UL);
+        byte[] secondRecord = [0x92, 2, 0xcf, 0x80, 0, 0, 0, 0, 0, 0, 1];
 
         Assert.Equal(17UL, MessagePackDataSerializer.Deserialize(current, currentRecord));
         Assert.Empty(calls);
-        Assert.Equal(92UL, MessagePackDataSerializer.Deserialize(current, secondRecord));
+        Assert.Equal(0x8000_0000_0000_0002UL, MessagePackDataSerializer.Deserialize(current, secondRecord));
         Assert.Equal(new[] { 2 }, calls);
         calls.Clear();
         Assert.Equal(74UL, MessagePackDataSerializer.Deserialize(current, firstRecord));
@@ -155,12 +154,12 @@ public sealed class VersionedCodecTests
         Assert.Equal(value, JsonDataSerializer.Deserialize(versioned, json));
         Assert.Equal(value, MessagePackDataSerializer.Deserialize(versioned, binary));
 
-        var plainReader = new MessagePackReader(MessagePackDataSerializer.Serialize(plain, value));
+        using var plainReader = new MessagePackReader(MessagePackDataSerializer.Serialize(plain, value));
         Assert.Equal(2, plainReader.ReadMapHeader());
         Assert.Equal("data", plainReader.ReadString());
         Assert.Equal(3, plainReader.ReadInt32());
 
-        var reader = new MessagePackReader(binary);
+        using var reader = new MessagePackReader(binary);
         Assert.Equal(2, reader.ReadMapHeader());
         Assert.Equal("data", reader.ReadString());
         Assert.Equal(2, reader.ReadArrayHeader());
@@ -237,15 +236,12 @@ public sealed class VersionedCodecTests
     }
 
     [Fact]
-    public void WritesOnlyTheVersionAndValue()
+    public void WritesTheVersionAndValueAsCompactIntegers()
     {
         var schema = new VersionedCodec<int>(7, Codecs.Int32);
-        var reader = new MessagePackReader(MessagePackDataSerializer.Serialize(schema, 3));
+        byte[] expected = [0x92, 7, 3];
 
-        Assert.Equal(2, reader.ReadArrayHeader());
-        Assert.Equal(7, reader.ReadInt32());
-        Assert.Equal(3, reader.ReadInt32());
-        Assert.True(reader.End);
+        Assert.Equal(expected, MessagePackDataSerializer.Serialize(schema, 3));
     }
 
     [Fact]

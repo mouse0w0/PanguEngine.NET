@@ -23,7 +23,7 @@
         <PackageReference Include="HarfBuzzSharp" Version="15.0.0.100" />
         <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
         <PackageReference Include="LibTessDotNet" Version="1.1.15" />
-        <PackageReference Include="MessagePack" Version="3.1.13" />
+        <PackageReference Include="MessagePack" Version="4.1.2" PrivateAssets="compile;contentfiles;build;analyzers" />
         <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
         <PackageReference Include="NLog" Version="6.2.2" />
         <PackageReference Include="NLog.Extensions.Logging" Version="6.3.0" />

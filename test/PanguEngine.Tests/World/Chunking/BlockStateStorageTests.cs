@@ -4,6 +4,7 @@ using PanguEngine.Registries;
 using PanguEngine.Serialization;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using SerializerFoundation;
 
 namespace PanguEngine.Tests.World.Chunking;
 
@@ -183,7 +184,7 @@ public sealed class BlockStateStorageTests
         Assert.True(chunk.CaptureBlocks().Bits > 8);
         var oldId = BlockStateIds.GetId(expected[0]);
         var bytes = MessagePackDataSerializer.Serialize(Chunk.VersionedCodec, chunk);
-        var reader = new MessagePackReader(bytes);
+        using var reader = new MessagePackReader(bytes);
         Assert.Equal(2, reader.ReadArrayHeader());
         Assert.Equal(Chunk.VersionedCodec.CurrentVersion, reader.ReadInt32());
         reader.ReadMapHeader();
@@ -316,26 +317,26 @@ public sealed class BlockStateStorageTests
     private static ReadOnlyMemory<byte> EncodeChunkInput(BlockState[] palette, int bits, ulong[] words)
     {
         var output = new ArrayBufferWriter<byte>();
-        var writer = new MessagePackWriter(output);
+        var writer = new BufferWriterWriteBuffer(output);
         writer.WriteMapHeader(4);
-        writer.Write("palette");
+        writer.WriteString("palette");
         writer.WriteArrayHeader(palette.Length);
         foreach (var state in palette)
             writer.WriteRaw(MessagePackDataSerializer.Serialize(BlockState.Codec, state));
-        writer.Write("bits");
-        writer.Write(bits);
-        writer.Write("words");
+        writer.WriteString("bits");
+        writer.WriteInt32(bits);
+        writer.WriteString("words");
         writer.WriteArrayHeader(words.Length);
         foreach (var word in words)
-            writer.Write(word);
-        writer.Write("position");
+            writer.WriteUInt64(word);
+        writer.WriteString("position");
         writer.WriteMapHeader(3);
-        writer.Write("x");
-        writer.Write(0);
-        writer.Write("y");
-        writer.Write(0);
-        writer.Write("z");
-        writer.Write(0);
+        writer.WriteString("x");
+        writer.WriteInt32(0);
+        writer.WriteString("y");
+        writer.WriteInt32(0);
+        writer.WriteString("z");
+        writer.WriteInt32(0);
         writer.Flush();
         return output.WrittenMemory;
     }
