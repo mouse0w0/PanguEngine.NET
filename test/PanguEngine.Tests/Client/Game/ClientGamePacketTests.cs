@@ -24,7 +24,7 @@ public sealed class ClientGamePacketTests
     {
         var connection = new InMemoryConnection();
         var id = 1u;
-        var initial = new InitialWorldStatePacket(0, id, 0.05, [new(id, default, 0)]);
+        var initial = new InitialWorldStatePacket(0, id, 0.05, [TestEntities.Player(id)]);
         var categories = new Registry<SoundCategory>(ResourceKey.Parse("test:sound_category"));
         BuiltinSoundCategories.Register(categories);
         categories.Freeze();
@@ -52,7 +52,7 @@ public sealed class ClientGamePacketTests
         connection.Publish(new PlaySoundAtPacket(BuiltinSoundEvents.BlockPlace, new(2.5, 1.5, 1.5), 1, 1, 0));
         connection.Publish(
             new InteractionResultPacket(InteractionAction.Use, new(InteractionStatus.Success, second)));
-        connection.Publish(new WorldUpdatePacket(1, [new(id, default, 0)],
+        connection.Publish(new WorldUpdatePacket(1, [], [], [],
             [new(first, BuiltinBlocks.Stone.DefaultState), new(second, BuiltinBlocks.Stone.DefaultState)]));
         connection.Publish(
             new InteractionResultPacket(InteractionAction.Pick, new(InteractionStatus.Success, second)));
@@ -61,7 +61,8 @@ public sealed class ClientGamePacketTests
         connection.Publish(new PlaySoundAtPacket(BuiltinSoundEvents.BlockBreak, new(1.5, 1.5, 1.5), 1, 1, 0));
         connection.Publish(
             new InteractionResultPacket(InteractionAction.Attack, new(InteractionStatus.Success, first)));
-        connection.Publish(new WorldUpdatePacket(2, [new(id, default, BuiltinIdTables.Item.GetId(BuiltinItems.Dirt))],
+        connection.Publish(new WorldUpdatePacket(2, [], [],
+            [TestEntities.ChangePlayer(id, p => p.HeldItem = BuiltinItems.Dirt)],
             [new(first, BuiltinBlocks.Air.DefaultState)]));
         connection.Publish(
             new InteractionResultPacket(InteractionAction.Attack, new(InteractionStatus.NoHit)));
@@ -122,8 +123,7 @@ public sealed class ClientGamePacketTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Audio))!.SetValue(engine, audio);
         var game = new ClientGame(engine);
         const uint id = 1;
-        connection.Publish(new InitialWorldStatePacket(0, id, 0.05,
-            [new(id, default, BuiltinIdTables.Item.GetId(BuiltinItems.Stone))]));
+        connection.Publish(new InitialWorldStatePacket(0, id, 0.05, [TestEntities.Player(id)]));
         ClientGameTests.LoadInitialWorld(game, connection);
         if (spatial)
             connection.Publish(new PlaySoundAtPacket(sound, Vector3D<double>.Zero, volume, pitch, seed));

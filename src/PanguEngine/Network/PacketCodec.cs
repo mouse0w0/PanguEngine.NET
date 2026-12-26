@@ -1,4 +1,3 @@
-using System.Buffers;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
@@ -9,7 +8,7 @@ namespace PanguEngine.Network;
 
 internal static class PacketCodec
 {
-    internal const int ProtocolVersion = 16;
+    internal const int ProtocolVersion = 18;
 
     internal static ReadOnlyMemory<byte> Encode(ConnectionPhase phase, ServerboundPacket packet)
     {
@@ -67,9 +66,14 @@ internal static class PacketCodec
         return packet;
     }
 
-    internal static ClientboundPacket ReadClientbound(ConnectionPhase phase, ReadOnlySpan<byte> frame)
+    internal static ClientboundPacket ReadClientbound(ConnectionPhase phase, ReadOnlySpan<byte> frame) =>
+        ReadClientbound(phase, new Reader(frame));
+
+    internal static ClientboundPacket ReadClientboundFrame(ConnectionPhase phase, ReadOnlyMemory<byte> frame) =>
+        ReadClientbound(phase, Reader.FromFrame(frame));
+
+    private static ClientboundPacket ReadClientbound(ConnectionPhase phase, Reader reader)
     {
-        var reader = new Reader(frame);
         var id = reader.ReadVarUInt32();
         var packet = phase == ConnectionPhase.Play
             ? ReadPlayClientbound(id, ref reader)
@@ -111,7 +115,15 @@ internal static class PacketCodec
         var buffer = new PacketBuffer();
         var writer = new Writer(buffer);
         writer.WriteVarUInt32(id);
-        write(packet, ref writer);
+        try
+        {
+            write(packet, ref writer);
+        }
+        catch (FrameTooLargeException error) when (packet is not (InitialWorldStatePacket or WorldUpdatePacket))
+        {
+            throw new InvalidDataException(error.Message, error);
+        }
+
         return buffer.WrittenMemory;
     }
 
@@ -148,22 +160,4 @@ internal static class PacketCodec
         id <= int.MaxValue && table.TryGet((int)id, out var type)
             ? type
             : throw new InvalidDataException($"Unknown Play packet identifier {id} in '{table.Key}'.");
-
-    private sealed class PacketBuffer : IBufferWriter<byte>
-    {
-        private readonly ArrayBufferWriter<byte> _buffer = new();
-        internal ReadOnlyMemory<byte> WrittenMemory => _buffer.WrittenMemory;
-        public void Advance(int count) => _buffer.Advance(count);
-
-        public Memory<byte> GetMemory(int sizeHint = 0)
-        {
-            var remaining = NetworkLimits.MaxFrameBytes - _buffer.WrittenCount;
-            if (Math.Max(1, sizeHint) > remaining)
-                throw new InvalidDataException("Encoded message exceeds the 1 MiB frame limit.");
-            var memory = _buffer.GetMemory(sizeHint);
-            return memory[..Math.Min(memory.Length, remaining)];
-        }
-
-        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
-    }
 }

@@ -52,7 +52,8 @@ public sealed class BlockInteractionTests
         game.BeginTick();
         var result = game.ApplyInteraction(player, new InteractionPacket(InteractionAction.Use, -90, 0));
         player.Entity.HeldItem = BuiltinItems.Stone;
-        var update = game.FinishTick();
+        game.AdvanceTick();
+        var update = game.CreateUpdate(player);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(position, Assert.Single(update.Changes).Position);
@@ -223,12 +224,8 @@ public sealed class BlockInteractionTests
     private static (ServerGame Game, Player Player, InMemoryConnection Connection) CreateGame()
     {
         var game = new ServerGame();
-        var names = new PlayerNames();
-        names.Reserve("Player");
-        var connection = new InMemoryConnection();
-        var session = new RemoteSession(connection, "Player", names);
-        session.EnableCustomPackets();
-        return (game, game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session), connection);
+        var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Player");
+        return (game, player, connection);
     }
 
     private static WorldUpdatePacket Update(
@@ -236,7 +233,8 @@ public sealed class BlockInteractionTests
     {
         game.BeginTick();
         game.Apply(player, packets);
-        return game.FinishTick();
+        game.AdvanceTick();
+        return game.CreateUpdate(player);
     }
 
     private sealed class RecordingItem(BlockPos? target = null, bool playSounds = false) : Item

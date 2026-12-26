@@ -1,3 +1,6 @@
+using PanguEngine.Network.Serialization;
+using PanguEngine.Registries;
+
 namespace PanguEngine.World.Entities;
 
 /// <summary>Identifies a registered kind of entity and creates its instances.</summary>
@@ -8,6 +11,10 @@ public abstract class EntityType
         EntityClass = entityClass;
     }
 
+    /// <summary>Encodes and decodes entity type references using the current session's type identifiers.</summary>
+    public static NetworkCodec<EntityType> NetworkCodec { get; } =
+        NetworkCodecs.RegistryEntry(BuiltinIdTables.EntityType);
+
     /// <summary>The implementation class of this entity type.</summary>
     public Type EntityClass { get; }
 
@@ -17,7 +24,8 @@ public abstract class EntityType
 }
 
 /// <summary>Defines a factory for a specific entity class.</summary>
-/// <typeparam name="TEntity">The entity class.</typeparam>
+/// <typeparam name="TEntity">The exact class constructed by the factory.</typeparam>
+/// <remarks>Types using the same implementation class share its synchronized field layout.</remarks>
 public sealed class EntityType<TEntity> : EntityType where TEntity : Entity
 {
     private readonly Func<EntityType<TEntity>, TEntity> _factory;

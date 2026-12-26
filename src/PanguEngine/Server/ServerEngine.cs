@@ -3,6 +3,7 @@ using System.Net;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.Server.Game;
 using PanguEngine.World.Blocks;
 
@@ -195,6 +196,8 @@ public sealed class ServerEngine
         game.AdvanceTick(advance: !paused && !shutdown);
         Interlocked.Exchange(ref tick, game.Tick);
         var publishUpdates = !paused || shutdown;
+        if (publishUpdates)
+            game.BeginPublication();
         for (var i = 0; i < batches.Length; i++)
         {
             var batch = batches[i];
@@ -205,7 +208,7 @@ public sealed class ServerEngine
         }
 
         if (publishUpdates)
-            game.World.PendingPlayerRemovals.Clear();
+            game.FinishPublication();
     }
 
     internal static void RemoveClosedDedicatedSessions(ServerGame game,
@@ -322,6 +325,7 @@ public sealed class ServerEngine
                         Game.Apply(finalPlayer, packets, shutdown: true);
                         Game.AdvanceTick(advance: false);
                         PublishPlayUpdate(Game, finalPlayer);
+                        Game.FinishPublication();
                     }
 
                     if (session is not null)
@@ -351,6 +355,7 @@ public sealed class ServerEngine
                 Interlocked.Exchange(ref _tick, Game.Tick);
                 if (player is not null)
                     PublishPlayUpdate(Game, player);
+                Game.FinishPublication();
             }
         }
         catch (Exception error) when (!IsDedicated)
@@ -447,11 +452,26 @@ public sealed class ServerEngine
         var joined = game.PlayerManager.Add(username, entity, session);
         player = joined;
         game.InitializeInterest(joined);
-        if (!joined.Session.TrySend(game.CreateInitial(joined)))
+        try
+        {
+            var starts = new Dictionary<uint, FieldSnapshot?[]>();
+            var initial = game.CreateInitial(joined, starts);
+            if (!session.TryPublish(initial))
+                return false;
+            if (starts.Count != 0)
+                joined.JoiningStarts = starts;
+            foreach (var spawn in initial.Entities)
+                joined.KnownEntities.Add(spawn.NetworkId);
+        }
+        catch (FrameTooLargeException error)
+        {
+            session.Disconnect(error.Message);
             return false;
+        }
+
         foreach (var chunk in game.CaptureChunks(joined))
         {
-            if (!joined.Session.TrySend(chunk))
+            if (!session.TryPublish(chunk))
                 return false;
         }
 
@@ -473,14 +493,29 @@ public sealed class ServerEngine
             return;
 
         var interest = game.RefreshInterest(player);
-        if (interest.Unloaded.Count != 0)
-            player.Session.TrySend(new ChunkUnloadPacket(interest.Unloaded));
+        if (interest.Unloaded.Count != 0 && !player.Session.TryPublish(new ChunkUnloadPacket(interest.Unloaded)))
+            return;
         foreach (var chunk in interest.Loaded)
-            player.Session.TrySend(chunk);
+        {
+            if (!player.Session.TryPublish(chunk))
+                return;
+        }
 
-        var update = game.CreateUpdate(player);
-        if (player.Session.TrySend(update))
-            game.RegisterIncrementalChunks(player, update);
+        WorldUpdatePacket update;
+        try
+        {
+            update = game.CreateUpdate(player, player.NextCorrections);
+            if (!player.Session.TryPublish(update))
+                return;
+        }
+        catch (FrameTooLargeException error)
+        {
+            player.Session.Disconnect(error.Message);
+            return;
+        }
+
+        player.CommitUpdate(update);
+        game.RegisterIncrementalChunks(player, update);
     }
 
     /// <summary>Tracks the accepted connection separately from its current Play player.</summary>

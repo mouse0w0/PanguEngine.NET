@@ -2,9 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using PanguEngine.Audio;
 using PanguEngine.Chat;
+using PanguEngine.Maths;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.Registries;
 using PanguEngine.Server.Commands;
 using PanguEngine.Server.Game;
@@ -48,6 +50,31 @@ public sealed class Player : ICommandSender
     internal ChunkPos? InterestCenter { get; set; }
 
     internal HashSet<ChunkPos> InterestChunks { get; } = [];
+
+    internal HashSet<uint> KnownEntities { get; } = [];
+
+    internal Dictionary<uint, FieldSnapshot?[]>? JoiningStarts { get; set; }
+    internal FieldCorrections PendingCorrections { get; private set; } = new();
+    internal FieldCorrections NextCorrections { get; private set; } = new();
+
+    internal void CommitUpdate(WorldUpdatePacket update)
+    {
+        foreach (var id in update.Removed)
+            KnownEntities.Remove(id);
+        foreach (var spawn in update.Spawned)
+            KnownEntities.Add(spawn.NetworkId);
+        JoiningStarts = null;
+        (PendingCorrections, NextCorrections) = (NextCorrections, PendingCorrections);
+        NextCorrections.Clear();
+    }
+
+    internal void ClearKnownEntities()
+    {
+        KnownEntities.Clear();
+        JoiningStarts = null;
+        PendingCorrections.Clear();
+        NextCorrections.Clear();
+    }
 
     /// <summary>Queues a registered custom Play packet for this player.</summary>
     /// <param name="packet">The packet to send. Do not modify it or its payload after queueing it.</param>
@@ -94,7 +121,7 @@ public sealed class Player : ICommandSender
     /// <remarks>Call from the server game thread.</remarks>
     public void PlaySoundAt(SoundEvent sound, Vector3D<double> position, float volume = 1, float pitch = 1)
     {
-        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+        if (!VectorMath.IsFinite(position))
             throw new ArgumentOutOfRangeException(nameof(position), "Position components must be finite.");
         if (!float.IsFinite(volume) || volume < 0)
             throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be finite and non-negative.");

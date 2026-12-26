@@ -1,7 +1,9 @@
 using PanguEngine.Client.World;
+using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server.World;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
@@ -74,7 +76,7 @@ public sealed class ClientWorldTests
             Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(position));
         };
         var id = 1u;
-        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [new(id, default, 0)]));
+        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [TestEntities.Player(id)]));
         world.Chunks.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         world.ApplyChunk(packet);
 
@@ -128,7 +130,7 @@ public sealed class ClientWorldTests
         source.Pitch = -20;
         server.Entities.Spawn(source);
         var initial = new InitialWorldStatePacket(7, id, 0.05,
-            [new(id, new PlayerPose(source.Position, source.Yaw, source.Pitch), 0)]);
+            [EntitySpawn.Capture(source) with { NetworkId = id }]);
         var world = new ClientWorld();
         world.ApplyInitial(initial);
 
@@ -136,15 +138,21 @@ public sealed class ClientWorldTests
         Assert.Equal(id, world.Player.NetworkId);
         Assert.Same(source.Type, world.Player.Type);
         Assert.NotSame(source, world.Player);
-        var pose = new PlayerPose(new Vector3D<double>(9, 22, 24), 45, 10);
-        world.Apply(new WorldUpdatePacket(8, [new(id, pose, 1)], []));
+        var position = new Vector3D<double>(9, 22, 24);
+        source.Position = position;
+        source.Yaw = 45;
+        source.Pitch = 10;
+        source.HeldItem = BuiltinItems.Grass;
+        var change = EntityFieldData.CaptureDelta(source)!.Value;
+        source.HeldItem = BuiltinItems.Stone;
+        world.Apply(new WorldUpdatePacket(8, [], [], [change with { NetworkId = id }], []));
 
-        Assert.Equal(pose.Position, world.Player.Position);
-        Assert.Equal((pose.Yaw, pose.Pitch), (world.Player.Yaw, world.Player.Pitch));
+        Assert.Equal(position, world.Player.Position);
+        Assert.Equal((45d, 10d), (world.Player.Yaw, world.Player.Pitch));
         Assert.Same(BuiltinItems.Grass, world.Player.HeldItem);
         Assert.Same(BuiltinItems.Stone, source.HeldItem);
-        Assert.Equal(initial.Player.Position, source.Position);
-        Assert.Equal((initial.Player.Yaw, initial.Player.Pitch), (source.Yaw, source.Pitch));
+        world.Player.Position = default;
+        Assert.Equal(position, source.Position);
         world.Destroy();
         Assert.False(world.Player.IsInWorld);
         Assert.True(source.IsInWorld);
@@ -152,34 +160,166 @@ public sealed class ClientWorldTests
     }
 
     [Fact]
-    public void FullPlayerListReusesSelfAndAddsUpdatesAndRemovesRemotePlayers()
+    public void EntityUpdatesReuseSelfAndReplaceRemoteReplicasOnReentry()
     {
         var self = 1u;
         var remote = 2u;
         var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [new(self, default, 0)]));
+        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [TestEntities.Player(self)]));
         var controlled = world.Player;
-        var pose = new PlayerPose(new Vector3D<double>(3, 4, 5), 40, 10);
-        world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, pose, 0)], []));
+        var position = new Vector3D<double>(3, 4, 5);
+        world.Apply(new WorldUpdatePacket(1, [], [TestEntities.Player(remote, position, 40, 10)], [], []));
         Assert.True(world.Entities.TryGetEntity(remote, out var replica));
         var other = Assert.IsType<PlayerEntity>(replica);
         Assert.Equal(remote, other.NetworkId);
-        Assert.Equal(pose.Position, other.PreviousPosition);
-        Assert.Equal(pose.Position, other.Position);
-        var next = pose with { Position = new Vector3D<double>(6, 4, 5) };
-        world.Apply(new WorldUpdatePacket(1, [new(self, default, 0), new(remote, next, 0)], []));
+        Assert.Equal(position, other.PreviousPosition);
+        Assert.Equal(position, other.Position);
+        var next = new Vector3D<double>(6, 4, 5);
+        var change = TestEntities.ChangePlayer(remote, p => p.Position = next, position);
+        world.Apply(new WorldUpdatePacket(1, [], [], [change], []));
         Assert.Same(controlled, world.Player);
         Assert.True(world.Entities.TryGetEntity(remote, out var updated));
         Assert.Same(other, updated);
-        Assert.Equal(pose.Position, other.PreviousPosition);
-        Assert.Equal(next.Position, other.Position);
-        world.Apply(new WorldUpdatePacket(2, [new(self, default, 0)], []));
+        Assert.Equal(position, other.PreviousPosition);
+        Assert.Equal(next, other.Position);
+        world.Apply(new WorldUpdatePacket(2, [remote], [], [], []));
         Assert.False(other.IsInWorld);
         Assert.Same(controlled, Assert.Single(world.Entities));
-        world.Apply(new WorldUpdatePacket(3, [new(self, default, 0), new(remote, pose, 0)], []));
+        world.Apply(new WorldUpdatePacket(3, [], [TestEntities.Player(remote, position, 40, 10)], [], []));
         Assert.True(world.Entities.TryGetEntity(remote, out var reappeared));
         Assert.NotSame(other, reappeared);
-        Assert.Equal(pose.Position, reappeared!.PreviousPosition);
+        Assert.Equal(position, reappeared!.PreviousPosition);
+        world.Apply(new WorldUpdatePacket(4, [], [], [change], []));
+        Assert.Equal(next, reappeared.Position);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void LocalWritesAndTeleportNeverChangeTheNetworkBaseline()
+    {
+        var start = new Vector3D<double>(5, 4, 3);
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0, start)]));
+        var local = new Vector3D<double>(100, 100, 100);
+        world.Player.Teleport(local);
+        world.Player.Yaw = 120;
+        world.Player.Pitch = 32;
+        world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 720)], []));
+        Assert.Equal(local, world.Player.Position);
+        Assert.Equal(720, world.Player.Yaw);
+        Assert.Equal(32, world.Player.Pitch);
+        var next = start + new Vector3D<double>(1, 0, 0);
+        world.Apply(new WorldUpdatePacket(2, [], [], [TestEntities.ChangePlayer(0, p => p.Position = next, start)],
+            []));
+        Assert.Equal(next, world.Player.Position);
+        Assert.Equal(720, world.Player.Yaw);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void WorldUpdatesMustRespectReplicaMembershipAndType()
+    {
+        var world = new ClientWorld();
+        world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [1], [], [], [])));
+        Assert.Throws<ConnectionClosedException>(() =>
+            world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(1, p => p.Yaw = 1)], [])));
+        Assert.Throws<ConnectionClosedException>(() =>
+            world.Apply(new WorldUpdatePacket(1, [], [], [new(0, false, new byte[] { 5, 0x80, 0xe8, 2 })], [])));
+        Assert.Throws<ConnectionClosedException>(() =>
+            world.Apply(new WorldUpdatePacket(1, [], [TestEntities.Player(0)], [], [])));
+        world.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TruncatedOrTrailingInitialFieldsPreventAdmission(bool truncate)
+    {
+        var world = new ClientWorld();
+        var player = TestEntities.Player(0);
+        var fields = player.Fields.ToArray();
+        player = player with { Fields = truncate ? fields[..^1] : fields.Append((byte)0).ToArray() };
+        Assert.Throws<ConnectionClosedException>(() =>
+            world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [player])));
+        Assert.Empty(world.Entities);
+        world.Destroy();
+    }
+
+    [Theory]
+    [InlineData(false, new byte[] { 8, 0 })]
+    [InlineData(false, new byte[] { 3, 0, 3, 0 })]
+    [InlineData(false, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0 })]
+    [InlineData(false, new byte[] { 5, 0, 3, 0 })]
+    [InlineData(false, new byte[] { 7, 0 })]
+    [InlineData(false, new byte[] { 1, 0 })]
+    [InlineData(false, new byte[] { 0 })]
+    [InlineData(false, new byte[] { 128 })]
+    [InlineData(true, new byte[] { 1, 0, 0, 0 })]
+    [InlineData(true, new byte[] { 3, 0 })]
+    public void FieldDeltasRejectInvalidModesOrderingAndData(bool reset, byte[] fields)
+    {
+        var world = new ClientWorld();
+        world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        Assert.Throws<ConnectionClosedException>(() =>
+            world.Apply(new WorldUpdatePacket(1, [], [], [new(0, reset, fields)], [])));
+        world.Destroy();
+    }
+
+    [Theory]
+    [InlineData(549755813888d)]
+    [InlineData(549755813887.99994d)]
+    public void DeltasCannotStartOrEndOutsideQuantizedRange(double x)
+    {
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05,
+            [TestEntities.Player(0, new(x, 0, 0))]));
+        var delta = new EntityDelta(0, false, new byte[] { 1, 2, 0, 0 });
+        Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
+        world.Destroy();
+    }
+
+    [Fact]
+    public void FullFallbackPreservesInterpolationAndRestoresTheBaselineForLaterMovement()
+    {
+        var start = new Vector3D<double>(549755813888d, 0, 0);
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0, start)]));
+        var inside = new Vector3D<double>(start.X - 1, 0.4, 0);
+        var fallback = TestEntities.ChangePlayer(0, p => p.Position = inside, start);
+        Assert.False(fallback.ResetPosition);
+        Assert.Equal(25, fallback.Fields.Length);
+        world.Apply(new WorldUpdatePacket(1, [], [], [fallback], []));
+        Assert.Equal(start, world.Player.PreviousPosition);
+        Assert.Equal(inside, world.Player.Position);
+
+        var relative = TestEntities.ChangePlayer(0, p => p.Position = new(inside.X - 1, 0.8, 0), inside);
+        Assert.Equal(1, relative.Fields.Span[0]);
+        world.Apply(new WorldUpdatePacket(2, [], [], [relative], []));
+        Assert.Equal(inside, world.Player.PreviousPosition);
+        Assert.Equal(new Vector3D<double>(inside.X - 1, 13107d / 16384, 0), world.Player.Position);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void InvalidCustomDeltaIsReportedAsAConnectionErrorBeforeAssignment()
+    {
+        var probe = EntityManagerTests.ProbeType.Create();
+        probe.Number = int.MaxValue;
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05,
+            [TestEntities.Player(1), EntitySpawn.Capture(probe)]));
+        var delta = new EntityDelta(0, false, new byte[] { 7, 2 });
+        Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
+        Assert.True(world.Entities.TryGetEntity(0, out var replica));
+        Assert.Equal(int.MaxValue, Assert.IsType<EntityManagerTests.ProbeEntity>(replica).Number);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void LocalPoseCannotSubstituteForAMissingNetworkSnapshot()
+    {
+        var world = new ClientWorld();
+        var replica = world.Entities.Spawn(BuiltinEntityTypes.Player.Create(), 1);
+        replica.Yaw = 50;
+        var delta = TestEntities.ChangePlayer(1, p => p.Yaw = 20);
+        Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
         world.Destroy();
     }
 }

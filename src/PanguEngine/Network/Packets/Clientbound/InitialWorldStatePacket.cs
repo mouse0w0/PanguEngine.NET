@@ -1,20 +1,22 @@
 using PanguEngine.Network.Serialization;
+using PanguEngine.World.Entities;
 
 namespace PanguEngine.Network.Packets.Clientbound;
 
-internal sealed record InitialWorldStatePacket(long Tick, uint PlayerNetworkId, double StepSeconds,
-    IReadOnlyList<PlayerState> Players) : ClientboundPacket
+internal sealed record InitialWorldStatePacket(
+    long Tick,
+    uint PlayerNetworkId,
+    double StepSeconds,
+    IReadOnlyList<EntitySpawn> Entities) : ClientboundPacket
 {
     public override ClientboundPacketType Type => BuiltinPackets.InitialWorldState;
-
-    internal PlayerPose Player => Players.Single(player => player.NetworkId == PlayerNetworkId).Pose;
 
     internal override void Write(ref Writer writer)
     {
         writer.WriteInt64(Tick);
         writer.WriteVarUInt32(PlayerNetworkId);
         writer.WriteDouble(StepSeconds);
-        PacketData.WritePlayers(ref writer, Players);
+        PacketData.WriteSpawns(ref writer, Entities);
     }
 
     internal static InitialWorldStatePacket Read(ref Reader reader)
@@ -22,9 +24,12 @@ internal sealed record InitialWorldStatePacket(long Tick, uint PlayerNetworkId, 
         var tick = reader.ReadInt64();
         var playerNetworkId = reader.ReadVarUInt32();
         var step = reader.ReadDouble();
-        var players = PacketData.ReadPlayers(ref reader);
-        if (tick < 0 || !double.IsFinite(step) || step <= 0 || !players.Any(player => player.NetworkId == playerNetworkId))
+        if (tick < 0 || !double.IsFinite(step) || step <= 0)
             throw new InvalidDataException("Invalid initial world metadata.");
-        return new InitialWorldStatePacket(tick, playerNetworkId, step, players);
+        var entities = PacketData.ReadSpawns(ref reader, []);
+        if (!entities.Any(entity =>
+                entity.NetworkId == playerNetworkId && entity.Type.EntityClass == typeof(PlayerEntity)))
+            throw new InvalidDataException("The controlled player is missing from the initial world.");
+        return new InitialWorldStatePacket(tick, playerNetworkId, step, entities);
     }
 }

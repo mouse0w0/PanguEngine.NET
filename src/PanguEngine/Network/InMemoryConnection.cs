@@ -1,5 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -36,12 +36,18 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
 
     public bool IsClosed
     {
-        get { lock (_gate) return _completed; }
+        get
+        {
+            lock (_gate) return _completed;
+        }
     }
 
     public int IncomingCount
     {
-        get { lock (_gate) return _serverboundPackets.Count; }
+        get
+        {
+            lock (_gate) return _serverboundPackets.Count;
+        }
     }
 
     bool IServerConnection.TryReceive([NotNullWhen(true)] out ServerboundPacket? packet)
@@ -72,7 +78,13 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         }
     }
 
-    bool IServerConnection.TrySend(ClientboundPacket packet) => Publish(packet);
+    bool IServerConnection.TrySend(ClientboundPacket packet)
+    {
+        if ((packet is InitialWorldStatePacket or WorldUpdatePacket) &&
+            PacketData.GetWorldFrameSize(packet) > NetworkLimits.MaxFrameBytes)
+            throw new FrameTooLargeException();
+        return Publish(packet);
+    }
 
     void IServerConnection.Disconnect(string reason)
     {
@@ -96,6 +108,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
                     _incomingAvailable = null;
                 return true;
             }
+
             if (_completed)
                 throw new ConnectionClosedException("The local server has stopped.");
             return false;
@@ -118,6 +131,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
                 else
                     Monitor.Wait(_gate);
             }
+
             _fault?.Throw();
             if (_clientboundPackets.TryDequeue(out var packet))
             {
@@ -125,6 +139,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
                     _incomingAvailable = null;
                 return packet;
             }
+
             throw new ConnectionClosedException("The local server has stopped.");
         }
     }
@@ -146,11 +161,13 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
                         _incomingAvailable = null;
                     return packet;
                 }
+
                 if (_completed)
                     throw new ConnectionClosedException("The local server has stopped.");
                 _incomingAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
                 available = _incomingAvailable.Task;
             }
+
             try
             {
                 if (timeout is { } limit)

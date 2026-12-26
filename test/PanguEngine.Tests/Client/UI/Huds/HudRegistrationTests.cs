@@ -281,12 +281,12 @@ public sealed class HudRegistrationTests
                 manager.Open(loading);
                 var game = new ClientGame(engine);
                 var connection = new InMemoryConnection();
-                connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+                connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
                 await ClientGameTests.LoadInitialWorldAsync(game, connection);
                 engine.PublishGame(game, loading);
                 Assert.Same(replacement, manager.CurrentMenu);
 
-                connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [new(2, default, 0)]));
+                connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [TestEntities.Player(2)]));
                 game.InitializeWorld(await game.ReceivePlayPacketsAsync(default));
                 Assert.True(manager.IsGameActive);
                 Assert.Equal(["first:start:1", "second:start:1"], events);
@@ -330,7 +330,7 @@ public sealed class HudRegistrationTests
         try
         {
             manager.Initialize(definitions);
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
             if (closing)
             {
                 manager.GameStarted(game);
@@ -393,11 +393,12 @@ public sealed class HudRegistrationTests
     {
         var updates = new List<string>();
         var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
-        definitions.Register(ResourceKey.Create("test", "hud"), new HudDefinition(() => new RecordingHud(new Crosshair())
-        {
-            FixedAction = () => updates.Add("fixed"),
-            FrameAction = _ => updates.Add("frame")
-        }));
+        definitions.Register(ResourceKey.Create("test", "hud"), new HudDefinition(() =>
+            new RecordingHud(new Crosshair())
+            {
+                FixedAction = () => updates.Add("fixed"),
+                FrameAction = _ => updates.Add("frame")
+            }));
         definitions.Freeze();
         var manager = new UIManager { IsGameActive = true };
         try

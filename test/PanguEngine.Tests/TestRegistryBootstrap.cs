@@ -64,10 +64,15 @@ internal static class TestRegistryBootstrap
         BuiltinInputContexts.Register(BuiltinRegistries.InputContext);
         BuiltinEntityTypes.Register(BuiltinRegistries.EntityType);
         BuiltinRegistries.EntityType.Register(ResourceKey.Parse("test:probe"), EntityManagerTests.ProbeType);
+        BuiltinRegistries.EntityType.Register(ResourceKey.Parse("test:empty"), TestEntities.EmptyType);
+        BuiltinRegistries.EntityType.Register(ResourceKey.Parse("test:wide"), TestEntities.WideType);
         Manager.FreezeAll();
         BuiltinIdTables.ServerboundPacket.Allocate();
         BuiltinIdTables.ClientboundPacket.Allocate();
+        BuiltinIdTables.Block.Allocate();
+        BlockStateIds.Build();
         BuiltinIdTables.Item.Allocate();
+        BuiltinIdTables.EntityType.Allocate();
         BuiltinIdTables.SoundEvent.Allocate();
         BuiltinIdTables.MessageCategory.Allocate();
         typeof(Engine).GetProperty(nameof(Engine.RegistryManager))!.SetValue(null, Manager);

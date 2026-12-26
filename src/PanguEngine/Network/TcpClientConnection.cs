@@ -26,7 +26,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             return false;
         try
         {
-            packet = PacketCodec.ReadClientbound(_phase, frame.Span);
+            packet = PacketCodec.ReadClientboundFrame(_phase, frame);
         }
         catch (Exception error) when (error is InvalidDataException or EndOfStreamException or DecoderFallbackException)
         {

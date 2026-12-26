@@ -13,6 +13,8 @@ using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
+using PanguEngine.Tests.Server;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.Versioning;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -98,7 +100,7 @@ public sealed class RemoteSessionTests
                     if (cancel)
                         game.RequestClose();
                     else
-                        Assert.True(server.TrySend(new WorldUpdatePacket(0, [new(1, default, 0)], [])));
+                        Assert.True(server.TrySend(new WorldUpdatePacket(0, [], [], [], [])));
                     await running;
                     if (cancel)
                         Assert.Null(game.FailureReason);
@@ -140,7 +142,7 @@ public sealed class RemoteSessionTests
             Player? player = null;
             Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
             var initial = Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(TimeSpan.Zero));
-            Assert.Equal(initial.PlayerNetworkId, Assert.Single(initial.Players).NetworkId);
+            Assert.Equal(initial.PlayerNetworkId, Assert.Single(initial.Entities).NetworkId);
             var joinedPlayer = Assert.Single(players.OnlinePlayers);
             Assert.Same(player, joinedPlayer);
             Assert.Same(session, joinedPlayer.Session);
@@ -168,7 +170,7 @@ public sealed class RemoteSessionTests
         try
         {
             using var peer = new SessionPeer(listener, new PlayerNames());
-            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(PacketCodec.ProtocolVersion - 1));
+            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(17));
             Assert.NotEmpty(Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Handshake)).Reason);
             Assert.False(peer.Session.Preparation.WaitAsync(peer.Token).GetAwaiter().GetResult().IsReady);
         }
@@ -224,6 +226,8 @@ public sealed class RemoteSessionTests
             Assert.Empty(players.OnlinePlayers);
             Assert.Equal(initialEntityCount, game.World.Entities.Count);
             Assert.False(session.TrySendCustom(new TestPlayPackets.EchoReply("Alice", 42)));
+            Assert.True(session.IsClosing);
+            Assert.Empty(ServerEngine.CollectPlayPackets(game, session, ref player));
             Assert.Throws<InvalidDataException>(() => names.Reserve("ALICE"));
 
             connection.IsClosed = true;
@@ -237,25 +241,135 @@ public sealed class RemoteSessionTests
     }
 
     [Fact]
-    public void RejectedWorldUpdateDoesNotSubscribePlayerToIncrementalChunk()
+    public void ExcessiveInitialFieldsRejectOnlyTheJoiningSession()
+    {
+        var game = new ServerGame();
+        var entity = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        entity.Label = new string('x', NetworkLimits.MaxFrameBytes);
+        var connection = new InMemoryConnection();
+        var names = new PlayerNames();
+        names.Reserve("Alice");
+        var session = new RemoteSession(connection, "Alice", names);
+        Player? player = null;
+
+        ServerEngine.CollectPlayPackets(game, session, ref player);
+
+        Assert.Null(player);
+        Assert.IsType<DisconnectPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Same(entity, Assert.Single(game.World.Entities));
+        game.Destroy();
+    }
+
+    [Fact]
+    public void RejectedWorldUpdateDoesNotCommitEntityOrChunkMembership()
     {
         var game = new ServerGame();
         var connection = new RejectingWorldConnection(typeof(WorldUpdatePacket));
         var names = new PlayerNames();
         names.Reserve("Alice");
         var session = new RemoteSession(connection, "Alice", names);
-        var player = game.PlayerManager.Add("Alice", game.SpawnPlayerEntity(), session);
-        game.InitializeInterest(player);
+        var old = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        old.Position = new(1, 0, 0);
+        Player? joined = null;
+        ServerEngine.CollectPlayPackets(game, session, ref joined);
+        var player = Assert.Single(game.PlayerManager.OnlinePlayers);
         var target = new BlockPos(8, 16, 40);
 
         game.BeginTick();
+        old.Destroy();
+        var next = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        player.Entity.Position = new(8.4, 22, 24);
         game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
         game.AdvanceTick();
         ServerEngine.PublishPlayUpdate(game, player);
 
         var update = Assert.IsType<WorldUpdatePacket>(connection.LastSendAttempt);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
+        Assert.Equal(old.NetworkId, Assert.Single(update.Removed));
+        Assert.Equal(next.NetworkId, Assert.Single(update.Spawned).NetworkId);
+        Assert.Contains(old.NetworkId, player.KnownEntities);
+        Assert.DoesNotContain(next.NetworkId, player.KnownEntities);
+        Assert.True(player.PendingCorrections.GetFields(player.Entity.NetworkId).IsEmpty);
+        Assert.True(player.JoiningStarts!.ContainsKey(old.NetworkId));
         Assert.DoesNotContain(target.ToChunkPos(), player.InterestChunks);
+        Assert.True(session.IsClosing);
+        ServerEngine.PublishPlayUpdate(game, player);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void RejectedUpdateNeitherConsumesOldCorrectionsNorCommitsNewOnes()
+    {
+        var game = new ServerGame();
+        var connection = new RejectingWorldConnection(typeof(WorldUpdatePacket)) { Reject = false };
+        var names = new PlayerNames();
+        names.Reserve("Alice");
+        var session = new RemoteSession(connection, "Alice", names);
+        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        Player? joined = null;
+        ServerEngine.CollectPlayPackets(game, session, ref joined);
+        var player = Assert.Single(game.PlayerManager.OnlinePlayers);
+        var (other, peer) = MultiplayerGameTests.CreatePlayer(game, "Bob", out var initial);
+        var world = TestEntities.Open(initial);
+        source.Field64 = 3;
+        game.BeginPublication();
+        ServerEngine.PublishPlayUpdate(game, player);
+        ServerEngine.PublishPlayUpdate(game, other);
+        game.FinishPublication();
+        world.Apply(Assert.IsType<WorldUpdatePacket>(peer.WaitForPacket(TimeSpan.Zero)));
+
+        connection.Reject = true;
+        source.Field3 = 5;
+        game.BeginPublication();
+        ServerEngine.PublishPlayUpdate(game, player);
+        ServerEngine.PublishPlayUpdate(game, other);
+        game.FinishPublication();
+
+        Assert.True(session.IsClosing);
+        var rejected = Assert.IsType<WorldUpdatePacket>(connection.LastSendAttempt);
+        Assert.Equal(new byte[] { 7, 4, 0x80, 1, 3 }, Assert.Single(rejected.Deltas).Fields.ToArray());
+        Assert.Equal(new byte[] { 0x80, 1, 3 }, Assert.Single(game.CreateUpdate(player).Deltas).Fields.ToArray());
+        var accepted = Assert.IsType<WorldUpdatePacket>(peer.WaitForPacket(TimeSpan.Zero));
+        Assert.True(Assert.Single(rejected.Deltas).Fields.Equals(Assert.Single(accepted.Deltas).Fields));
+        world.Apply(accepted);
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
+        var replica = Assert.IsType<TestEntities.WideEntity>(entity);
+        Assert.Equal(3, replica.Field64);
+        Assert.Equal(4, replica.Field3);
+        ServerEngine.PublishPlayUpdate(game, other);
+        world.Apply(Assert.IsType<WorldUpdatePacket>(peer.WaitForPacket(TimeSpan.Zero)));
+        Assert.Equal(5, replica.Field3);
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
+    public void RejectedTeleportClosesOnlyThatSessionAndDoesNotCommitItsNewBaseline()
+    {
+        var game = new ServerGame();
+        var connection = new RejectingWorldConnection(typeof(EntityTeleportPacket));
+        var names = new PlayerNames();
+        names.Reserve("Alice");
+        var session = new RemoteSession(connection, "Alice", names);
+        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        source.Position = new(1, 0, 0);
+        Player? player = null;
+        ServerEngine.CollectPlayPackets(game, session, ref player);
+        var (other, peer) = MultiplayerGameTests.CreatePlayer(game, "Bob", out var initial);
+        var world = TestEntities.Open(initial);
+
+        source.Teleport(new(30, 0, 0));
+        Assert.True(session.IsClosing);
+        Assert.NotNull(player!.JoiningStarts![source.NetworkId][0]);
+        world.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(peer.WaitForPacket(TimeSpan.Zero)));
+        source.Position = new(31, 0, 0);
+        ServerEngine.PublishPlayUpdate(game, player);
+        ServerEngine.PublishPlayUpdate(game, other);
+        world.Apply(Assert.IsType<WorldUpdatePacket>(peer.WaitForPacket(TimeSpan.Zero)));
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var replica));
+        Assert.Equal(30, replica!.PreviousPosition.X);
+        Assert.Equal(31, replica.Position.X);
+        world.Destroy();
         game.Destroy();
     }
 
@@ -345,7 +459,7 @@ public sealed class RemoteSessionTests
             Assert.Equal(player.Entity.NetworkId,
                 Assert.IsType<InitialWorldStatePacket>(first.Read(ConnectionPhase.Play)).PlayerNetworkId);
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
-            game.FinishTick();
+            game.AdvanceTick();
 
             first.Send(ConnectionPhase.Play, input);
             first.Send(ConnectionPhase.Play, new InputStatePacket(2, 0, 42, 12));
@@ -534,8 +648,12 @@ public sealed class RemoteSessionTests
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
             var aliceId = sessions[0].Player!.Entity.NetworkId;
             var bobId = sessions[1].Player!.Entity.NetworkId;
-            Assert.Contains(bob.ReadUpdate().Players, state => state.NetworkId == aliceId);
-            Assert.Contains(carol.ReadUpdate().Players, state => state.NetworkId == aliceId);
+            foreach (var peer in new[] { bob, carol })
+            {
+                var initial = Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
+                Assert.Contains(initial.Entities, state => state.NetworkId == aliceId);
+                peer.ReadUpdate();
+            }
 
             alice.Connection.Close("Alice left.");
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
@@ -547,7 +665,7 @@ public sealed class RemoteSessionTests
             foreach (var update in new[] { bob.ReadUpdate(), carol.ReadUpdate() })
             {
                 Assert.Equal(tick, update.Tick);
-                Assert.DoesNotContain(update.Players, state => state.NetworkId == aliceId);
+                Assert.Equal(aliceId, Assert.Single(update.Removed));
             }
 
             bob.Connection.Close("Bob left.");
@@ -563,6 +681,112 @@ public sealed class RemoteSessionTests
         {
             game.Destroy();
             listener.Stop();
+        }
+    }
+
+    [Fact]
+    public void ChangesSurvivePauseAndUseTheJoiningPeersInitialValuesOnResume()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var game = new ServerGame();
+        var names = new PlayerNames();
+        try
+        {
+            using var alice = new SessionPeer(listener, names);
+            using var bob = new SessionPeer(listener, names);
+            var sessions = new List<ServerEngine.DedicatedSession> { alice.PreparePlay("Alice") };
+            long tick = 0;
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            var first = TestEntities.Open(Assert.IsType<InitialWorldStatePacket>(alice.Read(ConnectionPhase.Play)));
+            first.Apply(alice.ReadUpdate());
+            var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            var created = alice.ReadUpdate();
+            Assert.Equal(source.NetworkId, Assert.Single(created.Spawned).NetworkId);
+            first.Apply(created);
+
+            source.Number = 70;
+            source.Yaw = 80;
+            source.Position = new(20, 0, 0);
+            sessions.Add(bob.PreparePlay("Bob"));
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
+            var second = TestEntities.Open(Assert.IsType<InitialWorldStatePacket>(bob.Read(ConnectionPhase.Play)));
+            Assert.True(second.Entities.TryGetEntity(source.NetworkId, out var joined));
+            Assert.Equal(20, joined!.Position.X);
+            Assert.Equal(70, Assert.IsType<EntityManagerTests.ProbeEntity>(joined).Number);
+            source.Position = default;
+            source.Number = 5;
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            foreach (var (peer, world) in new[] { (alice, first), (bob, second) })
+            {
+                var update = peer.ReadUpdate();
+                Assert.Equal(source.NetworkId, Assert.Single(update.Deltas).NetworkId);
+                world.Apply(update);
+                Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
+                var replica = Assert.IsType<EntityManagerTests.ProbeEntity>(entity);
+                Assert.Equal(0, replica.Position.X);
+                Assert.Equal(80, replica.Yaw);
+                Assert.Equal(5, replica.Number);
+                world.Destroy();
+            }
+
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            Assert.Empty(alice.ReadUpdate().Deltas);
+            Assert.Empty(bob.ReadUpdate().Deltas);
+
+            source.Destroy();
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            Assert.Equal(source.NetworkId, Assert.Single(alice.ReadUpdate().Removed));
+            Assert.Equal(source.NetworkId, Assert.Single(bob.ReadUpdate().Removed));
+        }
+        finally
+        {
+            listener.Stop();
+            game.Destroy();
+        }
+    }
+
+    [Fact]
+    public void OversizedWorldUpdateDisconnectsOnlyTheAffectedObserver()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var game = new ServerGame();
+        var names = new PlayerNames();
+        try
+        {
+            using var alice = new SessionPeer(listener, names);
+            using var bob = new SessionPeer(listener, names);
+            var sessions = new[] { alice.PreparePlay("Alice"), bob.PreparePlay("Bob") };
+            long tick = 0;
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            alice.ReadUpdate();
+            bob.ReadUpdate();
+            sessions[0].Player!.Entity.Position = new(16, 22, 24);
+            var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+            source.Position = new(80, 22, 24);
+            source.Label = new string('x', NetworkLimits.MaxFrameBytes - 16);
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            ClientboundPacket packet;
+            do
+            {
+                packet = alice.Read(ConnectionPhase.Play);
+            } while (packet is ChunkDataPacket or ChunkUnloadPacket or ClientboundHeartbeatPacket);
+
+            Assert.IsType<DisconnectPacket>(packet);
+            Assert.Empty(bob.ReadUpdate().Spawned);
+            ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
+            Assert.Equal(tick, bob.ReadUpdate().Tick);
+        }
+        finally
+        {
+            listener.Stop();
+            game.Destroy();
         }
     }
 
@@ -640,6 +864,8 @@ public sealed class RemoteSessionTests
             {
                 stop.Token.ThrowIfCancellationRequested();
                 reply = first.WaitForPacket(TimeSpan.FromSeconds(5));
+                if (reply is WorldUpdatePacket queued)
+                    firstWorld.Apply(queued);
             } while (reply is WorldUpdatePacket);
 
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(reply));
@@ -649,6 +875,8 @@ public sealed class RemoteSessionTests
             do
             {
                 response = first.WaitForPacket(TimeSpan.FromSeconds(5));
+                if (response is WorldUpdatePacket queued)
+                    firstWorld.Apply(queued);
             } while (response is WorldUpdatePacket);
 
             var sound = Assert.IsType<PlaySoundAtPacket>(response);
@@ -656,10 +884,13 @@ public sealed class RemoteSessionTests
             Assert.True(Assert.IsType<InteractionResultPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)))
                 .Result.IsSuccess);
             var update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
+            firstWorld.Apply(update);
             ClientboundPacket otherResponse;
             do
             {
                 otherResponse = second.WaitForPacket(TimeSpan.FromSeconds(5));
+                if (otherResponse is WorldUpdatePacket queued)
+                    secondWorld.Apply(queued);
             } while (otherResponse is WorldUpdatePacket);
 
             Assert.Equal(sound, Assert.IsType<PlaySoundAtPacket>(otherResponse));
@@ -667,29 +898,32 @@ public sealed class RemoteSessionTests
             do
             {
                 otherUpdate = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
+                secondWorld.Apply(otherUpdate);
             } while (otherUpdate.Tick < update.Tick);
 
             Assert.Equal(update.Tick, otherUpdate.Tick);
             Assert.Equal(Assert.Single(update.Changes), Assert.Single(otherUpdate.Changes));
-            Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
+            firstWorld.Apply(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))));
 
+            var start = firstWorld.Player.Position;
             first.TrySend(new InputStatePacket(1, 0, -90, 0));
             do
             {
                 update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
-            } while (update.Players.Single(p => p.NetworkId == initial.PlayerNetworkId).Pose.Position ==
-                     initial.Player.Position);
+                firstWorld.Apply(update);
+            } while (firstWorld.Player.Position == start);
 
-            Assert.Equal(other.Player.Position,
-                update.Players.Single(p => p.NetworkId == other.PlayerNetworkId).Pose.Position);
+            Assert.True(firstWorld.Entities.TryGetEntity(other.PlayerNetworkId, out var remote));
+            Assert.Equal(secondWorld.Player.Position, remote!.Position);
             first.Close();
             first = null;
             do
             {
                 update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
-            } while (update.Players.Count != 1);
+                secondWorld.Apply(update);
+            } while (secondWorld.Entities.Count != 1);
 
-            Assert.Equal(other.PlayerNetworkId, update.Players[0].NetworkId);
+            Assert.Same(secondWorld.Player, Assert.Single(secondWorld.Entities));
             using var invalid = new TcpClient();
             invalid.Connect(endpoint);
             TcpFraming.WriteAsync(invalid.GetStream(),
@@ -711,16 +945,14 @@ public sealed class RemoteSessionTests
 
             var inputAfterRejection = new InputStatePacket(0, 0, 42, 12);
             Assert.True(second.TrySend(inputAfterRejection));
-            PlayerState remaining;
             do
             {
                 stop.Token.ThrowIfCancellationRequested();
                 update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
-                remaining = Assert.Single(update.Players);
-                Assert.Equal(other.PlayerNetworkId, remaining.NetworkId);
-            } while (remaining.Pose.Yaw != inputAfterRejection.Yaw);
+                secondWorld.Apply(update);
+            } while (secondWorld.Player.Yaw != inputAfterRejection.Yaw);
 
-            Assert.Equal(inputAfterRejection.Pitch, remaining.Pose.Pitch);
+            Assert.Equal(inputAfterRejection.Pitch, secondWorld.Player.Pitch);
 
             using var reconnected = ConnectPlayPeer(endpoint, "Alice", stop.Token);
             var rejoined = Assert.IsType<InitialWorldStatePacket>(reconnected.WaitForPacket(TimeSpan.FromSeconds(5)));
@@ -846,6 +1078,7 @@ public sealed class RemoteSessionTests
     private sealed class RejectingWorldConnection(Type rejectedType) : IServerConnection
     {
         private bool _sendRejected;
+        internal bool Reject { get; set; } = true;
         internal int ReceiveAttempts { get; private set; }
         internal ClientboundPacket? LastSendAttempt { get; private set; }
 
@@ -863,11 +1096,11 @@ public sealed class RemoteSessionTests
         {
             Assert.False(_sendRejected, "No packet should be sent after a world packet is rejected.");
             LastSendAttempt = packet;
-            _sendRejected = packet.GetType() == rejectedType;
+            _sendRejected = Reject && packet.GetType() == rejectedType;
             return !_sendRejected;
         }
 
-        public void Disconnect(string reason) => IsClosed = true;
+        public void Disconnect(string reason) => Assert.NotEmpty(reason);
 
         public void ThrowIfFaulted()
         {

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Audio;
 using PanguEngine.Chat;
+using PanguEngine.Client.World;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -10,9 +11,13 @@ using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using PanguEngine.Server;
+using PanguEngine.Server.Game;
 using PanguEngine.Tests.Client.Game;
+using PanguEngine.Tests.Server;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using PanguEngine.World.Entities;
 using PanguEngine.World.Interaction;
 using PanguEngine.World.Items;
 
@@ -116,7 +121,7 @@ public sealed class PacketCodecTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PlayerStateRejectsUnknownHeldItemIdIncludingEmptyMapping(bool emptyMapping)
+    public void SynchronizedHeldItemRejectsUnknownIdIncludingEmptyMapping(bool emptyMapping)
     {
         var ids = BuiltinIdTables.Item;
         var original = ids.ExportMapping();
@@ -124,9 +129,19 @@ public sealed class PacketCodecTests
         {
             if (emptyMapping)
                 ids.Bind(new RegistryIdMapping(ids.Key, []));
-            var update = new WorldUpdatePacket(0, [new(1, default, ids.Count)], []);
-            var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
-            Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+            var fields = new ArrayBufferWriter<byte>();
+            var writer = new Writer(fields);
+            writer.WriteRawBytes(new byte[40]);
+            writer.WriteCount(ids.Count);
+            var initial = new InitialWorldStatePacket(0, 1, 0.05,
+                [new(1, BuiltinEntityTypes.Player, fields.WrittenMemory)]);
+            var encoded = PacketCodec.Encode(ConnectionPhase.Play, initial);
+            var decoded = Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+                encoded.Span));
+            var world = new ClientWorld();
+            Assert.Throws<ConnectionClosedException>(() => world.ApplyInitial(decoded));
+            Assert.Empty(world.Entities);
+            world.Destroy();
         }
         finally
         {
@@ -250,10 +265,9 @@ public sealed class PacketCodecTests
     [InlineData(0u, 1)]
     [InlineData(128u, 2)]
     [InlineData(uint.MaxValue, 5)]
-    public void PlayerNetworkIdsRoundTripUsingVariableLengthEncoding(uint networkId, int byteCount)
+    public void EntityNetworkIdsRoundTripUsingVariableLengthEncoding(uint networkId, int byteCount)
     {
-        var state = new PlayerState(networkId, new PlayerPose(new(1, 2, 3), 45, 10),
-            BuiltinIdTables.Item.GetId(BuiltinItems.Dirt));
+        var state = TestEntities.Player(networkId, new(1, 2, 3), 45, 10, BuiltinItems.Dirt);
         var initial = new InitialWorldStatePacket(7, networkId, 0.05, [state]);
         var encodedInitial = PacketCodec.Encode(ConnectionPhase.Play, initial);
         var decodedInitial =
@@ -261,16 +275,193 @@ public sealed class PacketCodecTests
                 encodedInitial.Span));
 
         Assert.Equal(networkId, decodedInitial.PlayerNetworkId);
-        Assert.Equal(state, Assert.Single(decodedInitial.Players));
-        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 40 + 1, encodedInitial.Length);
+        var world = new ClientWorld();
+        world.ApplyInitial(decodedInitial);
+        Assert.Equal((1d, 2d, 3d), (world.Player.Position.X, world.Player.Position.Y, world.Player.Position.Z));
+        Assert.Equal((45d, 10d), (world.Player.Yaw, world.Player.Pitch));
+        Assert.Same(BuiltinItems.Dirt, world.Player.HeldItem);
+        Assert.Equal(1 + 8 + byteCount + 8 + 1 + byteCount + 1 + 40 + 1 + 1, encodedInitial.Length);
 
-        var update = new WorldUpdatePacket(8, [state], []);
+        var delta = TestEntities.ChangePlayer(networkId, p => p.Position = new(2, 2, 3), world.Player.Position);
+        var update = new WorldUpdatePacket(8, [], [], [delta], []);
         var encodedUpdate = PacketCodec.Encode(ConnectionPhase.Play, update);
         var decodedUpdate =
             Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encodedUpdate.Span));
 
-        Assert.Equal(state, Assert.Single(decodedUpdate.Players));
-        Assert.Equal(1 + 8 + 1 + byteCount + 40 + 1 + 1, encodedUpdate.Length);
+        world.Apply(decodedUpdate);
+        Assert.Equal(networkId, Assert.Single(decodedUpdate.Deltas).NetworkId);
+        Assert.Equal(2, world.Player.Position.X);
+        Assert.Equal(1 + 8 + 4 + byteCount + 1 + 6, encodedUpdate.Length);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void ReceivedEntityFieldsRetainTheirFrameSlicesUntilApplied()
+    {
+        var player = TestEntities.Player(1, new(8, 0, 0));
+        var initial = PacketCodec.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(7, 1, 0.05, [player]));
+        var move = TestEntities.ChangePlayer(1, p => p.Position = new(9, 0, 0), new(8, 0, 0));
+        var update = PacketCodec.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(8, [], [TestEntities.Player(2, yaw: 45)], [move], []));
+        byte[] received = [0, .. initial.Span, .. update.Span];
+        ReadOnlyMemory<byte> first = received.AsMemory(1, initial.Length);
+        ReadOnlyMemory<byte> second = received.AsMemory(1 + initial.Length);
+
+        var start = Assert.IsType<InitialWorldStatePacket>(
+            PacketCodec.ReadClientboundFrame(ConnectionPhase.Play, first));
+        var change = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientboundFrame(ConnectionPhase.Play, second));
+        Assert.True(first.Span.Overlaps(Assert.Single(start.Entities).Fields.Span));
+        Assert.True(second.Span.Overlaps(Assert.Single(change.Spawned).Fields.Span));
+        Assert.True(second.Span.Overlaps(Assert.Single(change.Deltas).Fields.Span));
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadClientboundFrame(ConnectionPhase.Play, first[..^1]));
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadClientboundFrame(ConnectionPhase.Play, second[..^2]));
+
+        var world = TestEntities.Open(start);
+        world.Apply(change);
+        Assert.Equal(9, world.Player.Position.X);
+        Assert.True(world.Entities.TryGetEntity(2, out var other));
+        Assert.Equal(45, other!.Yaw);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void BorrowedPacketInputCanBeOverwrittenBeforeApplyingEntityFields()
+    {
+        var spawn = TestEntities.Player(2, yaw: 45);
+        var move = TestEntities.ChangePlayer(1, p => p.Position = new(9, 0, 0));
+        var input = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(8, [], [spawn], [move], []))
+            .ToArray();
+        var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, input));
+        Array.Clear(input);
+
+        Assert.Equal(spawn.Fields.ToArray(), Assert.Single(update.Spawned).Fields.ToArray());
+        Assert.Equal(move.Fields.ToArray(), Assert.Single(update.Deltas).Fields.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0.4, 0, new byte[] { 1, 10, 1, 0xb4, 0x66, 0, 0 })]
+    [InlineData(0.5, 0, new byte[] { 1, 12, 1, 0x80, 0x80, 1, 0, 0 })]
+    [InlineData(-0.5, 0, new byte[] { 1, 10, 1, 0xff, 0x7f, 0, 0 })]
+    [InlineData(0, 0.08, new byte[] { 1, 4, 3, 40 })]
+    [InlineData(0, 720, new byte[] { 1, 8, 3, 0x80, 0xc0, 0x16 })]
+    [InlineData(1d / 32768, 0, new byte[] { 1, 8, 1, 0, 0, 0 })]
+    [InlineData(-1d / 32768, 0, new byte[] { 1, 8, 1, 0, 0, 0 })]
+    [InlineData(3d / 32768, 0, new byte[] { 1, 8, 1, 4, 0, 0 })]
+    [InlineData(-3d / 32768, 0, new byte[] { 1, 8, 1, 3, 0, 0 })]
+    public void PoseChangesUseQuantizedDifferencesAndOnlyChangedFields(double x, double yaw, byte[] expected)
+    {
+        var delta = TestEntities.ChangePlayer(1, player =>
+        {
+            player.Position = new(x, 0, 0);
+            player.Yaw = yaw;
+        });
+        var frame = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], []));
+        var reader = new Reader(frame.Span);
+        reader.ReadVarUInt32();
+        Assert.Equal(1L, reader.ReadInt64());
+        Assert.Equal(0u, reader.ReadVarUInt32());
+        Assert.Equal(0u, reader.ReadVarUInt32());
+        Assert.Equal(1u, reader.ReadVarUInt32());
+        Assert.Equal(expected, reader.ReadRawBytes(expected.Length).ToArray());
+        Assert.Equal(0u, reader.ReadVarUInt32());
+        reader.EnsureEnd();
+    }
+
+    [Fact]
+    public void ConsecutiveChangesAreDifferencesOfAbsoluteQuantizedValues()
+    {
+        var delta = TestEntities.ChangePlayer(1, p => p.Position = new(0.8, 0, 0), new(0.4, 0, 0));
+        Assert.Equal(new byte[] { 1, 0xb2, 0x66, 0, 0 }, delta.Fields.ToArray());
+    }
+
+    [Theory]
+    [InlineData(8388607.99609375, 3)]
+    [InlineData(-8388608, 3)]
+    [InlineData(8388608, 2)]
+    [InlineData(-8388608.00390625, 2)]
+    [InlineData(double.MaxValue, 2)]
+    public void OnlyTheAngleOutsideTheSignedDeltaRangeFallsBackToFull(double yaw, int tag)
+    {
+        var change = TestEntities.ChangePlayer(1, p =>
+        {
+            p.Yaw = yaw;
+            p.Pitch = 0.08;
+        });
+        Assert.Equal(tag, change.Fields.Span[0]);
+        Assert.Equal(new byte[] { 5, 40 }, change.Fields.Span[^2..].ToArray());
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+        world.Apply(new WorldUpdatePacket(1, [], [], [change], []));
+        Assert.Equal(yaw, world.Player.Yaw);
+        Assert.Equal(20d / 256, world.Player.Pitch);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void LastUnencodableAxisFallsBackWithoutWritingAPartialPosition()
+    {
+        var server = new ServerGame();
+        var source = server.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        source.InterpolationDistance = 1L << 40;
+        source.Position = new(0.4, 0.8, 1L << 39);
+        source.Pitch = 0.08;
+        var change = EntityFieldData.CaptureDelta(source)!.Value;
+        Assert.False(change.ResetPosition);
+        var reader = new Reader(change.Fields.Span);
+        Assert.Equal(0u, reader.ReadVarUInt32());
+        Assert.Equal(0.4, reader.ReadDouble());
+        Assert.Equal(0.8, reader.ReadDouble());
+        Assert.Equal((double)(1L << 39), reader.ReadDouble());
+        Assert.Equal(5u, reader.ReadVarUInt32());
+        Assert.Equal(20, reader.ReadVarInt32ZigZag());
+        reader.EnsureEnd();
+        server.Destroy();
+    }
+
+    [Fact]
+    public void TagsForFields63And64StraddleTheSingleByteBoundary()
+    {
+        var game = new ServerGame();
+        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var (viewer, _) = MultiplayerGameTests.CreatePlayer(game, "Alice", out var initial);
+        var world = TestEntities.Open(initial);
+        source.Field64 = 12;
+        source.Field63 = 34;
+        var update = game.CreateUpdate(viewer);
+        Assert.Equal(new byte[] { 0x7e, 34, 0x80, 1, 12 }, Assert.Single(update.Deltas).Fields.ToArray());
+        world.Apply(update);
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
+        var replica = Assert.IsType<TestEntities.WideEntity>(entity);
+        Assert.Equal(34, replica.Field63);
+        Assert.Equal(12, replica.Field64);
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Theory]
+    [InlineData(25, false, new byte[] { 0x32 })]
+    [InlineData(25, true, new byte[] { 0x33 })]
+    [InlineData(63, false, new byte[] { 0x7e })]
+    [InlineData(64, false, new byte[] { 0x80, 1 })]
+    [InlineData(63, true, new byte[] { 0x7f })]
+    [InlineData(64, true, new byte[] { 0x81, 1 })]
+    public void ResetBitSharesTheFieldLengthHeader(int size, bool reset, byte[] header)
+    {
+        var delta = new EntityDelta(1, reset, new byte[size]);
+        var frame = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], []));
+        var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
+        var decoded = Assert.Single(update.Deltas);
+        Assert.Equal(reset, decoded.ResetPosition);
+        Assert.Equal(size, decoded.Fields.Length);
+        Assert.Equal(header, frame.Span.Slice(1 + 8 + 3 + 1, header.Length).ToArray());
+        Assert.Equal(1 + 8 + 4 + 1 + header.Length + size, frame.Length);
+    }
+
+    [Fact]
+    public void EmptyEntityChangeIsRejected()
+    {
+        var frame = PacketCodec.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(1, [], [], [new(1, false, default)], []));
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
     }
 
     [Theory]
@@ -279,18 +470,173 @@ public sealed class PacketCodecTests
     public void InitialWorldRejectsMissingControlledPlayer(uint networkId)
     {
         var initial = PacketCodec.Encode(ConnectionPhase.Play,
-            new InitialWorldStatePacket(0, networkId, 0.05, [new(1, default, 0)]));
+            new InitialWorldStatePacket(0, networkId, 0.05, [TestEntities.Player(1)]));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, initial.Span));
     }
 
     [Fact]
-    public void PlayerListRejectsDuplicateNetworkIds()
+    public void UpdatesRejectConflictingOperationsOnTheSameNetworkId()
     {
         var update = PacketCodec.Encode(ConnectionPhase.Play,
-            new WorldUpdatePacket(0, [new(0, default, 0), new(0, default, 0)], []));
+            new WorldUpdatePacket(0, [0], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 1)], []));
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, update.Span));
+    }
+
+    [Fact]
+    public void OrdinaryEntityCountCanExceedConnectionLimitAndPitchCanExceedPlayerRange()
+    {
+        var entity = EntityManagerTests.ProbeType.Create();
+        entity.Pitch = 150;
+        var spawned = Enumerable.Range(0, NetworkLimits.MaxConnections + 1)
+            .Select(id => EntitySpawn.Capture(entity) with { NetworkId = (uint)id }).ToArray();
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], spawned, [], []));
+        var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+        Assert.Equal(spawned.Length, decoded.Spawned.Count);
+        var world = new ClientWorld();
+        world.Apply(decoded);
+        Assert.All(world.Entities, replica => Assert.Equal(150, replica.Pitch));
+        world.Destroy();
+        Assert.Throws<EndOfStreamException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span[..^1]));
+    }
+
+    [Fact]
+    public void InitialWorldRequiresAPlayerTypeForTheControlledId()
+    {
+        var spawn = EntitySpawn.Capture(EntityManagerTests.ProbeType.Create());
+        var bytes = PacketCodec.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(0, 0, 0.05, [spawn]));
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
+    }
+
+    [Fact]
+    public void InMemoryWorldFrameSizesMatchActualEncodingAcrossHeaderBoundaries()
+    {
+        var player = TestEntities.Player(uint.MaxValue);
+        var other = EntitySpawn.Capture(TestEntities.WideType.Create()) with { NetworkId = 128 };
+        ClientboundPacket[] packets =
+        [
+            new InitialWorldStatePacket(1, uint.MaxValue, 0.05, [player, other]),
+            new WorldUpdatePacket(1, [], [], [], []),
+            new WorldUpdatePacket(1, Enumerable.Range(0, 127).Select(i => (uint)i).ToArray(), [other],
+                [new(16384, false, new byte[63]), new(uint.MaxValue, true, new byte[64])],
+                [
+                    new(new(1, 2, 3), BuiltinBlocks.Stone.DefaultState),
+                    new(new(-1, 0, 1), TestRegistryBootstrap.PaletteBlock.StateDefinition.States[^1])
+                ]),
+            new WorldUpdatePacket(1, Enumerable.Range(0, 128).Select(i => (uint)i).ToArray(), [], [], [])
+        ];
+
+        foreach (var packet in packets)
+            Assert.Equal(PacketCodec.Encode(ConnectionPhase.Play, packet).Length, PacketData.GetWorldFrameSize(packet));
+    }
+
+    [Fact]
+    public void VariableIntegersFitOrFailAsAWholeAtTheFrameLimit()
+    {
+        var prefix = new byte[NetworkLimits.MaxFrameBytes - 2];
+        var exact = new PacketBuffer(NetworkLimits.MaxFrameBytes);
+        var writer = new Writer(exact);
+        writer.WriteRawBytes(prefix);
+        writer.WriteVarUInt64(128);
+        Assert.Equal(NetworkLimits.MaxFrameBytes, exact.WrittenMemory.Length);
+        Assert.Equal(new byte[] { 0x80, 1 }, exact.WrittenMemory.Span[^2..].ToArray());
+
+        var oversized = new PacketBuffer(NetworkLimits.MaxFrameBytes);
+        var other = new Writer(oversized);
+        other.WriteRawBytes(prefix);
+        Assert.Throws<FrameTooLargeException>(() => other.WriteVarUInt32(16384));
+        Assert.Equal(prefix.Length, oversized.WrittenMemory.Length);
+    }
+
+    [Fact]
+    public void PoseOnlyFinalEntityFitsExactlyAtTheWorldFrameLimit()
+    {
+        var player = TestEntities.Player(0);
+        var probe = EntityManagerTests.ProbeType.Create();
+        var empty = EntitySpawn.Capture(TestEntities.EmptyType.Create()) with { NetworkId = 2 };
+        Assert.Equal(40, empty.Fields.Length);
+
+        InitialWorldStatePacket Capture(int labelLength)
+        {
+            probe.Label = new string('x', labelLength);
+            var large = EntitySpawn.Capture(probe) with { NetworkId = 1 };
+            return new InitialWorldStatePacket(0, 0, 0.05, [player, large, empty]);
+        }
+
+        const int sampleLength = 1 << 14;
+        var overhead = PacketCodec.Encode(ConnectionPhase.Play, Capture(sampleLength)).Length - sampleLength;
+        var initial = Capture(NetworkLimits.MaxFrameBytes - overhead);
+        var encoded = PacketCodec.Encode(ConnectionPhase.Play, initial);
+        Assert.Equal(NetworkLimits.MaxFrameBytes, encoded.Length);
+        Assert.Equal(encoded.Length, PacketData.GetWorldFrameSize(initial));
+        var world = new ClientWorld();
+        world.ApplyInitial(Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
+            encoded.Span)));
+        Assert.True(world.Entities.TryGetEntity(1, out var replica));
+        Assert.Equal(probe.Label, Assert.IsType<EntityManagerTests.ProbeEntity>(replica).Label);
+        Assert.True(world.Entities.TryGetEntity(2, out var last));
+        Assert.IsType<TestEntities.EmptyEntity>(last);
+        world.Destroy();
+
+        var oversized = Capture(NetworkLimits.MaxFrameBytes - overhead + 1);
+        Assert.Equal(NetworkLimits.MaxFrameBytes + 1, PacketData.GetWorldFrameSize(oversized));
+        Assert.Throws<FrameTooLargeException>(() => PacketCodec.Encode(ConnectionPhase.Play, oversized));
+        var connection = new InMemoryConnection();
+        var server = (IServerConnection)connection;
+        Assert.True(server.TrySend(initial));
+        Assert.Same(initial, connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Throws<FrameTooLargeException>(() => server.TrySend(oversized));
+        Assert.False(connection.TryReceive(out _));
+    }
+
+    [Fact]
+    public void WorldDeltaFitsTheExactFrameLimitAndOneExtraByteRejectsTheWholePacket()
+    {
+        var game = new ServerGame();
+        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var (viewer, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice", out var initial);
+        var world = TestEntities.Open(initial);
+        const int sampleLength = 1 << 14;
+        source.Label = new string('x', sampleLength);
+        var overhead = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).Length - sampleLength;
+        source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
+        ServerEngine.PublishPlayUpdate(game, viewer);
+        game.FinishPublication();
+        var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var frame = PacketCodec.Encode(ConnectionPhase.Play, update);
+        Assert.Equal(NetworkLimits.MaxFrameBytes, frame.Length);
+        Assert.Equal(frame.Length, PacketData.GetWorldFrameSize(update));
+        world.Apply(Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span)));
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var replica));
+        Assert.Equal(source.Label, Assert.IsType<EntityManagerTests.ProbeEntity>(replica).Label);
+
+        source.Label += "x";
+        var oversized = game.CreateUpdate(viewer);
+        Assert.Equal(NetworkLimits.MaxFrameBytes + 1, PacketData.GetWorldFrameSize(oversized));
+        Assert.Throws<FrameTooLargeException>(() => PacketCodec.Encode(ConnectionPhase.Play, oversized));
+        ServerEngine.PublishPlayUpdate(game, viewer);
+        Assert.IsType<DisconnectPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
+    public void SpawnRejectsAnUnmappedEntityType()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new Writer(buffer);
+        writer.WriteVarUInt32(PlayId("initial_world_state"));
+        writer.WriteInt64(1);
+        writer.WriteVarUInt32(0);
+        writer.WriteDouble(0.05);
+        writer.WriteCount(1);
+        writer.WriteVarUInt32(0);
+        writer.WriteCount(BuiltinIdTables.EntityType.Count);
+        writer.WriteBytes(new byte[40]);
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
     [Theory]
@@ -299,13 +645,24 @@ public sealed class PacketCodecTests
     [InlineData(0, 0, double.NaN)]
     [InlineData(0, 0, -89.5)]
     [InlineData(0, 0, 89.5)]
-    public void PlayerSnapshotRejectsInvalidPoseOnDecode(double x, double yaw, double pitch)
+    public void PlayerSnapshotRejectsInvalidPoseBeforeAdmission(double x, double yaw, double pitch)
     {
-        var pose = new PlayerPose(new(x, 0, 0), yaw, pitch);
-        var update = new WorldUpdatePacket(1, [new(0, pose, 0)], []);
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new Writer(buffer);
+        writer.WriteDouble(x);
+        writer.WriteDouble(0);
+        writer.WriteDouble(0);
+        writer.WriteDouble(yaw);
+        writer.WriteDouble(pitch);
+        writer.WriteCount(BuiltinIdTables.Item.GetId(BuiltinItems.Stone));
+        var spawn = new EntitySpawn(0, BuiltinEntityTypes.Player, buffer.WrittenMemory);
+        var update = new WorldUpdatePacket(1, [], [spawn], [], []);
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
-
-        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+        var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+        var world = new ClientWorld();
+        Assert.Throws<ConnectionClosedException>(() => world.Apply(decoded));
+        Assert.Empty(world.Entities);
+        world.Destroy();
     }
 
     [Fact]
@@ -737,7 +1094,7 @@ public sealed class PacketCodecTests
         TestRegistryBootstrap.Manager.AllocateIdTables();
         BlockStateIds.Build();
         var states = TestRegistryBootstrap.StatefulBlock.StateDefinition.States;
-        var update = new WorldUpdatePacket(1, [],
+        var update = new WorldUpdatePacket(1, [], [], [],
         [
             new(new BlockPos(0, 0, 0), states[1]), new(new BlockPos(1, 0, 0), states[2]),
             new(new BlockPos(2, 0, 0), states[3])
@@ -746,12 +1103,14 @@ public sealed class PacketCodecTests
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
         var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
 
-        Assert.Equal(1 + 8 + 1 + 1 + 3 * 13, encoded.Length);
+        Assert.Equal(1 + 8 + 3 + 1 + 3 * 13, encoded.Length);
         Assert.Equal<WorldUpdatePacket.BlockChange>(update.Changes, decoded.Changes);
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new Writer(buffer);
         writer.WriteVarUInt32(PlayId("world_update"));
         writer.WriteInt64(1);
+        writer.WriteCount(0);
+        writer.WriteCount(0);
         writer.WriteCount(0);
         writer.WriteCount(1);
         PacketData.WritePosition(ref writer, default);

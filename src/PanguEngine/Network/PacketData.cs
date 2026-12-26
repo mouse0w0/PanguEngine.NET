@@ -1,15 +1,61 @@
 using PanguEngine.Network.Packets;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
-using Silk.NET.Maths;
 
 namespace PanguEngine.Network;
 
+using static Writer;
+
 internal static class PacketData
 {
+    internal const int MinimumSpawnHeaderBytes = 3;
+    internal const int MinimumDeltaHeaderBytes = 2;
+    private const int MinimumSpawnBytes = MinimumSpawnHeaderBytes + 5 * sizeof(double);
+    private const int BlockPositionBytes = 3 * sizeof(int);
+    internal const int MinimumBlockChangeBytes = BlockPositionBytes + 1;
+
+    internal static long GetWorldFrameSize(ClientboundPacket packet)
+    {
+        long size = VarUIntBytes((uint)BuiltinIdTables.ClientboundPacket.GetId(packet.Type)) + sizeof(long);
+        if (packet is InitialWorldStatePacket initial)
+            return size + VarUIntBytes(initial.PlayerNetworkId) + sizeof(double) + SpawnBytes(initial.Entities);
+
+        var update = (WorldUpdatePacket)packet;
+        size += VarUIntBytes((uint)update.Removed.Count);
+        foreach (var removed in update.Removed)
+            size += VarUIntBytes(removed);
+
+        size += SpawnBytes(update.Spawned) + VarUIntBytes((uint)update.Deltas.Count);
+        foreach (var delta in update.Deltas)
+        {
+            size += VarUIntBytes(delta.NetworkId) + VarUIntBytes(delta.Header);
+            size += delta.Fields.Length;
+        }
+
+        size += VarUIntBytes((uint)update.Changes.Count);
+        foreach (var change in update.Changes)
+            size += BlockPositionBytes + VarUIntBytes((uint)BlockStateIds.GetId(change.State));
+
+        return size;
+    }
+
+    private static long SpawnBytes(IReadOnlyList<EntitySpawn> spawns)
+    {
+        long size = VarUIntBytes((uint)spawns.Count);
+        foreach (var spawn in spawns)
+        {
+            size += VarUIntBytes(spawn.NetworkId) + VarUIntBytes((uint)BuiltinIdTables.EntityType.GetId(spawn.Type));
+            size += VarUIntBytes((uint)spawn.Fields.Length);
+            size += spawn.Fields.Length;
+        }
+
+        return size;
+    }
+
     internal static string ReadString(ref Reader reader) => reader.ReadString(reader.RemainingLength);
 
     internal static ResourceKey ReadKey(ref Reader reader)
@@ -18,54 +64,37 @@ internal static class PacketData
         return ResourceKey.TryParse(text, out var key) ? key : throw new InvalidDataException("Invalid resource key.");
     }
 
-    internal static void WritePose(ref Writer writer, PlayerPose pose)
+    internal static void WriteSpawns(ref Writer writer, IReadOnlyList<EntitySpawn> spawns)
     {
-        writer.WriteDouble(pose.Position.X);
-        writer.WriteDouble(pose.Position.Y);
-        writer.WriteDouble(pose.Position.Z);
-        writer.WriteDouble(pose.Yaw);
-        writer.WriteDouble(pose.Pitch);
-    }
-
-    internal static PlayerPose ReadPose(ref Reader reader)
-    {
-        var position = new Vector3D<double>(reader.ReadDouble(), reader.ReadDouble(), reader.ReadDouble());
-        var yaw = reader.ReadDouble();
-        var pitch = reader.ReadDouble();
-        if (!EntityPoseMath.IsFinitePosition(position) || !double.IsFinite(yaw) || !PlayerEntity.IsValidPitch(pitch))
-            throw new InvalidDataException("Invalid player pose.");
-        return new PlayerPose(position, yaw, pitch);
-    }
-
-    internal static void WritePlayers(ref Writer writer, IReadOnlyList<PlayerState> players)
-    {
-        writer.WriteCount(players.Count);
-        foreach (var player in players)
+        writer.WriteCount(spawns.Count);
+        foreach (var spawn in spawns)
         {
-            writer.WriteVarUInt32(player.NetworkId);
-            WritePose(ref writer, player.Pose);
-            writer.WriteCount(player.HeldItemId);
+            writer.WriteVarUInt32(spawn.NetworkId);
+            EntityType.NetworkCodec.Encode(ref writer, spawn.Type);
+            writer.WriteBytes(spawn.Fields.Span);
         }
     }
 
-    internal static PlayerState[] ReadPlayers(ref Reader reader)
+    internal static uint ReadEntityId(ref Reader reader, HashSet<uint> ids)
     {
-        var count = reader.ReadCount(Math.Min(NetworkLimits.MaxConnections, reader.RemainingLength / 42));
-        var players = new PlayerState[count];
-        var ids = new HashSet<uint>();
-        for (var i = 0; i < count; i++)
+        var id = reader.ReadVarUInt32();
+        if (!ids.Add(id))
+            throw new InvalidDataException("Duplicate entity network identifier.");
+        return id;
+    }
+
+    internal static EntitySpawn[] ReadSpawns(ref Reader reader, HashSet<uint> ids)
+    {
+        var spawns = new EntitySpawn[reader.ReadCount(reader.RemainingLength / MinimumSpawnBytes)];
+        for (var i = 0; i < spawns.Length; i++)
         {
-            var id = reader.ReadVarUInt32();
-            if (!ids.Add(id))
-                throw new InvalidDataException("Duplicate player network identifier.");
-            var pose = ReadPose(ref reader);
-            var heldItemId = reader.ReadVarUInt32();
-            if (heldItemId >= (uint)BuiltinIdTables.Item.Count)
-                throw new InvalidDataException("Unknown held item identifier.");
-            players[i] = new PlayerState(id, pose, (int)heldItemId);
+            var id = ReadEntityId(ref reader, ids);
+            var type = EntityType.NetworkCodec.Decode(ref reader);
+            var size = reader.ReadCount(reader.RemainingLength);
+            spawns[i] = new EntitySpawn(id, type, reader.ReadRawMemory(size));
         }
 
-        return players;
+        return spawns;
     }
 
     internal static void WritePosition(ref Writer writer, BlockPos position)

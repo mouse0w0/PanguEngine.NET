@@ -1,12 +1,32 @@
+using PanguEngine.Maths;
+using PanguEngine.Network;
+using PanguEngine.Network.Serialization;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.Server.World;
 using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
 /// <summary>Represents an object that can enter a single world once.</summary>
-/// <remarks>Access an attached entity only on its world's owner thread.</remarks>
-public abstract class Entity
+/// <remarks>
+/// Access an attached entity only on its world's owner thread. The server supplies the pose and
+/// synchronized fields. Local replica writes are not sent back and persist until overwritten.
+/// </remarks>
+public abstract partial class Entity : SyncedObject
 {
+    internal static readonly SyncedField<Entity, Vector3D<double>> PositionField = new(
+        static e => e.Position,
+        PoseFieldCodecs.NetworkSetter<Vector3D<double>>(static (e, value) => e.Position = value),
+        NetworkCodecs.Vector3Double, delta: PoseFieldCodecs.PositionDelta);
+
+    private static readonly SyncedField<Entity, double> YawField = new(
+        static e => e.Yaw, PoseFieldCodecs.NetworkSetter<double>(static (e, value) => e.Yaw = value),
+        NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
+
+    private static readonly SyncedField<Entity, double> PitchField = new(
+        static e => e.Pitch, PoseFieldCodecs.NetworkSetter<double>(static (e, value) => e.Pitch = value),
+        NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
+
     private World? _world;
     private bool _destroyStarted;
 
@@ -15,7 +35,7 @@ public abstract class Entity
     /// <exception cref="ArgumentException">The entity is incompatible with the type's implementation class.</exception>
     protected Entity(EntityType type)
     {
-        if (!type.EntityClass.IsInstanceOfType(this))
+        if (type.EntityClass != GetType())
             throw new ArgumentException("The entity is incompatible with the supplied entity type.", nameof(type));
         Type = type;
     }
@@ -49,7 +69,12 @@ public abstract class Entity
     }
 
     /// <summary>The current position in world coordinates.</summary>
+    /// <remarks>
+    /// A moving replica can differ from the authoritative position by up to 1/32768 block per axis.
+    /// The server sends the exact position on the first stationary update if needed.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not finite.</exception>
+    [Synced(nameof(PositionField))]
     public Vector3D<double> Position
     {
         get
@@ -59,12 +84,18 @@ public abstract class Entity
         }
         set
         {
-            EnsureThread();
-            if (!EntityPoseMath.IsFinitePosition(value))
+            if (!VectorMath.IsFinite(value))
                 throw new ArgumentOutOfRangeException(nameof(value), "Position components must be finite.");
-            field = value;
+            SetSynced(PositionField, ref field, value);
         }
     }
+
+    /// <summary>The largest distance in blocks over which a replica interpolates a position update.</summary>
+    /// <remarks>
+    /// The server compares the displacement between published positions against this finite, nonnegative
+    /// limit. The default is 32 blocks. Zero disables position interpolation for all movement.
+    /// </remarks>
+    public virtual double MaxInterpolationDistance => 32d;
 
     /// <summary>The position before the last simulation step or authoritative display update.</summary>
     public Vector3D<double> PreviousPosition
@@ -74,11 +105,15 @@ public abstract class Entity
             EnsureThread();
             return field;
         }
-        internal set;
+        private set;
     }
 
+    internal void CaptureInterpolationStart() => PreviousPosition = Position;
+
     /// <summary>The horizontal angle in degrees.</summary>
+    /// <remarks>Synchronization preserves whole turns and allows up to 1/512 degree of rounding error.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The angle is not finite.</exception>
+    [Synced(nameof(YawField))]
     public double Yaw
     {
         get
@@ -88,15 +123,16 @@ public abstract class Entity
         }
         set
         {
-            EnsureThread();
             if (!double.IsFinite(value))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Yaw must be finite.");
-            field = value;
+            SetSynced(YawField, ref field, value);
         }
     }
 
     /// <summary>The vertical angle in degrees.</summary>
+    /// <remarks>Synchronization allows up to 1/512 degree of rounding error.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The angle is not finite or a player's angle is outside [-89, 89].</exception>
+    [Synced(nameof(PitchField))]
     public double Pitch
     {
         get
@@ -106,26 +142,31 @@ public abstract class Entity
         }
         set
         {
-            EnsureThread();
             var valid = this is PlayerEntity ? PlayerEntity.IsValidPitch(value) : double.IsFinite(value);
             if (!valid)
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Invalid pitch for this entity.");
-            field = value;
+            SetSynced(PitchField, ref field, value);
         }
     }
 
     internal int Index { get; set; }
 
+    /// <summary>Whether this entity belongs to the authoritative world.</summary>
+    protected sealed override bool IsAuthoritative => _world is ServerWorld;
+
     /// <summary>Moves immediately without interpolating from the previous position.</summary>
     /// <param name="position">The destination in world coordinates.</param>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not finite.</exception>
-    /// <remarks>An authoritative world also notifies its clients of the jump.</remarks>
+    /// <remarks>The server immediately notifies clients that already know this entity.</remarks>
     public void Teleport(Vector3D<double> position)
     {
         Position = position;
         PreviousPosition = position;
         if (_world is ServerWorld server)
+        {
             server.NotifyTeleport(this);
+            ClearSyncChange(PositionField);
+        }
     }
 
     /// <summary>Permanently removes this entity from its world while retaining its state.</summary>
@@ -159,7 +200,7 @@ public abstract class Entity
     }
 
     /// <summary>Requires the owner thread when the entity is in a world.</summary>
-    protected void EnsureThread() => _world?.Entities.EnsureThread();
+    protected sealed override void EnsureThread() => _world?.Entities.EnsureThread();
 
     internal void EnsureCanSpawn()
     {
@@ -170,7 +211,7 @@ public abstract class Entity
     internal void EnterWorld(World world, uint networkId)
     {
         NetworkId = networkId;
-        PreviousPosition = Position;
+        CaptureInterpolationStart();
         _world = world;
         OnSpawn();
     }
@@ -182,5 +223,6 @@ public abstract class Entity
         _destroyStarted = true;
         OnDestroy();
         _world = null;
+        ReleaseSyncState();
     }
 }

@@ -276,8 +276,6 @@ public sealed class ClientGame
     /// <param name="now">The game's display time when handling the update, in seconds.</param>
     internal void ApplyWorldUpdate(WorldUpdatePacket update, double now)
     {
-        if (update.Players.All(player => player.NetworkId != World.PlayerNetworkId))
-            throw new ConnectionClosedException("The controlled player is missing from the server update.");
         _interpolationStart = now;
         World.Apply(update);
     }

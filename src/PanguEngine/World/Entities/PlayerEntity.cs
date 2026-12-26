@@ -1,12 +1,17 @@
+using PanguEngine.Network.Synchronization;
 using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
 /// <summary>Represents a player character in a world.</summary>
-public sealed class PlayerEntity : Entity
+public sealed partial class PlayerEntity : Entity
 {
     private const double MoveDistancePerTick = 0.4d;
+
+    private static readonly SyncedField<PlayerEntity, Item> HeldItemField = new(
+        static player => player.HeldItem, static (player, item) => player.HeldItem = item,
+        Item.NetworkCodec, ReferenceEqualityComparer.Instance);
 
     internal PlayerEntity(EntityType type) : base(type)
     {
@@ -34,8 +39,9 @@ public sealed class PlayerEntity : Entity
         internal set;
     }
 
-    /// <summary>The player's current held item.</summary>
-    public Item HeldItem { get; internal set; } = BuiltinItems.Stone;
+    /// <summary>The player's current held item, synchronized from the server.</summary>
+    [Synced(nameof(HeldItemField))]
+    public partial Item HeldItem { get; internal set; } = BuiltinItems.Stone;
 
     internal static bool IsValidPitch(double pitch) => pitch is >= -89 and <= 89;
 

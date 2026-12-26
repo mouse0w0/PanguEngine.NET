@@ -70,15 +70,24 @@ internal sealed class RemoteSession
         {
             return false;
         }
+
         packets = received;
         return true;
     }
 
-    internal bool TrySend(ClientboundPacket packet) => _connection.TrySend(packet);
+    internal bool TryPublish(ClientboundPacket packet)
+    {
+        if (_connection.TrySend(packet))
+            return true;
+        if (!IsClosing)
+            Disconnect("A world packet could not be queued.");
+        return false;
+    }
 
     internal void EnableCustomPackets() => _customPacketsEnabled = true;
 
-    internal bool TrySendCustom(ClientboundPacket packet) => _customPacketsEnabled && !IsClosing && TrySend(packet);
+    internal bool TrySendCustom(ClientboundPacket packet) =>
+        _customPacketsEnabled && !IsClosing && _connection.TrySend(packet);
 
     /// <summary>Releases a reserved username once the connection is closed and preparation has ended.</summary>
     /// <remarks>Only the game thread releases the reservation, including when Play was never entered.</remarks>

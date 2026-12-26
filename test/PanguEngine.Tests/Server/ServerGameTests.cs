@@ -17,15 +17,16 @@ public sealed class ServerGameTests
     [Fact]
     public void DirectWorldEditsAreIncludedInTheCurrentTickOnly()
     {
-        var game = new ServerGame();
+        var (game, player, _, _) = CreateGame();
         var position = new BlockPos(8, 22, 22);
-        Assert.Empty(game.FinishTick(advance: false).Changes);
+        Assert.Empty(game.CreateUpdate(player).Changes);
 
         game.BeginTick();
         game.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         game.World.SetBlock(position, BuiltinBlocks.Air.DefaultState);
 
-        var changes = game.FinishTick(advance: false).Changes;
+        game.AdvanceTick(advance: false);
+        var changes = game.CreateUpdate(player).Changes;
         Assert.Equal(2, changes.Count);
         Assert.Equal(position, changes[0].Position);
         Assert.Same(BuiltinBlocks.Stone.DefaultState, changes[0].State);
@@ -33,13 +34,15 @@ public sealed class ServerGameTests
         Assert.Same(BuiltinBlocks.Air.DefaultState, changes[1].State);
 
         game.World.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
-        var laterChanges = game.FinishTick(advance: false).Changes;
+        game.AdvanceTick(advance: false);
+        var laterChanges = game.CreateUpdate(player).Changes;
         Assert.Equal(3, laterChanges.Count);
         Assert.Same(BuiltinBlocks.Dirt.DefaultState, laterChanges[2].State);
         Assert.Equal(2, changes.Count);
 
         game.BeginTick();
-        Assert.Empty(game.FinishTick(advance: false).Changes);
+        game.AdvanceTick(advance: false);
+        Assert.Empty(game.CreateUpdate(player).Changes);
         Assert.Equal(2, changes.Count);
         Assert.Equal(3, laterChanges.Count);
         game.Destroy();
@@ -54,7 +57,12 @@ public sealed class ServerGameTests
         var update = Update(game, player, [input, input with { Forward = -1 }]);
 
         Assert.Equal(initial.Tick + 1, update.Tick);
-        Assert.Equal(0.4, update.Players[0].Pose.Position.Z - initial.Player.Position.Z, 8);
+        var client = TestEntities.Open(initial);
+        var start = client.Player.Position;
+        client.Apply(update);
+        Assert.Equal(0.4, player.Entity.Position.Z - start.Z, 8);
+        Assert.Equal(start.Z + 6554d / 16384, client.Player.Position.Z);
+        client.Destroy();
         Assert.False(connection.TryReceive(out _));
         game.Destroy();
     }
@@ -62,7 +70,7 @@ public sealed class ServerGameTests
     [Fact]
     public void PlayerPoseWritesPreserveASnapshotThatClientsCanDecode()
     {
-        var (game, player, _, _) = CreateGame();
+        var (game, player, initial, _) = CreateGame();
         var entity = player.Entity;
         entity.Position = new(8, 30, 24);
         entity.Yaw = -135;
@@ -76,18 +84,23 @@ public sealed class ServerGameTests
 
         var bytes = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(player));
         var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
-        Assert.Equal(new PlayerPose(new(8, 30, 24), -135, 89), Assert.Single(update.Players).Pose);
+        var client = TestEntities.Open(initial);
+        client.Apply(update);
+        Assert.Equal(new Vector3D<double>(8, 30, 24), client.Player.Position);
+        Assert.Equal((-135d, 89d), (client.Player.Yaw, client.Player.Pitch));
+        client.Destroy();
         game.Destroy();
     }
 
     [Fact]
     public void DiagonalFlightUsesPitchAndStopsWithoutReplayingTheLastStep()
     {
-        var (game, player, initial, _) = CreateGame();
+        var (game, player, _, _) = CreateGame();
         var entity = player.Entity;
+        var start = entity.Position;
         Update(game, player, [new InputStatePacket(1, 1, -90, 45)]);
 
-        var delta = entity.Position - initial.Player.Position;
+        var delta = entity.Position - start;
         Assert.Equal(0.4, Math.Sqrt(Vector3D.Dot(delta, delta)), 8);
         Assert.True(delta.Y > 0);
         Assert.True(delta.X > 0);
@@ -176,7 +189,7 @@ public sealed class ServerGameTests
 
         Assert.True(ReadResult(connection, BuiltinSoundEvents.BlockBreak).Result.IsSuccess);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
-        Assert.Equal(24.4, update.Players[0].Pose.Position.Z, 8);
+        Assert.Equal(24.4, player.Entity.Position.Z, 8);
         game.Destroy();
     }
 
@@ -186,7 +199,7 @@ public sealed class ServerGameTests
         var game = new ServerGame();
         Assert.Empty(game.World.Entities);
         game.BeginTick();
-        Assert.Empty(game.FinishTick().Players);
+        game.AdvanceTick();
         var names = new PlayerNames();
         names.Reserve("Player");
         var connection = new InMemoryConnection();
@@ -196,7 +209,10 @@ public sealed class ServerGameTests
         var initial = game.CreateInitial(player);
 
         Assert.Equal(1L, initial.Tick);
-        Assert.Equal(game.FinishTick(advance: false).Players[0].Pose, initial.Player);
+        var client = TestEntities.Open(initial);
+        Assert.Equal(player.Entity.Position, client.Player.Position);
+        Assert.Equal((player.Entity.Yaw, player.Entity.Pitch), (client.Player.Yaw, client.Player.Pitch));
+        client.Destroy();
         game.Destroy();
     }
 
@@ -244,12 +260,14 @@ public sealed class ServerGameTests
     [Fact]
     public void PlayerUpdateFiltersChangesAndRemotePlayersOutsideInterest()
     {
-        var (game, player, _, _) = CreateGame();
+        var (game, player, _, connection) = CreateGame();
         var names = new PlayerNames();
         names.Reserve("Remote");
         var session = new RemoteSession(new InMemoryConnection(), "Remote", names);
         var remote = game.PlayerManager.Add("Remote", game.SpawnPlayerEntity(), session).Entity;
-        Assert.Contains(game.CreateUpdate(player).Players, state => state.NetworkId == remote.NetworkId);
+        ServerEngine.PublishPlayUpdate(game, player);
+        var first = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(remote.NetworkId, Assert.Single(first.Spawned).NetworkId);
         remote.Position = new(8, 22, -64);
         var inside = new BlockPos(0, 0, 0);
         var outside = new BlockPos(0, 0, -64);
@@ -257,11 +275,11 @@ public sealed class ServerGameTests
         game.BeginTick();
         game.World.SetBlock(inside, BuiltinBlocks.Stone.DefaultState);
         game.World.SetBlock(outside, BuiltinBlocks.Dirt.DefaultState);
-        game.FinishTick();
+        game.AdvanceTick();
         var update = game.CreateUpdate(player);
 
         Assert.Equal([inside], update.Changes.Select(change => change.Position));
-        Assert.DoesNotContain(update.Players, state => state.NetworkId == remote.NetworkId);
+        Assert.Equal(remote.NetworkId, Assert.Single(update.Removed));
         game.Destroy();
     }
 
@@ -269,21 +287,16 @@ public sealed class ServerGameTests
         CreateGame()
     {
         var game = new ServerGame();
-        var names = new PlayerNames();
-        names.Reserve("Player");
-        var connection = new InMemoryConnection();
-        var session = new RemoteSession(connection, "Player", names);
-        session.EnableCustomPackets();
-        var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
-        game.InitializeInterest(player);
-        return (game, player, game.CreateInitial(player), connection);
+        var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Player", out var initial);
+        return (game, player, initial, connection);
     }
 
     private static WorldUpdatePacket Update(ServerGame game, Player player, IReadOnlyList<ServerboundPacket> packets)
     {
         game.BeginTick();
         game.Apply(player, packets);
-        return game.FinishTick();
+        game.AdvanceTick();
+        return game.CreateUpdate(player);
     }
 
     private static InteractionResultPacket ReadResult(InMemoryConnection connection, SoundEvent sound)

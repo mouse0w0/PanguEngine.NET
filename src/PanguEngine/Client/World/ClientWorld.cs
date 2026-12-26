@@ -1,6 +1,7 @@
+using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
-using PanguEngine.Registries;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
@@ -13,8 +14,6 @@ namespace PanguEngine.Client.World;
 /// </summary>
 public sealed class ClientWorld : PanguEngine.World.World
 {
-    private int _previousPlayerCount;
-
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
     public long Tick { get; private set; }
 
@@ -60,14 +59,12 @@ public sealed class ClientWorld : PanguEngine.World.World
     internal void ApplyInitial(InitialWorldStatePacket initial)
     {
         Tick = initial.Tick;
-        foreach (var playerState in initial.Players)
+        foreach (var spawn in initial.Entities)
         {
-            var player = SpawnPlayer(playerState);
-            if (playerState.NetworkId == initial.PlayerNetworkId)
-                Player = player;
+            var entity = Spawn(spawn);
+            if (spawn.NetworkId == initial.PlayerNetworkId)
+                Player = (PlayerEntity)entity;
         }
-
-        _previousPlayerCount = initial.Players.Count;
     }
 
     internal void ApplyChunk(ChunkDataPacket snapshot)
@@ -88,7 +85,33 @@ public sealed class ClientWorld : PanguEngine.World.World
     internal void Apply(WorldUpdatePacket update)
     {
         Tick = update.Tick;
-        ApplyPlayerSnapshot(update.Players);
+        foreach (var id in update.Removed)
+        {
+            if (id == PlayerNetworkId)
+                throw new ConnectionClosedException("The server removed the controlled player.");
+            if (!Entities.TryGetEntity(id, out var removed))
+                throw new ConnectionClosedException("The server removed an unknown entity.");
+            Entities.Remove(removed);
+        }
+
+        // A stationary entity also needs to finish its last interpolation when a new step starts.
+        foreach (var entity in Entities)
+            entity.CaptureInterpolationStart();
+        foreach (var spawn in update.Spawned)
+        {
+            if (Entities.TryGetEntity(spawn.NetworkId, out _))
+                throw new ConnectionClosedException("The server created an existing entity.");
+            Spawn(spawn);
+        }
+
+        foreach (var delta in update.Deltas)
+        {
+            if (!Entities.TryGetEntity(delta.NetworkId, out var entity))
+                throw new ConnectionClosedException("The server updated an unknown entity.");
+            SyncedData.ApplyDelta(entity, delta.Fields.Span,
+                delta.ResetPosition ? (Entity.PositionField, static e => e.CaptureInterpolationStart()) : null);
+        }
+
         foreach (var change in update.Changes)
             Chunks.SetBlock(change.Position, change.State);
         foreach (var change in update.Changes)
@@ -97,57 +120,16 @@ public sealed class ClientWorld : PanguEngine.World.World
 
     internal void ApplyTeleport(EntityTeleportPacket packet)
     {
-        if (Entities.TryGetEntity(packet.NetworkId, out var entity))
-            entity.Teleport(packet.Position);
+        if (!Entities.TryGetEntity(packet.NetworkId, out var entity))
+            return;
+        entity.Teleport(packet.Position);
+        Entity.PositionField.Remember(entity, packet.Position);
     }
 
-    private void ApplyPlayerSnapshot(IReadOnlyList<PlayerState> playerStates)
+    private Entity Spawn(EntitySpawn spawn)
     {
-        var retainedPlayerCount = 0;
-        foreach (var playerState in playerStates)
-        {
-            if (!Entities.TryGetEntity(playerState.NetworkId, out var entity))
-            {
-                SpawnPlayer(playerState);
-                continue;
-            }
-
-            var player = (PlayerEntity)entity;
-            player.PreviousPosition = player.Position;
-            ApplyPlayerState(player, playerState);
-            retainedPlayerCount++;
-        }
-
-        if (retainedPlayerCount < _previousPlayerCount)
-            RemoveMissingPlayers(playerStates);
-        _previousPlayerCount = playerStates.Count;
-    }
-
-    private PlayerEntity SpawnPlayer(PlayerState playerState)
-    {
-        var player = BuiltinEntityTypes.Player.Create();
-        ApplyPlayerState(player, playerState);
-        return Entities.Spawn(player, playerState.NetworkId);
-    }
-
-    private static void ApplyPlayerState(PlayerEntity player, PlayerState playerState)
-    {
-        player.Position = playerState.Pose.Position;
-        player.Yaw = playerState.Pose.Yaw;
-        player.Pitch = playerState.Pose.Pitch;
-        player.HeldItem = BuiltinIdTables.Item.Get(playerState.HeldItemId);
-    }
-
-    private void RemoveMissingPlayers(IReadOnlyList<PlayerState> playerStates)
-    {
-        var presentNetworkIds = new HashSet<uint>(playerStates.Count);
-        foreach (var playerState in playerStates)
-            presentNetworkIds.Add(playerState.NetworkId);
-
-        foreach (var entity in Entities)
-        {
-            if (entity is PlayerEntity player && !presentNetworkIds.Contains(player.NetworkId))
-                Entities.Remove(player);
-        }
+        var entity = spawn.Type.Create();
+        SyncedData.ApplyFull(entity, spawn.Fields.Span);
+        return Entities.Spawn(entity, spawn.NetworkId);
     }
 }

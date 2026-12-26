@@ -12,6 +12,7 @@ namespace PanguEngine.Network.Serialization;
 public ref struct Reader
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
+    private ReadOnlyMemory<byte> _frame;
     private ReadOnlySpan<byte> _remaining;
 
     internal readonly int RemainingLength => _remaining.Length;
@@ -21,6 +22,8 @@ public ref struct Reader
     {
         _remaining = input;
     }
+
+    internal static Reader FromFrame(ReadOnlyMemory<byte> frame) => new(frame.Span) { _frame = frame };
 
     /// <summary>Reads an unsigned 8-bit integer.</summary>
     public byte ReadByte() => ReadRawBytes(1)[0];
@@ -160,6 +163,16 @@ public ref struct Reader
         var value = _remaining[..length];
         _remaining = _remaining[length..];
         return value;
+    }
+
+    internal ReadOnlyMemory<byte> ReadRawMemory(int length)
+    {
+        if (_frame.IsEmpty)
+            return ReadRawBytes(length).ToArray();
+
+        var offset = _frame.Length - RemainingLength;
+        ReadRawBytes(length);
+        return _frame.Slice(offset, length);
     }
 
     /// <summary>Reads a nonnegative length or element count encoded as unsigned 32-bit LEB128.</summary>

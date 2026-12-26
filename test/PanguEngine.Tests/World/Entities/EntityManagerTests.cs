@@ -1,12 +1,14 @@
 using System.Reflection;
 using PanguEngine.Client.World;
+using PanguEngine.Network.Serialization;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.Server.World;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.World.Entities;
 
-public sealed class EntityManagerTests
+public sealed partial class EntityManagerTests
 {
     internal static readonly EntityType<ProbeEntity> ProbeType = new(static type => new ProbeEntity(type));
 
@@ -245,22 +247,81 @@ public sealed class EntityManagerTests
     {
         var world = new ServerWorld([]);
         var entity = world.Entities.Spawn(ProbeType.Create());
-        Exception? error = null;
-        var thread = new Thread(() => error = Record.Exception(() => _ = entity.IsInWorld));
+        Exception? error = null, read = null, write = null;
+        var thread = new Thread(() =>
+        {
+            error = Record.Exception(() => _ = entity.IsInWorld);
+            read = Record.Exception(() => _ = entity.Number);
+            write = Record.Exception(() => entity.Label = "changed");
+        });
         thread.Start();
         thread.Join();
 
         Assert.IsType<InvalidOperationException>(error);
+        Assert.IsType<InvalidOperationException>(read);
+        Assert.IsType<InvalidOperationException>(write);
+        Assert.Equal("initial", entity.Label);
+        Assert.False(entity.HasFieldChanges);
     }
 
-    internal sealed class ProbeEntity(EntityType type) : Entity(type)
+    internal abstract partial class ProbeBase(EntityType type) : Entity(type)
     {
+        private sealed class NumberDelta : ISyncedDeltaCodec<int>
+        {
+            public int Snapshot(int value) => value;
+
+            public bool CanEncode(int start, int value) => (long)value - start is >= int.MinValue and <= int.MaxValue;
+
+            public void WriteDelta(int start, int value, ref Writer writer) =>
+                writer.WriteVarInt32ZigZag(value - start);
+
+            public int ReadDelta(int start, ref Reader reader)
+            {
+                var value = (long)start + reader.ReadVarInt32ZigZag();
+                if (value is < int.MinValue or > int.MaxValue)
+                    throw new InvalidDataException("Number delta is out of range.");
+                return (int)value;
+            }
+        }
+
+        private static readonly SyncedField<ProbeBase, int> NumberField = new(
+            static entity => entity.Number, static (entity, value) => entity.Number = value,
+            NetworkCodecs.VarInt32, delta: new NumberDelta());
+
+        internal static readonly SyncedField<ProbeBase, int> ExtraField = new(
+            static entity => entity.Extra, static (entity, value) => entity.Extra = value,
+            NetworkCodecs.VarInt32, delta: new NumberDelta());
+
+        [Synced(nameof(NumberField))] internal partial int Number { get; set; } = 42;
+
+        internal int Extra
+        {
+            get;
+            set => SetSynced(ExtraField, ref field, value);
+        }
+    }
+
+    internal sealed partial class ProbeEntity(EntityType type) : ProbeBase(type)
+    {
+        internal double InterpolationDistance { get; set; } = 32;
+        public override double MaxInterpolationDistance => InterpolationDistance;
+
+        private static readonly NetworkCodec<string> LabelCodec = NetworkCodecs.String(1024 * 1024);
+
+        [Synced(nameof(LabelCodec))] internal partial string Label { get; set; } = "initial";
+
+        internal (int Number, string Label) AtSpawn { get; private set; }
         internal Action? Spawning { get; set; }
         internal Action? Destroying { get; set; }
         internal Action? ServerTick { get; set; }
         internal Action? ClientTick { get; set; }
 
-        protected override void OnSpawn() => Spawning?.Invoke();
+        protected override void OnSpawn()
+        {
+            AtSpawn = (Number, Label);
+            Spawning?.Invoke();
+        }
+
         protected override void OnDestroy() => Destroying?.Invoke();
         protected internal override void OnServerTick() => ServerTick?.Invoke();
         protected internal override void OnClientTick() => ClientTick?.Invoke();

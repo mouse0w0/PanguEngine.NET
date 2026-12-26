@@ -66,7 +66,7 @@ public sealed class InMemoryConnectionTests
     {
         var connection = new InMemoryConnection();
         var error = new InvalidOperationException("server failed");
-        connection.Publish(new WorldUpdatePacket(1, [], []));
+        connection.Publish(new WorldUpdatePacket(1, [], [], [], []));
         connection.Complete(error);
         connection.Close();
 

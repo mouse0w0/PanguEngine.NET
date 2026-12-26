@@ -85,7 +85,7 @@ public sealed class ClientEngineTests
         var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
         ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
         var game = new ClientGame(engine);
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [new(0, default, 0)]));
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
         var ticks = 0;
         var replica = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create(), 1);
         replica.ClientTick = () => ticks++;
@@ -169,7 +169,7 @@ public sealed class ClientEngineTests
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
         if (published)
         {
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [new(1, default, 0)]));
+            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
             engine.PublishGame(game, null);
             engine.OnGameClosing(game);
         }

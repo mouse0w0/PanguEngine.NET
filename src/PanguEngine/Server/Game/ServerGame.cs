@@ -1,8 +1,9 @@
 using PanguEngine.Audio;
+using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
-using PanguEngine.Registries;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.Server.World;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -19,6 +20,8 @@ public sealed class ServerGame
     internal const double StepSeconds = 1d / 20;
     private const int HorizontalInterestRadius = 4;
     private const int VerticalInterestRadius = 4;
+    private readonly EntityDeltaCache _sharedDeltas = new();
+    private bool _shareDeltas;
     private WorldUpdatePacket.BlockChange[] _tickChanges = [];
 
     internal ServerGame()
@@ -46,8 +49,11 @@ public sealed class ServerGame
         return World.Entities.Spawn(entity);
     }
 
-    internal InitialWorldStatePacket CreateInitial(Player player) =>
-        new(Tick, player.Entity.NetworkId, StepSeconds, CapturePlayers(player));
+    internal InitialWorldStatePacket CreateInitial(Player player, Dictionary<uint, FieldSnapshot?[]>? joining = null)
+    {
+        var remaining = NetworkLimits.MaxFrameBytes;
+        return new(Tick, player.Entity.NetworkId, StepSeconds, CaptureSpawns(player, true, ref remaining, joining));
+    }
 
     internal IEnumerable<ChunkDataPacket> CaptureChunks(Player player)
     {
@@ -96,20 +102,64 @@ public sealed class ServerGame
         return (unloaded, loaded);
     }
 
-    internal WorldUpdatePacket CreateUpdate(Player viewer)
+    internal void BeginPublication() => _shareDeltas = PlayerManager.OnlinePlayers.Count > 1;
+
+    internal WorldUpdatePacket CreateUpdate(Player viewer, FieldCorrections? nextCorrections = null)
     {
-        var players = CapturePlayers(viewer);
-        var changes = new WorldUpdatePacket.BlockChange[_tickChanges.Length];
-        var changeCount = 0;
-        foreach (var change in _tickChanges)
+        var remaining = NetworkLimits.MaxFrameBytes;
+        List<uint>? removed = null;
+        List<EntityDelta>? deltas = null;
+        PacketBuffer? buffer = null;
+        var hasCorrections = !viewer.PendingCorrections.IsEmpty;
+        foreach (var id in viewer.KnownEntities)
         {
-            if (IsInInterestArea(viewer, change.Position.ToChunkPos()))
-                changes[changeCount++] = change;
+            if (!World.Entities.TryGetEntity(id, out var entity) || !IsVisible(viewer, entity))
+            {
+                ReserveMinimumBytes(ref remaining, 1);
+                (removed ??= []).Add(id);
+                continue;
+            }
+
+            ReadOnlySpan<int> pending = hasCorrections ? viewer.PendingCorrections.GetFields(id) : [];
+            if (!entity.HasFieldChanges && pending.IsEmpty)
+                continue;
+
+            FieldSnapshot?[]? starts = null;
+            viewer.JoiningStarts?.TryGetValue(id, out starts);
+            var delta = _shareDeltas && starts is null && nextCorrections is not null
+                ? _sharedDeltas.Capture(entity, pending, nextCorrections, ref buffer)
+                : EntityFieldData.CaptureDelta(entity, buffer ??= new(64), starts, pending, nextCorrections);
+            if (delta is not { } change)
+                continue;
+            ReserveMinimumBytes(ref remaining, PacketData.MinimumDeltaHeaderBytes + change.Fields.Length);
+            (deltas ??= []).Add(change);
         }
 
-        if (changeCount != changes.Length)
-            Array.Resize(ref changes, changeCount);
-        return new WorldUpdatePacket(Tick, players, changes);
+        IReadOnlyList<EntitySpawn> spawned = removed is null && viewer.KnownEntities.Count == World.Entities.Count
+            ? []
+            : CaptureSpawns(viewer, false, ref remaining, buffer: buffer);
+        List<WorldUpdatePacket.BlockChange>? changes = null;
+        foreach (var change in _tickChanges)
+        {
+            if (!IsInInterestArea(viewer, change.Position.ToChunkPos()))
+                continue;
+            ReserveMinimumBytes(ref remaining, PacketData.MinimumBlockChangeBytes);
+            (changes ??= []).Add(change);
+        }
+
+        return new WorldUpdatePacket(Tick, OrEmpty(removed), spawned, OrEmpty(deltas), OrEmpty(changes));
+    }
+
+    internal void FinishPublication()
+    {
+        if (_shareDeltas)
+        {
+            _sharedDeltas.Clear();
+            _shareDeltas = false;
+        }
+
+        foreach (var entity in World.Entities)
+            entity.ClearSyncChanges();
     }
 
     internal void RegisterIncrementalChunks(Player player, WorldUpdatePacket update)
@@ -136,12 +186,6 @@ public sealed class ServerGame
                 continue;
             packet.Type.Handle(player, packet);
         }
-    }
-
-    internal WorldUpdatePacket FinishTick(bool advance = true)
-    {
-        AdvanceTick(advance);
-        return new WorldUpdatePacket(Tick, CapturePlayers(), _tickChanges);
     }
 
     internal void AdvanceTick(bool advance = true)
@@ -235,23 +279,32 @@ public sealed class ServerGame
         return chunks;
     }
 
-    private PlayerState[] CapturePlayers(Player? viewer = null)
+    private static bool IsVisible(Player viewer, Entity entity) =>
+        ReferenceEquals(viewer.Entity, entity) || IsInInterestArea(viewer, GetChunkPosition(entity));
+
+    private static IReadOnlyList<T> OrEmpty<T>(IReadOnlyList<T>? values) => values ?? [];
+
+    private static void ReserveMinimumBytes(ref int remaining, int bytes)
     {
-        var players = PlayerManager.OnlinePlayers;
-        var states = new PlayerState[players.Count];
-        var count = 0;
-        foreach (var player in players)
+        remaining -= bytes;
+        if (remaining < 0)
+            throw new FrameTooLargeException();
+    }
+
+    private IReadOnlyList<EntitySpawn> CaptureSpawns(Player viewer, bool initial, ref int remaining,
+        Dictionary<uint, FieldSnapshot?[]>? joining = null, PacketBuffer? buffer = null)
+    {
+        List<EntitySpawn>? spawned = null;
+        foreach (var entity in World.Entities)
         {
-            var entity = player.Entity;
-            if (viewer is not null && player != viewer && !IsInInterestArea(viewer, GetChunkPosition(entity)))
+            if ((!initial && viewer.KnownEntities.Contains(entity.NetworkId)) || !IsVisible(viewer, entity))
                 continue;
-            var pose = new PlayerPose(entity.Position, entity.Yaw, entity.Pitch);
-            states[count++] = new PlayerState(entity.NetworkId, pose, BuiltinIdTables.Item.GetId(entity.HeldItem));
+            var spawn = EntitySpawn.Capture(entity, joining, buffer ??= new());
+            ReserveMinimumBytes(ref remaining, PacketData.MinimumSpawnHeaderBytes + spawn.Fields.Length);
+            (spawned ??= []).Add(spawn);
         }
 
-        if (count != states.Length)
-            Array.Resize(ref states, count);
-        return states;
+        return OrEmpty(spawned);
     }
 
     private static int CompareChunkPositions(ChunkPos left, ChunkPos right)
@@ -263,7 +316,7 @@ public sealed class ServerGame
         return result != 0 ? result : left.Z.CompareTo(right.Z);
     }
 
-    private static ChunkPos? GetChunkPosition(PlayerEntity entity)
+    private static ChunkPos? GetChunkPosition(Entity entity)
     {
         var position = entity.Position;
         var x = Math.Floor(position.X / Chunk.SizeX);

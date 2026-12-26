@@ -1,4 +1,5 @@
 using PanguEngine.Audio;
+using PanguEngine.Maths;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -21,9 +22,6 @@ public sealed class ServerWorld : PanguEngine.World.World
         _players = players;
         Chunks.ChunkAddedByBlockChange += position => _addedChunks.Add(position);
     }
-
-    // Until the next snapshot, observers still associate these IDs with the departing players.
-    internal HashSet<uint> PendingPlayerRemovals { get; } = [];
 
     /// <summary>Sets a block state in the authoritative world and records it for player updates.</summary>
     /// <param name="position">The position to change.</param>
@@ -57,11 +55,30 @@ public sealed class ServerWorld : PanguEngine.World.World
         return false;
     }
 
+    internal bool IsEntityKnown(uint networkId)
+    {
+        foreach (var player in _players)
+        {
+            if (player.KnownEntities.Contains(networkId))
+                return true;
+        }
+
+        return false;
+    }
+
     internal void NotifyTeleport(Entity entity)
     {
         var packet = new EntityTeleportPacket(entity.NetworkId, entity.Position);
         foreach (var player in _players)
-            player.TrySendPacket(packet);
+        {
+            if (!player.KnownEntities.Contains(entity.NetworkId) || player.Session.IsClosing ||
+                !player.Session.TryPublish(packet))
+                continue;
+            var index = Entity.PositionField.Index;
+            player.PendingCorrections.Remove(entity.NetworkId, index);
+            if (player.JoiningStarts is { } joining && joining.TryGetValue(entity.NetworkId, out var starts))
+                starts[index] = null;
+        }
     }
 
     /// <summary>Requests a spatial sound for online players within the event's broadcast distance.</summary>
@@ -72,7 +89,7 @@ public sealed class ServerWorld : PanguEngine.World.World
     /// <remarks>Call from the server game thread.</remarks>
     public void PlaySoundAt(SoundEvent sound, Vector3D<double> position, float volume = 1, float pitch = 1)
     {
-        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+        if (!VectorMath.IsFinite(position))
             throw new ArgumentOutOfRangeException(nameof(position), "Position components must be finite.");
         if (!float.IsFinite(volume) || volume < 0)
             throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be finite and non-negative.");

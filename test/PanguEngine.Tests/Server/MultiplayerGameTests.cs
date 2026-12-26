@@ -29,7 +29,7 @@ public sealed class MultiplayerGameTests
 
         game.BeginTick();
         game.Apply(alice, [new ChatInputPacket("你好")]);
-        game.FinishTick();
+        game.AdvanceTick();
 
         var message = Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message;
         Assert.Equal(new ChatMessage(BuiltinMessageCategories.Public, "Alice: 你好"), message);
@@ -53,14 +53,15 @@ public sealed class MultiplayerGameTests
 
         game.BeginTick();
         game.Apply(alice, [new InputStatePacket(1, 1, 45, 10), new ChatInputPacket("/tp 1.5 30 -2")]);
-        var update = game.FinishTick();
+        game.AdvanceTick();
+        var update = game.CreateUpdate(alice);
 
         Assert.Equal(target, alice.Entity.Position);
         Assert.Equal(target, alice.Entity.PreviousPosition);
         Assert.Equal((45d, 10d), (alice.Entity.Yaw, alice.Entity.Pitch));
         Assert.Equal((0d, 0d), (alice.Entity.MoveForward, alice.Entity.MoveRight));
         Assert.Same(heldItem, alice.Entity.HeldItem);
-        Assert.Equal(target, update.Players.Single(state => state.NetworkId == alice.Entity.NetworkId).Pose.Position);
+        Assert.Equal(3, Assert.Single(update.Deltas).Fields.Span[0]);
         Assert.Equal(bobPosition, bob.Entity.Position);
         var teleport = Assert.IsType<EntityTeleportPacket>(aliceConnection.WaitForPacket(TimeSpan.Zero));
         Assert.Equal(new EntityTeleportPacket(alice.Entity.NetworkId, target), teleport);
@@ -73,7 +74,7 @@ public sealed class MultiplayerGameTests
 
         game.BeginTick();
         game.Apply(alice, [new InputStatePacket(1, 0, 45, 10)]);
-        game.FinishTick();
+        game.AdvanceTick();
         Assert.Equal(target, alice.Entity.PreviousPosition);
         Assert.NotEqual(target, alice.Entity.Position);
         game.Destroy();
@@ -100,7 +101,7 @@ public sealed class MultiplayerGameTests
         var rotation = (alice.Entity.Yaw, alice.Entity.Pitch);
         var intent = (alice.Entity.MoveForward, alice.Entity.MoveRight);
         game.Apply(alice, [new ChatInputPacket(input)]);
-        game.FinishTick(advance: false);
+        game.AdvanceTick(advance: false);
 
         Assert.Equal(position, (alice.Entity.PreviousPosition, alice.Entity.Position));
         Assert.Equal(rotation, (alice.Entity.Yaw, alice.Entity.Pitch));
@@ -117,20 +118,23 @@ public sealed class MultiplayerGameTests
     {
         var game = new ServerGame();
         var (first, _) = CreatePlayer(game, "Alice");
-        var (second, _) = CreatePlayer(game, "Bob");
-        var before = game.CreateInitial(first).Player.Position;
+        var (second, _) = CreatePlayer(game, "Bob", out var initial);
+        var world = TestEntities.Open(initial);
+        var before = first.Entity.Position;
         game.BeginTick();
         game.Apply(first, [new InputStatePacket(1, 0, -90, 0)]);
         game.Apply(second, [new InputStatePacket(-1, 0, -90, 0)]);
-        var update = game.FinishTick();
+        game.AdvanceTick();
+        var update = game.CreateUpdate(second);
         Assert.Equal(1L, update.Tick);
-        Assert.Equal(before.Z - 0.4, update.Players.Single(p => p.NetworkId == first.Entity.NetworkId).Pose.Position.Z,
-            8);
-        Assert.Equal(before.Z + 0.4, update.Players.Single(p => p.NetworkId == second.Entity.NetworkId).Pose.Position.Z,
-            8);
+        world.Apply(update);
+        Assert.True(world.Entities.TryGetEntity(first.Entity.NetworkId, out var remote));
+        Assert.Equal(before.Z - 6554d / 16384, remote!.Position.Z);
+        Assert.Equal(before.Z + 6554d / 16384, world.Player.Position.Z);
+        world.Destroy();
         game.PlayerManager.Remove(first);
         Assert.False(first.Entity.IsInWorld);
-        Assert.Equal(second.Entity.NetworkId, Assert.Single(game.FinishTick(false).Players).NetworkId);
+        Assert.Equal(first.Entity.NetworkId, Assert.Single(game.CreateUpdate(second).Removed));
         game.Destroy();
     }
 
@@ -165,15 +169,20 @@ public sealed class MultiplayerGameTests
     public void ExtremeFiniteYawDoesNotPoisonMovementOrInteraction()
     {
         var game = new ServerGame();
-        var (player, _) = CreatePlayer(game, "Alice");
+        var (player, _) = CreatePlayer(game, "Alice", out var initial);
         game.BeginTick();
         game.Apply(player,
         [
             new InputStatePacket(1, 0, 1e308, 0),
             new InteractionPacket(InteractionAction.Attack, 1e308, 0)
         ]);
-        var position = Assert.Single(game.FinishTick().Players).Pose.Position;
+        game.AdvanceTick();
+        var world = TestEntities.Open(initial);
+        world.Apply(game.CreateUpdate(player));
+        var position = world.Player.Position;
         Assert.True(double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z));
+        Assert.Equal(1e308, world.Player.Yaw);
+        world.Destroy();
         game.Destroy();
     }
 
@@ -295,13 +304,103 @@ public sealed class MultiplayerGameTests
             Assert.IsType<InteractionResultPacket>(secondConnection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.False(firstConnection.TryReceive(out _));
         Assert.False(secondConnection.TryReceive(out _));
-        var update = game.FinishTick();
+        game.AdvanceTick();
+        var update = game.CreateUpdate(first);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         CreatePlayer(game, "Carol");
         var chunk = game.CaptureChunks(first).Single(c => c.Position == new ChunkPos(0, 1, 1));
         var index = 8 | (6 << Chunk.BitsX) | (6 << (Chunk.BitsX + Chunk.BitsZ));
         Assert.True(chunk.GetBlock(index).IsAir);
-        Assert.Equal(3, game.CreateInitial(first).Players.Count);
+        Assert.Equal(3, game.CreateInitial(first).Entities.Count);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void OrdinaryEntityReplicasReceiveInitialValuesBeforeSpawnAndOnlyChangedFieldsThereafter()
+    {
+        var game = new ServerGame();
+        var source = EntityManagerTests.ProbeType.Create();
+        source.Position = new(8, 72, 24);
+        source.Pitch = 120;
+        source.Label = "before spawn";
+        game.World.Entities.Spawn(source);
+        var (viewer, connection) = CreatePlayer(game, "Alice", out var initial);
+        var world = new ClientWorld();
+        world.ApplyInitial(initial);
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
+        var replica = Assert.IsType<EntityManagerTests.ProbeEntity>(entity);
+        Assert.NotSame(source, replica);
+        Assert.Equal((42, "before spawn"), replica.AtSpawn);
+        Assert.Equal(120, replica.Pitch);
+
+        replica.Number = 9;
+        replica.Position = default;
+        source.Number = 42;
+        source.Label = "intermediate";
+        source.Label = "captured";
+        ServerEngine.PublishPlayUpdate(game, viewer);
+        game.FinishPublication();
+        source.Label = "after send";
+        var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(8, Assert.Single(update.Deltas).Fields.Span[0]);
+        world.Apply(update);
+        Assert.Equal("captured", replica.Label);
+        Assert.Equal(9, replica.Number);
+        Assert.Equal(Vector3D<double>.Zero, replica.Position);
+
+        source.Number = 7;
+        source.Yaw = 45;
+        ServerEngine.PublishPlayUpdate(game, viewer);
+        world.Apply(Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        Assert.Equal(7, replica.Number);
+        Assert.Equal("after send", replica.Label);
+        Assert.Equal(Vector3D<double>.Zero, replica.Position);
+        Assert.Equal(45, replica.Yaw);
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
+    public void OrdinaryEntityEnteringAndLeavingRangeUsesTheObserversQueuedMembership()
+    {
+        var game = new ServerGame();
+        var (alice, first) = CreatePlayer(game, "Alice");
+        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        source.Teleport(new(8, 22, 24));
+        Assert.False(first.TryReceive(out _));
+        ServerEngine.PublishPlayUpdate(game, alice);
+        var initial = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(source.NetworkId, Assert.Single(initial.Spawned).NetworkId);
+        game.FinishPublication();
+
+        source.Label = "visible";
+        var (bob, second) = CreatePlayer(game, "Bob", out var joining);
+        var world = new ClientWorld();
+        world.ApplyInitial(joining);
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var replica));
+        Assert.Equal((42, "visible"), Assert.IsType<EntityManagerTests.ProbeEntity>(replica).AtSpawn);
+        ServerEngine.PublishPlayUpdate(game, alice);
+        var changed = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(bob.Entity.NetworkId, Assert.Single(changed.Spawned).NetworkId);
+        var delta = Assert.Single(changed.Deltas);
+        Assert.Equal(source.NetworkId, delta.NetworkId);
+        Assert.Equal(8, delta.Fields.Span[0]);
+        Assert.False(delta.Fields.IsEmpty);
+        source.Teleport(new(8, 22, 160));
+        Assert.IsType<EntityTeleportPacket>(first.WaitForPacket(TimeSpan.Zero));
+        Assert.IsType<EntityTeleportPacket>(second.WaitForPacket(TimeSpan.Zero));
+        ServerEngine.PublishPlayUpdate(game, alice);
+        Assert.Equal(source.NetworkId,
+            Assert.Single(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.Zero)).Removed));
+
+        source.Teleport(new(8, 22, 24));
+        Assert.False(first.TryReceive(out _));
+        Assert.IsType<EntityTeleportPacket>(second.WaitForPacket(TimeSpan.Zero));
+        ServerEngine.PublishPlayUpdate(game, alice);
+        var returned = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(source.NetworkId, Assert.Single(returned.Spawned).NetworkId);
+        Assert.Empty(returned.Deltas);
+        world.Destroy();
         game.Destroy();
     }
 
@@ -325,7 +424,7 @@ public sealed class MultiplayerGameTests
     public void TeleportReachesOnlyThisWorldBeforeTheNextMovementSnapshot()
     {
         var game = new ServerGame();
-        var (player, self) = CreatePlayer(game, "Alice");
+        var (player, self) = CreatePlayer(game, "Alice", out var initial);
         var (_, observer) = CreatePlayer(game, "Bob");
         var other = new ServerGame();
         var (_, elsewhere) = CreatePlayer(other, "Carol");
@@ -342,8 +441,12 @@ public sealed class MultiplayerGameTests
         Assert.Equal(teleport, self.WaitForPacket(TimeSpan.Zero));
         Assert.Equal(teleport, observer.WaitForPacket(TimeSpan.Zero));
         var update = Assert.IsType<WorldUpdatePacket>(self.WaitForPacket(TimeSpan.Zero));
-        var state = update.Players.Single(state => state.NetworkId == player.Entity.NetworkId);
-        Assert.Equal(target.Z - 0.4, state.Pose.Position.Z, 8);
+        var world = TestEntities.Open(initial);
+        world.ApplyTeleport(teleport);
+        world.Apply(update);
+        Assert.Equal(target, world.Player.PreviousPosition);
+        Assert.Equal(target.Z - 6554d / 16384, world.Player.Position.Z);
+        world.Destroy();
         Assert.False(observer.TryReceive(out _));
         Assert.False(elsewhere.TryReceive(out _));
         game.Destroy();
@@ -357,8 +460,10 @@ public sealed class MultiplayerGameTests
     public void PlayerOutsideChunkCoordinatesKeepsSelfAndRegainsInterestOnReturn(double x, double y, double z)
     {
         var game = new ServerGame();
-        var (traveler, _) = CreatePlayer(game, "Alice");
+        var (traveler, connection) = CreatePlayer(game, "Alice");
         var (observer, _) = CreatePlayer(game, "Bob");
+        ServerEngine.PublishPlayUpdate(game, traveler);
+        Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
         var start = traveler.Entity.Position;
         var originalChunks = traveler.InterestChunks.ToArray();
         Assert.NotEmpty(originalChunks);
@@ -372,22 +477,26 @@ public sealed class MultiplayerGameTests
         Assert.Equal(originalChunks.Length, departure.Unloaded.Count);
         Assert.Empty(departure.Loaded);
         Assert.Empty(traveler.InterestChunks);
-        var update = game.CreateUpdate(traveler);
+        ServerEngine.PublishPlayUpdate(game, traveler);
+        var teleport = Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(traveler.Entity.Position, teleport.Position);
+        var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
         Assert.Empty(update.Changes);
-        var self = Assert.Single(update.Players);
-        Assert.Equal(traveler.Entity.NetworkId, self.NetworkId);
-        Assert.Equal(traveler.Entity.Position, self.Pose.Position);
-        Assert.Equal(observer.Entity.NetworkId, Assert.Single(game.CreateUpdate(observer).Players).NetworkId);
+        Assert.Equal(observer.Entity.NetworkId, Assert.Single(update.Removed));
+        Assert.Empty(update.Deltas);
+        Assert.Equal(traveler.Entity.NetworkId, Assert.Single(game.CreateUpdate(observer).Removed));
 
         game.InitializeInterest(traveler);
         Assert.Empty(game.CaptureChunks(traveler));
-        Assert.Equal(self, Assert.Single(game.CreateInitial(traveler).Players));
+        var world = TestEntities.Open(game.CreateInitial(traveler));
+        Assert.Equal(teleport.Position, Assert.Single(world.Entities).Position);
+        world.Destroy();
         traveler.Entity.Position = start;
         var arrival = game.RefreshInterest(traveler);
         Assert.Empty(arrival.Unloaded);
         Assert.Equal(originalChunks.Length, arrival.Loaded.Count);
         Assert.True(traveler.InterestChunks.SetEquals(originalChunks));
-        Assert.Equal(2, game.CreateUpdate(traveler).Players.Count);
+        Assert.Equal(observer.Entity.NetworkId, Assert.Single(game.CreateUpdate(traveler).Spawned).NetworkId);
         game.Destroy();
     }
 
@@ -407,6 +516,36 @@ public sealed class MultiplayerGameTests
         game.BeginTick();
         game.World.SetBlock(second, BuiltinBlocks.Dirt.DefaultState);
         Assert.Empty(game.World.ChunksAddedByBlockChange);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void OnlyVisibleBlockChangesCountTowardsTheEntityUpdateFrameLimit()
+    {
+        var game = new ServerGame();
+        var (viewer, connection) = CreatePlayer(game, "Alice");
+        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        const int sampleLength = 1 << 14;
+        source.Label = new string('x', sampleLength);
+        var overhead = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).Length - sampleLength;
+        source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
+
+        game.BeginTick();
+        game.World.SetBlock(new(160, 16, 40), BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(new(160, 16, 41), BuiltinBlocks.Dirt.DefaultState);
+        game.AdvanceTick(advance: false);
+        var full = game.CreateUpdate(viewer);
+        Assert.Empty(full.Changes);
+        Assert.Equal(NetworkLimits.MaxFrameBytes, PacketCodec.Encode(ConnectionPhase.Play, full).Length);
+
+        var target = new BlockPos(8, 16, 40);
+        game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        game.World.SetBlock(target, BuiltinBlocks.Dirt.DefaultState);
+        game.AdvanceTick(advance: false);
+        ServerEngine.PublishPlayUpdate(game, viewer);
+        Assert.IsType<DisconnectPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.DoesNotContain(source.NetworkId, viewer.KnownEntities);
+        Assert.DoesNotContain(target.ToChunkPos(), viewer.InterestChunks);
         game.Destroy();
     }
 
@@ -505,26 +644,32 @@ public sealed class MultiplayerGameTests
         var secondChange = new BlockPos(0, 0, -160);
         game.World.SetBlock(firstChange, BuiltinBlocks.Stone.DefaultState);
         game.World.SetBlock(secondChange, BuiltinBlocks.Dirt.DefaultState);
-        game.FinishTick();
+        game.AdvanceTick();
 
         var firstUpdate = game.CreateUpdate(first);
         var secondUpdate = game.CreateUpdate(second);
         Assert.Equal([firstChange], firstUpdate.Changes.Select(change => change.Position));
         Assert.Equal([secondChange], secondUpdate.Changes.Select(change => change.Position));
-        Assert.DoesNotContain(firstUpdate.Players, state => state.NetworkId == second.Entity.NetworkId);
-        Assert.DoesNotContain(secondUpdate.Players, state => state.NetworkId == first.Entity.NetworkId);
+        Assert.Empty(firstUpdate.Spawned);
+        Assert.Equal(first.Entity.NetworkId, Assert.Single(secondUpdate.Removed));
         game.Destroy();
     }
 
-    private static (Player Player, InMemoryConnection Connection) CreatePlayer(ServerGame game, string username)
+    internal static (Player Player, InMemoryConnection Connection) CreatePlayer(ServerGame game, string username) =>
+        CreatePlayer(game, username, out _);
+
+    internal static (Player Player, InMemoryConnection Connection) CreatePlayer(ServerGame game, string username,
+        out InitialWorldStatePacket initial)
     {
         var names = new PlayerNames();
         names.Reserve(username);
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, username, names);
-        session.EnableCustomPackets();
-        var player = game.PlayerManager.Add(username, game.SpawnPlayerEntity(), session);
-        game.InitializeInterest(player);
-        return (player, connection);
+        Player? player = null;
+        ServerEngine.CollectPlayPackets(game, session, ref player);
+        initial = Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        while (connection.TryReceive(out var packet))
+            Assert.IsType<ChunkDataPacket>(packet);
+        return (player!, connection);
     }
 }

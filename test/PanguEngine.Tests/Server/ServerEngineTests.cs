@@ -116,9 +116,12 @@ public sealed class ServerEngineTests
                 Assert.IsType<DisconnectPacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
 
-            var player = Assert.Single(final.Players).Pose;
-            Assert.Equal((input.Yaw, input.Pitch), (player.Yaw, player.Pitch));
-            Assert.Equal(initial.Player.Position, player.Position);
+            var world = TestEntities.Open(initial);
+            var position = world.Player.Position;
+            world.Apply(final);
+            Assert.Equal((input.Yaw, input.Pitch), (world.Player.Yaw, world.Player.Pitch));
+            Assert.Equal(position, world.Player.Position);
+            world.Destroy();
             Assert.Equal(initial.Tick, final.Tick);
             Assert.Equal(InteractionAction.Attack, result.Action);
             Assert.NotEmpty(closed.Reason);
@@ -145,9 +148,7 @@ public sealed class ServerEngineTests
             var moving =
                 Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
-            var movingPose = Assert.Single(moving.Players).Pose;
-            Assert.NotEqual(initial.Player.Position, movingPose.Position);
-            Assert.Equal((-90d, 0d), (movingPose.Yaw, movingPose.Pitch));
+            var updates = new List<WorldUpdatePacket> { moving };
             server.IsPaused = true;
             Assert.True(connection.TrySend(new InputStatePacket(-1, 0, 42, 12)));
             Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Attack, double.NaN, 0)));
@@ -155,32 +156,42 @@ public sealed class ServerEngineTests
             while (serverEndpoint.IncomingCount != 0)
                 await Task.Delay(1, deadline.Token);
 
-            var lastRunningUpdate = moving;
             while (connection.TryReceive(out var packet))
             {
                 var queued = Assert.IsType<WorldUpdatePacket>(packet);
-                Assert.Equal(lastRunningUpdate.Tick + 1, queued.Tick);
-                var pose = Assert.Single(queued.Players).Pose;
-                Assert.Equal((-90d, 0d), (pose.Yaw, pose.Pitch));
-                lastRunningUpdate = queued;
+                Assert.Equal(updates[^1].Tick + 1, queued.Tick);
+                updates.Add(queued);
             }
-
-            var lastPose = Assert.Single(lastRunningUpdate.Players).Pose;
 
             server.IsPaused = false;
             var update =
                 Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
-            Assert.Equal(lastRunningUpdate.Tick + 1, update.Tick);
-            Assert.Equal(lastPose, Assert.Single(update.Players).Pose);
+            Assert.Equal(updates[^1].Tick + 1, update.Tick);
+            updates.Add(update);
 
             Assert.True(connection.TrySend(new InputStatePacket(1, 0, -90, 0)));
             var started = Stopwatch.GetTimestamp();
-            while (Assert.Single(update.Players).Pose.Position == lastPose.Position &&
-                   Stopwatch.GetElapsedTime(started) < Timeout)
+            do
+            {
                 update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
-            Assert.NotEqual(lastPose.Position, Assert.Single(update.Players).Pose.Position);
+            } while (update.Deltas.Count == 0 && Stopwatch.GetElapsedTime(started) < Timeout);
+
+            var world = TestEntities.Open(initial);
+            var start = world.Player.Position;
+            foreach (var queued in updates)
+            {
+                world.Apply(queued);
+                Assert.Equal((-90d, 0d), (world.Player.Yaw, world.Player.Pitch));
+            }
+
+            var stopped = world.Player.Position;
+            Assert.NotEqual(start, stopped);
+            Assert.InRange(Math.Abs(stopped.Z - world.Player.PreviousPosition.Z), 0d, 1d / 32768);
+            world.Apply(update);
+            Assert.True(world.Player.Position.Z < stopped.Z);
+            world.Destroy();
         }
         finally
         {

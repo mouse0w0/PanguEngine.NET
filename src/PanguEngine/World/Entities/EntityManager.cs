@@ -48,7 +48,7 @@ public sealed class EntityManager : IReadOnlyCollection<Entity>
         do
         {
             id = unchecked(_nextNetworkId++);
-        } while (server.PendingPlayerRemovals.Contains(id) || !_byNetworkId.TryAdd(id, entity));
+        } while (server.IsEntityKnown(id) || !_byNetworkId.TryAdd(id, entity));
 
         return Add(entity, id);
     }
@@ -156,7 +156,7 @@ public sealed class EntityManager : IReadOnlyCollection<Entity>
             {
                 // Another entity's callback can move us before our own turn.
                 for (var i = 0; i < count; i++)
-                    _entities[i].PreviousPosition = _entities[i].Position;
+                    _entities[i].CaptureInterpolationStart();
             }
 
             for (var i = 0; i < count; i++)
