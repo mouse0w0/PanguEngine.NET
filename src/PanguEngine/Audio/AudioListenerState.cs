@@ -1,3 +1,4 @@
+using PanguEngine.Maths;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Audio;
@@ -18,13 +19,13 @@ public readonly record struct AudioListenerState
         Vector3D<double> forward,
         Vector3D<double> up)
     {
-        if (!IsFinite(position))
+        if (!VectorMath.IsFinite(position))
             throw new ArgumentOutOfRangeException(nameof(position));
         ValidateDirection(forward, nameof(forward));
         ValidateDirection(up, nameof(up));
 
         var cross = Vector3D.Cross(ScaleDirection(forward), ScaleDirection(up));
-        if (!IsFinite(cross) || LengthSquared(cross) <= 0)
+        if (!VectorMath.IsFinite(cross) || LengthSquared(cross) <= 0)
             throw new ArgumentOutOfRangeException(nameof(up), "Listener directions must not be collinear.");
 
         Position = position;
@@ -43,7 +44,7 @@ public readonly record struct AudioListenerState
 
     private static void ValidateDirection(Vector3D<double> direction, string parameterName)
     {
-        if (!IsFinite(direction) || LengthSquared(direction) <= 0)
+        if (!VectorMath.IsFinite(direction) || LengthSquared(direction) <= 0)
             throw new ArgumentOutOfRangeException(parameterName);
     }
 
@@ -57,6 +58,4 @@ public readonly record struct AudioListenerState
     private static double LengthSquared(Vector3D<double> value) =>
         value.X * value.X + value.Y * value.Y + value.Z * value.Z;
 
-    private static bool IsFinite(Vector3D<double> value) =>
-        double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z);
 }

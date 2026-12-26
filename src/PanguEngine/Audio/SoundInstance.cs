@@ -1,3 +1,4 @@
+using PanguEngine.Maths;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Audio;
@@ -295,7 +296,7 @@ public class SoundInstance
 
     private static void ValidatePosition(Vector3D<double> value)
     {
-        if (!double.IsFinite(value.X) || !double.IsFinite(value.Y) || !double.IsFinite(value.Z))
+        if (!VectorMath.IsFinite(value))
             throw new ArgumentOutOfRangeException(nameof(value), "Position components must be finite.");
     }
 

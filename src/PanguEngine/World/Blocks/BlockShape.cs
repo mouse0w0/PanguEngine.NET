@@ -1,4 +1,5 @@
-﻿using Silk.NET.Maths;
+﻿using PanguEngine.Maths;
+using Silk.NET.Maths;
 
 namespace PanguEngine.World.Blocks;
 
@@ -145,7 +146,7 @@ public sealed class BlockShape : IBlockShape
 
     private static void ValidateBox(Box3D<double> box)
     {
-        if (!IsFinite(box.Min) || !IsFinite(box.Max)
+        if (!VectorMath.IsFinite(box.Min) || !VectorMath.IsFinite(box.Max)
                                || !IsUnitCoordinate(box.Min) || !IsUnitCoordinate(box.Max)
                                || box.Min.X >= box.Max.X
                                || box.Min.Y >= box.Max.Y
@@ -153,13 +154,6 @@ public sealed class BlockShape : IBlockShape
         {
             throw new ArgumentOutOfRangeException(nameof(box));
         }
-    }
-
-    private static bool IsFinite(Vector3D<double> value)
-    {
-        return double.IsFinite(value.X)
-               && double.IsFinite(value.Y)
-               && double.IsFinite(value.Z);
     }
 
     private static bool IsUnitCoordinate(Vector3D<double> value)

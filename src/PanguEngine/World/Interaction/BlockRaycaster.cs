@@ -1,3 +1,4 @@
+using PanguEngine.Maths;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using Silk.NET.Maths;
@@ -205,7 +206,7 @@ public static class BlockRaycaster
         in Ray3D<double> ray,
         double maxDistance)
     {
-        if (!IsFinite(ray.Origin))
+        if (!VectorMath.IsFinite(ray.Origin))
             throw new ArgumentOutOfRangeException(nameof(ray));
         if (!double.IsFinite(maxDistance) || maxDistance < 0)
             throw new ArgumentOutOfRangeException(nameof(maxDistance));
@@ -214,7 +215,7 @@ public static class BlockRaycaster
 
     private static Vector3D<double> NormalizeDirection(Vector3D<double> direction, string parameterName)
     {
-        if (!IsFinite(direction))
+        if (!VectorMath.IsFinite(direction))
             throw new ArgumentOutOfRangeException(parameterName);
 
         var absolute = Vector3D.Abs(direction);
@@ -223,16 +224,9 @@ public static class BlockRaycaster
             throw new ArgumentOutOfRangeException(parameterName);
 
         var normalized = Vector3D.Normalize(direction / scale);
-        if (!IsFinite(normalized))
+        if (!VectorMath.IsFinite(normalized))
             throw new ArgumentOutOfRangeException(parameterName);
         return normalized;
-    }
-
-    private static bool IsFinite(Vector3D<double> value)
-    {
-        return double.IsFinite(value.X)
-               && double.IsFinite(value.Y)
-               && double.IsFinite(value.Z);
     }
 
     private readonly record struct AxisTraversal(
