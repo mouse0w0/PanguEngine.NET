@@ -1,5 +1,5 @@
 using System.Reflection;
-using Xunit.Sdk;
+using Xunit.v3;
 
 namespace PanguEngine.Tests.UI;
 
@@ -16,13 +16,13 @@ public sealed class UIThreadTestAttribute(bool initialize = true, bool loadFont 
 
     public bool Initialize { get; } = initialize;
 
-    public override void Before(MethodInfo methodUnderTest)
+    public override void Before(MethodInfo methodUnderTest, IXunitTest test)
     {
         if (Initialize && methodUnderTest.GetCustomAttribute<UIThreadTestAttribute>()?.Initialize != false)
             _context = loadFont ? new TextTestContext() : new UIToolkitTestContext();
     }
 
-    public override void After(MethodInfo methodUnderTest)
+    public override void After(MethodInfo methodUnderTest, IXunitTest test)
     {
         _context?.Dispose();
         _context = null;
