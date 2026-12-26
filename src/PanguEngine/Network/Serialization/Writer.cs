@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Text;
 
 namespace PanguEngine.Network.Serialization;
@@ -91,27 +92,30 @@ public readonly struct Writer
     }
 
     /// <summary>Writes an unsigned 32-bit integer using its shortest unsigned LEB128 representation.</summary>
-    public void WriteVarUInt32(uint value)
-    {
-        while (value >= 0x80)
-        {
-            WriteByte((byte)((value & 0x7f) | 0x80));
-            value >>= 7;
-        }
-
-        WriteByte((byte)value);
-    }
+    public void WriteVarUInt32(uint value) => WriteVarUInt64(value);
 
     /// <summary>Writes an unsigned 64-bit integer using its shortest unsigned LEB128 representation.</summary>
     public void WriteVarUInt64(ulong value)
     {
-        while (value >= 0x80)
+        if (value < 0x80)
+            WriteByte((byte)value);
+        else
+            WriteMultiByteVarUInt(value);
+    }
+
+    internal static int VarUIntBytes(ulong value) => 1 + BitOperations.Log2(value) / 7;
+
+    private void WriteMultiByteVarUInt(ulong value)
+    {
+        var length = VarUIntBytes(value);
+        var bytes = _output.GetSpan(length);
+        for (var i = 0; i < length - 1; i++)
         {
-            WriteByte((byte)((value & 0x7f) | 0x80));
+            bytes[i] = (byte)((value & 0x7f) | 0x80);
             value >>= 7;
         }
-
-        WriteByte((byte)value);
+        bytes[length - 1] = (byte)value;
+        _output.Advance(length);
     }
 
     /// <summary>Writes a signed 32-bit integer's two's-complement bit pattern using shortest unsigned LEB128.</summary>
@@ -130,9 +134,13 @@ public readonly struct Writer
 
     /// <summary>Writes a VarUInt32 byte count followed by strict UTF-8 content, without a BOM.</summary>
     /// <exception cref="EncoderFallbackException">The string contains invalid UTF-16.</exception>
-    public void WriteString(string value)
+    public void WriteString(string value) => WriteString(value, int.MaxValue);
+
+    internal void WriteString(string value, int maxByteCount)
     {
         var byteCount = Utf8.GetByteCount(value);
+        if (byteCount > maxByteCount)
+            throw new ArgumentOutOfRangeException(nameof(value), "The UTF-8 string exceeds the allowed byte count.");
         WriteCount(byteCount);
         var written = Utf8.GetBytes(value.AsSpan(), _output.GetSpan(byteCount));
         _output.Advance(written);
@@ -148,6 +156,8 @@ public readonly struct Writer
     /// <summary>Writes the supplied bytes without a length prefix.</summary>
     public void WriteRawBytes(ReadOnlySpan<byte> value)
     {
+        if (value.IsEmpty)
+            return;
         value.CopyTo(_output.GetSpan(value.Length));
         _output.Advance(value.Length);
     }

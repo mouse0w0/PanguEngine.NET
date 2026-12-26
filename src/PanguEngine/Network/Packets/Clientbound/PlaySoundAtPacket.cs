@@ -1,4 +1,5 @@
 using PanguEngine.Audio;
+using PanguEngine.Maths;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Registries;
 using Silk.NET.Maths;
@@ -23,9 +24,7 @@ internal sealed record PlaySoundAtPacket(
     internal override void Write(ref Writer writer)
     {
         writer.WriteCount(BuiltinIdTables.SoundEvent.GetId(Sound));
-        writer.WriteDouble(Position.X);
-        writer.WriteDouble(Position.Y);
-        writer.WriteDouble(Position.Z);
+        NetworkCodecs.Vector3Double.Encode(ref writer, Position);
         writer.WriteSingle(Volume);
         writer.WriteSingle(Pitch);
         writer.WriteInt64(Seed);
@@ -36,8 +35,8 @@ internal sealed record PlaySoundAtPacket(
         var soundId = reader.ReadVarUInt32();
         if (soundId >= (uint)BuiltinIdTables.SoundEvent.Count)
             throw new InvalidDataException("Unknown sound event identifier.");
-        var position = new Vector3D<double>(reader.ReadDouble(), reader.ReadDouble(), reader.ReadDouble());
-        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+        var position = NetworkCodecs.Vector3Double.Decode(ref reader);
+        if (!VectorMath.IsFinite(position))
             throw new InvalidDataException("Invalid sound position.");
         var volume = reader.ReadSingle();
         if (!float.IsFinite(volume) || volume < 0)
