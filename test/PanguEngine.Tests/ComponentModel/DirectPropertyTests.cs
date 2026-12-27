@@ -27,6 +27,9 @@ public sealed class DirectPropertyTests
             var change = Assert.IsType<PropertyChangedEventArgs<int>>(e);
             Assert.Equal(7, change.OldValue);
             Assert.Equal(9, change.NewValue);
+            Assert.Same(Host.ValueProperty, change.Property);
+            Assert.Equal(7, e.OldValue);
+            Assert.Equal(9, e.NewValue);
             host.Notifications.Add("event");
         };
         using var subscription = host.Subscribe(Host.ValueProperty, (_, _) => host.Notifications.Add("subscription"));
@@ -37,6 +40,34 @@ public sealed class DirectPropertyTests
         Assert.Equal(2, host.SetterCalls);
         Assert.Equal(new[] { "callback", "event", "subscription" }, host.Notifications);
         Assert.False(host.HasStoredValue);
+    }
+
+    [Fact]
+    public void TypedIntegerNotificationsAllocateNoMoreThanReferenceNotifications()
+    {
+        var references = Measure(new object(), new object());
+        var integers = Measure(1, 2);
+
+        Assert.True(integers <= references,
+            $"Integer changes: {integers} bytes; reference changes: {references} bytes.");
+
+        static long Measure<T>(T first, T second)
+        {
+            var host = new ValueHost<T>(first);
+            PropertyChangedEventArgs<T>? change = null;
+            using var subscription = host.Subscribe(ValueHost<T>.ValueProperty, (_, args) => change = args);
+            for (var index = 0; index < 100; index++)
+                host.UpdateValue(index % 2 == 0 ? second : first);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var index = 0; index < 100; index++)
+                host.UpdateValue(index % 2 == 0 ? second : first);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(second, change!.OldValue);
+            Assert.Equal(first, change.NewValue);
+            return allocated;
+        }
     }
 
     [Fact]
@@ -57,7 +88,9 @@ public sealed class DirectPropertyTests
         var original = new EqualValue(7);
         var host = new ValueHost<EqualValue>(original);
         var changes = new List<PropertyChangedEventArgs<EqualValue>>();
-        var property = useValueComparer ? ValueHost<EqualValue>.ValueComparedProperty : ValueHost<EqualValue>.ValueProperty;
+        var property = useValueComparer
+            ? ValueHost<EqualValue>.ValueComparedProperty
+            : ValueHost<EqualValue>.ValueProperty;
         using var subscription = host.Subscribe(property, (_, change) => changes.Add(change));
         var replacement = new EqualValue(7);
 
@@ -231,6 +264,7 @@ public sealed class DirectPropertyTests
     {
         internal static readonly DirectProperty<ValueHost<T>, T> ValueProperty =
             Property.RegisterDirect<ValueHost<T>, T>(nameof(Value), host => host.Value);
+
         internal static readonly DirectProperty<ValueHost<T>, T> ValueComparedProperty =
             Property.RegisterDirect<ValueHost<T>, T>("ValueCompared", host => host.Value,
                 comparer: EqualityComparer<T>.Default);

@@ -44,6 +44,28 @@ public sealed class PropertyInheritanceTests
     }
 
     [Fact]
+    public void RepeatedInheritedValueReadsDoNotAllocate()
+    {
+        var root = new Panel();
+        var middle = new Panel();
+        var child = new Text();
+        root.SetValue(NumberProperty, 20);
+        root.Children.Add(middle);
+        middle.Children.Add(child);
+        for (var index = 0; index < 100; index++)
+            _ = child.GetValue(NumberProperty);
+
+        var total = 0d;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 100; index++)
+            total += child.GetValue(NumberProperty);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(2000d, total);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void NullIsAnInheritedValueEvenWithANonNullDefault()
     {
         var root = new Panel();

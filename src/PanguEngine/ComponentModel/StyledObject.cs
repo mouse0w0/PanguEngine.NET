@@ -51,8 +51,8 @@ public abstract class StyledObject : ObservableObject
     {
         if (!property.IsReadOnly && TryGetStyleValue(property, out var styleValue))
             return styleValue is null ? default! : (T)styleValue;
-        if (property.Inherits && TryGetInheritedValue(property, InheritanceParent, out var inherited))
-            return inherited is null ? default! : (T)inherited;
+        if (property.Inherits && FindInheritanceAncestor(InheritanceParent, property) is { } ancestor)
+            return ancestor.GetValueCore(property);
         return base.GetFallbackValue(property);
     }
 
