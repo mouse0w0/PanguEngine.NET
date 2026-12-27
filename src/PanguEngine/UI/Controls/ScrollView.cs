@@ -120,6 +120,7 @@ public sealed partial class ScrollView : Control
     private double _horizontalMaximum;
     private double _verticalMaximum;
     private Size _measuredAvailableSize;
+    private Size _measuredReference;
     private ScrollLayoutSolution _solution;
     private Point _offset;
 

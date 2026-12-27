@@ -22,22 +22,22 @@ public sealed class WrapPanel : Panel
     /// <summary>
     /// Identifies the <see cref="ItemSpacing"/> property.
     /// </summary>
-    public static readonly Property<double> ItemSpacingProperty =
-        Property.Register<WrapPanel, double>(
+    public static readonly StyleProperty<double, Length> ItemSpacingProperty =
+        StyleProperty.RegisterLength<WrapPanel>(
             nameof(ItemSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "ItemSpacing must be a finite non-negative value.");
+            validationMessage: "ItemSpacing must be a finite non-negative value.", cssName: "item-spacing");
 
     /// <summary>
     /// Identifies the <see cref="LineSpacing"/> property.
     /// </summary>
-    public static readonly Property<double> LineSpacingProperty =
-        Property.Register<WrapPanel, double>(
+    public static readonly StyleProperty<double, Length> LineSpacingProperty =
+        StyleProperty.RegisterLength<WrapPanel>(
             nameof(LineSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "LineSpacing must be a finite non-negative value.");
+            validationMessage: "LineSpacing must be a finite non-negative value.", cssName: "line-spacing");
 
     static WrapPanel()
     {
@@ -46,14 +46,6 @@ public sealed class WrapPanel : Panel
             "orientation",
             OrientationProperty,
             CssValueConverters.ParseOrientation);
-        CssRegistry.RegisterProperty<WrapPanel, double>(
-            "item-spacing",
-            ItemSpacingProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<WrapPanel, double>(
-            "line-spacing",
-            LineSpacingProperty,
-            CssValueConverters.ParseLength);
     }
 
     /// <summary>
@@ -92,9 +84,10 @@ public sealed class WrapPanel : Panel
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
+        const string overflowMessage = "WrapPanel measurement overflowed the cross axis.";
         var (orientation, itemSpacing, lineSpacing) = GetLayoutProperties();
         foreach (var child in Children)
-            child.Measure(availableSize);
+            child.Measure(availableSize, ContentReference, Size.Infinite);
 
         var lines = BuildLines(GetMain(availableSize, orientation), orientation, itemSpacing);
         var desiredMain = 0d;
@@ -104,17 +97,9 @@ public sealed class WrapPanel : Panel
             var line = lines[index];
             desiredMain = Math.Max(desiredMain, line.Main);
             if (index != 0)
-            {
-                desiredCross = AddFinite(
-                    desiredCross,
-                    lineSpacing,
-                    "WrapPanel measurement overflowed the cross axis.");
-            }
+                desiredCross = LayoutHelper.AddFinite(desiredCross, lineSpacing, overflowMessage);
 
-            desiredCross = AddFinite(
-                desiredCross,
-                line.Cross,
-                "WrapPanel measurement overflowed the cross axis.");
+            desiredCross = LayoutHelper.AddFinite(desiredCross, line.Cross, overflowMessage);
         }
 
         return CreateSize(orientation, desiredMain, desiredCross);
@@ -123,6 +108,7 @@ public sealed class WrapPanel : Panel
     /// <inheritdoc />
     protected override void ArrangeContent(Rect contentBounds)
     {
+        const string overflowMessage = "WrapPanel arrangement produced a non-finite child slot origin.";
         var (orientation, itemSpacing, lineSpacing) = GetLayoutProperties();
         var lines = BuildLines(GetMain(contentBounds.Size, orientation), orientation, itemSpacing);
         var mainOrigin = GetMainOrigin(contentBounds, orientation);
@@ -142,14 +128,8 @@ public sealed class WrapPanel : Panel
             var line = lines[lineIndex];
             if (participantCount == line.Count)
             {
-                crossCursor = AddFinite(
-                    crossCursor,
-                    line.Cross,
-                    "WrapPanel arrangement produced a non-finite child slot origin.");
-                crossCursor = AddFinite(
-                    crossCursor,
-                    lineSpacing,
-                    "WrapPanel arrangement produced a non-finite child slot origin.");
+                crossCursor = LayoutHelper.AddFinite(crossCursor, line.Cross, overflowMessage);
+                crossCursor = LayoutHelper.AddFinite(crossCursor, lineSpacing, overflowMessage);
                 mainOffset = 0;
                 participantCount = 0;
                 line = lines[++lineIndex];
@@ -158,10 +138,7 @@ public sealed class WrapPanel : Panel
             if (participantCount != 0)
                 mainOffset += itemSpacing;
 
-            var mainCursor = AddFinite(
-                mainOrigin,
-                mainOffset,
-                "WrapPanel arrangement produced a non-finite child slot origin.");
+            var mainCursor = LayoutHelper.AddFinite(mainOrigin, mainOffset, overflowMessage);
             var childMain = GetMain(child.DesiredSize, orientation);
             child.Arrange(CreateRect(orientation, mainCursor, crossCursor, childMain, line.Cross));
             mainOffset += childMain;
@@ -250,15 +227,6 @@ public sealed class WrapPanel : Panel
         orientation == Orientation.Vertical
             ? new Rect(crossOrigin, mainOrigin, crossExtent, mainExtent)
             : new Rect(mainOrigin, crossOrigin, mainExtent, crossExtent);
-
-    private static double AddFinite(double value, double addition, string message)
-    {
-        var result = value + addition;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException(message);
-
-        return result;
-    }
 
     private static bool ExceedsConstraint(double value, double constraint) =>
         value - constraint > LayoutTolerance;

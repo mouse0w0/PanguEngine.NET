@@ -68,7 +68,7 @@ public sealed class TextArea : TextInputBase
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _scrollView.Measure(availableSize);
+        _scrollView.Measure(availableSize, ContentReference);
         return _scrollView.DesiredSize;
     }
 
@@ -139,7 +139,7 @@ public sealed class TextArea : TextInputBase
                 margin = LayoutHelper.RoundLayoutThickness(margin, Window?.Scale ?? 1);
             var size = _scrollView.Bounds.Size;
             _scrollView.Measure(new Size(size.Width + margin.Left + margin.Right,
-                size.Height + margin.Top + margin.Bottom));
+                size.Height + margin.Top + margin.Bottom), _scrollView.AdoptedReference);
         }
 
         return _caretMap!;

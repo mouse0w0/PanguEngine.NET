@@ -22,16 +22,16 @@ public sealed class Grid : Panel
             onChanged: static (node, _, _) => node.InvalidateMeasure());
 
     /// <summary>Identifies the <see cref="RowSpacing"/> property.</summary>
-    public static readonly Property<double> RowSpacingProperty =
-        Property.Register<Grid, double>(nameof(RowSpacing),
+    public static readonly StyleProperty<double, Length> RowSpacingProperty =
+        StyleProperty.RegisterLength<Grid>(nameof(RowSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(), validate: IsFiniteNonNegative,
-            validationMessage: "Row spacing must be finite and non-negative.");
+            validationMessage: "Row spacing must be finite and non-negative.", cssName: "row-spacing");
 
     /// <summary>Identifies the <see cref="ColumnSpacing"/> property.</summary>
-    public static readonly Property<double> ColumnSpacingProperty =
-        Property.Register<Grid, double>(nameof(ColumnSpacing),
+    public static readonly StyleProperty<double, Length> ColumnSpacingProperty =
+        StyleProperty.RegisterLength<Grid>(nameof(ColumnSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(), validate: IsFiniteNonNegative,
-            validationMessage: "Column spacing must be finite and non-negative.");
+            validationMessage: "Column spacing must be finite and non-negative.", cssName: "column-spacing");
 
     /// <summary>Identifies the attached zero-based row index property.</summary>
     public static readonly Property<int> RowProperty =
@@ -67,9 +67,6 @@ public sealed class Grid : Panel
             GridDefinitions.Parse);
         CssRegistry.RegisterProperty<Grid, GridDefinitions>("column-definitions", ColumnDefinitionsProperty,
             GridDefinitions.Parse);
-        CssRegistry.RegisterProperty<Grid, double>("row-spacing", RowSpacingProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<Grid, double>("column-spacing", ColumnSpacingProperty,
-            CssValueConverters.ParseLength);
         CssRegistry.RegisterProperty<UIElement, int>("grid-row", RowProperty, ParseIndex);
         CssRegistry.RegisterProperty<UIElement, int>("grid-column", ColumnProperty, ParseIndex);
         CssRegistry.RegisterProperty<UIElement, int>("grid-row-span", RowSpanProperty, ParseIndex);
@@ -155,29 +152,68 @@ public sealed class Grid : Panel
         var columns = new GridAxis(ColumnDefinitions, columnSpacing);
         var rows = new GridAxis(RowDefinitions, rowSpacing);
         var cells = GetCells(columns, rows);
-        columns.Allocate(availableSize.Width, round, scale);
-        rows.Allocate(availableSize.Height, round, scale);
+        columns.Allocate(availableSize.Width, ContentReference.Width, round, scale);
+        rows.Allocate(availableSize.Height, ContentReference.Height, round, scale);
 
-        foreach (var cell in cells)
-            cell.Node.Measure(new Size(columns.GetDiscoveryConstraint(cell.Column, cell.ColumnSpan, false),
-                rows.GetDiscoveryConstraint(cell.Row, cell.RowSpan, true)));
-        CollectRequirements(columns, cells, horizontal: true);
-        columns.Allocate(availableSize.Width, round, scale);
+        Discover(columns, horizontal: true, availableSize.Width, ContentReference.Width);
+        Discover(rows, horizontal: false, availableSize.Height, ContentReference.Height);
 
         foreach (var cell in cells)
             cell.Node.Measure(new Size(columns.GetExtent(cell.Column, cell.ColumnSpan),
-                rows.GetDiscoveryConstraint(cell.Row, cell.RowSpan, true)));
-        CollectRequirements(rows, cells, horizontal: false);
-        rows.Allocate(availableSize.Height, round, scale);
-
-        foreach (var cell in cells)
-            cell.Node.Measure(new Size(columns.GetExtent(cell.Column, cell.ColumnSpan),
-                rows.GetExtent(cell.Row, cell.RowSpan)));
+                rows.GetExtent(cell.Row, cell.RowSpan)), GetReference(columns, rows, cell));
 
         var result = new Size(columns.DesiredExtent, rows.DesiredExtent);
         _columns = columns;
         _rows = rows;
         return result;
+
+        void Discover(GridAxis axis, bool horizontal, double available, double reference)
+        {
+            var deferAllocated = axis.HasAutomaticTracks && double.IsFinite(reference);
+            var ordered = cells.OrderBy(cell => horizontal ? cell.ColumnSpan : cell.RowSpan).ToArray();
+            if (deferAllocated)
+            {
+                foreach (var cell in cells)
+                    if (!IsAllocated(cell))
+                        MeasureCell(cell);
+                foreach (var cell in ordered)
+                    if (!IsAllocated(cell))
+                        AddRequirement(cell);
+                axis.Allocate(available, reference, round, scale);
+                axis.ResetRequirements();
+            }
+
+            foreach (var cell in cells)
+            {
+                if (!deferAllocated || IsAllocated(cell))
+                    MeasureCell(cell);
+            }
+
+            foreach (var cell in ordered)
+                AddRequirement(cell);
+            axis.Allocate(available, reference, round, scale);
+
+            bool IsAllocated(Cell cell) => double.IsFinite(horizontal
+                ? columns.GetReference(cell.Column, cell.ColumnSpan)
+                : rows.GetReference(cell.Row, cell.RowSpan));
+
+            void MeasureCell(Cell cell)
+            {
+                var constraint = new Size(horizontal
+                        ? columns.GetDiscoveryConstraint(cell.Column, cell.ColumnSpan, false)
+                        : columns.GetExtent(cell.Column, cell.ColumnSpan),
+                    rows.GetDiscoveryConstraint(cell.Row, cell.RowSpan, true));
+                cell.Node.Measure(constraint, GetReference(columns, rows, cell));
+            }
+
+            void AddRequirement(Cell cell)
+            {
+                if (cell.Node.Visibility != Visibility.Collapsed)
+                    axis.AddRequirement(horizontal ? cell.Column : cell.Row,
+                        horizontal ? cell.ColumnSpan : cell.RowSpan,
+                        horizontal ? cell.Node.DesiredSize.Width : cell.Node.DesiredSize.Height);
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -186,8 +222,8 @@ public sealed class Grid : Panel
         var window = Window;
         var round = window?.UseLayoutRounding ?? true;
         var scale = window?.Scale ?? 1;
-        _columns.Allocate(contentBounds.Width, round, scale);
-        _rows.Allocate(contentBounds.Height, round, scale);
+        _columns.Allocate(contentBounds.Width, ContentReference.Width, round, scale);
+        _rows.Allocate(contentBounds.Height, ContentReference.Height, round, scale);
         foreach (var cell in GetCells(_columns, _rows))
         {
             if (cell.Node.Visibility == Visibility.Collapsed)
@@ -198,9 +234,12 @@ public sealed class Grid : Panel
 
             var (x, width) = _columns.GetSlot(cell.Column, cell.ColumnSpan, contentBounds.X);
             var (y, height) = _rows.GetSlot(cell.Row, cell.RowSpan, contentBounds.Y);
-            cell.Node.Arrange(new Rect(x, y, width, height));
+            cell.Node.ArrangeAllocated(new Rect(x, y, width, height), GetReference(_columns, _rows, cell));
         }
     }
+
+    private static Size GetReference(GridAxis columns, GridAxis rows, Cell cell) => new(
+        columns.GetReference(cell.Column, cell.ColumnSpan), rows.GetReference(cell.Row, cell.RowSpan));
 
     private Cell[] GetCells(GridAxis columns, GridAxis rows) => Children.Select(node =>
     {
@@ -208,18 +247,6 @@ public sealed class Grid : Panel
         var (row, rowSpan) = rows.GetRange(GetRow(node), GetRowSpan(node));
         return new Cell(node, column, columnSpan, row, rowSpan);
     }).ToArray();
-
-    private static void CollectRequirements(GridAxis axis, Cell[] cells, bool horizontal)
-    {
-        foreach (var cell in cells.OrderBy(cell => horizontal ? cell.ColumnSpan : cell.RowSpan))
-        {
-            if (cell.Node.Visibility == Visibility.Collapsed)
-                continue;
-            axis.AddRequirement(horizontal ? cell.Column : cell.Row,
-                horizontal ? cell.ColumnSpan : cell.RowSpan,
-                horizontal ? cell.Node.DesiredSize.Width : cell.Node.DesiredSize.Height);
-        }
-    }
 
     private static int ParseIndex(string value)
     {

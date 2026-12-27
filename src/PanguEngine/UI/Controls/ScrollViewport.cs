@@ -55,7 +55,7 @@ internal sealed class ScrollViewport : Container
         if (content is null)
             return Size.Zero;
 
-        content.Measure(availableSize);
+        content.Measure(availableSize, ContentReference);
         return content.DesiredSize;
     }
 
@@ -69,7 +69,7 @@ internal sealed class ScrollViewport : Container
         var extent = content.DesiredSize;
         var slotWidth = Math.Max(finalSize.Width, extent.Width);
         var slotHeight = Math.Max(finalSize.Height, extent.Height);
-        content.Arrange(new Rect(-Offset.X, -Offset.Y, slotWidth, slotHeight));
+        content.ArrangeMeasured(new Rect(-Offset.X, -Offset.Y, slotWidth, slotHeight));
     }
 
     private void OnChildrenChanged(object? sender, ListChangedEventArgs<UIElement> change)

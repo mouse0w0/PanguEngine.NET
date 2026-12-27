@@ -6,6 +6,22 @@ namespace PanguEngine.Tests.UI;
 
 public sealed class UniformGridTests
 {
+    [Fact]
+    public void FinalCellAllocationReplacesBothTheEarlierConstraintAndPercentageReference()
+    {
+        var grid = new UniformGrid { Columns = 2, Rows = 1, ColumnSpacing = 1 };
+        var child = new TestNode();
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(75));
+        grid.Children.Add(child);
+        var size = new Size(101, 20);
+        grid.Measure(size, size);
+        Assert.Equal(37.5, child.LastMeasureConstraint.Width);
+        grid.Arrange(new Rect(0, 0, 201, 20));
+        Assert.Equal(75, child.LastMeasureConstraint.Width);
+        Assert.Equal(75, child.Width);
+        Assert.Equal(75, child.Bounds.Width);
+    }
+
     [Theory]
     [InlineData(0, 0, 1, 1, 1)]
     [InlineData(0, 0, 5, 3, 3)]

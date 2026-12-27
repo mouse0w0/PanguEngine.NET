@@ -5,8 +5,8 @@ internal sealed class GridAxis
     private readonly GridDefinition[] _definitions;
     private readonly double[] _desired;
     private readonly double[] _sizes;
-    private readonly double[] _starts;
-    private readonly double[] _ends;
+    private readonly (double Start, double End)[] _slots;
+    private (double Start, double End)[]? _referenceSlots;
     private readonly double _spacing;
     private readonly double _totalSpacing;
     private bool _unbounded;
@@ -16,10 +16,16 @@ internal sealed class GridAxis
         _definitions = definitions.Count == 0 ? [new GridDefinition(GridLength.Star)] : [.. definitions];
         _desired = new double[_definitions.Length];
         _sizes = new double[_definitions.Length];
-        _starts = new double[_definitions.Length];
-        _ends = new double[_definitions.Length];
+        _slots = new (double, double)[_definitions.Length];
         _spacing = spacing;
         _totalSpacing = Finite(spacing * (_definitions.Length - 1));
+        HasAutomaticTracks = _definitions.Any(static definition => definition.Length.UnitType == GridUnitType.Auto &&
+                                                                   definition.MinLength < definition.MaxLength);
+        ResetRequirements();
+    }
+
+    internal void ResetRequirements()
+    {
         for (var index = 0; index < Count; index++)
         {
             var definition = _definitions[index];
@@ -31,6 +37,8 @@ internal sealed class GridAxis
 
     internal int Count => _definitions.Length;
 
+    internal bool HasAutomaticTracks { get; }
+
     internal double DesiredExtent => Sum(_desired, 0, Count);
 
     internal (int Index, int Span) GetRange(int index, int span)
@@ -39,7 +47,23 @@ internal sealed class GridAxis
         return (index, Math.Min(span, Count - index));
     }
 
-    internal void Allocate(double available, bool round, double scale)
+    internal void Allocate(double available, double reference, bool round, double scale)
+    {
+        _unbounded = double.IsPositiveInfinity(available);
+        AllocateSlots(available, round, scale, _slots);
+        if (!double.IsFinite(reference))
+            _referenceSlots = null;
+        else if (reference == available)
+            _referenceSlots = _slots;
+        else
+        {
+            if (_referenceSlots is null || ReferenceEquals(_referenceSlots, _slots))
+                _referenceSlots = new (double, double)[Count];
+            AllocateSlots(reference, round, scale, _referenceSlots);
+        }
+    }
+
+    private void AllocateSlots(double available, bool round, double scale, (double Start, double End)[] slots)
     {
         AllocateSizes(available);
         var cumulative = 0d;
@@ -47,17 +71,16 @@ internal sealed class GridAxis
         for (var index = 0; index < Count; index++)
         {
             var precedingSpacing = Finite(_spacing * index);
-            _starts[index] = Finite(boundary + precedingSpacing);
+            slots[index].Start = Finite(boundary + precedingSpacing);
             cumulative = Finite(cumulative + _sizes[index]);
             boundary = round ? LayoutHelper.RoundLayoutValue(cumulative, scale) : cumulative;
-            _ends[index] = Finite(boundary + precedingSpacing);
+            slots[index].End = Finite(boundary + precedingSpacing);
         }
     }
 
     private void AllocateSizes(double available)
     {
-        _unbounded = double.IsPositiveInfinity(available);
-        if (_unbounded)
+        if (double.IsPositiveInfinity(available))
         {
             _desired.CopyTo(_sizes, 0);
             return;
@@ -78,7 +101,8 @@ internal sealed class GridAxis
             else
             {
                 _sizes[index] = definition.Length.UnitType == GridUnitType.Star
-                    ? definition.MinLength : _desired[index];
+                    ? definition.MinLength
+                    : _desired[index];
                 reserved = Finite(reserved + _sizes[index]);
             }
         }
@@ -110,6 +134,7 @@ internal sealed class GridAxis
                 _sizes[index] = Math.Clamp(ideal, _definitions[index].MinLength, Maximum(index));
                 violation += _sizes[index] - ideal;
             }
+
             if (violation == 0)
                 return;
 
@@ -140,8 +165,9 @@ internal sealed class GridAxis
         {
             var unit = _definitions[current].Length.UnitType;
             discoversContent |= unit == GridUnitType.Auto ||
-                (unit == GridUnitType.Star && (discoverStars || _unbounded));
+                                (unit == GridUnitType.Star && (discoverStars || _unbounded));
         }
+
         if (!discoversContent)
             return GetExtent(index, span);
 
@@ -149,15 +175,34 @@ internal sealed class GridAxis
         for (var current = index; current < index + span; current++)
         {
             var contribution = _definitions[current].Length.UnitType == GridUnitType.Pixel
-                ? _desired[current] : Maximum(current);
+                ? _desired[current]
+                : Maximum(current);
             if (double.IsPositiveInfinity(contribution))
                 return double.PositiveInfinity;
             constraint = Finite(constraint + contribution);
         }
+
         return constraint;
     }
 
-    internal double GetExtent(int index, int span) => _ends[index + span - 1] - _starts[index];
+    internal double GetExtent(int index, int span) => _slots[index + span - 1].End - _slots[index].Start;
+
+    internal double GetReference(int index, int span)
+    {
+        for (var current = index; current < index + span; current++)
+        {
+            var track = _definitions[current];
+            if (track.MinLength >= track.MaxLength)
+                continue;
+            if (track.Length.UnitType == GridUnitType.Auto ||
+                track.Length.UnitType == GridUnitType.Star && _referenceSlots is null &&
+                (_unbounded || track.Length.Value > 0))
+                return double.PositiveInfinity;
+        }
+
+        var slots = _referenceSlots ?? _slots;
+        return slots[index + span - 1].End - slots[index].Start;
+    }
 
     internal void AddRequirement(int index, int span, double desired)
     {
@@ -168,7 +213,7 @@ internal sealed class GridAxis
     }
 
     internal (double Origin, double Extent) GetSlot(int index, int span, double origin) =>
-        (Finite(origin + _starts[index]), GetExtent(index, span));
+        (Finite(origin + _slots[index].Start), GetExtent(index, span));
 
     private double Grow(int index, int span, double remaining, GridUnitType unit, bool positiveWeights)
     {
@@ -178,8 +223,8 @@ internal sealed class GridAxis
             var current = index + offset;
             var length = _definitions[current].Length;
             active[offset] = length.UnitType == unit &&
-                (unit != GridUnitType.Star || (length.Value > 0) == positiveWeights) &&
-                _desired[current] < Maximum(current);
+                             (unit != GridUnitType.Star || (length.Value > 0) == positiveWeights) &&
+                             _desired[current] < Maximum(current);
         }
 
         while (remaining > 0)
@@ -187,7 +232,8 @@ internal sealed class GridAxis
             var largestWeight = 0d;
             for (var offset = 0; offset < span; offset++)
                 if (active[offset])
-                    largestWeight = Math.Max(largestWeight, positiveWeights ? _definitions[index + offset].Length.Value : 1);
+                    largestWeight = Math.Max(largestWeight,
+                        positiveWeights ? _definitions[index + offset].Length.Value : 1);
             if (largestWeight == 0)
                 break;
 
@@ -213,6 +259,7 @@ internal sealed class GridAxis
                 nextRemaining = Math.Max(0, nextRemaining - capacity);
                 capped = true;
             }
+
             if (capped)
             {
                 remaining = nextRemaining;
@@ -228,8 +275,10 @@ internal sealed class GridAxis
                 _desired[current] = Math.Min(Maximum(current),
                     Finite(_desired[current] + Share(remaining, weight, largestWeight, totalWeight)));
             }
+
             return 0;
         }
+
         return remaining;
     }
 
@@ -243,7 +292,7 @@ internal sealed class GridAxis
         var weightExponent = Math.ILogB(weight);
         var largestExponent = Math.ILogB(largestWeight);
         var mantissa = Math.ScaleB(amount, -amountExponent) * Math.ScaleB(weight, -weightExponent) /
-            Math.ScaleB(largestWeight, -largestExponent) / totalWeight;
+                       Math.ScaleB(largestWeight, -largestExponent) / totalWeight;
         return Math.Min(amount, Math.ScaleB(mantissa, amountExponent + weightExponent - largestExponent));
     }
 

@@ -116,8 +116,8 @@ public sealed partial class ScrollBar : Control
     /// <summary>
     /// Identifies the <see cref="BarThickness"/> property.
     /// </summary>
-    public static readonly Property<double> BarThicknessProperty =
-        Property.Register<ScrollBar, double>(
+    public static readonly StyleProperty<double, Length> BarThicknessProperty =
+        StyleProperty.RegisterLength<ScrollBar>(
             nameof(BarThickness),
             16d,
             onChanged: static (bar, _, _) => bar.OnGeometryConfigurationChanged(),
@@ -127,8 +127,8 @@ public sealed partial class ScrollBar : Control
     /// <summary>
     /// Identifies the <see cref="MinimumThumbLength"/> property.
     /// </summary>
-    public static readonly Property<double> MinimumThumbLengthProperty =
-        Property.Register<ScrollBar, double>(
+    public static readonly StyleProperty<double, Length> MinimumThumbLengthProperty =
+        StyleProperty.RegisterLength<ScrollBar>(
             nameof(MinimumThumbLength),
             16d,
             onChanged: static (bar, _, _) => bar.OnGeometryConfigurationChanged(),
@@ -146,14 +146,8 @@ public sealed partial class ScrollBar : Control
             "show-arrows",
             ShowArrowsProperty,
             CssValueConverters.ParseBool);
-        CssRegistry.RegisterProperty<ScrollBar, double>(
-            "bar-thickness",
-            BarThicknessProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<ScrollBar, double>(
-            "minimum-thumb-length",
-            MinimumThumbLengthProperty,
-            CssValueConverters.ParseLength);
+        CssRegistry.RegisterLength<ScrollBar>("bar-thickness", BarThicknessProperty);
+        CssRegistry.RegisterLength<ScrollBar>("minimum-thumb-length", MinimumThumbLengthProperty);
     }
 
     private readonly ScrollBarPart _track;
@@ -520,12 +514,15 @@ public sealed partial class ScrollBar : Control
         var thickness = ResolveBarThickness(cross);
         if (ShowArrows)
         {
-            _decrease.Measure(CreateSize(orientation, plan.ArrowLength, thickness));
-            _increase.Measure(CreateSize(orientation, plan.ArrowLength, thickness));
+            var arrow = CreateSize(orientation, plan.ArrowLength, thickness);
+            _decrease.Measure(arrow, arrow);
+            _increase.Measure(arrow, arrow);
         }
 
-        _track.Measure(CreateSize(orientation, plan.TrackLength, thickness));
-        _thumb.Measure(CreateSize(orientation, plan.ThumbLength, thickness));
+        var track = CreateSize(orientation, plan.TrackLength, thickness);
+        var thumb = CreateSize(orientation, plan.ThumbLength, thickness);
+        _track.Measure(track, track);
+        _thumb.Measure(thumb, thumb);
     }
 
     private BarPlan ComputePlan(double main)

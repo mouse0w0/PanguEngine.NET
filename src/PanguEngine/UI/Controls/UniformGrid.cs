@@ -34,22 +34,22 @@ public sealed class UniformGrid : Panel
     /// <summary>
     /// Identifies the <see cref="RowSpacing"/> property.
     /// </summary>
-    public static readonly Property<double> RowSpacingProperty =
-        Property.Register<UniformGrid, double>(
+    public static readonly StyleProperty<double, Length> RowSpacingProperty =
+        StyleProperty.RegisterLength<UniformGrid>(
             nameof(RowSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "RowSpacing must be a finite non-negative value.");
+            validationMessage: "RowSpacing must be a finite non-negative value.", cssName: "row-spacing");
 
     /// <summary>
     /// Identifies the <see cref="ColumnSpacing"/> property.
     /// </summary>
-    public static readonly Property<double> ColumnSpacingProperty =
-        Property.Register<UniformGrid, double>(
+    public static readonly StyleProperty<double, Length> ColumnSpacingProperty =
+        StyleProperty.RegisterLength<UniformGrid>(
             nameof(ColumnSpacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "ColumnSpacing must be a finite non-negative value.");
+            validationMessage: "ColumnSpacing must be a finite non-negative value.", cssName: "column-spacing");
 
     private int _rows;
     private int _columns;
@@ -60,10 +60,6 @@ public sealed class UniformGrid : Panel
         CssRegistry.RegisterElement<UniformGrid>("UniformGrid");
         CssRegistry.RegisterProperty<UniformGrid, int>("rows", RowsProperty, CssValueConverters.ParseInteger);
         CssRegistry.RegisterProperty<UniformGrid, int>("columns", ColumnsProperty, CssValueConverters.ParseInteger);
-        CssRegistry.RegisterProperty<UniformGrid, double>("row-spacing", RowSpacingProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UniformGrid, double>("column-spacing", ColumnSpacingProperty,
-            CssValueConverters.ParseLength);
     }
 
     /// <summary>
@@ -131,15 +127,31 @@ public sealed class UniformGrid : Panel
         var childConstraint = new Size(
             GetCellExtent(availableSize.Width, totalColumnSpacing, _columns),
             GetCellExtent(availableSize.Height, totalRowSpacing, _rows));
+        var referenceWidth = GetCellExtent(ContentReference.Width, totalColumnSpacing, _columns);
+        var referenceHeight = GetCellExtent(ContentReference.Height, totalRowSpacing, _rows);
+        var round = Window?.UseLayoutRounding ?? true;
+        var scale = Window?.Scale ?? 1;
+        var index = 0;
         var desiredWidth = 0d;
         var desiredHeight = 0d;
 
         foreach (var child in Children)
         {
-            child.Measure(childConstraint);
+            var reference = new Size(
+                double.IsFinite(referenceWidth)
+                    ? GetCellBounds(0, index % _columns, referenceWidth, columnSpacing, round, scale).Extent
+                    : double.PositiveInfinity,
+                double.IsFinite(referenceHeight)
+                    ? GetCellBounds(0, index / _columns, referenceHeight, rowSpacing, round, scale).Extent
+                    : double.PositiveInfinity);
+            child.Measure(new Size(
+                    availableSize.Width == ContentReference.Width ? reference.Width : childConstraint.Width,
+                    availableSize.Height == ContentReference.Height ? reference.Height : childConstraint.Height),
+                reference);
             if (child.Visibility == Visibility.Collapsed)
                 continue;
 
+            index++;
             desiredWidth = Math.Max(desiredWidth, child.DesiredSize.Width);
             desiredHeight = Math.Max(desiredHeight, child.DesiredSize.Height);
         }
@@ -179,7 +191,7 @@ public sealed class UniformGrid : Panel
                 useLayoutRounding, scale);
             var (y, height) = GetCellBounds(contentBounds.Y, index / _columns, cellHeight, rowSpacing,
                 useLayoutRounding, scale);
-            child.Arrange(new Rect(x, y, width, height));
+            child.ArrangeAllocated(new Rect(x, y, width, height));
             index++;
         }
     }

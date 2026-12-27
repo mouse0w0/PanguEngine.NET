@@ -1,10 +1,131 @@
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
+using PanguEngine.UI.Styling;
 
 namespace PanguEngine.Tests.UI;
 
 public sealed class GridTests
 {
+    [Fact]
+    public void FinalStarAllocationUpdatesConstraintAlongWithDefiniteReference()
+    {
+        var grid = new Grid { ColumnDefinitions = new(20, GridLength.Star) };
+        var child = new ProbeNode(_ => Size.Zero);
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        Grid.SetColumn(child, 1);
+        grid.Children.Add(child);
+        var size = new Size(100, 20);
+        grid.Measure(size, size);
+        grid.Arrange(new Rect(0, 0, 200, 20));
+        Assert.Equal(90, child.Width);
+        Assert.Equal(90, child.Constraint.Width);
+        Assert.Equal(90, child.Bounds.Width);
+    }
+
+    [Fact]
+    public void FinalStarWidthDeterminesAutoRowHeightBeforeArrangingChildren()
+    {
+        var grid = new Grid { RowDefinitions = new(GridLength.Auto) };
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        wrap.Children.Add(new Panel { Width = 120, Height = 10 });
+        wrap.Children.Add(new Panel { Width = 120, Height = 10 });
+        grid.Children.Add(wrap);
+        var size = new Size(300, 100);
+        grid.Measure(size, size);
+        Assert.Equal(10, wrap.DesiredSize.Height);
+        grid.Arrange(new Rect(0, 0, 200, 100));
+        Assert.Equal(20, wrap.Bounds.Height);
+        Assert.Equal(10, wrap.Children[1].Bounds.Y);
+    }
+
+    [Fact]
+    public void PercentageUsesAllocatedStarSpanAfterAutomaticColumnDiscovery()
+    {
+        var grid = new Grid { ColumnDefinitions = new(GridLength.Auto, GridLength.Star, 40) };
+        var fixedChild = new Panel { Width = 60 };
+        var child = new Panel();
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        Grid.SetColumn(child, 1);
+        Grid.SetColumnSpan(child, 2);
+        grid.Children.Add(fixedChild);
+        grid.Children.Add(child);
+        var changes = new List<double>();
+        using var subscription = child.Subscribe(UIElement.WidthProperty, (_, args) => changes.Add(args.NewValue));
+        grid.Measure(new Size(300, 100), new Size(300, 100));
+        Assert.Empty(changes);
+        Assert.Equal(180, grid.DesiredSize.Width);
+        grid.Arrange(new Rect(0, 0, 300, 100));
+        Assert.Equal(120, Assert.Single(changes));
+        Assert.Equal(120, child.Bounds.Width);
+        Assert.True(grid.IsArrangeValid);
+    }
+
+    [Fact]
+    public void AutomaticTracksStayIndefiniteWhileFixedTracksResolveWithoutAContainerReference()
+    {
+        var grid = new Grid { ColumnDefinitions = new(GridLength.Auto, 120) };
+        var automatic = new Panel();
+        var fixedTrack = new Panel();
+        automatic.Children.Add(new Panel { Width = 80 });
+        grid.Children.Add(automatic);
+        grid.Children.Add(fixedTrack);
+        Grid.SetColumn(fixedTrack, 1);
+        automatic.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        fixedTrack.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        grid.Measure(new Size(500, 100));
+        grid.Arrange(new Rect(0, 0, 500, 100));
+        Assert.True(double.IsNaN(automatic.Width));
+        Assert.Equal(80, automatic.Bounds.Width);
+        Assert.Equal(60, fixedTrack.Width);
+    }
+
+    [Fact]
+    public void ZeroWeightTracksHaveDefiniteMinimaOnlyDuringFiniteAllocation()
+    {
+        var star = new GridLength(0, GridUnitType.Star);
+        var grid = new Grid { ColumnDefinitions = new(new GridDefinition(star, 40), star) };
+        var first = new Panel();
+        var second = new Panel();
+        first.Children.Add(new Panel { Width = 80 });
+        Grid.SetColumn(second, 1);
+        grid.Children.Add(first);
+        grid.Children.Add(second);
+        first.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        second.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+
+        grid.Measure(Size.Infinite);
+        Assert.Equal(80, first.DesiredSize.Width);
+        var size = new Size(200, 100);
+        grid.Measure(size);
+        Assert.Equal(20, first.DesiredSize.Width);
+        grid.Arrange(new Rect(0, 0, size));
+        Assert.Equal(20, first.Width);
+        Assert.Equal(0, second.Width);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AutomaticDiscoveryPreservesGlobalSpanOrderOnBothAxes(bool singleFirst, bool capped)
+    {
+        var tracks = new GridDefinitions(GridLength.Auto,
+            new GridDefinition(GridLength.Star, maxLength: capped ? 220 : double.PositiveInfinity), GridLength.Star);
+        var grid = new Grid { ColumnDefinitions = tracks, RowDefinitions = tracks };
+        var span = new Panel { Width = 300, Height = 300 };
+        Grid.SetColumnSpan(span, 3);
+        Grid.SetRowSpan(span, 3);
+        var single = new Panel { Width = 200, Height = 200 };
+        Grid.SetColumn(single, 1);
+        Grid.SetRow(single, 1);
+        grid.Children.Add(singleFirst ? single : span);
+        grid.Children.Add(singleFirst ? span : single);
+
+        var size = new Size(400, 400);
+        grid.Measure(size, size);
+        Assert.Equal(new Size(300, 300), grid.DesiredSize);
+    }
+
     [Fact]
     public void MixedColumnsAllocateRemainingSpaceByWeight()
     {

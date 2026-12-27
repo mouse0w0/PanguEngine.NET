@@ -62,7 +62,7 @@ internal sealed class ScrollBarPart : Control
         if (_arrow is null)
             return Size.Zero;
 
-        _arrow.Measure(availableSize);
+        _arrow.Measure(availableSize, ContentReference);
         return _arrow.DesiredSize;
     }
 

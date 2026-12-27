@@ -12,6 +12,213 @@ public sealed class ScrollViewTests
 {
     [Fact]
     [UIThreadTest(false)]
+    public void OverflowingContentDoesNotUseItsOwnExtentAsAStretchReference()
+    {
+        var content = new Panel();
+        var child = new Panel();
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        content.Children.Add(new Panel { Width = 400 });
+        content.Children.Add(child);
+        var view = new ScrollView { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = content };
+        var size = new Size(200, 100);
+        view.Measure(size, size);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(400, content.Bounds.Width);
+        Assert.Equal(100, child.Width);
+        Assert.True(view.IsArrangeValid);
+    }
+
+    [Theory]
+    [UIThreadTest(false)]
+    [InlineData(nameof(Panel), true)]
+    [InlineData(nameof(DockPanel), true)]
+    [InlineData(nameof(Grid), true)]
+    [InlineData(nameof(UniformGrid), true)]
+    [InlineData(nameof(Grid), false)]
+    [InlineData(nameof(UniformGrid), false)]
+    public void OverflowingContentAndNestedStretchContainersKeepTheViewportReference(string container, bool nested)
+    {
+        Panel outer = container switch
+        {
+            nameof(DockPanel) => new DockPanel(),
+            nameof(Grid) => new Grid(),
+            nameof(UniformGrid) => new UniformGrid(),
+            _ => new Panel()
+        };
+        var inner = nested ? new Panel() : outer;
+        var leaf = new Panel
+            { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        leaf.SetStyle(UIElement.WidthProperty, Length.Percent(200));
+        leaf.SetStyle(UIElement.HeightProperty, Length.Percent(200));
+        if (nested)
+            outer.Children.Add(inner);
+        inner.Children.Add(leaf);
+        var view = new ScrollView
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = outer
+        };
+        var size = new Size(200, 100);
+        view.Measure(size, size);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(new Size(400, 200), view.Extent);
+        Assert.Equal(view.Extent, inner.Bounds.Size);
+        Assert.Equal(view.Extent, new Size(leaf.Width, leaf.Height));
+        Assert.Equal(view.Extent, leaf.Bounds.Size);
+        view.ScrollTo(1000, 1000);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(new Point(200, 100), view.Offset);
+        Assert.Equal(view.Extent, leaf.Bounds.Size);
+        Assert.True(view.IsArrangeValid);
+    }
+
+    [Theory]
+    [UIThreadTest(false)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedScrollViewsKeepTheIndependentReferenceWhenTheInnerViewportGrows(bool nestedPanel)
+    {
+        var leaf = new Panel();
+        leaf.SetStyle(UIElement.WidthProperty, Length.Percent(200));
+        var inner = new ScrollView
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = nestedPanel ? new Panel { Children = { leaf } } : leaf
+        };
+        var view = new ScrollView { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = inner };
+        var size = new Size(200, 100);
+        view.Measure(size, size);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(400, view.Extent.Width);
+        Assert.Equal(400, inner.Viewport.Width);
+        Assert.Equal(400, leaf.Width);
+    }
+
+    [Theory]
+    [UIThreadTest(false)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GridMeasurementKeepsFiniteWrappingConstraintSeparateFromLargerPercentageReference(bool uniform)
+    {
+        Panel grid = uniform ? new UniformGrid() : new Grid();
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        var first = new Panel { Height = 10 };
+        first.SetStyle(UIElement.WidthProperty, Length.Percent(40));
+        wrap.Children.Add(first);
+        wrap.Children.Add(new Panel { Width = 120, Height = 10 });
+        grid.Children.Add(wrap);
+
+        grid.Measure(new Size(200, 100), new Size(300, 100));
+        Assert.Equal(120, first.DesiredSize.Width);
+        Assert.Equal(new Size(120, 20), grid.DesiredSize);
+    }
+
+    [Theory]
+    [UIThreadTest(false)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GridViewportReferenceDoesNotConstrainNaturalWrappingWidth(bool uniform)
+    {
+        Panel grid = uniform ? new UniformGrid() : new Grid();
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        wrap.Children.Add(new Panel { Width = 120, Height = 10 });
+        wrap.Children.Add(new Panel { Width = 120, Height = 10 });
+        grid.Children.Add(wrap);
+        var size = new Size(200, 100);
+        grid.Measure(size, size);
+        Assert.Equal(new Size(120, 20), grid.DesiredSize);
+        grid.Measure(Size.Infinite);
+        Assert.Equal(new Size(240, 10), grid.DesiredSize);
+
+        var view = new ScrollView
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = grid
+        };
+        view.Measure(size, size);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(new Size(240, 10), view.Extent);
+        Assert.Equal(0, wrap.Children[1].Bounds.Y);
+        view.ScrollTo(1000, 0);
+        Assert.Equal(40, view.Offset.X);
+    }
+
+    [Theory]
+    [UIThreadTest(false)]
+    [InlineData(10, 100, 1)]
+    [InlineData(10, 8, 1)]
+    [InlineData(0, 0, 1)]
+    [InlineData(8, 12, 1.25)]
+    public void ScrollChromePercentagesUseActualOccupiedThickness(double width, double height, double scale)
+    {
+        var view = new ScrollView
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Visible
+        };
+        _ = new Window(view) { Scale = scale };
+        var horizontal = view.Children.OfType<ScrollBar>().Single(bar => bar.Orientation == Orientation.Horizontal);
+        var vertical = view.Children.OfType<ScrollBar>().Single(bar => bar.Orientation == Orientation.Vertical);
+        var corner = view.Children.Single(node => node.Classes.Contains("scrollview-corner"));
+        horizontal.SetStyle(UIElement.HeightProperty, Length.Percent(100));
+        vertical.SetStyle(UIElement.WidthProperty, Length.Percent(100));
+        corner.SetStyle(UIElement.WidthProperty, Length.Percent(100));
+        corner.SetStyle(UIElement.HeightProperty, Length.Percent(100));
+        var size = new Size(width, height);
+        view.Measure(size, size);
+        view.Arrange(new Rect(0, 0, size));
+
+        Assert.Equal(width - view.Viewport.Width, vertical.Width);
+        Assert.Equal(height - view.Viewport.Height, horizontal.Height);
+        Assert.Equal(new Size(vertical.Width, horizontal.Height), new Size(corner.Width, corner.Height));
+        Assert.Equal(new Size(vertical.Width, horizontal.Height), corner.Bounds.Size);
+        Assert.Equal(vertical.Width, vertical.Bounds.Width);
+        Assert.Equal(horizontal.Height, horizontal.Bounds.Height);
+    }
+
+    [Fact]
+    [UIThreadTest(false)]
+    public void SameConstraintWithANewViewportAllocationReplacesTheTrialReference()
+    {
+        var child = new Panel();
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var view = new ScrollView { Content = child };
+        var size = new Size(200, 100);
+        view.Measure(size, new Size(300, 100));
+        Assert.Equal(150, child.DesiredSize.Width);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(100, child.Width);
+        Assert.Equal(100, view.Extent.Width);
+    }
+
+    [Fact]
+    [UIThreadTest(false)]
+    public void ScrollableAxisUsesOnlyTheFinalViewportForPercentages()
+    {
+        var child = new Panel { Height = 300 };
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var view = new ScrollView
+        {
+            Content = child,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        var changes = new List<double>();
+        using var subscription = child.Subscribe(UIElement.WidthProperty, (_, args) => changes.Add(args.NewValue));
+        var size = new Size(200, 100);
+        view.Measure(size, size);
+        Assert.Empty(changes);
+        Assert.True(view.Viewport.Width < size.Width);
+        view.Arrange(new Rect(0, 0, size));
+        Assert.Equal(view.Viewport.Width / 2, Assert.Single(changes));
+        Assert.Equal(child.Width, view.Extent.Width);
+        Assert.True(view.IsArrangeValid);
+    }
+
+    [Fact]
+    [UIThreadTest(false)]
     public void SmallChangeRejectsNegativeAndNonFiniteValuesWithTheValueParameter()
     {
         var view = new ScrollView();

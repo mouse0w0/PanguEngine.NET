@@ -16,7 +16,7 @@ public sealed partial class ScrollView
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        var solution = ResolveLayout(availableSize);
+        var solution = ResolveLayout(availableSize, ContentReference);
         var occupiedWidth = AddBarOccupancy(
             solution.Extent.Width,
             solution.ShowVertical,
@@ -34,21 +34,22 @@ public sealed partial class ScrollView
     /// <inheritdoc />
     protected override void ArrangeContent(Rect contentBounds)
     {
-        if (!_isLayoutSolved || contentBounds.Size != _measuredAvailableSize)
-            ResolveLayout(contentBounds.Size);
+        if (!_isLayoutSolved || contentBounds.Size != _measuredAvailableSize || ContentReference != _measuredReference)
+            ResolveLayout(contentBounds.Size, ContentReference);
 
         ArrangeViewportAndChrome(contentBounds);
     }
 
-    private ScrollLayoutSolution ResolveLayout(Size availableSize)
+    private ScrollLayoutSolution ResolveLayout(Size availableSize, Size reference)
     {
         _isResolvingLayout = true;
         try
         {
-            var solution = Solve(availableSize);
+            var solution = Solve(availableSize, reference);
             ApplySolution(solution);
             MeasureScrollChrome(solution);
             _measuredAvailableSize = availableSize;
+            _measuredReference = reference;
             _isLayoutSolved = true;
             return solution;
         }
@@ -58,7 +59,7 @@ public sealed partial class ScrollView
         }
     }
 
-    private ScrollLayoutSolution Solve(Size availableSize)
+    private ScrollLayoutSolution Solve(Size availableSize, Size reference)
     {
         var horizontalThickness = _horizontalBar.BarThickness;
         var verticalThickness = _verticalBar.BarThickness;
@@ -82,7 +83,9 @@ public sealed partial class ScrollView
                 showVertical,
                 horizontalThickness,
                 verticalThickness);
-            extent = MeasureContentNode(constrainedViewport);
+            var viewportReference = CreateViewportSize(reference, showHorizontal, showVertical,
+                horizontalThickness, verticalThickness);
+            extent = MeasureContentNode(constrainedViewport, viewportReference);
             viewport = ResolveFiniteViewport(constrainedViewport, extent);
 
             var overflowHorizontal = IsHorizontalScrollable && extent.Width > viewport.Width;
@@ -104,16 +107,16 @@ public sealed partial class ScrollView
             extent,
             showHorizontal,
             showVertical,
-            horizontalThickness,
-            verticalThickness);
+            Math.Min(availableSize.Height, horizontalThickness),
+            Math.Min(availableSize.Width, verticalThickness));
     }
 
-    private Size MeasureContentNode(Size viewport)
+    private Size MeasureContentNode(Size viewport, Size reference)
     {
         var constraint = new Size(
             IsHorizontalScrollable ? double.PositiveInfinity : viewport.Width,
             IsVerticalScrollable ? double.PositiveInfinity : viewport.Height);
-        _viewport.Measure(constraint);
+        _viewport.Measure(constraint, reference);
         return _viewport.DesiredSize;
     }
 
@@ -170,9 +173,10 @@ public sealed partial class ScrollView
     {
         if (solution.ShowHorizontal)
         {
-            _horizontalBar.Measure(new Size(
+            var size = new Size(
                 ClampInfiniteConstraint(solution.Viewport.Width),
-                solution.HorizontalBarThickness));
+                solution.HorizontalBarThickness);
+            _horizontalBar.Measure(size, size);
         }
         else
         {
@@ -181,9 +185,10 @@ public sealed partial class ScrollView
 
         if (solution.ShowVertical)
         {
-            _verticalBar.Measure(new Size(
+            var size = new Size(
                 solution.VerticalBarThickness,
-                ClampInfiniteConstraint(solution.Viewport.Height)));
+                ClampInfiniteConstraint(solution.Viewport.Height));
+            _verticalBar.Measure(size, size);
         }
         else
         {
@@ -193,43 +198,36 @@ public sealed partial class ScrollView
         var cornerSize = solution.ShowHorizontal && solution.ShowVertical
             ? new Size(solution.VerticalBarThickness, solution.HorizontalBarThickness)
             : Size.Zero;
-        _corner.Measure(cornerSize);
+        _corner.Measure(cornerSize, cornerSize);
     }
 
     private void ArrangeViewportAndChrome(Rect contentBounds)
     {
-        var width = contentBounds.Width;
-        var height = contentBounds.Height;
-        var viewportWidth = SubtractLength(
-            width,
-            _solution.ShowVertical ? _solution.VerticalBarThickness : 0);
-        var viewportHeight = SubtractLength(
-            height,
-            _solution.ShowHorizontal ? _solution.HorizontalBarThickness : 0);
-
-        _viewport.Arrange(new Rect(contentBounds.X, contentBounds.Y, viewportWidth, viewportHeight));
+        var viewport = CreateViewportSize(contentBounds.Size, _solution.ShowHorizontal, _solution.ShowVertical,
+            _solution.HorizontalBarThickness, _solution.VerticalBarThickness);
+        _viewport.ArrangeMeasured(new Rect(contentBounds.X, contentBounds.Y, viewport));
 
         var horizontalRect = _solution.ShowHorizontal
             ? new Rect(
                 contentBounds.X,
-                contentBounds.Y + viewportHeight,
-                viewportWidth,
-                SubtractLength(height, viewportHeight))
+                contentBounds.Y + viewport.Height,
+                viewport.Width,
+                LayoutHelper.SubtractLength(contentBounds.Height, viewport.Height))
             : Rect.Zero;
         var verticalRect = _solution.ShowVertical
             ? new Rect(
-                contentBounds.X + viewportWidth,
+                contentBounds.X + viewport.Width,
                 contentBounds.Y,
-                SubtractLength(width, viewportWidth),
-                viewportHeight)
+                LayoutHelper.SubtractLength(contentBounds.Width, viewport.Width),
+                viewport.Height)
             : Rect.Zero;
 
         _horizontalBar.Arrange(horizontalRect);
         _verticalBar.Arrange(verticalRect);
         var cornerRect = _solution.ShowHorizontal && _solution.ShowVertical
             ? new Rect(
-                contentBounds.X + viewportWidth,
-                contentBounds.Y + viewportHeight,
+                contentBounds.X + viewport.Width,
+                contentBounds.Y + viewport.Height,
                 verticalRect.Width,
                 horizontalRect.Height)
             : Rect.Zero;
@@ -242,9 +240,9 @@ public sealed partial class ScrollView
         bool showVertical,
         double horizontalThickness,
         double verticalThickness) =>
-        new(
-            SubtractLength(availableSize.Width, showVertical ? verticalThickness : 0),
-            SubtractLength(availableSize.Height, showHorizontal ? horizontalThickness : 0));
+        LayoutHelper.SubtractSize(availableSize,
+            showVertical ? verticalThickness : 0,
+            showHorizontal ? horizontalThickness : 0);
 
     private static Size ResolveFiniteViewport(Size viewport, Size extent) =>
         new(
@@ -259,15 +257,6 @@ public sealed partial class ScrollView
         if (double.IsPositiveInfinity(available))
             return occupied;
         return occupied < available ? occupied : available;
-    }
-
-    private static double SubtractLength(double available, double reserved)
-    {
-        if (double.IsPositiveInfinity(available))
-            return double.PositiveInfinity;
-
-        var result = available - reserved;
-        return result > 0 ? result : 0;
     }
 
     private static double ClampInfiniteConstraint(double value) =>
