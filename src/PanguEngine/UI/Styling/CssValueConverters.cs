@@ -102,6 +102,47 @@ public static class CssValueConverters
     /// <exception cref="FormatException">Thrown when the value is not a finite decimal number.</exception>
     public static double ParseLength(string value) => ParseFinite(StripOptionalPx(value), value);
 
+    internal static Length ParseStyleLength(string value)
+    {
+        if (value.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return Length.Auto;
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase))
+            return Length.None;
+
+        var end = value.Length;
+        while (end > 0 && value[end - 1] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '%')
+            end--;
+        var number = ParseFinite(value[..end], value);
+        return value[end..].ToLowerInvariant() switch
+        {
+            "" or "px" => Length.Px(number),
+            "in" => Length.In(number),
+            "cm" => Length.Cm(number),
+            "mm" => Length.Mm(number),
+            "q" => Length.Q(number),
+            "pt" => Length.Pt(number),
+            "pc" => Length.Pc(number),
+            "em" => Length.Em(number),
+            "rem" => Length.Rem(number),
+            "%" => Length.Percent(number),
+            _ => throw new FormatException($"Unsupported length '{value}'.")
+        };
+    }
+
+    /// <summary>Converts a CSS edge shorthand into a complete thickness declaration.</summary>
+    internal static Thickness<Length> ParseStyleThickness(string value)
+    {
+        var (top, right, bottom, left) = ParseFourValues(value, ParseStyleLength, InvalidLengthCount);
+        return new Thickness<Length>(left, top, right, bottom);
+    }
+
+    /// <summary>Converts a CSS radius shorthand into a clockwise corner declaration.</summary>
+    internal static CornerRadius<Length> ParseStyleCornerRadius(string value)
+    {
+        var (topLeft, topRight, bottomRight, bottomLeft) = ParseFourValues(value, ParseStyleLength, InvalidLengthCount);
+        return new CornerRadius<Length>(topLeft, topRight, bottomRight, bottomLeft);
+    }
+
     /// <summary>Converts a trimmed CSS length or auto into a requested dimension.</summary>
     /// <param name="value">The trimmed CSS value, either auto or a length with an optional px suffix.</param>
     /// <returns>NaN for automatic sizing, or the finite logical length.</returns>
@@ -133,14 +174,9 @@ public static class CssValueConverters
     /// <exception cref="ArgumentOutOfRangeException">A radius is negative.</exception>
     public static CornerRadius ParseCornerRadius(string value)
     {
-        var parts = SplitAsciiWhitespace(value);
-        if (parts.Length is < 1 or > 4)
-            throw new FormatException($"Corner radius '{value}' must have 1, 2, 3 or 4 values.");
-        var a = ParseLength(parts[0]);
-        var b = parts.Length > 1 ? ParseLength(parts[1]) : a;
-        var c = parts.Length > 2 ? ParseLength(parts[2]) : a;
-        var d = parts.Length > 3 ? ParseLength(parts[3]) : b;
-        return new CornerRadius(a, b, c, d);
+        var (topLeft, topRight, bottomRight, bottomLeft) = ParseFourValues(value, ParseLength,
+            static text => $"Corner radius '{text}' must have 1, 2, 3 or 4 values.");
+        return new CornerRadius(topLeft, topRight, bottomRight, bottomLeft);
     }
 
     /// <summary>Converts a trimmed CSS value into a unitless 32-bit decimal integer.</summary>
@@ -161,21 +197,9 @@ public static class CssValueConverters
     /// <exception cref="FormatException">Thrown when the value does not contain one to four lengths.</exception>
     public static Thickness ParseThickness(string value)
     {
-        var parts = SplitAsciiWhitespace(value);
-        if (parts.Length is < 1 or > 4)
-            throw new FormatException($"Thickness '{value}' must have 1, 2, 3 or 4 values.");
-
-        var numbers = new double[parts.Length];
-        for (var i = 0; i < parts.Length; i++)
-            numbers[i] = ParseLength(parts[i]);
-
-        return parts.Length switch
-        {
-            1 => new Thickness(numbers[0]),
-            2 => new Thickness(numbers[1], numbers[0], numbers[1], numbers[0]),
-            3 => new Thickness(numbers[1], numbers[0], numbers[1], numbers[2]),
-            _ => new Thickness(numbers[3], numbers[0], numbers[1], numbers[2])
-        };
+        var (top, right, bottom, left) = ParseFourValues(value, ParseLength,
+            static text => $"Thickness '{text}' must have 1, 2, 3 or 4 values.");
+        return new Thickness(left, top, right, bottom);
     }
 
     /// <summary>Converts a trimmed CSS value into a non-premultiplied color.</summary>
@@ -296,7 +320,22 @@ public static class CssValueConverters
         return value;
     }
 
-    private static string[] SplitAsciiWhitespace(string value)
+    private static string InvalidLengthCount(string value) => $"Expected one to four lengths in '{value}'.";
+
+    private static (T, T, T, T) ParseFourValues<T>(string value, Func<string, T> parse, Func<string, string> countError)
+    {
+        var parts = SplitAsciiWhitespace(value);
+        if (parts.Count is < 1 or > 4)
+            throw new FormatException(countError(value));
+
+        var first = parse(parts[0]);
+        var second = parts.Count > 1 ? parse(parts[1]) : first;
+        var third = parts.Count > 2 ? parse(parts[2]) : first;
+        var fourth = parts.Count > 3 ? parse(parts[3]) : second;
+        return (first, second, third, fourth);
+    }
+
+    private static List<string> SplitAsciiWhitespace(string value)
     {
         var parts = new List<string>();
         var start = -1;
@@ -316,7 +355,7 @@ public static class CssValueConverters
             }
         }
 
-        return parts.ToArray();
+        return parts;
     }
 
     private static bool IsAsciiWhitespace(char value) =>

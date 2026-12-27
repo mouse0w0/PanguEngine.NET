@@ -61,8 +61,8 @@ public static class CssRegistry
     /// <param name="converter">The converter from a trimmed CSS value to the typed value.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="property"/> or <paramref name="converter"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// Thrown when the name is invalid, the property is read-only or direct, or targets a type that
-    /// <typeparamref name="TTarget"/> cannot be stored on.
+    /// Thrown when the name is invalid or the property is direct, read-only or incompatible with
+    /// <typeparamref name="TTarget"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the target/name pair is already registered.
@@ -75,23 +75,71 @@ public static class CssRegistry
     {
         ArgumentNullException.ThrowIfNull(property);
         ArgumentNullException.ThrowIfNull(converter);
-        StyleIdentifier.ThrowIfInvalid(name, nameof(name));
-        if (property.IsDirect)
-            throw new ArgumentException(
-                $"Property '{property.Name}' is direct and cannot be exposed to CSS.", nameof(property));
-        if (property.IsReadOnly)
-            throw new ArgumentException(
-                $"Property '{property.Name}' is read-only and cannot be exposed to CSS.", nameof(property));
+        property.VerifyCanStyle(nameof(property));
         if (!property.TargetType.IsAssignableFrom(typeof(TTarget)))
             throw new ArgumentException(
                 $"Property '{property.Name}' targets '{property.TargetType}' which is not assignable from '{typeof(TTarget)}'.",
                 nameof(property));
 
-        Publish(
-            name,
-            typeof(TTarget),
-            value => new[] { StyleSetter.Create(property, converter(value)) });
+        Publish(name, typeof(TTarget), value => [StyleSetter.Create(property, converter(value))],
+            keyword => [StyleSetter.Create(property, keyword)]);
     }
+
+    /// <summary>Registers a CSS length with the unit rules of the target property.</summary>
+    public static void RegisterLength<TTarget>(string name, StyleProperty<double, Length> property)
+        where TTarget : UIElement
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        if (!property.TargetType.IsAssignableFrom(typeof(TTarget)))
+            throw new ArgumentException($"Property '{property.Name}' cannot be stored on '{typeof(TTarget)}'.",
+                nameof(property));
+        PublishLength(name, typeof(TTarget), property);
+    }
+
+    internal static void PublishLength(string name, Type target, StyleProperty<double, Length> property,
+        Action? publishDescriptor = null) =>
+        PublishLengths(name, target,
+            value => [StyleSetter.Create(property, CssValueConverters.ParseStyleLength(value))],
+            keyword => [StyleSetter.Create(property, keyword)], publishDescriptor);
+
+    internal static void RegisterCorners<TTarget>(string name,
+        StyleProperty<CornerRadius, CornerRadius<Length>> property)
+        where TTarget : UIElement =>
+        PublishLengths(name, typeof(TTarget),
+            value => [StyleSetter.Create(property, CssValueConverters.ParseStyleCornerRadius(value))],
+            keyword => [StyleSetter.Create(property, keyword)]);
+
+    internal static void RegisterThickness<TTarget>(string name, StyleProperty<Thickness, Thickness<Length>> property,
+        bool registerEdges) where TTarget : UIElement
+    {
+        PublishLengths(name, typeof(TTarget),
+            value => [StyleSetter.Create(property, CssValueConverters.ParseStyleThickness(value))],
+            keyword => [StyleSetter.Create(property, keyword)]);
+        if (!registerEdges)
+            return;
+        RegisterEdge("top", StyleEdge.Top);
+        RegisterEdge("right", StyleEdge.Right);
+        RegisterEdge("bottom", StyleEdge.Bottom);
+        RegisterEdge("left", StyleEdge.Left);
+
+        void RegisterEdge(string suffix, StyleEdge edge) => PublishLengths($"{name}-{suffix}", typeof(TTarget),
+            value => [StyleSetter.CreateEdge(property, edge, CssValueConverters.ParseStyleLength(value))],
+            keyword => [StyleSetter.CreateEdge(property, edge, keyword)]);
+    }
+
+    private static void PublishLengths(string name, Type target, Func<string, IReadOnlyList<StyleSetter>> converter,
+        Func<StyleKeyword, IReadOnlyList<StyleSetter>> keywords, Action? publishDescriptor = null) =>
+        Publish(name, target, value =>
+        {
+            try
+            {
+                return converter(value);
+            }
+            catch (ArgumentException error) when (error is not ArgumentOutOfRangeException)
+            {
+                throw new FormatException($"Unsupported length '{value}'.", error);
+            }
+        }, keywords, publishDescriptor);
 
     /// <summary>
     /// Registers a CSS property whose converter expands into one or more style setters.
@@ -99,22 +147,26 @@ public static class CssRegistry
     /// <typeparam name="TTarget">The element type on which the CSS property applies.</typeparam>
     /// <param name="name">The CSS property name.</param>
     /// <param name="converter">The converter from a trimmed CSS value to the resulting setters.</param>
+    /// <param name="keywords">The projections of a global keyword onto the affected properties or edges.</param>
     /// <remarks>
-    /// The converter is not executed during registration; its output is validated when a declaration binds.
+    /// Global keywords use <paramref name="keywords"/> instead of <paramref name="converter"/>.
+    /// Setters from either delegate are checked at binding time. They must target writable, non-direct
+    /// properties compatible with the bound element type.
     /// </remarks>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="converter"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="converter"/> or <paramref name="keywords"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the name is invalid.</exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the target/name pair is already registered.
     /// </exception>
     public static void RegisterProperty<TTarget>(
         string name,
-        Func<string, IReadOnlyList<StyleSetter>> converter)
+        Func<string, IReadOnlyList<StyleSetter>> converter,
+        Func<StyleKeyword, IReadOnlyList<StyleSetter>> keywords)
         where TTarget : UIElement
     {
         ArgumentNullException.ThrowIfNull(converter);
-        StyleIdentifier.ThrowIfInvalid(name, nameof(name));
-        Publish(name, typeof(TTarget), converter);
+        ArgumentNullException.ThrowIfNull(keywords);
+        Publish(name, typeof(TTarget), converter, keywords);
     }
 
     /// <summary>
@@ -178,15 +230,19 @@ public static class CssRegistry
     private static void Publish(
         string name,
         Type targetType,
-        Func<string, IReadOnlyList<StyleSetter>> converter)
+        Func<string, IReadOnlyList<StyleSetter>> converter,
+        Func<StyleKeyword, IReadOnlyList<StyleSetter>> keywords,
+        Action? publishDescriptor = null)
     {
-        var definition = new PropertyDefinition(name, targetType, converter);
+        StyleIdentifier.ThrowIfInvalid(name, nameof(name));
+        var definition = new PropertyDefinition(name, targetType, converter, keywords);
         lock (RegistryLock)
         {
             if (PropertyRegistry.TryGetValue(targetType, out var existing) && existing.ContainsKey(name))
                 throw new InvalidOperationException(
                     $"A CSS property named '{name}' is already registered for '{targetType}'.");
 
+            publishDescriptor?.Invoke();
             if (existing is null)
             {
                 existing = new Dictionary<string, PropertyDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -204,22 +260,31 @@ public static class CssRegistry
     internal sealed class PropertyDefinition
     {
         private readonly Func<string, IReadOnlyList<StyleSetter>> _converter;
+        private readonly Func<StyleKeyword, IReadOnlyList<StyleSetter>> _keywords;
 
         internal PropertyDefinition(
             string name,
             Type targetType,
-            Func<string, IReadOnlyList<StyleSetter>> converter)
+            Func<string, IReadOnlyList<StyleSetter>> converter,
+            Func<StyleKeyword, IReadOnlyList<StyleSetter>> keywords)
         {
             Name = name;
             TargetType = targetType;
             _converter = converter;
+            _keywords = keywords;
         }
 
         internal string Name { get; }
 
         internal Type TargetType { get; }
 
-        internal IReadOnlyList<StyleSetter> Convert(string value) =>
-            Array.AsReadOnly(_converter(value).ToArray());
+        internal IReadOnlyList<StyleSetter> Convert(string value)
+        {
+            var setters = value.Equals("inherit", StringComparison.OrdinalIgnoreCase) ? _keywords(StyleKeyword.Inherit)
+                : value.Equals("initial", StringComparison.OrdinalIgnoreCase) ? _keywords(StyleKeyword.Initial)
+                : value.Equals("unset", StringComparison.OrdinalIgnoreCase) ? _keywords(StyleKeyword.Unset)
+                : _converter(value);
+            return Array.AsReadOnly(setters.ToArray());
+        }
     }
 }

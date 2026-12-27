@@ -45,6 +45,11 @@ public abstract class Container : UIElement
     /// </summary>
     protected internal UIElementList Children { get; }
 
+    /// <summary>Gets the independently determined content size for child percentages. Infinite axes are indefinite.</summary>
+    protected internal Size ContentReference { get; internal set; } = Size.Infinite;
+
+    internal Size MeasureSlot { get; set; } = Size.Infinite;
+
     /// <inheritdoc />
     protected override IReadOnlyList<StyledObject> InheritanceChildren => ReadOnlyChildren;
 

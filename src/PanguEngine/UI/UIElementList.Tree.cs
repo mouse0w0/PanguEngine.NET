@@ -70,12 +70,29 @@ public sealed partial class UIElementList
         {
             updateStorage();
 
+            var notifications = new UIElement.ReferenceNotifications(defer: true);
             foreach (var (child, _) in changedNodes)
-                child.ResetLayoutSubtree();
-            foreach (var child in outgoing)
-                child.SetParent(null);
-            foreach (var child in incoming)
-                child.SetParent(_owner);
+                child.ResetLayoutSubtree(ref notifications);
+            try
+            {
+                foreach (var child in outgoing)
+                    child.SetParent(null);
+                foreach (var child in incoming)
+                    child.SetParent(_owner);
+            }
+            catch
+            {
+                foreach (var child in outgoing)
+                    child.RecoverParentChange(null);
+                foreach (var child in incoming)
+                    child.RecoverParentChange(_owner);
+                _owner.InvalidateTreeStructure();
+                _owner.InvalidateStyle(includeSubtree: true);
+                foreach (var window in activeWindows)
+                    window.CommitInputStateAfterTreeChange();
+                throw;
+            }
+
             foreach (var child in outgoing)
                 child.SetWindowRecursive(null);
             foreach (var child in incoming)
@@ -96,6 +113,7 @@ public sealed partial class UIElementList
             }
 
             CommitAndNotifyWithStyle(activeWindows, styleEntries);
+            notifications.Flush();
         }
         finally
         {

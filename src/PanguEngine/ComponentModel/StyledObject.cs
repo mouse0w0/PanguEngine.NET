@@ -32,13 +32,12 @@ public abstract class StyledObject : ObservableObject
         {
             if (property.IsOwnedBy(this) && HasInheritanceOverride(property))
                 continue;
-            var oldValue = TryGetInheritedValue(property, oldParent, out var oldInherited)
-                ? oldInherited : property.DefaultValue;
-            var newValue = TryGetInheritedValue(property, parent, out var newInherited)
-                ? newInherited : property.DefaultValue;
+            var oldValue = GetInheritedValueOrDefault(property, oldParent);
+            var newValue = GetInheritedValueOrDefault(property, parent);
             if (!property.AreEqual(oldValue, newValue))
                 changes.Add((property, oldValue, newValue));
         }
+
         foreach (var (property, oldValue, newValue) in changes)
             ReceiveInheritedValueChange(property, oldValue, newValue);
     }
@@ -71,6 +70,8 @@ public abstract class StyledObject : ObservableObject
             if (!property.ValuesEqual(oldValue, currentValue))
                 PropagateInheritedValue(property, oldValue, currentValue);
         }
+
+        OnEffectiveValueChanged(property);
     }
 
     internal void RaiseInheritedValueChanged<T>(Property<T> property, object? oldValue, object? newValue)
@@ -79,28 +80,26 @@ public abstract class StyledObject : ObservableObject
             oldValue is null ? default! : (T)oldValue,
             newValue is null ? default! : (T)newValue);
         PropagateInheritedValue(property, oldValue, newValue);
+        OnEffectiveValueChanged(property);
     }
 
-    internal static bool TryGetInheritedValue(
-        Property property, StyledObject? parent, out object? value)
+    private protected virtual void OnEffectiveValueChanged(Property property)
     {
-        var ancestor = FindInheritanceAncestor(parent, property);
-        if (ancestor is null)
-        {
-            value = null;
-            return false;
-        }
-        value = property.GetBoxedValue(ancestor);
-        return true;
     }
 
-    private static StyledObject? FindInheritanceAncestor(StyledObject? parent, Property property)
+    private static object? GetInheritedValueOrDefault(Property property, StyledObject? parent) =>
+        FindInheritanceAncestor(parent, property) is { } ancestor
+            ? property.GetBoxedValue(ancestor)
+            : property.DefaultValue;
+
+    private protected static StyledObject? FindInheritanceAncestor(StyledObject? parent, Property property)
     {
         for (var node = parent; node is not null; node = node.InheritanceParent)
         {
             if (property.IsOwnedBy(node))
                 return node;
         }
+
         return null;
     }
 
@@ -114,6 +113,7 @@ public abstract class StyledObject : ObservableObject
             PropagateInheritedValue(property, oldValue, newValue);
             return;
         }
+
         if (HasInheritanceOverride(property))
             return;
         property.RaiseInheritedValueChanged(this, oldValue, newValue);

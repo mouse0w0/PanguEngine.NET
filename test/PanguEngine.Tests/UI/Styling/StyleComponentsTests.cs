@@ -9,6 +9,69 @@ namespace PanguEngine.Tests.UI.Styling;
 public sealed class StyleComponentsTests
 {
     [Fact]
+    public void CompositeDeclarationsCanBeReusedLocallyAndInRulesWithIndependentEdgeOverrides()
+    {
+        var root = new Panel { FontSize = 20 };
+        var panel = new Panel { FontSize = 12 };
+        var styled = new StackPanel { FontSize = 14 };
+        var css = new Panel { StyleId = "css", FontSize = 12 };
+        root.Children.Add(panel);
+        root.Children.Add(styled);
+        root.Children.Add(css);
+        var edges = new Thickness<Length>(Length.Em(1), Length.Px(2), Length.Rem(0.5), Length.Pt(3));
+        var corners = new CornerRadius<Length>(Length.Px(1), Length.Em(1), Length.Pt(3), Length.Rem(0.5));
+        panel.SetStyle(Region.PaddingProperty, edges);
+        panel.SetStyle(Region.CornerRadiusProperty, corners);
+        var window = new Window(root);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(), [
+                    StyleSetter.Create(Region.PaddingProperty, edges),
+                    StyleSetter.CreateEdge(Region.PaddingProperty, StyleEdge.Top, Length.Em(0.5)),
+                    StyleSetter.Create(Region.CornerRadiusProperty, corners)
+                ])
+            ]),
+            StyleSheet.Parse("#css { padding: 2px 0.5rem 3pt 1em; border-radius: 1px 1em 3pt 0.5rem; }")
+        ]);
+
+        root.UpdateStyles();
+        Assert.Equal(new Thickness(12, 2, 10, 4), panel.Padding);
+        Assert.Equal(new CornerRadius(1, 12, 4, 10), panel.CornerRadius);
+        Assert.Equal(panel.Padding, css.Padding);
+        Assert.Equal(panel.CornerRadius, css.CornerRadius);
+        Assert.Equal(new Thickness(14, 7, 10, 4), styled.Padding);
+        Assert.Equal(new CornerRadius(1, 14, 4, 10), styled.CornerRadius);
+
+        root.FontSize = 24;
+        Assert.Equal(new Thickness(12, 2, 12, 4), panel.Padding);
+        Assert.Equal(new CornerRadius(1, 14, 4, 12), styled.CornerRadius);
+    }
+
+    [Fact]
+    public void IntegerZeroSetsNumericValuesAlongsideKeywordAndLengthDeclarations()
+    {
+        var parent = new Panel { Padding = new Thickness(9) };
+        var child = new StackPanel();
+        parent.Children.Add(child);
+        var window = new Window(parent);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(), [
+                    StyleSetter.Create(UIElement.OpacityProperty, 0),
+                    StyleSetter.Create(UIElement.WidthProperty, 0),
+                    StyleSetter.CreateEdge(Region.PaddingProperty, StyleEdge.Left, 0),
+                    StyleSetter.CreateEdge(Region.PaddingProperty, StyleEdge.Top, StyleKeyword.Inherit),
+                    StyleSetter.CreateEdge(Region.PaddingProperty, StyleEdge.Right, Length.Em(1))
+                ])
+            ])
+        ]);
+        parent.UpdateStyles();
+        Assert.Equal(0, child.Opacity);
+        Assert.Equal(0, child.Width);
+        Assert.Equal(new Thickness(0, 9, 16, 0), child.Padding);
+    }
+
+    [Fact]
     public void ThreeValuePaddingAndMarginExpandAsTopHorizontalBottom()
     {
         var resolver = new StyleResolver([], [StyleSheet.Parse("Panel { padding: 5 2 8; margin: 1 3 4; }")]);
@@ -296,6 +359,30 @@ public sealed class StyleComponentsTests
     }
 
     [Fact]
+    public void OrdinaryThicknessPropertyTracksOnlyTheInheritedEdge()
+    {
+        var property = Property.Register<UIElement, Thickness>(Guid.NewGuid().ToString(), new Thickness(7));
+        var parent = new Panel();
+        var child = new StackPanel();
+        parent.Children.Add(child);
+        parent.SetValue(property, new Thickness(1, 2, 3, 4));
+        var window = new Window(parent);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(), [
+                    StyleSetter.CreateEdge(property, StyleEdge.Top, StyleKeyword.Inherit),
+                    StyleSetter.CreateEdge(property, StyleEdge.Left, 5)
+                ])
+            ])
+        ]);
+
+        parent.UpdateStyles();
+        Assert.Equal(new Thickness(5, 2, 7, 7), child.GetValue(property));
+        parent.SetValue(property, new Thickness(9));
+        Assert.Equal(new Thickness(5, 9, 7, 7), child.GetValue(property));
+    }
+
+    [Fact]
     public void UndeclaredEdgesUseTheNonZeroPropertyDefault()
     {
         var resolver = new StyleResolver([], [StyleSheet.Parse("DefaultThicknessNode { default-pad-left: 9; }")]);
@@ -381,7 +468,7 @@ public sealed class StyleComponentsTests
                 new[]
                 {
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, CssValueConverters.ParseLength(value))
-                });
+                }, keyword => [StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, keyword)]);
         }
 
         internal static readonly Property<Thickness> PaddingProperty =
@@ -403,12 +490,16 @@ public sealed class StyleComponentsTests
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, edge),
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, edge)
                 ];
-            });
+            }, keyword =>
+            [
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, keyword),
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, keyword)
+            ]);
             CssRegistry.RegisterProperty<ExpandIndexNode>("index-left", value =>
                 new[]
                 {
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, CssValueConverters.ParseLength(value))
-                });
+                }, keyword => [StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, keyword)]);
         }
 
         internal static readonly Property<Thickness> PaddingProperty =

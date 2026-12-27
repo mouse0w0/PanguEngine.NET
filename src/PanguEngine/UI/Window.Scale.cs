@@ -69,7 +69,7 @@ public partial class Window
             throw new InvalidOperationException("UI scale cannot change during layout or drawing.");
     }
 
-    private void InvalidateScale() => Content?.ResetLayoutSubtree();
+    private void InvalidateScale() => Content?.InvalidateLayoutSubtree();
 
     private void AttachSurface(Surface surface)
     {
@@ -111,7 +111,7 @@ public partial class Window
 
         _useLayoutRounding = value;
         NeedsPlacement = true;
-        Content?.ResetLayoutSubtree();
+        Content?.InvalidateLayoutSubtree();
     }
 
     internal void SetHostedRounding(bool? rounding)
@@ -119,7 +119,7 @@ public partial class Window
         var useLayoutRounding = UseLayoutRounding;
         _hostedRounding = rounding;
         if (UseLayoutRounding != useLayoutRounding)
-            Content?.ResetLayoutSubtree();
+            Content?.InvalidateLayoutSubtree();
     }
 
     private Point ToLogicalPoint(Point outputPoint)

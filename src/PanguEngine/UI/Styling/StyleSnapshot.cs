@@ -10,52 +10,100 @@ namespace PanguEngine.UI.Styling;
 /// </remarks>
 internal sealed class StyleSnapshot
 {
-    private readonly Dictionary<Property, object?> _values;
+    internal readonly record struct Entry(object? Input, IReadOnlyList<StyleValueSource> Sources);
 
-    internal StyleSnapshot(Dictionary<Property, object?> values, Dictionary<Property, IReadOnlyList<StyleValueSource>> sources)
+    internal static StyleSnapshot Empty { get; } = new();
+
+    private readonly Dictionary<Property, Entry> _entries;
+    private readonly Dictionary<Property, (StyleContext Context, StyleResult Result)>? _computed;
+
+    private StyleSnapshot() => _entries = [];
+
+    internal StyleSnapshot(UIElement element, Dictionary<Property, Entry> entries)
     {
-        _values = values;
-        Sources = sources;
+        _entries = entries;
+        object? font = null;
+        if (entries.TryGetValue(UIElement.FontSizeProperty, out var fontEntry))
+        {
+            if (fontEntry.Input is StyleExpression expression)
+            {
+                var context = element.GetStyleContext(UIElement.FontSizeProperty, expression);
+                var result = StyleValueEvaluator.Evaluate(UIElement.FontSizeProperty, expression,
+                    fontEntry.Sources, context);
+                _computed = new() { [UIElement.FontSizeProperty] = (context, result) };
+                font = result.Value;
+            }
+            else
+            {
+                ValidateValue(UIElement.FontSizeProperty, fontEntry);
+                font = fontEntry.Input;
+            }
+        }
+
+        double? fontSize = null;
+        foreach (var (property, entry) in entries)
+        {
+            if (property == UIElement.FontSizeProperty)
+                continue;
+            if (entry.Input is StyleExpression input)
+            {
+                fontSize ??= element.GetSnapshotFontSize((double?)font);
+                var context = element.GetStyleContext(property, input, fontSize);
+                _computed ??= new();
+                _computed.Add(property,
+                    (context, StyleValueEvaluator.Evaluate(property, input, entry.Sources, context)));
+            }
+            else
+                ValidateValue(property, entry);
+        }
     }
 
-    internal bool TryGetBoxedValue(Property property, out object? value) =>
-        _values.TryGetValue(property, out value);
+    internal bool TryGetEntry(Property property, out Entry entry) => _entries.TryGetValue(property, out entry);
 
-    internal IEnumerable<Property> StyledProperties => _values.Keys;
+    internal StyleResult GetComputedValue(UIElement element, Property property, StyleExpression input)
+    {
+        var (original, result) = _computed![property];
+        var current = element.GetStyleContext(property, input);
+        return original.Matches(property, current)
+            ? result
+            : StyleValueEvaluator.Evaluate(property, input, _entries[property].Sources, current);
+    }
 
-    internal IReadOnlyDictionary<Property, IReadOnlyList<StyleValueSource>> Sources { get; }
+    internal Dictionary<Property, Entry>.KeyCollection StyledProperties => _entries.Keys;
 
     /// <summary>Validates the resolved property values and reports CSS rejection with declaration sources.</summary>
     /// <exception cref="ArgumentException">Thrown when a value from C# declarations is rejected.</exception>
     /// <exception cref="StyleParseException">Thrown when a value with CSS declarations is rejected.</exception>
-    internal void ValidateValues()
+    private static void ValidateValue(Property property, Entry entry)
     {
-        foreach (var (property, value) in _values)
-        {
-            var error = property.GetBoxedValidationError(value);
-            if (error is null)
-                continue;
+        if (property.GetBoxedValidationError(entry.Input) is { } error)
+            throw Rejection(property, error, entry.Sources);
+    }
 
-            var sources = GetSources(property);
-            var cssSource = sources.FirstOrDefault(static source => source.CssPropertyName is not null);
-            if (cssSource is not { SourceLocation: { } location })
-                throw error;
-
-            var declarations = string.Join(Environment.NewLine, sources.Select(source =>
-                source.CssPropertyName is { } cssName && source.SourceLocation is { } sourceLocation
-                    ? $"  {cssName} at {sourceLocation.SourceName ?? source.SheetSourceName}({sourceLocation.Line}:{sourceLocation.Column})"
-                    : $"  {property.Name} ({source.Component}) from C# selector '{source.SelectorText}'").Distinct());
-            throw new StyleParseException(
-                StyleParseError.InvalidValue,
-                location.SourceName ?? cssSource.SheetSourceName,
-                location.Line,
-                location.Column,
-                location.Length,
-                error,
-                $"Reason: {error.Message}{Environment.NewLine}" +
-                $"Winning declarations:{Environment.NewLine}{declarations}",
-                propertyName: property.Name);
-        }
+    internal static Exception Rejection(Property property, ArgumentException error,
+        IReadOnlyList<StyleValueSource>? sources)
+    {
+        var cssSource = property is Property<Thickness> && error is ArgumentOutOfRangeException { ParamName: { } edge }
+            ? sources?.FirstOrDefault(source =>
+                string.Equals(source.Component?.ToString(), edge, StringComparison.OrdinalIgnoreCase))
+            : null;
+        cssSource ??= sources?.FirstOrDefault(static source => source.CssPropertyName is not null);
+        if (cssSource is not { CssPropertyName: not null, SourceLocation: { } location })
+            return error;
+        var declarations = string.Join(Environment.NewLine, sources!.Select(source =>
+            source.CssPropertyName is { } cssName && source.SourceLocation is { } sourceLocation
+                ? $"  {cssName} at {sourceLocation.SourceName ?? source.SheetSourceName}({sourceLocation.Line}:{sourceLocation.Column})"
+                : $"  {property.Name} ({source.Component}) from C# selector '{source.SelectorText}'").Distinct());
+        return new StyleParseException(
+            StyleParseError.InvalidValue,
+            location.SourceName ?? cssSource.SheetSourceName,
+            location.Line,
+            location.Column,
+            location.Length,
+            error,
+            $"Reason: {error.Message}{Environment.NewLine}" +
+            $"Winning declarations:{Environment.NewLine}{declarations}",
+            propertyName: property.Name);
     }
 
     /// <summary>Gets the resolved style value for a property, or its descriptor default when no rule applies.</summary>
@@ -66,9 +114,10 @@ internal sealed class StyleSnapshot
     internal T GetValue<T>(Property<T> property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        if (_values.TryGetValue(property, out var value))
-            return value is null ? default! : (T)value;
-        return property.DefaultValue;
+        if (!_entries.TryGetValue(property, out var entry))
+            return property.DefaultValue;
+        var value = entry.Input is StyleExpression ? _computed![property].Result.Value : entry.Input;
+        return value is null ? default! : (T)value;
     }
 
     /// <summary>Gets the winning declaration sources for the styled components of a property.</summary>
@@ -78,6 +127,6 @@ internal sealed class StyleSnapshot
     internal IReadOnlyList<StyleValueSource> GetSources(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        return Sources.TryGetValue(property, out var sources) ? sources : Array.Empty<StyleValueSource>();
+        return _entries.TryGetValue(property, out var entry) ? entry.Sources : Array.Empty<StyleValueSource>();
     }
 }

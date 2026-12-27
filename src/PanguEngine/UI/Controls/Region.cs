@@ -11,13 +11,10 @@ namespace PanguEngine.UI.Controls;
 public abstract class Region : Container
 {
     /// <summary>
-    /// Identifies the <see cref="Padding"/> property.
+    /// Identifies the <see cref="Padding"/> property, whose four edge lengths can be declared independently.
     /// </summary>
-    public static readonly Property<Thickness> PaddingProperty =
-        Property.Register<Region, Thickness>(
-            nameof(Padding),
-            Thickness.Zero,
-            onChanged: static (node, _, _) => node.InvalidateMeasure());
+    public static readonly StyleProperty<Thickness, Thickness<Length>> PaddingProperty =
+        StyleProperty.RegisterThickness<Region>(nameof(Padding), ThicknessEvaluator.WithPercentages);
 
     /// <summary>
     /// Identifies the <see cref="Background"/> property.
@@ -36,12 +33,10 @@ public abstract class Region : Container
             defaultValue: null);
 
     /// <summary>
-    /// Identifies the <see cref="BorderThickness"/> property.
+    /// Identifies the <see cref="BorderThickness"/> property, which accepts non-percentage lengths on all four edges.
     /// </summary>
-    public static readonly Property<Thickness> BorderThicknessProperty =
-        Property.Register<Region, Thickness>(
-            nameof(BorderThickness),
-            Thickness.Zero,
+    public static readonly StyleProperty<Thickness, Thickness<Length>> BorderThicknessProperty =
+        StyleProperty.RegisterThickness<Region>(nameof(BorderThickness), ThicknessEvaluator.Standard,
             onChanged: static (node, _, _) => node.InvalidateMeasure());
 
     private Rect _committedDecorationBounds;
@@ -51,9 +46,11 @@ public abstract class Region : Container
     private RoundedClipGeometry? _roundedBorder;
     private RoundedClipGeometry? _roundedDescendantClip;
 
-    /// <summary>Identifies the <see cref="CornerRadius"/> property.</summary>
-    public static readonly Property<CornerRadius> CornerRadiusProperty =
-        Property.Register<Region, CornerRadius>(nameof(CornerRadius), CornerRadius.Zero);
+    /// <summary>
+    /// Identifies the <see cref="CornerRadius"/> property, which accepts non-percentage lengths for all four corners.
+    /// </summary>
+    public static readonly StyleProperty<CornerRadius, CornerRadius<Length>> CornerRadiusProperty =
+        StyleProperty.RegisterCorners<Region>(nameof(CornerRadius));
 
     /// <summary>Identifies the <see cref="BoxShadow"/> property.</summary>
     public static readonly Property<IReadOnlyList<BoxShadow>> BoxShadowProperty =
@@ -71,32 +68,10 @@ public abstract class Region : Container
     static Region()
     {
         CssRegistry.RegisterElement<Region>("Region");
-        CssRegistry.RegisterProperty<Region, CornerRadius>("border-radius", CornerRadiusProperty,
-            CssValueConverters.ParseCornerRadius);
+        CssRegistry.RegisterCorners<Region>("border-radius", CornerRadiusProperty);
         CssRegistry.RegisterProperty<Region, IReadOnlyList<BoxShadow>>("box-shadow", BoxShadowProperty,
             CssShadowParser.ParseBox);
-        CssRegistry.RegisterProperty<Region, Thickness>("padding", PaddingProperty,
-            CssValueConverters.ParseThickness);
-        CssRegistry.RegisterProperty<Region>("padding-top", value =>
-            new[]
-            {
-                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Top, CssValueConverters.ParseLength(value))
-            });
-        CssRegistry.RegisterProperty<Region>("padding-right", value =>
-            new[]
-            {
-                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, CssValueConverters.ParseLength(value))
-            });
-        CssRegistry.RegisterProperty<Region>("padding-bottom", value =>
-            new[]
-            {
-                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Bottom, CssValueConverters.ParseLength(value))
-            });
-        CssRegistry.RegisterProperty<Region>("padding-left", value =>
-            new[]
-            {
-                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, CssValueConverters.ParseLength(value))
-            });
+        CssRegistry.RegisterThickness<Region>("padding", PaddingProperty, registerEdges: true);
         CssRegistry.RegisterProperty<Region, Brush?>("background", BackgroundProperty,
             CssValueConverters.ParseBrush);
         CssRegistry.RegisterProperty<Region, Brush?>(
@@ -105,10 +80,7 @@ public abstract class Region : Container
             CssValueConverters.ParseBrush);
         CssRegistry.RegisterProperty<Region, Brush?>("border-color", BorderBrushProperty,
             CssValueConverters.ParseBrush);
-        CssRegistry.RegisterProperty<Region, Thickness>(
-            "border-thickness",
-            BorderThicknessProperty,
-            CssValueConverters.ParseThickness);
+        CssRegistry.RegisterThickness<Region>("border-thickness", BorderThicknessProperty, registerEdges: false);
     }
 
     /// <summary>
@@ -185,7 +157,7 @@ public abstract class Region : Container
         var desiredHeight = 0d;
         foreach (var child in Children)
         {
-            child.Measure(availableSize);
+            child.Measure(availableSize, ContentReference);
             desiredWidth = Math.Max(desiredWidth, child.DesiredSize.Width);
             desiredHeight = Math.Max(desiredHeight, child.DesiredSize.Height);
         }
@@ -200,7 +172,7 @@ public abstract class Region : Container
     protected virtual void ArrangeContent(Rect contentBounds)
     {
         foreach (var child in Children)
-            child.Arrange(contentBounds);
+            child.ArrangeMeasured(contentBounds);
     }
 
     /// <inheritdoc />
@@ -210,18 +182,20 @@ public abstract class Region : Container
         var useLayoutRounding = window?.UseLayoutRounding ?? true;
         var scale = window?.Scale ?? 1;
         var borderThickness = BorderThickness;
-        var padding = Padding;
+        var padding = LayoutValue(PaddingProperty);
         if (useLayoutRounding)
         {
             borderThickness = LayoutHelper.RoundLayoutThickness(borderThickness, scale);
             padding = LayoutHelper.RoundLayoutThickness(padding, scale);
         }
 
-        var innerAvailableSize = SubtractThickness(availableSize, borderThickness);
-        var contentAvailableSize = SubtractThickness(innerAvailableSize, padding);
+        var innerAvailableSize = LayoutHelper.SubtractThickness(availableSize, borderThickness);
+        var contentAvailableSize = LayoutHelper.SubtractThickness(innerAvailableSize, padding);
+        var innerReference = LayoutHelper.SubtractThickness(ContentReference, borderThickness);
+        ContentReference = LayoutHelper.SubtractThickness(innerReference, padding);
         var contentDesiredSize = MeasureContent(contentAvailableSize);
-        var innerDesiredSize = AddThickness(contentDesiredSize, padding);
-        return AddThickness(innerDesiredSize, borderThickness);
+        var innerDesiredSize = LayoutHelper.AddThickness(contentDesiredSize, padding);
+        return LayoutHelper.AddThickness(innerDesiredSize, borderThickness);
     }
 
     /// <inheritdoc />
@@ -231,7 +205,7 @@ public abstract class Region : Container
         var useLayoutRounding = window?.UseLayoutRounding ?? true;
         var scale = window?.Scale ?? 1;
         var borderThickness = BorderThickness;
-        var padding = Padding;
+        var padding = LayoutValue(PaddingProperty);
         if (useLayoutRounding)
         {
             borderThickness = LayoutHelper.RoundLayoutThickness(borderThickness, scale);
@@ -264,7 +238,8 @@ public abstract class Region : Container
         {
             var shadow = shadows[i];
             if (!shadow.Inset)
-                context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow, shadow.Color ?? Color);
+                context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow,
+                    shadow.Color ?? Color);
             else if ((shadow.OffsetX != 0 || shadow.OffsetY != 0 || shadow.BlurRadius != 0 || shadow.SpreadRadius != 0)
                      && (shadow.Color ?? Color).A != 0)
                 hasInset = true;
@@ -292,7 +267,8 @@ public abstract class Region : Container
             {
                 var shadow = shadows[i];
                 if (shadow.Inset)
-                    context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow, shadow.Color ?? Color);
+                    context.DrawBoxShadow(_roundedBorder!.Outer, _roundedBorder.Inner!.Value, shadow,
+                        shadow.Color ?? Color);
             }
         }
 
@@ -331,40 +307,5 @@ public abstract class Region : Container
         new(
             bounds.X + Math.Min(thickness.Left, bounds.Width),
             bounds.Y + Math.Min(thickness.Top, bounds.Height),
-            SubtractThickness(bounds.Width, thickness.Left, thickness.Right),
-            SubtractThickness(bounds.Height, thickness.Top, thickness.Bottom));
-
-    private static Size SubtractThickness(Size size, Thickness thickness) =>
-        new(
-            SubtractThickness(size.Width, thickness.Left, thickness.Right),
-            SubtractThickness(size.Height, thickness.Top, thickness.Bottom));
-
-    private static double SubtractThickness(
-        double available,
-        double leadingThickness,
-        double trailingThickness)
-    {
-        if (double.IsPositiveInfinity(available))
-            return double.PositiveInfinity;
-
-        var thickness = leadingThickness + trailingThickness;
-        return double.IsPositiveInfinity(thickness) ? 0 : Math.Max(0, available - thickness);
-    }
-
-    private static Size AddThickness(Size size, Thickness thickness) =>
-        new(
-            AddThickness(size.Width, thickness.Left, thickness.Right),
-            AddThickness(size.Height, thickness.Top, thickness.Bottom));
-
-    private static double AddThickness(
-        double content,
-        double leadingThickness,
-        double trailingThickness)
-    {
-        var result = content + leadingThickness + trailingThickness;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException("Measurement produced a non-finite desired size.");
-
-        return result;
-    }
+            LayoutHelper.SubtractThickness(bounds.Size, thickness));
 }

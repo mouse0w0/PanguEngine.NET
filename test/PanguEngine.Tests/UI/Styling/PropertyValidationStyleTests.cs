@@ -7,6 +7,216 @@ namespace PanguEngine.Tests.UI.Styling;
 
 public sealed class PropertyValidationStyleTests
 {
+    [Fact]
+    public void LengthDeclarationsRespectSpecialValuesAndNonNegativeEdges()
+    {
+        var node = new Panel { Width = 40, MaxWidth = 80 };
+        Assert.Throws<ArgumentException>(() => node.SetStyle(UIElement.WidthProperty, Length.None));
+        Assert.Throws<ArgumentException>(() => node.SetStyle(UIElement.MaxWidthProperty, Length.Auto));
+        var edges = new Thickness<Length>(Length.Px(2), Length.Percent(10));
+        node.SetStyle(Region.PaddingProperty, edges);
+        Assert.Equal(new Thickness(2, 0), node.Padding);
+        Assert.Throws<ArgumentException>(() => node.SetStyle(Region.BorderThicknessProperty, edges));
+        Assert.Throws<ArgumentException>(() => StyleSetter.Create(Region.BorderThicknessProperty, edges));
+        Assert.Throws<ArgumentException>(() =>
+            node.SetStyle(Region.CornerRadiusProperty, new CornerRadius<Length>(Length.Percent(10))));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            node.SetStyle(Region.BorderThicknessProperty, new Thickness<Length>(Length.Em(-1))));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            node.SetStyle(UIElement.MarginProperty, new Thickness<Length>(Length.Percent(-1))));
+        Assert.Equal(40, node.Width);
+        Assert.Equal(80, node.MaxWidth);
+        node.SetStyle(UIElement.WidthProperty, Length.Auto);
+        node.SetStyle(UIElement.MaxWidthProperty, Length.None);
+        Assert.True(double.IsNaN(node.Width));
+        Assert.Equal(double.PositiveInfinity, node.MaxWidth);
+    }
+
+    [Fact]
+    public void FontRelativeOverflowReportsTheWinningEdgeBeforePaddingIsCommitted()
+    {
+        var panel = new Panel { FontSize = double.MaxValue };
+        var window = new Window(panel);
+        window.SetStyleSheets([
+            StyleSheet.Parse("Panel { padding: 8px; }", "base.css"),
+            StyleSheet.Parse("Panel { padding-right: 2em; }", "edge.css")
+        ]);
+
+        var error = Assert.Throws<StyleParseException>(panel.UpdateStyles);
+        Assert.Equal("edge.css", error.SourceName);
+        Assert.Equal(Thickness.Zero, panel.Padding);
+    }
+
+    [Fact]
+    public void OverflowOnOneEdgeReportsThatEdgesDeclarationAndKeepsTheOtherSources()
+    {
+        var panel = new Panel();
+        var scene = new Window(panel);
+        scene.SetStyleSheets([
+            StyleSheet.Parse("Panel { padding: 8px; }", "base.css"),
+            StyleSheet.Parse("Panel {\n    padding-left: 200%;\n}", "edge.css")
+        ]);
+        panel.UpdateStyles();
+        var error =
+            Assert.Throws<StyleParseException>(() => panel.Measure(Size.Infinite, new Size(double.MaxValue, 20)));
+        Assert.Equal("edge.css", error.SourceName);
+        Assert.Equal(2, error.Line);
+        Assert.Equal(5, error.Column);
+        Assert.Equal("padding-left".Length, error.Length);
+        Assert.Contains("padding at base.css", error.Message);
+        Assert.Equal(new Thickness(0, 8, 8, 8), panel.Padding);
+    }
+
+    [Fact]
+    public void PercentageOverflowDuringMeasureRetainsAdoptedValueAndReportsTheDeclaration()
+    {
+        var panel = new Panel();
+        var scene = new Window(panel);
+        scene.SetStyleSheets([StyleSheet.Parse("Panel { width: 200%; }", "width.css")]);
+        panel.UpdateStyles();
+        var size = new Size(100, 20);
+        panel.Measure(size, size);
+        panel.Arrange(new Rect(0, 0, size));
+        var error = Assert.Throws<StyleParseException>(() => panel.Measure(size, new Size(double.MaxValue, 20)));
+        Assert.Equal("width.css", error.SourceName);
+        Assert.Contains("width", error.Message);
+        Assert.Equal(200, panel.Width);
+        Assert.False(panel.IsMeasureValid);
+    }
+
+    [Fact]
+    public void FontCallbackReplacingAnEqualBoxChangesTheInheritedReference()
+    {
+        var property = Property.Register<Panel, object>(Guid.NewGuid().ToString());
+        var root = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        object first = 42;
+        object second = 42;
+        Assert.NotSame(first, second);
+        root.SetValue(property, first);
+        var window = new Window(root);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(),
+                [
+                    StyleSetter.Create(UIElement.FontSizeProperty, 20d),
+                    StyleSetter.Create(property, StyleKeyword.Inherit)
+                ])
+            ])
+        ]);
+        using var subscription = child.Subscribe(UIElement.FontSizeProperty, (_, _) => root.SetValue(property, second));
+
+        root.UpdateStyles();
+        Assert.Same(second, child.GetValue(property));
+    }
+
+    [Fact]
+    public void InheritedSnapshotReuseHonorsThePropertyComparer()
+    {
+        var calls = 0;
+        var property = Property.Register<Panel, string>(Guid.NewGuid().ToString(), "initial", validate: value =>
+        {
+            calls++;
+            return value.Length > 0;
+        }, comparer: StringComparer.OrdinalIgnoreCase);
+        var root = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        root.SetValue(property, "text");
+        var window = new Window(root);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(),
+                [
+                    StyleSetter.Create(UIElement.FontSizeProperty, 20d),
+                    StyleSetter.Create(property, StyleKeyword.Inherit)
+                ])
+            ])
+        ]);
+        using var subscription = child.Subscribe(UIElement.FontSizeProperty, (_, _) => root.SetValue(property, "TEXT"));
+
+        calls = 0;
+        root.UpdateStyles();
+        Assert.Equal(2, calls);
+        Assert.True(StringComparer.OrdinalIgnoreCase.Equals("text", child.GetValue(property)));
+    }
+
+    [Fact]
+    public void InheritanceValidatesOnceWhenTheAncestorDoesNotChangeDuringApplication()
+    {
+        var calls = 0;
+        var property = Property.Register<Panel, int>(Guid.NewGuid().ToString(), validate: value =>
+        {
+            calls++;
+            return value >= 0;
+        });
+        var root = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        root.SetValue(property, 42);
+        var scene = new Window(root);
+        scene.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(),
+                    [StyleSetter.Create(property, StyleKeyword.Inherit)])
+            ])
+        ]);
+        calls = 0;
+        root.UpdateStyles();
+        Assert.Equal(42, child.GetValue(property));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void FailedUnmaskingKeepsLocalInputAndCanBeRetriedWithANewBasis()
+    {
+        var limit = StyleProperty.RegisterLength<Panel>(Guid.NewGuid().ToString(), validate: value => value <= 20);
+        var node = new Panel { FontSize = 16 };
+        node.SetValue(limit, 4);
+        var window = new Window(node);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<Panel>(),
+                    [StyleSetter.Create(limit, Length.Em(1))])
+            ])
+        ]);
+        node.UpdateStyles();
+        node.FontSize = 30;
+        Assert.Throws<ArgumentException>(() => node.ClearValue(limit));
+        Assert.Equal(4, node.GetValue(limit));
+        Assert.True(Assert.Single(node.GetStyleValueSources(limit)).IsMaskedByLocalValue);
+        node.FontSize = 18;
+        node.ClearValue(limit);
+        Assert.Equal(18, node.GetValue(limit));
+        node.FontSize = 20;
+        Assert.Equal(20, node.GetValue(limit));
+    }
+
+    [Fact]
+    public void RejectedDynamicReplacementKeepsTheOriginalDependency()
+    {
+        var node = new StackPanel { FontSize = 20 };
+        node.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        Assert.Throws<ArgumentException>(() => node.SetStyle(StackPanel.SpacingProperty, Length.Percent(50)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            node.SetStyle(StackPanel.SpacingProperty, Length.Em(double.MaxValue)));
+        node.FontSize = 24;
+        Assert.Equal(12, node.Spacing);
+    }
+
+    [Fact]
+    public void InvalidRelativeWinnerReportsItsSourceBeforeAnyStyleCommits()
+    {
+        var panel = new StackPanel();
+        var scene = new Window(panel);
+        scene.SetStyleSheets([StyleSheet.Parse("StackPanel { opacity: 0.5; spacing: -1em; }", "relative.css")]);
+        var error = Assert.Throws<StyleParseException>(panel.UpdateStyles);
+        Assert.Equal("relative.css", error.SourceName);
+        Assert.Contains("spacing", error.Message);
+        Assert.Equal(1, panel.Opacity);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -358,11 +568,11 @@ public sealed class PropertyValidationStyleTests
             CssRegistry.RegisterProperty<StyleNode>("validated-spacing-left", static text =>
             [
                 StyleSetter.CreateEdge(SpacingProperty, StyleEdge.Left, CssValueConverters.ParseLength(text))
-            ]);
+            ], keyword => [StyleSetter.CreateEdge(SpacingProperty, StyleEdge.Left, keyword)]);
             CssRegistry.RegisterProperty<StyleNode>("validated-spacing-right", static text =>
             [
                 StyleSetter.CreateEdge(SpacingProperty, StyleEdge.Right, CssValueConverters.ParseLength(text))
-            ]);
+            ], keyword => [StyleSetter.CreateEdge(SpacingProperty, StyleEdge.Right, keyword)]);
         }
 
         internal int Value

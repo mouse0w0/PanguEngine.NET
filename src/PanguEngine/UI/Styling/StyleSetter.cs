@@ -3,11 +3,14 @@ using PanguEngine.ComponentModel;
 namespace PanguEngine.UI.Styling;
 
 /// <summary>
-/// Holds a strongly typed property/value pair as a non-generic, immutable style setter.
+/// Pairs a target property with a concrete value, a global keyword, or a property-specific declared value.
 /// </summary>
-public abstract class StyleSetter
+/// <remarks>
+/// C# rules can target writable, non-direct properties on compatible elements without a CSS registration.
+/// </remarks>
+public sealed class StyleSetter
 {
-    private protected StyleSetter(Property property, object? boxedValue, StyleEdge? component = null)
+    private StyleSetter(Property property, object? boxedValue, StyleEdge? component = null)
     {
         ArgumentNullException.ThrowIfNull(property);
         Property = property;
@@ -18,7 +21,7 @@ public abstract class StyleSetter
     /// <summary>Gets the property targeted by this setter.</summary>
     public Property Property { get; }
 
-    /// <summary>Gets the boxed property value.</summary>
+    /// <summary>Gets the declaration input, which can require an element context before use.</summary>
     public object? BoxedValue { get; }
 
     /// <summary>Gets the thickness edge targeted by this setter, or null for the entire property.</summary>
@@ -29,7 +32,18 @@ public abstract class StyleSetter
     /// <param name="property">The property to set.</param>
     /// <param name="value">The value to assign.</param>
     /// <returns>A new immutable setter.</returns>
-    public static StyleSetter Create<T>(Property<T> property, T value) => new TypedSetter<T>(property, value);
+    public static StyleSetter Create<T>(Property<T> property, T value) => new(property, value);
+
+    /// <summary>Creates a declaration using a global style keyword.</summary>
+    public static StyleSetter Create<T>(Property<T> property, StyleKeyword keyword) =>
+        new(property, KeywordInput(property, keyword));
+
+    /// <summary>Creates a setter from a property-specific declared value.</summary>
+    /// <typeparam name="TValue">The type of the effective value exposed by the property.</typeparam>
+    /// <typeparam name="TDeclaredValue">The declared value type, including all components of a composite value.</typeparam>
+    public static StyleSetter Create<TValue, TDeclaredValue>(
+        StyleProperty<TValue, TDeclaredValue> property, TDeclaredValue value) =>
+        new(property, property.Prepare(value));
 
     /// <summary>Creates an immutable setter for one edge of a thickness property.</summary>
     /// <param name="property">The thickness property to style.</param>
@@ -37,7 +51,21 @@ public abstract class StyleSetter
     /// <param name="value">The finite non-negative spacing in logical pixels.</param>
     /// <returns>A setter that affects only the specified edge.</returns>
     public static StyleSetter CreateEdge(Property<Thickness> property, StyleEdge edge, double value) =>
-        new TypedSetter<Thickness>(property, new Thickness(value), edge);
+        new(property, new Thickness(value), edge);
+
+    /// <summary>Creates a keyword declaration for one edge.</summary>
+    public static StyleSetter CreateEdge(Property<Thickness> property, StyleEdge edge, StyleKeyword keyword) =>
+        new(property, KeywordInput(property, keyword), edge);
+
+    /// <summary>Creates a length declaration for one edge.</summary>
+    public static StyleSetter CreateEdge(StyleProperty<Thickness, Thickness<Length>> property,
+        StyleEdge edge, Length value) =>
+        new(property, property.PrepareEdge(value), edge);
+
+    internal static object? KeywordInput(Property property, StyleKeyword keyword) =>
+        keyword == StyleKeyword.Inherit || keyword == StyleKeyword.Unset && property.Inherits
+            ? StyleExpression.Inherit
+            : property.DefaultValue;
 
     internal IEnumerable<StyleSetter> Expand()
     {
@@ -47,32 +75,9 @@ public abstract class StyleSetter
             yield break;
         }
 
-        var value = (Thickness)BoxedValue!;
-        yield return new TypedSetter<Thickness>(property, value, StyleEdge.Top);
-        yield return new TypedSetter<Thickness>(property, value, StyleEdge.Right);
-        yield return new TypedSetter<Thickness>(property, value, StyleEdge.Bottom);
-        yield return new TypedSetter<Thickness>(property, value, StyleEdge.Left);
-    }
-
-    internal object? Apply(object? currentValue)
-    {
-        if (Component is null)
-            return BoxedValue;
-
-        var current = (Thickness)currentValue!;
-        var value = (Thickness)BoxedValue!;
-        return Component switch
-        {
-            StyleEdge.Top => new Thickness(current.Left, value.Top, current.Right, current.Bottom),
-            StyleEdge.Right => new Thickness(current.Left, current.Top, value.Right, current.Bottom),
-            StyleEdge.Bottom => new Thickness(current.Left, current.Top, current.Right, value.Bottom),
-            StyleEdge.Left => new Thickness(value.Left, current.Top, current.Right, current.Bottom),
-            _ => throw new InvalidOperationException($"Unsupported style component '{Component}'.")
-        };
-    }
-
-    private sealed class TypedSetter<T>(Property<T> property, T value, StyleEdge? component = null)
-        : StyleSetter(property, value, component)
-    {
+        yield return new StyleSetter(property, BoxedValue, StyleEdge.Top);
+        yield return new StyleSetter(property, BoxedValue, StyleEdge.Right);
+        yield return new StyleSetter(property, BoxedValue, StyleEdge.Bottom);
+        yield return new StyleSetter(property, BoxedValue, StyleEdge.Left);
     }
 }

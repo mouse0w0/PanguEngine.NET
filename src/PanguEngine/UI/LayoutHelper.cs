@@ -5,6 +5,32 @@ internal static class LayoutHelper
     private const int RoundUpNormalizationDigits = 8;
     private const double PhysicalSnapTolerance = 1e-10;
 
+    internal static double SubtractLength(double available, double reserved) =>
+        double.IsPositiveInfinity(available) ? available : Math.Max(0, available - reserved);
+
+    internal static Size SubtractSize(Size size, double reservedWidth, double reservedHeight) => new(
+        SubtractLength(size.Width, reservedWidth),
+        SubtractLength(size.Height, reservedHeight));
+
+    internal static Size SubtractThickness(Size size, Thickness thickness) =>
+        SubtractSize(size, thickness.Left + thickness.Right, thickness.Top + thickness.Bottom);
+
+    internal static double AddFinite(double value, double addition, string message)
+    {
+        var result = value + addition;
+        if (!double.IsFinite(result))
+            throw new InvalidOperationException(message);
+        return result;
+    }
+
+    internal static Size AddThickness(Size size, Thickness thickness)
+    {
+        const string message = "Measurement produced a non-finite desired size.";
+        return new Size(
+            AddFinite(size.Width + thickness.Left, thickness.Right, message),
+            AddFinite(size.Height + thickness.Top, thickness.Bottom, message));
+    }
+
     internal static double RoundLayoutValue(double value, double scale) =>
         RoundCore(value, scale, roundUp: false);
 
@@ -44,6 +70,7 @@ internal static class LayoutHelper
             if (value > 0 && adjustedValue == 0)
                 adjustedValue = value;
         }
+
         var physicalValue = adjustedValue * scale;
         if (!double.IsFinite(physicalValue))
             throw new InvalidOperationException("Layout rounding produced a non-finite physical value.");

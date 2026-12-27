@@ -243,6 +243,64 @@ public sealed class CssVariableUpdateTests
     }
 
     [Fact]
+    public void InheritedVariableDoesNotAllocateAnotherEnvironmentPerDescendant()
+    {
+        var root = new Panel { StyleId = "root" };
+        var leaf = root;
+        for (var index = 0; index < 16; index++)
+        {
+            var child = new Panel();
+            leaf.Children.Add(child);
+            leaf = child;
+        }
+
+        leaf.StyleId = "leaf";
+        var scene = new Window(root);
+        scene.SetBaseStyleSheets([]);
+
+        var local = Measure("#leaf");
+        var inherited = Measure("#root");
+
+        Assert.True(inherited <= local, $"Inherited: {inherited} bytes; local: {local} bytes.");
+
+        long Measure(string selector)
+        {
+            scene.SetStyleSheets([
+                StyleSheet.Parse($"{selector} {{ --alpha: 0.4; }} #leaf {{ opacity: var(--alpha); }}")
+            ]);
+            root.UpdateStyles();
+            root.InvalidateStyleSubtree();
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            root.UpdateStyles();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(0.4, leaf.Opacity);
+            return allocated;
+        }
+    }
+
+    [Fact]
+    public void UnmatchedVariableAndStyleRulesDoNotAllocateAfterBinding()
+    {
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        var resolver = new StyleResolver([], [
+            StyleSheet.Parse(".theme { --n: 4px; } .target { padding: var(--n); opacity: 0.5; }")
+        ]);
+        for (var index = 0; index < 100; index++)
+            resolver.Resolve(child);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 100; index++)
+            resolver.Resolve(child);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void ResolutionCalculatesAncestorsWithTheRequestedResolver()
     {
         var root = new Panel { StyleId = "root" };

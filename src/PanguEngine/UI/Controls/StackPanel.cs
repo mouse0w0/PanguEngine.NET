@@ -20,12 +20,12 @@ public sealed class StackPanel : Panel
     /// <summary>
     /// Identifies the <see cref="Spacing"/> property.
     /// </summary>
-    public static readonly Property<double> SpacingProperty =
-        Property.Register<StackPanel, double>(
+    public static readonly StyleProperty<double, Length> SpacingProperty =
+        StyleProperty.RegisterLength<StackPanel>(
             nameof(Spacing),
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "Spacing must be a finite non-negative value.");
+            validationMessage: "Spacing must be a finite non-negative value.", cssName: "spacing");
 
     static StackPanel()
     {
@@ -34,7 +34,6 @@ public sealed class StackPanel : Panel
             "orientation",
             OrientationProperty,
             CssValueConverters.ParseOrientation);
-        CssRegistry.RegisterProperty<StackPanel, double>("spacing", SpacingProperty, CssValueConverters.ParseLength);
     }
 
     /// <summary>
@@ -59,33 +58,27 @@ public sealed class StackPanel : Panel
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
+        const string overflowMessage = "StackPanel measurement overflowed the main axis.";
         var (orientation, spacing) = GetLayoutProperties();
         var childConstraint = CreateSize(
             orientation,
             double.PositiveInfinity,
             GetCross(availableSize, orientation));
+        var stretchSlot = CreateSize(orientation, double.PositiveInfinity, GetCross(ContentReference, orientation));
         var desiredMain = 0d;
         var desiredCross = 0d;
         var hasParticipant = false;
 
         foreach (var child in Children)
         {
-            child.Measure(childConstraint);
+            child.Measure(childConstraint, ContentReference, stretchSlot);
             if (child.Visibility == Visibility.Collapsed)
                 continue;
 
             if (hasParticipant)
-            {
-                desiredMain = AddFinite(
-                    desiredMain,
-                    spacing,
-                    "StackPanel measurement overflowed the main axis.");
-            }
+                desiredMain = LayoutHelper.AddFinite(desiredMain, spacing, overflowMessage);
 
-            desiredMain = AddFinite(
-                desiredMain,
-                GetMain(child.DesiredSize, orientation),
-                "StackPanel measurement overflowed the main axis.");
+            desiredMain = LayoutHelper.AddFinite(desiredMain, GetMain(child.DesiredSize, orientation), overflowMessage);
             desiredCross = Math.Max(desiredCross, GetCross(child.DesiredSize, orientation));
             hasParticipant = true;
         }
@@ -112,14 +105,14 @@ public sealed class StackPanel : Panel
 
             if (hasParticipant)
             {
-                cursor = AddFinite(
+                cursor = LayoutHelper.AddFinite(
                     cursor,
                     spacing,
                     "StackPanel arrangement produced a non-finite child slot origin.");
             }
 
             var childMain = GetMain(child.DesiredSize, orientation);
-            child.Arrange(CreateRect(orientation, cursor, crossOrigin, childMain, crossExtent));
+            child.ArrangeMeasured(CreateRect(orientation, cursor, crossOrigin, childMain, crossExtent));
             cursor += childMain;
             hasParticipant = true;
         }
@@ -166,13 +159,4 @@ public sealed class StackPanel : Panel
         orientation == Orientation.Vertical
             ? new Rect(crossOrigin, mainOrigin, crossExtent, mainExtent)
             : new Rect(mainOrigin, crossOrigin, mainExtent, crossExtent);
-
-    private static double AddFinite(double value, double addition, string message)
-    {
-        var result = value + addition;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException(message);
-
-        return result;
-    }
 }

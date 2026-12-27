@@ -2,6 +2,7 @@ using PanguEngine.ComponentModel;
 using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
+using PanguEngine.UI.Styling;
 
 namespace PanguEngine.UI.Controls;
 
@@ -38,13 +39,13 @@ public abstract partial class Shape : UIElement
     /// <summary>
     /// Identifies the <see cref="StrokeThickness"/> property.
     /// </summary>
-    public static readonly Property<double> StrokeThicknessProperty =
-        Property.Register<Shape, double>(
+    public static readonly StyleProperty<double, Length> StrokeThicknessProperty =
+        StyleProperty.RegisterLength<Shape>(
             nameof(StrokeThickness),
             1,
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "StrokeThickness must be a finite non-negative value.");
+            validationMessage: "StrokeThickness must be a finite non-negative value.", cssName: "stroke-width");
 
     /// <summary>
     /// Identifies the <see cref="StrokeLineCap"/> property.

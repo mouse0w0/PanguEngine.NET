@@ -13,6 +13,487 @@ public sealed class UIElementStylingTests
     private static readonly PseudoClass Loading = PseudoClass.Get("loading");
     private static readonly PseudoClass Phantom = PseudoClass.Get("phantom");
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MixedEmAndRemEdgesObserveTheUpdatedRelativeFontTogether(bool throughInheritedFont)
+    {
+        var root = new Panel { FontSize = 20 };
+        var parent = throughInheritedFont ? new Panel() : root;
+        if (throughInheritedFont)
+            root.Children.Add(parent);
+        var child = new Panel();
+        parent.Children.Add(child);
+        child.SetStyle(Region.PaddingProperty,
+            new Thickness<Length>(horizontal: Length.Em(1), vertical: Length.Rem(1)));
+        child.SetStyle(UIElement.FontSizeProperty, Length.Percent(150));
+        var changes = new List<Thickness>();
+        using var subscription = child.Subscribe(Region.PaddingProperty, (_, args) => changes.Add(args.NewValue));
+        root.FontSize = 24;
+        Assert.Equal(new Thickness(36, 24), Assert.Single(changes));
+    }
+
+    [Fact]
+    public void InternalFontDependenciesSurviveSuppressedHostNotifications()
+    {
+        var parent = new Panel { FontSize = 20 };
+        var child = new SilentPanel();
+        parent.Children.Add(child);
+        child.SetStyle(UIElement.WidthProperty, Length.Em(2));
+        parent.FontSize = 24;
+        Assert.Equal(48, child.Width);
+        child.FontSize = 30;
+        Assert.Equal(60, child.Width);
+    }
+
+    private sealed class SilentPanel : Panel
+    {
+        protected override void OnPropertyChanged(PropertyChangedEventArgs eventArgs)
+        {
+        }
+    }
+
+    [Fact]
+    public void RetryingAfterInterruptedFontCommitAppliesRemainingDeclarationsWithoutRenotifyingTheFont()
+    {
+        var node = new StackPanel();
+        var window = new Window(node);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { font-size: 20px; spacing: 0.5em; }")]);
+        var notifications = 0;
+        using var subscription = node.Subscribe(UIElement.FontSizeProperty, (_, _) =>
+        {
+            notifications++;
+            throw new InvalidOperationException();
+        });
+        Assert.Throws<InvalidOperationException>(node.UpdateStyles);
+        Assert.Equal(20, node.FontSize);
+        Assert.Equal(0, node.Spacing);
+        node.UpdateStyles();
+        Assert.Equal(1, notifications);
+        Assert.Equal(10, node.Spacing);
+    }
+
+    [Fact]
+    public void RetryingInterruptedFontPropagationRefreshesLocalAndInheritedDeclarations()
+    {
+        var root = new StackPanel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        root.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        child.SetStyle(StackPanel.SpacingProperty, StyleKeyword.Inherit);
+        child.SetStyle(UIElement.WidthProperty, Length.Em(2));
+        child.SetStyle(UIElement.HeightProperty, Length.Rem(3));
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel:root { font-size: 20px; }")]);
+        var notifications = 0;
+        using var subscription = root.Subscribe(UIElement.FontSizeProperty, (_, _) =>
+        {
+            notifications++;
+            throw new InvalidOperationException();
+        });
+
+        Assert.Throws<InvalidOperationException>(root.UpdateStyles);
+        Assert.Equal(20, root.FontSize);
+        Assert.Equal(8, root.Spacing);
+        root.UpdateStyles();
+
+        Assert.Equal(1, notifications);
+        Assert.Equal(10, root.Spacing);
+        Assert.Equal(10, child.Spacing);
+        Assert.Equal(40, child.Width);
+        Assert.Equal(60, child.Height);
+        Assert.True(root.IsStyleSubtreeValid);
+    }
+
+    [Fact]
+    public void AnInterruptedInheritedNotificationLeavesPreviouslyStyledDescendantsPending()
+    {
+        var root = new Panel();
+        var parent = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(parent);
+        parent.Children.Add(child);
+        child.SetStyle(UIElement.FontSizeProperty, Length.Em(2));
+        child.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { width: 1em; }")]);
+        root.UpdateStyles();
+        using var subscription =
+            parent.Subscribe(UIElement.FontSizeProperty, (_, _) => throw new InvalidOperationException());
+
+        Assert.Throws<InvalidOperationException>(() => root.FontSize = 20);
+        Assert.False(root.IsStyleSubtreeValid);
+        Assert.Equal(32, child.Width);
+        root.UpdateStyles();
+        Assert.Equal(40, child.FontSize);
+        Assert.Equal(40, child.Width);
+        Assert.Equal(20, child.Spacing);
+        Assert.True(root.IsStyleSubtreeValid);
+    }
+
+    [Fact]
+    public void RetryingALocalRelativeFontSkipsRemovedSheetDependencies()
+    {
+        var limit = StyleProperty.RegisterLength<StackPanel>(Guid.NewGuid().ToString(), validate: value => value <= 20);
+        var root = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        child.SetStyle(UIElement.FontSizeProperty, Length.Em(1));
+        var window = new Window(root);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(),
+                    [StyleSetter.Create(limit, Length.Em(1))])
+            ])
+        ]);
+        root.UpdateStyles();
+        Assert.Equal(16, child.GetValue(limit));
+        using var subscription =
+            root.Subscribe(UIElement.FontSizeProperty, (_, _) => throw new InvalidOperationException());
+        Assert.Throws<InvalidOperationException>(() => root.FontSize = 30);
+
+        window.SetStyleSheets([]);
+        root.UpdateStyles();
+        Assert.Equal(30, child.FontSize);
+        Assert.Equal(0, child.GetValue(limit));
+    }
+
+    [Fact]
+    public void RetryingInvalidLocalDependencyRequiresAValidCalculation()
+    {
+        var limit = StyleProperty.RegisterLength<Panel>(Guid.NewGuid().ToString(), validate: value => value <= 20);
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        child.SetStyle(limit, Length.Em(1));
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("Panel:root { font-size: 30px; }")]);
+
+        Assert.Throws<ArgumentException>(root.UpdateStyles);
+        Assert.Throws<ArgumentException>(root.UpdateStyles);
+        Assert.False(root.IsStyleSubtreeValid);
+        Assert.Equal(16, child.GetValue(limit));
+        window.SetStyleSheets([StyleSheet.Parse("Panel:root { font-size: 18px; }")]);
+        root.UpdateStyles();
+        Assert.Equal(18, child.GetValue(limit));
+        Assert.True(root.IsStyleSubtreeValid);
+    }
+
+    [Fact]
+    public void RetryingAnInheritedPercentageRechecksAnInterruptedCalculationWithoutAPixelChange()
+    {
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        child.SetStyle(UIElement.WidthProperty, StyleKeyword.Inherit);
+        var window = new Window(root) { UseLayoutRounding = false };
+        child.Measure(new Size(100, 20), new Size(double.MaxValue, 20));
+        child.Arrange(new Rect(0, 0, 100, 20));
+        window.SetStyleSheets([StyleSheet.Parse("Panel:root { width: 200%; }")]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(root.UpdateStyles);
+        Assert.Throws<ArgumentOutOfRangeException>(root.UpdateStyles);
+        Assert.True(double.IsNaN(child.Width));
+        window.SetStyleSheets([StyleSheet.Parse("Panel:root { width: 50%; }")]);
+        root.UpdateStyles();
+        Assert.Equal(double.MaxValue / 2, child.Width);
+    }
+
+    [Fact]
+    public void RetryingInvalidLocalLengthDoesNotAdvanceToLaterStyleSetters()
+    {
+        var limit = StyleProperty.RegisterLength<StackPanel>(Guid.NewGuid().ToString(), validate: value => value <= 20);
+        var node = new StackPanel();
+        node.SetStyle(limit, Length.Em(1));
+        var window = new Window(node);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { font-size: 30px; opacity: 0.5; }")]);
+
+        Assert.Throws<ArgumentException>(node.UpdateStyles);
+        Assert.Equal(1, node.Opacity);
+        Assert.Throws<ArgumentException>(node.UpdateStyles);
+        Assert.Equal(1, node.Opacity);
+        node.SetStyle(limit, Length.Em(0.5));
+        node.UpdateStyles();
+        Assert.Equal(0.5, node.Opacity);
+    }
+
+    [Fact]
+    public void FailedRemovalReleasesTheOldWindowAndReconnectsTheWholeSubtree()
+    {
+        var limit = StyleProperty.RegisterLength<Panel>(Guid.NewGuid().ToString(), validate: value => value <= 12);
+        var root = new Panel { FontSize = 10 };
+        var child = new Panel { FontSize = 16 };
+        var nested = new Panel();
+        child.Children.Add(nested);
+        root.Children.Add(child);
+        _ = new Window(root);
+        child.SetStyle(limit, Length.Rem(1));
+        nested.SetStyle(UIElement.WidthProperty, Length.Rem(2));
+        root.UpdateStyles();
+        root.Measure(new Size(100, 100));
+
+        Assert.Throws<ArgumentException>(() => root.Children.Remove(child));
+        Assert.Empty(root.Children);
+        Assert.Null(child.Parent);
+        Assert.Null(child.Window);
+        Assert.Null(nested.Window);
+        Assert.False(root.IsMeasureValid);
+        Assert.False(root.IsStyleValid);
+        root.FontSize = 11;
+        Assert.Equal(10, child.GetValue(limit));
+        Assert.Throws<ArgumentException>(child.UpdateStyles);
+        child.FontSize = 12;
+        child.UpdateStyles();
+        Assert.Equal(12, child.GetValue(limit));
+        Assert.Equal(24, nested.Width);
+
+        var next = new Panel { FontSize = 9 };
+        var window = new Window(next);
+        next.Children.Add(child);
+        Assert.Same(window, nested.Window);
+        Assert.Equal(9, child.GetValue(limit));
+        Assert.Equal(18, nested.Width);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedAttachmentKeepsNewOwnershipAndAllowsRecovery(bool crossWindow)
+    {
+        var limit = StyleProperty.RegisterLength<Panel>(Guid.NewGuid().ToString(), validate: value => value <= 20);
+        var old = new Panel();
+        var target = new Panel { FontSize = 30 };
+        var window = new Window(target);
+        var child = new Panel();
+        var nested = new Panel();
+        child.Children.Add(nested);
+        if (crossWindow)
+        {
+            _ = new Window(old);
+            old.Children.Add(child);
+        }
+
+        nested.SetStyle(limit, Length.Em(1));
+        target.UpdateStyles();
+        target.Measure(new Size(100, 100));
+
+        Assert.Throws<ArgumentException>(() => target.Children.Add(child));
+        Assert.Empty(old.Children);
+        Assert.Same(child, Assert.Single(target.Children));
+        Assert.Same(target, child.Parent);
+        Assert.Same(window, child.Window);
+        Assert.Same(window, nested.Window);
+        Assert.False(target.IsMeasureValid);
+        Assert.False(target.IsStyleValid);
+        Assert.Throws<ArgumentException>(target.UpdateStyles);
+        target.FontSize = 18;
+        target.UpdateStyles();
+        Assert.Equal(18, nested.GetValue(limit));
+    }
+
+    [Fact]
+    public void ParentNotificationFailureDoesNotStartWindowNotificationsDuringCleanup()
+    {
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        _ = new Window(root);
+        var error = new InvalidOperationException("parent");
+        using var parent = child.Subscribe(UIElement.ParentProperty, (_, _) => throw error);
+        using var window = child.Subscribe(UIElement.WindowProperty,
+            (_, _) => throw new InvalidOperationException("window"));
+
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => root.Children.Remove(child)));
+    }
+
+    [Fact]
+    public void FailedBatchRemovalDoesNotLeaveLaterChildrenAttachedToTheOldRoot()
+    {
+        var limit = StyleProperty.RegisterLength<Panel>(Guid.NewGuid().ToString(), validate: value => value <= 12);
+        var root = new Panel { FontSize = 10 };
+        var parent = new Panel { Visibility = Visibility.Hidden, StyleId = "parent" };
+        var sibling = new Panel();
+        root.Children.AddRange([parent, sibling]);
+        var first = new Panel { FontSize = 16 };
+        var next = new Panel { FontSize = 20 };
+        parent.Children.AddRange([first, next]);
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("#parent:empty + Panel { opacity: 0.5; }")]);
+        first.SetStyle(limit, Length.Rem(1));
+        next.SetStyle(UIElement.WidthProperty, Length.Rem(2));
+        root.UpdateStyles();
+        Assert.Equal(1, sibling.Opacity);
+
+        Assert.Throws<ArgumentException>(parent.Children.Clear);
+        Assert.Empty(parent.Children);
+        Assert.Null(next.Parent);
+        Assert.Null(next.Window);
+        Assert.True(first.IsEffectivelyVisible);
+        Assert.True(next.IsEffectivelyVisible);
+        next.UpdateStyles();
+        Assert.Equal(40, next.Width);
+        root.FontSize = 11;
+        Assert.Equal(40, next.Width);
+        root.UpdateStyles();
+        Assert.Equal(0.5, sibling.Opacity);
+    }
+
+    [Fact]
+    public void RootDependenciesDistinguishElementsWithEqualBusinessValues()
+    {
+        var root = new Panel();
+        var left = new Panel();
+        var right = new Panel();
+        root.Children.Add(left);
+        root.Children.Add(right);
+        var first = new EqualPanel();
+        var second = new EqualPanel();
+        left.Children.Add(first);
+        right.Children.Add(second);
+        first.SetStyle(UIElement.WidthProperty, Length.Rem(2));
+        second.SetStyle(UIElement.WidthProperty, Length.Rem(1));
+        root.FontSize = 20;
+        Assert.Equal(40, first.Width);
+        Assert.Equal(20, second.Width);
+        first.ClearValue(UIElement.WidthProperty);
+        root.FontSize = 24;
+        Assert.Equal(24, second.Width);
+    }
+
+    private sealed class EqualPanel : Panel
+    {
+        public override bool Equals(object? obj) => obj is EqualPanel;
+        public override int GetHashCode() => 1;
+    }
+
+    [Fact]
+    public void EqualBindingWriteRemovesTheDeclarationAndBoundTargetsRejectSetStyle()
+    {
+        var node = new StackPanel { FontSize = 16 };
+        var source = new StackPanel { Spacing = 8 };
+        node.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        node.Bind(StackPanel.SpacingProperty, source, StackPanel.SpacingProperty);
+        node.FontSize = 20;
+        Assert.Equal(8, node.Spacing);
+        Assert.Throws<InvalidOperationException>(() => node.SetStyle(StackPanel.SpacingProperty, StyleKeyword.Initial));
+        source.Spacing = 6;
+        Assert.Equal(6, node.Spacing);
+        node.Unbind(StackPanel.SpacingProperty);
+        node.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        Assert.Equal(10, node.Spacing);
+    }
+
+    [Fact]
+    public void LocalKeywordsRejectReadOnlyProperties()
+    {
+        var node = new Button();
+
+        Assert.Throws<ArgumentException>(() => node.SetStyle(Control.IsPressedProperty, StyleKeyword.Initial));
+        Assert.Throws<ArgumentException>(() => node.SetStyle(Control.IsPressedProperty, StyleKeyword.Inherit));
+    }
+
+    [Fact]
+    public void ExplicitInheritanceSkipsIncompatibleAncestorsAndTracksConcreteNull()
+    {
+        var property = Property.Register<StackPanel, string?>(Guid.NewGuid().ToString(), "default");
+        var ancestor = new StackPanel();
+        var gap = new Panel();
+        var child = new StackPanel();
+        ancestor.Children.Add(gap);
+        gap.Children.Add(child);
+        ancestor.SetValue(property, null);
+        child.SetStyle(property, StyleKeyword.Inherit);
+        Assert.Null(child.GetValue(property));
+        ancestor.SetValue(property, "changed");
+        Assert.Equal("changed", child.GetValue(property));
+        child.SetStyle(property, StyleKeyword.Unset);
+        Assert.Equal("default", child.GetValue(property));
+    }
+
+    [Fact]
+    public void EqualSpacingReplacementsSwitchDependenciesAndClearUsesTheLatestMaskedRule()
+    {
+        var parent = new Panel { FontSize = 16 };
+        var panel = new StackPanel();
+        parent.Children.Add(panel);
+        var window = new Window(parent);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<StackPanel>(),
+                    [StyleSetter.Create(StackPanel.SpacingProperty, Length.Em(0.5))])
+            ])
+        ]);
+        parent.UpdateStyles();
+        Assert.Equal(8, panel.Spacing);
+        var changes = new List<double>();
+        using var subscription = panel.Subscribe(StackPanel.SpacingProperty, (_, args) => changes.Add(args.NewValue));
+
+        panel.Spacing = 8;
+        panel.SetStyle(StackPanel.SpacingProperty, Length.Em(0.5));
+        parent.FontSize = 20;
+        Assert.Equal(10, panel.Spacing);
+        panel.Spacing = 10;
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { spacing: 0.25em; }")]);
+        parent.UpdateStyles();
+        parent.FontSize = 24;
+        Assert.Equal(10, panel.Spacing);
+        panel.ClearValue(StackPanel.SpacingProperty);
+        Assert.Equal(6, panel.Spacing);
+        parent.FontSize = 32;
+        Assert.Equal(new double[] { 10, 6, 8 }, changes);
+    }
+
+    [Fact]
+    public void RelativeFontAndRootDependenciesFollowAReparentedSubtree()
+    {
+        var first = new Panel { FontSize = 16 };
+        var second = new Panel { FontSize = 24 };
+        var branch = new Panel { FontSize = 20 };
+        var child = new StackPanel();
+        first.Children.Add(branch);
+        branch.Children.Add(child);
+        child.SetStyle(UIElement.FontSizeProperty, Length.Percent(150));
+        child.SetStyle(StackPanel.SpacingProperty, Length.Rem(0.5));
+        Assert.Equal(30, child.FontSize);
+        Assert.Equal(8, child.Spacing);
+
+        first.Children.Remove(branch);
+        second.Children.Add(branch);
+        first.FontSize = 40;
+        Assert.Equal(12, child.Spacing);
+        second.FontSize = 32;
+        branch.FontSize = 16;
+        Assert.Equal(16, child.Spacing);
+        Assert.Equal(24, child.FontSize);
+    }
+
+    [Fact]
+    public void LocalKeywordsOnAnAttachedPropertyMaskTheRuleUntilCleared()
+    {
+        var property = Property.RegisterAttached<Panel, UIElement, int>(Guid.NewGuid().ToString(), 7,
+            inherits: true);
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        root.SetValue(property, 8);
+        var window = new Window(root);
+        window.SetStyleSheets([
+            new StyleSheet([
+                new StyleRule(StyleSelector.For<Panel>(),
+                    [StyleSetter.Create(property, 10)])
+            ])
+        ]);
+        root.UpdateStyles();
+        Assert.Equal(10, child.GetValue(property));
+        child.SetStyle(property, StyleKeyword.Initial);
+        Assert.Equal(7, child.GetValue(property));
+        child.SetStyle(property, StyleKeyword.Unset);
+        root.SetValue(property, 9);
+        Assert.Equal(9, child.GetValue(property));
+        child.ClearValue(property);
+        Assert.Equal(10, child.GetValue(property));
+    }
+
     [Fact]
     public void LocalValueMasksStyleAndClearRestoresStyle()
     {

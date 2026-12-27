@@ -84,13 +84,14 @@ internal static class CssFontConverters
         FontWeight? weight = null;
         var normals = 0;
         var position = 0;
-        double size;
+        Length size;
         while (true)
         {
             var token = ReadToken(value, ref position);
-            if (token.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+            if (token[0] is >= '0' and <= '9' or '+' or '-' or '.' &&
+                token[^1] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '%')
             {
-                size = CssValueConverters.ParseLength(token);
+                size = CssValueConverters.ParseStyleLength(token);
                 break;
             }
 

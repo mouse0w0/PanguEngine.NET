@@ -245,6 +245,11 @@ public abstract partial class ObservableObject
         }
 
         property.ValidateValue(value);
+        SetLocalValueCore(property, value);
+    }
+
+    private protected virtual void SetLocalValueCore<T>(Property<T> property, T value)
+    {
         var oldValue = GetValueCore(property);
         SetLocalValue(property, value);
         if (!property.ValuesEqual(oldValue, value))
@@ -259,6 +264,11 @@ public abstract partial class ObservableObject
             return;
         }
 
+        ClearLocalValueCore(property);
+    }
+
+    private protected virtual void ClearLocalValueCore<T>(Property<T> property)
+    {
         if (!TryClearLocalValue(property, out var storedValue))
             return;
 
@@ -278,19 +288,20 @@ public abstract partial class ObservableObject
         return false;
     }
 
-    private void SetLocalValue(Property property, object? value)
+    private protected void SetLocalValue(Property property, object? value)
     {
         _localValues ??= new(ReferenceEqualityComparer.Instance);
         _localValues[property] = value;
     }
 
-    private bool TryClearLocalValue(Property property, out object? value)
+    private protected bool TryClearLocalValue(Property property, out object? value)
     {
         if (_localValues is null || !_localValues.Remove(property, out value))
         {
             value = null;
             return false;
         }
+
         if (_localValues.Count == 0)
             _localValues = null;
         return true;

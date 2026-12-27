@@ -1,4 +1,5 @@
 using PanguEngine.ComponentModel;
+using PanguEngine.UI.Styling;
 
 namespace PanguEngine.UI;
 
@@ -9,75 +10,64 @@ public abstract partial class UIElement
     /// <summary>
     /// Identifies the <see cref="Width"/> property.
     /// </summary>
-    public static readonly Property<double> WidthProperty =
-        Property.Register<UIElement, double>(
-            nameof(Width),
+    public static readonly StyleProperty<double, Length> WidthProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(Width),
+            new LengthEvaluator(PercentageBasis.Width, LengthUnit.Auto),
             double.NaN,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsRequestedDimensionValid,
-            validationMessage: "Width must be Auto or a finite non-negative value.");
+            validationMessage: "Width must be Auto or a finite non-negative value.", cssName: "width");
 
     /// <summary>
     /// Identifies the <see cref="Height"/> property.
     /// </summary>
-    public static readonly Property<double> HeightProperty =
-        Property.Register<UIElement, double>(
-            nameof(Height),
+    public static readonly StyleProperty<double, Length> HeightProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(Height),
+            new LengthEvaluator(PercentageBasis.Height, LengthUnit.Auto),
             double.NaN,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsRequestedDimensionValid,
-            validationMessage: "Height must be Auto or a finite non-negative value.");
+            validationMessage: "Height must be Auto or a finite non-negative value.", cssName: "height");
 
     /// <summary>
     /// Identifies the <see cref="MinWidth"/> property.
     /// </summary>
-    public static readonly Property<double> MinWidthProperty =
-        Property.Register<UIElement, double>(
-            nameof(MinWidth),
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
+    public static readonly StyleProperty<double, Length> MinWidthProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(MinWidth), new LengthEvaluator(PercentageBasis.Width),
             validate: IsFiniteNonNegative,
-            validationMessage: "MinWidth must be a finite non-negative value.");
+            validationMessage: "MinWidth must be a finite non-negative value.", cssName: "min-width");
 
     /// <summary>
     /// Identifies the <see cref="MinHeight"/> property.
     /// </summary>
-    public static readonly Property<double> MinHeightProperty =
-        Property.Register<UIElement, double>(
-            nameof(MinHeight),
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
+    public static readonly StyleProperty<double, Length> MinHeightProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(MinHeight), new LengthEvaluator(PercentageBasis.Height),
             validate: IsFiniteNonNegative,
-            validationMessage: "MinHeight must be a finite non-negative value.");
+            validationMessage: "MinHeight must be a finite non-negative value.", cssName: "min-height");
 
     /// <summary>
     /// Identifies the <see cref="MaxWidth"/> property.
     /// </summary>
-    public static readonly Property<double> MaxWidthProperty =
-        Property.Register<UIElement, double>(
-            nameof(MaxWidth),
+    public static readonly StyleProperty<double, Length> MaxWidthProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(MaxWidth),
+            new LengthEvaluator(PercentageBasis.Width, LengthUnit.None),
             double.PositiveInfinity,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsMaximumDimensionValid,
-            validationMessage: "MaxWidth must be non-negative or positive infinity.");
+            validationMessage: "MaxWidth must be non-negative or positive infinity.", cssName: "max-width");
 
     /// <summary>
     /// Identifies the <see cref="MaxHeight"/> property.
     /// </summary>
-    public static readonly Property<double> MaxHeightProperty =
-        Property.Register<UIElement, double>(
-            nameof(MaxHeight),
+    public static readonly StyleProperty<double, Length> MaxHeightProperty =
+        StyleProperty.RegisterLength<UIElement>(nameof(MaxHeight),
+            new LengthEvaluator(PercentageBasis.Height, LengthUnit.None),
             double.PositiveInfinity,
-            onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsMaximumDimensionValid,
-            validationMessage: "MaxHeight must be non-negative or positive infinity.");
+            validationMessage: "MaxHeight must be non-negative or positive infinity.", cssName: "max-height");
 
     /// <summary>
-    /// Identifies the <see cref="Margin"/> property.
+    /// Identifies the <see cref="Margin"/> property, whose four edge lengths can be declared independently.
     /// </summary>
-    public static readonly Property<Thickness> MarginProperty =
-        Property.Register<UIElement, Thickness>(
-            nameof(Margin),
-            Thickness.Zero,
-            onChanged: static (node, _, _) => node.InvalidateMeasure());
+    public static readonly StyleProperty<Thickness, Thickness<Length>> MarginProperty =
+        StyleProperty.RegisterThickness<UIElement>(nameof(Margin), ThicknessEvaluator.WithPercentages);
 
     /// <summary>
     /// Identifies the <see cref="HorizontalAlignment"/> property.
@@ -86,7 +76,8 @@ public abstract partial class UIElement
         Property.Register<UIElement, HorizontalAlignment>(
             nameof(HorizontalAlignment),
             HorizontalAlignment.Stretch,
-            onChanged: static (node, _, _) => node.InvalidateArrange(),
+            onChanged: static (node, oldValue, newValue) => node.InvalidateAlignment(
+                oldValue == HorizontalAlignment.Stretch || newValue == HorizontalAlignment.Stretch, horizontal: true),
             validate: static value => value is HorizontalAlignment.Left or HorizontalAlignment.Center
                 or HorizontalAlignment.Right or HorizontalAlignment.Stretch,
             validationMessage: "HorizontalAlignment has an undefined value.");
@@ -98,7 +89,8 @@ public abstract partial class UIElement
         Property.Register<UIElement, VerticalAlignment>(
             nameof(VerticalAlignment),
             VerticalAlignment.Stretch,
-            onChanged: static (node, _, _) => node.InvalidateArrange(),
+            onChanged: static (node, oldValue, newValue) => node.InvalidateAlignment(
+                oldValue == VerticalAlignment.Stretch || newValue == VerticalAlignment.Stretch, horizontal: false),
             validate: static value => value is VerticalAlignment.Top or VerticalAlignment.Center
                 or VerticalAlignment.Bottom or VerticalAlignment.Stretch,
             validationMessage: "VerticalAlignment has an undefined value.");
@@ -132,6 +124,11 @@ public abstract partial class UIElement
         Property.RegisterDirect<UIElement, Rect>(nameof(Bounds), static node => node.Bounds);
 
     private Size _lastMeasureConstraint;
+    private Size _measureReference = Size.Infinite;
+    private Size _adoptedReference = Size.Infinite;
+    private bool _referencePending;
+
+    internal Size AdoptedReference => _adoptedReference;
     private Size _desiredContentSize;
     private Rect _lastArrangeRect;
     private int _measurePassDepth;
@@ -287,20 +284,29 @@ public abstract partial class UIElement
     /// Measures this element within an available size.
     /// </summary>
     /// <param name="availableSize">The available size, which may contain positive infinity.</param>
+    /// <param name="percentageReference">Containing dimensions before margin. Omitted or infinite axes are indefinite.</param>
+    /// <param name="stretchSlot">Independently allocated stretch dimensions when different from the containing dimensions.</param>
     /// <exception cref="InvalidOperationException">
     /// Thrown when layout mutation is prohibited, or when measurement produces an invalid result.
     /// </exception>
-    public void Measure(Size availableSize)
+    public void Measure(Size availableSize, Size? percentageReference = null, Size? stretchSlot = null)
     {
         VerifyLayoutMutationAccess();
         VerifyNotUpdatingStyles();
         var window = Window;
         var useLayoutRounding = window?.UseLayoutRounding ?? true;
         var scale = window?.Scale ?? 1;
-        if (IsMeasureValid && _lastMeasureConstraint == availableSize)
+        var reference = percentageReference ?? Size.Infinite;
+        var slot = stretchSlot ?? reference;
+        var container = this as Container;
+        if (IsMeasureValid && _lastMeasureConstraint == availableSize && _measureReference == reference &&
+            (container is null || container.MeasureSlot == slot))
             return;
 
         InvalidateMeasureState();
+        _measureReference = reference;
+        if (container is not null)
+            container.MeasureSlot = slot;
 
         if (Visibility == Visibility.Collapsed)
         {
@@ -311,28 +317,29 @@ public abstract partial class UIElement
             return;
         }
 
-        var margin = Margin;
+        var margin = LayoutValue(MarginProperty);
         if (useLayoutRounding)
             margin = LayoutHelper.RoundLayoutThickness(margin, scale);
-        var width = Width;
-        var height = Height;
-        var minWidth = MinWidth;
-        var minHeight = MinHeight;
-        var effectiveMaxWidth = Math.Max(minWidth, MaxWidth);
-        var effectiveMaxHeight = Math.Max(minHeight, MaxHeight);
+        var width = LayoutValue(WidthProperty);
+        var height = LayoutValue(HeightProperty);
+        var minWidth = LayoutValue(MinWidthProperty);
+        var minHeight = LayoutValue(MinHeightProperty);
+        var effectiveMaxWidth = Math.Max(minWidth, LayoutValue(MaxWidthProperty));
+        var effectiveMaxHeight = Math.Max(minHeight, LayoutValue(MaxHeightProperty));
+        if (container is not null)
+        {
+            var innerSlot = LayoutHelper.SubtractThickness(slot, margin);
+            container.ContentReference = new Size(
+                ResolveReference(width, minWidth, effectiveMaxWidth, HorizontalAlignment == HorizontalAlignment.Stretch,
+                    innerSlot.Width),
+                ResolveReference(height, minHeight, effectiveMaxHeight, VerticalAlignment == VerticalAlignment.Stretch,
+                    innerSlot.Height));
+        }
+
+        var innerAvailable = LayoutHelper.SubtractThickness(availableSize, margin);
         var coreConstraint = new Size(
-            GetMeasureConstraint(
-                availableSize.Width,
-                margin.Left,
-                margin.Right,
-                width,
-                effectiveMaxWidth),
-            GetMeasureConstraint(
-                availableSize.Height,
-                margin.Top,
-                margin.Bottom,
-                height,
-                effectiveMaxHeight));
+            GetMeasureConstraint(innerAvailable.Width, width, effectiveMaxWidth),
+            GetMeasureConstraint(innerAvailable.Height, height, effectiveMaxHeight));
         var invalidationVersion = _measureInvalidationVersion;
         Size coreDesiredSize;
         _measurePassDepth++;
@@ -355,15 +362,35 @@ public abstract partial class UIElement
         var layoutDesiredContentSize = useLayoutRounding
             ? LayoutHelper.RoundLayoutSizeUp(desiredContentSize, scale)
             : desiredContentSize;
-        var desiredSize = new Size(
-            AddMargin(layoutDesiredContentSize.Width, margin.Left, margin.Right),
-            AddMargin(layoutDesiredContentSize.Height, margin.Top, margin.Bottom));
+        var desiredSize = LayoutHelper.AddThickness(layoutDesiredContentSize, margin);
 
         _lastMeasureConstraint = availableSize;
         _desiredContentSize = desiredContentSize;
         DesiredSize = desiredSize;
         IsMeasureValid = true;
+
+        double ResolveReference(double request, double minimum, double maximum, bool stretch, double extent)
+        {
+            if (double.IsNaN(request) && minimum != maximum && (!stretch || !double.IsFinite(extent)))
+                return double.PositiveInfinity;
+            var value = Math.Clamp(double.IsNaN(request) ? extent : request, minimum, maximum);
+            return useLayoutRounding ? LayoutHelper.RoundLayoutValueUp(value, scale) : value;
+        }
     }
+
+    internal void ArrangeAllocated(Rect bounds, Size? percentageReference = null)
+    {
+        var reference = percentageReference ?? _measureReference;
+        var constraint = new Size(
+            double.IsFinite(reference.Width) ? bounds.Width : _lastMeasureConstraint.Width,
+            double.IsFinite(reference.Height) ? bounds.Height : _lastMeasureConstraint.Height);
+        if (reference != _measureReference || constraint != _lastMeasureConstraint)
+            Measure(constraint, reference);
+        Arrange(bounds, reference);
+    }
+
+    internal void ArrangeMeasured(Rect bounds) =>
+        Arrange(bounds, this is Container container ? container.MeasureSlot : bounds.Size);
 
     /// <summary>
     /// Arranges this element within a final layout rectangle.
@@ -372,7 +399,9 @@ public abstract partial class UIElement
     /// <exception cref="InvalidOperationException">
     /// Thrown when layout mutation is prohibited, measurement is invalid, or arrangement produces an invalid result.
     /// </exception>
-    public void Arrange(Rect finalRect)
+    public void Arrange(Rect finalRect) => Arrange(finalRect, finalRect.Size);
+
+    internal void Arrange(Rect finalRect, Size stretchSlot)
     {
         VerifyLayoutMutationAccess();
         VerifyNotUpdatingStyles();
@@ -381,6 +410,33 @@ public abstract partial class UIElement
         var scale = window?.Scale ?? 1;
         if (!IsMeasureValid)
             throw new InvalidOperationException("A UI node must have a valid measure before it can be arranged.");
+        if (this is Container container && container.MeasureSlot != stretchSlot && Visibility != Visibility.Collapsed)
+        {
+            var measured = container.MeasureSlot;
+            var slot = new Size(
+                measured.Width != stretchSlot.Width && double.IsFinite(measured.Width) &&
+                HorizontalAlignment == HorizontalAlignment.Stretch && double.IsNaN(LayoutValue(WidthProperty))
+                    ? stretchSlot.Width
+                    : measured.Width,
+                measured.Height != stretchSlot.Height && double.IsFinite(measured.Height) &&
+                VerticalAlignment == VerticalAlignment.Stretch && double.IsNaN(LayoutValue(HeightProperty))
+                    ? stretchSlot.Height
+                    : measured.Height);
+            if (slot != measured)
+            {
+                var constraint = new Size(
+                    slot.Width != measured.Width && double.IsFinite(_lastMeasureConstraint.Width)
+                        ? slot.Width
+                        : _lastMeasureConstraint.Width,
+                    slot.Height != measured.Height && double.IsFinite(_lastMeasureConstraint.Height)
+                        ? slot.Height
+                        : _lastMeasureConstraint.Height);
+                Measure(constraint, _measureReference, slot);
+                if (!IsMeasureValid)
+                    return;
+            }
+        }
+
         if (IsArrangeValid && _lastArrangeRect == finalRect)
             return;
 
@@ -392,26 +448,25 @@ public abstract partial class UIElement
             return;
         }
 
-        var margin = Margin;
+        var margin = LayoutValue(MarginProperty);
         if (useLayoutRounding)
             margin = LayoutHelper.RoundLayoutThickness(margin, scale);
-        var width = Width;
-        var height = Height;
-        var minWidth = MinWidth;
-        var minHeight = MinHeight;
-        var effectiveMaxWidth = Math.Max(minWidth, MaxWidth);
-        var effectiveMaxHeight = Math.Max(minHeight, MaxHeight);
-        var slotWidth = SubtractMargin(finalRect.Width, margin.Left, margin.Right);
-        var slotHeight = SubtractMargin(finalRect.Height, margin.Top, margin.Bottom);
+        var width = LayoutValue(WidthProperty);
+        var height = LayoutValue(HeightProperty);
+        var minWidth = LayoutValue(MinWidthProperty);
+        var minHeight = LayoutValue(MinHeightProperty);
+        var effectiveMaxWidth = Math.Max(minWidth, LayoutValue(MaxWidthProperty));
+        var effectiveMaxHeight = Math.Max(minHeight, LayoutValue(MaxHeightProperty));
+        var innerSlot = LayoutHelper.SubtractThickness(finalRect.Size, margin);
         var actualWidth = ResolveArrangeDimension(
-            slotWidth,
+            innerSlot.Width,
             _desiredContentSize.Width,
             width,
             minWidth,
             effectiveMaxWidth,
             HorizontalAlignment == HorizontalAlignment.Stretch);
         var actualHeight = ResolveArrangeDimension(
-            slotHeight,
+            innerSlot.Height,
             _desiredContentSize.Height,
             height,
             minHeight,
@@ -420,8 +475,8 @@ public abstract partial class UIElement
         var actualSize = new Size(actualWidth, actualHeight);
         if (useLayoutRounding)
             actualSize = LayoutHelper.RoundLayoutSizeUp(actualSize, scale);
-        var horizontalRemaining = slotWidth - actualSize.Width;
-        var verticalRemaining = slotHeight - actualSize.Height;
+        var horizontalRemaining = innerSlot.Width - actualSize.Width;
+        var verticalRemaining = innerSlot.Height - actualSize.Height;
         var x = finalRect.X + margin.Left + GetHorizontalOffset(horizontalRemaining);
         var y = finalRect.Y + margin.Top + GetVerticalOffset(verticalRemaining);
         if (!double.IsFinite(x) || !double.IsFinite(y))
@@ -531,8 +586,30 @@ public abstract partial class UIElement
         Bounds = bounds;
         IsArrangeValid = true;
         _isHitTestLayoutValid = Visibility != Visibility.Collapsed;
+        try
+        {
+            var notifications = new ReferenceNotifications(defer: false);
+            AdoptReference(_measureReference, ref notifications);
+        }
+        catch
+        {
+            _referencePending = true;
+            InvalidateArrangeCore();
+            throw;
+        }
+
         if (oldBounds != bounds)
             RaisePropertyChanged(BoundsProperty, oldBounds, bounds);
+    }
+
+    private void InvalidateAlignment(bool stretchChanged, bool horizontal)
+    {
+        if (stretchChanged && this is Container container &&
+            double.IsFinite(horizontal ? container.MeasureSlot.Width : container.MeasureSlot.Height) &&
+            double.IsNaN(horizontal ? LayoutValue(WidthProperty) : LayoutValue(HeightProperty)))
+            InvalidateMeasure();
+        else
+            InvalidateArrange();
     }
 
     private void InvalidateMeasureCore()
@@ -542,15 +619,27 @@ public abstract partial class UIElement
     }
 
     /// <summary>Discards layout and hit-test validity throughout a subtree whose layout environment changed.</summary>
-    internal void ResetLayoutSubtree()
+    internal void InvalidateLayoutSubtree()
+    {
+        var notifications = default(ReferenceNotifications);
+        ResetLayoutSubtree(ref notifications, clearReference: false);
+    }
+
+    internal void ResetLayoutSubtree(ref ReferenceNotifications notifications, bool clearReference = true)
     {
         InvalidateMeasureState();
         _isHitTestLayoutValid = false;
+        if (clearReference)
+        {
+            _measureReference = Size.Infinite;
+            AdoptReference(Size.Infinite, ref notifications);
+        }
+
         if (this is not Container parent)
             return;
 
         foreach (var child in parent.ReadOnlyChildren)
-            child.ResetLayoutSubtree();
+            child.ResetLayoutSubtree(ref notifications, clearReference);
     }
 
     private void InvalidateArrangeCore()
@@ -597,16 +686,9 @@ public abstract partial class UIElement
             _ => throw new InvalidOperationException("VerticalAlignment has an undefined value.")
         };
 
-    private static double GetMeasureConstraint(
-        double available,
-        double leadingMargin,
-        double trailingMargin,
-        double requested,
-        double effectiveMax)
+    private static double GetMeasureConstraint(double available, double requested, double effectiveMax)
     {
-        var constraint = Math.Min(
-            SubtractMargin(available, leadingMargin, trailingMargin),
-            effectiveMax);
+        var constraint = Math.Min(available, effectiveMax);
         return double.IsNaN(requested) ? constraint : Math.Min(constraint, requested);
     }
 
@@ -627,30 +709,6 @@ public abstract partial class UIElement
         double.IsNaN(requested)
             ? stretches ? Math.Clamp(slot, minimum, effectiveMax) : desired
             : Math.Clamp(requested, minimum, effectiveMax);
-
-    private static double SubtractMargin(
-        double available,
-        double leadingMargin,
-        double trailingMargin)
-    {
-        if (double.IsPositiveInfinity(available))
-            return double.PositiveInfinity;
-
-        var margin = leadingMargin + trailingMargin;
-        return double.IsPositiveInfinity(margin) ? 0 : Math.Max(0, available - margin);
-    }
-
-    private static double AddMargin(
-        double content,
-        double leadingMargin,
-        double trailingMargin)
-    {
-        var result = content + leadingMargin + trailingMargin;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException("Measurement produced a non-finite desired size.");
-
-        return result;
-    }
 
     private static void VerifyCoreSize(Size size, string message)
     {

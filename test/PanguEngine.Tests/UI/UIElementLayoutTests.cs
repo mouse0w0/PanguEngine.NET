@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using PanguEngine.ComponentModel;
 using PanguEngine.UI;
+using PanguEngine.UI.Controls;
+using PanguEngine.UI.Styling;
 using static PanguEngine.Tests.UI.TestThread;
 using Container = PanguEngine.UI.Container;
 using PropertyChangedEventArgs = System.ComponentModel.PropertyChangedEventArgs;
@@ -10,6 +12,283 @@ namespace PanguEngine.Tests.UI;
 [Collection(UIToolkitCollection.Name)]
 public sealed class UIElementLayoutTests
 {
+    [Fact]
+    public void ClearingPercentageReferencesNotifiesAfterTheSubtreeHasBeenDetached()
+    {
+        var root = new Panel();
+        var branch = new Panel();
+        var child = new Panel();
+        root.Children.Add(branch);
+        branch.Children.Add(child);
+        _ = new Window(root);
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var size = new Size(200, 80);
+        root.Measure(size, size);
+        root.Arrange(new Rect(0, 0, size));
+        Assert.Equal(100, child.Width);
+        using var subscription = child.Subscribe(UIElement.WidthProperty, (_, args) =>
+        {
+            Assert.True(double.IsNaN(args.NewValue));
+            Assert.Null(branch.Parent);
+            Assert.Null(child.Window);
+            Assert.False(root.IsMeasureValid);
+            throw new InvalidOperationException("detached");
+        });
+        var failure = Assert.Throws<InvalidOperationException>(() => root.Children.Remove(branch));
+        Assert.Equal("detached", failure.Message);
+        Assert.Empty(root.Children);
+        Assert.True(double.IsNaN(child.Width));
+    }
+
+    [Fact]
+    public void InterruptedReferenceNotificationsCanResumeOnTheNextArrange()
+    {
+        var node = new Panel();
+        node.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        node.SetStyle(UIElement.HeightProperty, Length.Percent(25));
+        var changes = 0;
+        node.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == UIElement.WidthProperty || args.Property == UIElement.HeightProperty)
+                if (++changes == 1)
+                    throw new InvalidOperationException();
+        };
+        var size = new Size(200, 80);
+        node.Measure(size, size);
+        var slot = new Rect(0, 0, size);
+        Assert.Throws<InvalidOperationException>(() => node.Arrange(slot));
+        Assert.Equal(1, changes);
+        Assert.False(node.IsArrangeValid);
+        node.Arrange(slot);
+        Assert.Equal(2, changes);
+        Assert.Equal(100, node.Width);
+        Assert.Equal(20, node.Height);
+        Assert.True(node.IsArrangeValid);
+    }
+
+    [Fact]
+    public void EqualOverflowBoundsStillRespectAChangedStretchAllocation()
+    {
+        var panel = new Panel();
+        var child = new Panel();
+        panel.Children.Add(child);
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var first = new Size(200, 80);
+        var bounds = new Rect(0, 0, 400, 80);
+        panel.Measure(Size.Infinite, first);
+        panel.Arrange(bounds, first);
+        Assert.Equal(100, child.Width);
+        panel.Arrange(bounds, new Size(300, 80));
+        Assert.Equal(150, child.Width);
+        Assert.Equal(bounds, panel.Bounds);
+    }
+
+    [Fact]
+    public void FinalStretchAllocationUpdatesChildReferencesBeforeStacking()
+    {
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Padding = new Thickness(10) };
+        var first = new Panel();
+        var next = new Panel { Width = 10 };
+        stack.Children.Add(first);
+        stack.Children.Add(next);
+        first.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        stack.Measure(new Size(300, 100), new Size(300, 100));
+        Assert.Equal(140, first.DesiredSize.Width);
+        stack.Arrange(new Rect(0, 0, 200, 100));
+        Assert.Equal(90, first.Width);
+        Assert.Equal(100, next.Bounds.X);
+        stack.Arrange(new Rect(0, 0, 400, 100));
+        Assert.Equal(190, first.Width);
+        Assert.Equal(200, next.Bounds.X);
+        Assert.True(stack.IsArrangeValid);
+    }
+
+    [Fact]
+    public void ContentSizedStretchAxisDoesNotBecomeAPercentageReferenceDuringArrange()
+    {
+        var stack = new StackPanel { Orientation = Orientation.Horizontal };
+        var group = new Panel();
+        var child = new Panel();
+        group.Children.Add(new Panel { Width = 80 });
+        group.Children.Add(child);
+        stack.Children.Add(group);
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var size = new Size(300, 100);
+        stack.Measure(size, size);
+        stack.Arrange(new Rect(0, 0, size));
+        Assert.Equal(80, group.Bounds.Width);
+        Assert.True(double.IsNaN(child.Width));
+    }
+
+    [Fact]
+    public void TogglingDockFillChangesTheAvailableStretchSpaceOfTheFinalContainer()
+    {
+        var dock = new DockPanel { LastChildFill = false };
+        var content = new Panel();
+        var nested = new Panel();
+        content.Children.Add(nested);
+        dock.Children.Add(content);
+        nested.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var size = new Size(200, 100);
+        dock.Measure(size, size);
+        dock.Arrange(new Rect(0, 0, size));
+        Assert.True(double.IsNaN(nested.Width));
+        dock.LastChildFill = true;
+        dock.Measure(size, size);
+        dock.Arrange(new Rect(0, 0, size));
+        Assert.Equal(100, nested.Width);
+    }
+
+    [Fact]
+    public void DetachmentInAWidthNotificationStopsPublishingTheOldReference()
+    {
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        child.SetStyle(UIElement.MarginProperty, new Thickness<Length>(Length.Percent(5)));
+        using var subscription = child.Subscribe(UIElement.WidthProperty, (_, args) =>
+        {
+            if (args.NewValue == 100)
+                root.Children.Remove(child);
+        });
+        var size = new Size(200, 100);
+        child.Measure(size, size);
+        child.Arrange(new Rect(0, 0, size));
+        Assert.Null(child.Parent);
+        Assert.True(double.IsNaN(child.Width));
+        Assert.Equal(Thickness.Zero, child.Margin);
+        Assert.False(child.IsMeasureValid);
+    }
+
+    [Fact]
+    public void RoundingInvalidationKeepsTheLastReferenceUntilTheElementIsDetached()
+    {
+        var root = new Panel();
+        var child = new Panel();
+        root.Children.Add(child);
+        var window = new Window(root) { UseLayoutRounding = true };
+        var size = new Size(301, 100);
+        root.Measure(size, size);
+        root.Arrange(new Rect(0, 0, size));
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        Assert.Equal(150.5, child.Width);
+        window.UseLayoutRounding = false;
+        Assert.Equal(150.5, child.Width);
+        root.Measure(size, size);
+        root.Arrange(new Rect(0, 0, size));
+        Assert.Equal(150.5, child.Bounds.Width);
+        root.Children.Remove(child);
+        Assert.True(double.IsNaN(child.Width));
+    }
+
+    [Fact]
+    public void HeightChangesDoNotPublishWidthBasedEdgesAndLimitsUseTheirOwnAxis()
+    {
+        var panel = new Panel();
+        panel.SetStyle(UIElement.WidthProperty, Length.Percent(60));
+        panel.SetStyle(UIElement.HeightProperty, Length.Percent(60));
+        panel.SetStyle(UIElement.MinWidthProperty, Length.Percent(70));
+        panel.SetStyle(UIElement.MaxHeightProperty, Length.Percent(50));
+        panel.SetStyle(Region.PaddingProperty, new Thickness<Length>(Length.Percent(5)));
+        var values = new List<Thickness>();
+        using var subscription = panel.Subscribe(Region.PaddingProperty, (_, args) => values.Add(args.NewValue));
+        foreach (var height in new[] { 200, 300 })
+        {
+            var size = new Size(400, height);
+            panel.Measure(Size.Infinite, size);
+            panel.Arrange(new Rect(0, 0, size));
+            Assert.Equal(new Size(280, height / 2), panel.Bounds.Size);
+            Assert.Equal(height * 0.6, panel.Height);
+        }
+
+        Assert.Equal(new Thickness(20), Assert.Single(values));
+    }
+
+    [Fact]
+    public void PercentageTrialsOnlyPublishTheAdoptedRequestAndPreserveReentrantInvalidation()
+    {
+        var panel = new Panel { MaxWidth = 150 };
+        panel.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var changes = new List<double>();
+        using var subscription = panel.Subscribe(UIElement.WidthProperty, (_, args) =>
+        {
+            changes.Add(args.NewValue);
+            if (args.NewValue == 300)
+                panel.Height = 30;
+        });
+        panel.Measure(Size.Infinite, new Size(200, 100));
+        Assert.Equal(100, panel.DesiredSize.Width);
+        panel.Measure(Size.Infinite, new Size(400, 100));
+        Assert.Equal(150, panel.DesiredSize.Width);
+        Assert.True(double.IsNaN(panel.Width));
+        panel.Arrange(new Rect(0, 0, 400, 100));
+        Assert.Equal(200, panel.Width);
+        Assert.True(panel.IsMeasureValid);
+        panel.Measure(Size.Infinite, new Size(600, 100));
+        panel.Arrange(new Rect(0, 0, 600, 100));
+        Assert.Equal(150, panel.Bounds.Width);
+        Assert.Equal(new double[] { 200, 300 }, changes);
+        Assert.False(panel.IsMeasureValid);
+    }
+
+    [Fact]
+    public void PercentageEdgesUseContainingWidthBeforeMarginAndChildrenUseTheContentBox()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        var child = new Panel();
+        panel.Children.Add(child);
+        panel.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        panel.SetStyle(UIElement.MarginProperty, new Thickness<Length>(Length.Percent(5)));
+        panel.SetStyle(Region.PaddingProperty,
+            new Thickness<Length>(horizontal: Length.Percent(5), vertical: Length.Px(8)));
+        child.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        Assert.Equal(new Thickness(0, 8), panel.Padding);
+        panel.Measure(Size.Infinite, new Size(400, 200));
+        Assert.Equal(240, panel.DesiredSize.Width);
+        Assert.Equal(80, child.DesiredSize.Width);
+        panel.Arrange(new Rect(0, 0, 400, 200));
+        Assert.Equal(new Thickness(20), panel.Margin);
+        Assert.Equal(160, panel.ContentBounds.Width);
+        Assert.Equal(80, child.Bounds.Width);
+        Assert.True(panel.IsArrangeValid);
+    }
+
+    [Fact]
+    public void EqualPixelReplacementChangesTheInheritedRequest()
+    {
+        var parent = new Panel();
+        var child = new Panel();
+        parent.Children.Add(child);
+        parent.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        child.SetStyle(UIElement.WidthProperty, StyleKeyword.Inherit);
+        parent.Measure(Size.Infinite, new Size(400, 200));
+        parent.Arrange(new Rect(0, 0, 400, 200));
+        Assert.Equal(100, child.Width);
+        var notifications = 0;
+        using var subscription = parent.Subscribe(UIElement.WidthProperty, (_, _) => notifications++);
+        parent.Width = 200;
+        Assert.Equal(0, notifications);
+        Assert.Equal(200, child.Width);
+        Assert.False(parent.IsMeasureValid);
+        parent.Measure(Size.Infinite, new Size(400, 200));
+        parent.Arrange(new Rect(0, 0, 400, 200));
+        Assert.Equal(200, child.Bounds.Width);
+    }
+
+    [Fact]
+    public void IndefiniteAndZeroReferencesHaveDifferentMaximums()
+    {
+        var panel = new Panel { Width = 120 };
+        panel.SetStyle(UIElement.MaxWidthProperty, Length.Percent(50));
+        panel.Measure(Size.Infinite);
+        Assert.Equal(120, panel.DesiredSize.Width);
+        panel.Measure(Size.Infinite, Size.Zero);
+        Assert.Equal(0, panel.DesiredSize.Width);
+        panel.Arrange(Rect.Zero);
+        Assert.Equal(0, panel.MaxWidth);
+    }
+
     [Fact]
     public void MeasurePassSubtractsMarginAndAppliesExplicitMaxAndMin()
     {

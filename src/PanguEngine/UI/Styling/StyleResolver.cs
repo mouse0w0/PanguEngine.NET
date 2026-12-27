@@ -13,7 +13,7 @@ internal sealed partial class StyleResolver
 
     private readonly List<RuleEntry> _rules;
     private readonly Lock _bindingSync = new();
-    private readonly Dictionary<Type, IReadOnlyList<BoundRuleEntry>> _boundRules = [];
+    private readonly Dictionary<Type, List<BoundRuleEntry>> _boundRules = [];
     private long _cachedRegistryVersion = -1;
 
     internal StyleResolver(
@@ -75,26 +75,34 @@ internal sealed partial class StyleResolver
     internal StyleSnapshot Resolve(UIElement node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        var variables = HasVariables
-            ? ResolveVariables(node)
-            : CssVariableEnvironment.Empty;
-        var winners =
-            new Dictionary<(Property Property, StyleEdge? Component), (CascadeKey Key, DeclarationEntry Entry)>();
-        var variableBindings =
-            new Dictionary<(StyleRule Rule, StyleRule.BoundVariableDeclaration Declaration),
-                IReadOnlyList<StyleRule.BoundDeclaration>>();
+        var parentScope = default(VariableScope);
+        return Resolve(node, ref parentScope, out _);
+    }
+
+    /// <summary>Resolves one pending node and supplies its variables for subsequent child updates.</summary>
+    /// <param name="node">The element to resolve.</param>
+    /// <param name="parentScope">The current parent's scope, shared by siblings until the parent is invalidated.</param>
+    /// <param name="scope">The resolved node's scope for this traversal.</param>
+    internal StyleSnapshot Resolve(UIElement node, ref VariableScope parentScope, out VariableScope scope)
+    {
+        scope = GetVariableScope(node, ref parentScope);
+        Dictionary<(Property Property, StyleEdge? Component), (CascadeKey Key, DeclarationEntry Entry)>? winners = null;
+        Dictionary<(StyleRule Rule, StyleRule.BoundVariableDeclaration Declaration),
+            IReadOnlyList<StyleRule.BoundDeclaration>>? variableBindings = null;
         foreach (var rule in GetBoundRules(node))
         {
             if (!rule.Selector.TryMatch(node, out var typeDepth))
                 continue;
             foreach (var entry in rule.Declarations)
                 Consider(entry, typeDepth);
-            foreach (var declaration in rule.VariableDeclarations)
+            for (var index = 0; index < rule.VariableDeclarations.Count; index++)
             {
+                var declaration = rule.VariableDeclarations[index];
                 var bindingKey = (rule.Entry.Rule, declaration);
+                variableBindings ??= [];
                 if (!variableBindings.TryGetValue(bindingKey, out var boundDeclarations))
                 {
-                    boundDeclarations = StyleRule.BindVariable(declaration, variables);
+                    boundDeclarations = StyleRule.BindVariable(declaration, scope.Environment);
                     variableBindings.Add(bindingKey, boundDeclarations);
                 }
 
@@ -110,39 +118,42 @@ internal sealed partial class StyleResolver
             }
         }
 
-        var values = new Dictionary<Property, object?>(winners.Count);
-        var sourceLists = new Dictionary<Property, List<StyleValueSource>>();
+        if (winners is null)
+            return StyleSnapshot.Empty;
+
+        var entries = new Dictionary<Property, StyleSnapshot.Entry>(ReferenceEqualityComparer.Instance);
         foreach (var ((property, component), (_, entry)) in winners)
         {
-            values.TryGetValue(property, out var value);
-            values[property] = entry.Setter.Apply(value ?? property.DefaultValue);
-            if (!sourceLists.TryGetValue(property, out var propertySources))
+            if (component is null)
             {
-                propertySources = [];
-                sourceLists.Add(property, propertySources);
+                var sources = Array.AsReadOnly(new[] { CreateSource(entry) });
+                entries.Add(property, new(entry.Setter.BoxedValue, sources));
             }
-
-            propertySources.Add(new StyleValueSource(
-                entry.Selector,
-                (entry.Origin == StyleOrigin.Base ? BaseStyleSheets : StyleSheets)[entry.SheetIndex].SourceName,
-                entry.Origin,
-                entry.SheetIndex,
-                entry.RuleIndex,
-                entry.DeclarationIndex,
-                entry.SourceLocation,
-                component,
-                entry.CssPropertyName,
-                isMaskedByLocalValue: false));
+            else if (component is < StyleEdge.Top or > StyleEdge.Left)
+                throw new InvalidOperationException($"Unsupported style component '{component}'.");
+            else if (!entries.ContainsKey(property))
+                entries.Add(property, ResolveThickness(property));
         }
 
-        var sources = new Dictionary<Property, IReadOnlyList<StyleValueSource>>(sourceLists.Count);
-        foreach (var (property, propertySources) in sourceLists)
+        return new StyleSnapshot(node, entries);
+
+        StyleSnapshot.Entry ResolveThickness(Property property)
         {
-            propertySources.Sort((left, right) => Nullable.Compare(left.Component, right.Component));
-            sources.Add(property, propertySources.AsReadOnly());
-        }
+            var sources = new List<StyleValueSource>(4);
+            var top = Read(StyleEdge.Top);
+            var right = Read(StyleEdge.Right);
+            var bottom = Read(StyleEdge.Bottom);
+            var left = Read(StyleEdge.Left);
+            return new(ThicknessExpression.Combine(left, top, right, bottom), sources.AsReadOnly());
 
-        return new StyleSnapshot(values, sources);
+            object Read(StyleEdge edge)
+            {
+                if (!winners.TryGetValue((property, edge), out var winner))
+                    return property.DefaultValue!;
+                sources.Add(CreateSource(winner.Entry));
+                return winner.Entry.Setter.BoxedValue!;
+            }
+        }
 
         void Consider(DeclarationEntry entry, int typeDepth)
         {
@@ -155,12 +166,25 @@ internal sealed partial class StyleResolver
                 entry.SheetIndex,
                 entry.DeclarationIndex);
             var component = (entry.Setter.Property, entry.Setter.Component);
+            winners ??= [];
             if (!winners.TryGetValue(component, out var current) || current.Key.CompareTo(key) < 0)
                 winners[component] = (key, entry);
         }
     }
 
-    private IReadOnlyList<BoundRuleEntry> GetBoundRules(UIElement node)
+    private StyleValueSource CreateSource(DeclarationEntry entry) => new(
+        entry.Selector,
+        (entry.Origin == StyleOrigin.Base ? BaseStyleSheets : StyleSheets)[entry.SheetIndex].SourceName,
+        entry.Origin,
+        entry.SheetIndex,
+        entry.RuleIndex,
+        entry.DeclarationIndex,
+        entry.SourceLocation,
+        entry.Setter.Component,
+        entry.CssPropertyName,
+        isMaskedByLocalValue: false);
+
+    private List<BoundRuleEntry> GetBoundRules(UIElement node)
     {
         var nodeType = node.GetType();
 
@@ -218,9 +242,8 @@ internal sealed partial class StyleResolver
                 }
             }
 
-            var result = rules.AsReadOnly();
-            _boundRules[nodeType] = result;
-            return result;
+            _boundRules[nodeType] = rules;
+            return rules;
         }
     }
 

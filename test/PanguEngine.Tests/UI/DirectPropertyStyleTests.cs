@@ -39,12 +39,23 @@ public sealed class DirectPropertyStyleTests
     public void CssConverterCannotIntroduceDirectSetter()
     {
         CssRegistry.RegisterProperty<ConverterNode>("direct-value",
-            text => [StyleSetter.Create(DirectNode.ValueProperty, int.Parse(text))]);
+            text => [StyleSetter.Create(DirectNode.ValueProperty, int.Parse(text))],
+            keyword => [StyleSetter.Create(DirectNode.ValueProperty, keyword)]);
         var rule = Assert.Single(StyleSheet.Parse("* { direct-value: 3; }").Rules);
 
         var error = Assert.Throws<StyleParseException>(() => rule.Bind(typeof(ConverterNode)));
 
         Assert.IsType<ArgumentException>(error.InnerException);
+    }
+
+    [Fact]
+    public void LocalKeywordsRejectWritableDirectProperties()
+    {
+        var node = new DirectNode { Value = 9 };
+
+        Assert.Throws<ArgumentException>(() => node.SetStyle(DirectNode.ValueProperty, StyleKeyword.Initial));
+        Assert.Throws<ArgumentException>(() => node.SetStyle(DirectNode.ValueProperty, StyleKeyword.Inherit));
+        Assert.Equal(9, node.Value);
     }
 
     [Fact]

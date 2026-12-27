@@ -7,6 +7,226 @@ namespace PanguEngine.Tests.UI.Styling;
 
 public sealed class CssKeywordTests
 {
+    [Fact]
+    public void InitialAndUnsetWinTheCascadeAndOnlyInheritableUnsetFollowsTheParent()
+    {
+        var parent = new Panel { FontSize = 20, Opacity = 0.4, FontFamily = "Parent" };
+        var child = new Panel { StyleId = "child" };
+        parent.Children.Add(child);
+        var window = new Window(parent);
+        window.SetBaseStyleSheets([StyleSheet.Parse("#child { font-size: 10px; opacity: 0.2; font-family: Base; }")]);
+        window.SetStyleSheets([
+            StyleSheet.Parse("""
+                             #child { --reset: uNsEt; font-size: var(--reset); opacity: var(--reset); font-family: INITIAL; }
+                             """, "reset.css")
+        ]);
+        parent.UpdateStyles();
+        Assert.Equal(20, child.FontSize);
+        Assert.Equal(1, child.Opacity);
+        Assert.Equal(string.Empty, child.FontFamily);
+        Assert.Equal("reset.css", Assert.Single(child.GetStyleValueSources(UIElement.OpacityProperty)).SheetSourceName);
+        parent.FontSize = 24;
+        Assert.Equal(24, child.FontSize);
+        window.SetStyleSheets([]);
+        parent.UpdateStyles();
+        Assert.Equal(10, child.FontSize);
+        Assert.Equal(0.2, child.Opacity);
+        Assert.Equal("Base", child.FontFamily);
+    }
+
+    [Theory]
+    [InlineData("150%")]
+    [InlineData("1.5em")]
+    [InlineData("1.5rem")]
+    public void RootFontUsesTheInitialSizeAndOtherRootLengthsUseTheWinningSize(string font)
+    {
+        var root = new StackPanel();
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse($"StackPanel {{ spacing: 0.5rem; font-size: {font}; }}")]);
+        root.UpdateStyles();
+        Assert.Equal(24, root.FontSize);
+        Assert.Equal(12, root.Spacing);
+        root.FontSize = 20;
+        Assert.Equal(10, root.Spacing);
+        root.ClearValue(UIElement.FontSizeProperty);
+        Assert.Equal(24, root.FontSize);
+        Assert.Equal(12, root.Spacing);
+    }
+
+    [Fact]
+    public void ReplacingAnInheritedEdgeDoesNotPublishTheOutgoingDeclarationWithTheNewParentValue()
+    {
+        var parent = new Panel { StyleId = "parent" };
+        var child = new Panel { StyleId = "child" };
+        parent.Children.Add(child);
+        var window = new Window(parent);
+        window.SetStyleSheets([StyleSheet.Parse("#parent { padding: 4px; } #child { padding-left: inherit; }")]);
+        parent.UpdateStyles();
+        var changes = new List<Thickness>();
+        using var subscription = child.Subscribe(Region.PaddingProperty, (_, args) => changes.Add(args.NewValue));
+        window.SetStyleSheets([StyleSheet.Parse("#parent { padding: 8px; } #child { padding-right: inherit; }")]);
+        parent.UpdateStyles();
+        Assert.Equal(new Thickness(0, 0, 8, 0), Assert.Single(changes));
+        parent.Padding = new Thickness(12);
+        Assert.Equal(new Thickness(0, 0, 12, 0), child.Padding);
+    }
+
+    [Fact]
+    public void DescendantSheetReplacementDoesNotRefreshTheOutgoingRelativeLength()
+    {
+        var root = new Panel { StyleId = "root" };
+        var child = new StackPanel();
+        root.Children.Add(child);
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("#root { font-size: 20px; } StackPanel { spacing: 1em; }")]);
+        root.UpdateStyles();
+        var changes = new List<double>();
+        using var subscription = child.Subscribe(StackPanel.SpacingProperty, (_, args) => changes.Add(args.NewValue));
+        window.SetStyleSheets([StyleSheet.Parse("#root { font-size: 30px; } StackPanel { spacing: 0.5em; }")]);
+        root.UpdateStyles();
+        Assert.Equal(15, Assert.Single(changes));
+        root.FontSize = 40;
+        Assert.Equal(20, child.Spacing);
+    }
+
+    [Fact]
+    public void AttachedLengthsAndCornersUseTheTargetFontAcrossCssAndLocalDeclarations()
+    {
+        var canvas = new Canvas { FontSize = 20 };
+        var target = new Panel { StyleId = "target", FontSize = 12 };
+        canvas.Children.Add(target);
+        var window = new Window(canvas);
+        window.SetStyleSheets([StyleSheet.Parse("#target { left: -0.5em; border-radius: 1em 0.5rem 3pt 0; }")]);
+        canvas.UpdateStyles();
+        Assert.Equal(-6, Canvas.GetLeft(target));
+        Assert.Equal(new CornerRadius(12, 10, 4, 0), target.CornerRadius);
+        target.SetStyle(Region.CornerRadiusProperty,
+            new CornerRadius<Length>(Length.Em(1), Length.Rem(0.5), Length.Pt(3), Length.Px(0)));
+        target.FontSize = 16;
+        canvas.FontSize = 24;
+        Assert.Equal(-8, Canvas.GetLeft(target));
+        Assert.Equal(new CornerRadius(16, 12, 4, 0), target.CornerRadius);
+    }
+
+    [Fact]
+    public void SharedDeclarationsResolveOncePerElementWithTheWinningFont()
+    {
+        var resolver = new StyleResolver([], [StyleSheet.Parse("StackPanel { spacing: 0.5em; font-size: 150%; }")]);
+        var first = new Panel { FontSize = 20 };
+        var second = new Panel { FontSize = 32 };
+        var a = new StackPanel();
+        var b = new StackPanel();
+        first.Children.Add(a);
+        second.Children.Add(b);
+        var firstSnapshot = resolver.Resolve(a);
+        var secondSnapshot = resolver.Resolve(b);
+        first.FontSize = 40;
+        Assert.Equal(30, firstSnapshot.GetValue(UIElement.FontSizeProperty));
+        Assert.Equal(15, firstSnapshot.GetValue(StackPanel.SpacingProperty));
+        Assert.Equal(24, secondSnapshot.GetValue(StackPanel.SpacingProperty));
+        Assert.Equal(0, a.Spacing);
+    }
+
+    [Theory]
+    [InlineData("96px")]
+    [InlineData("1in")]
+    [InlineData("2.54cm")]
+    [InlineData("25.4mm")]
+    [InlineData("101.6Q")]
+    [InlineData("72pt")]
+    [InlineData("6pc")]
+    public void AbsoluteLengthsAreIndependentOfFontAndScale(string length)
+    {
+        var panel = new StackPanel { FontSize = 24 };
+        var window = new Window(panel) { Scale = 2 };
+        window.SetStyleSheets([StyleSheet.Parse($"StackPanel {{ spacing: {length}; }}")]);
+        panel.UpdateStyles();
+        Assert.Equal(96, panel.Spacing, 10);
+        panel.SetStyle(StackPanel.SpacingProperty, Length.In(1));
+        Assert.Equal(96, panel.Spacing);
+    }
+
+    [Fact]
+    public void ReplacingTheFontAndItsDependentDeclarationOnlyPublishesTheFinalSpacing()
+    {
+        var panel = new StackPanel();
+        var window = new Window(panel);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { font-size: 20px; spacing: 1em; }", "first.css")]);
+        panel.UpdateStyles();
+        var values = new List<double>();
+        using var subscription = panel.Subscribe(StackPanel.SpacingProperty, (_, args) =>
+        {
+            Assert.Equal("second.css",
+                Assert.Single(panel.GetStyleValueSources(StackPanel.SpacingProperty)).SheetSourceName);
+            values.Add(args.NewValue);
+        });
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { spacing: 0.5em; font-size: 30px; }", "second.css")]);
+        panel.UpdateStyles();
+        Assert.Equal(15, Assert.Single(values));
+    }
+
+    [Fact]
+    public void FontCallbackCanChangeTheBasisOfARemainingDeclaration()
+    {
+        var panel = new StackPanel();
+        var window = new Window(panel);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { font-size: 20px; spacing: 1em; }")]);
+        using (panel.Subscribe(UIElement.FontSizeProperty, (_, args) =>
+               {
+                   if (args.NewValue == 20)
+                       panel.FontSize = 30;
+               }))
+        {
+            panel.UpdateStyles();
+        }
+
+        Assert.Equal(30, panel.FontSize);
+        Assert.Equal(30, panel.Spacing);
+        panel.ClearValue(UIElement.FontSizeProperty);
+        Assert.Equal(20, panel.FontSize);
+        Assert.Equal(20, panel.Spacing);
+    }
+
+    [Fact]
+    public void VariableKeywordExpandsFontAndInheritedEdgesKeepTheirOwnUnits()
+    {
+        var root = new Panel();
+        var child = new StackPanel();
+        root.Children.Add(child);
+        var window = new Window(root);
+        window.SetStyleSheets([
+            StyleSheet.Parse("""
+                             Panel { font: 15pt 'inherit'; margin: 1em 5%; }
+                             StackPanel { --base: InHeRiT; font: var(--base); margin: inherit; margin-left: 4px; spacing: 0.5em; }
+                             """)
+        ]);
+        root.UpdateStyles();
+        child.Measure(Size.Infinite, new Size(200, 100));
+        child.Arrange(new Rect(0, 0, 200, 100));
+        Assert.Equal("inherit", child.FontFamily);
+        Assert.Equal(10, child.Spacing);
+        Assert.Equal(new Thickness(4, 20, 10, 20), child.Margin);
+        Assert.Equal("font", Assert.Single(child.GetStyleValueSources(UIElement.FontSizeProperty)).CssPropertyName);
+        child.FontSize = 40;
+        Assert.Equal(20, child.Margin.Top);
+        root.FontSize = 30;
+        Assert.Equal(30, child.Margin.Top);
+    }
+
+    [Fact]
+    public void RelativeFontShorthandUsesParentSizeBeforeOtherDeclarations()
+    {
+        var root = new Panel { FontSize = 16 };
+        var child = new StackPanel();
+        root.Children.Add(child);
+        var window = new Window(root);
+        window.SetStyleSheets([StyleSheet.Parse("StackPanel { spacing: 1em; font: 1.5em/2 Example; }")]);
+        root.UpdateStyles();
+        Assert.Equal(24, child.Spacing);
+        root.FontSize = 20;
+        Assert.Equal(30, child.Spacing);
+    }
+
     [Theory]
     [InlineData("auto")]
     [InlineData("AuTo")]
@@ -183,8 +403,8 @@ public sealed class CssKeywordTests
     [InlineData("height", "autopx")]
     [InlineData("max-width", "nonepx")]
     [InlineData("max-height", "nonepx")]
-    [InlineData("width", "12em")]
-    [InlineData("max-width", "12em")]
+    [InlineData("width", "12vw")]
+    [InlineData("border-thickness", "12%")]
     [InlineData("background", "auto")]
     [InlineData("border-color", "nonepx")]
     public void KeywordsAreRejectedOutsideTheirPropertySemantics(string propertyName, string value)

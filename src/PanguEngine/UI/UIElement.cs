@@ -2,6 +2,7 @@ using PanguEngine.Collections;
 using PanguEngine.ComponentModel;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
+using PanguEngine.UI.Styling;
 
 namespace PanguEngine.UI;
 
@@ -19,6 +20,7 @@ public abstract partial class UIElement : StyledObject
             onChanged: static (node, oldParent, _) =>
             {
                 node.OnInheritanceParentChanged(oldParent);
+                node.RefreshStyleReferences();
                 node.UpdateEffectiveVisibility();
             });
 
@@ -59,13 +61,13 @@ public abstract partial class UIElement : StyledObject
             inherits: true);
 
     /// <summary>Identifies the inherited <see cref="FontSize"/> property.</summary>
-    public static readonly Property<double> FontSizeProperty =
-        Property.Register<UIElement, double>(
-            nameof(FontSize), 16d,
+    public static readonly StyleProperty<double, Length> FontSizeProperty =
+        StyleProperty.RegisterLength<UIElement>(
+            nameof(FontSize), FontSizeEvaluator.Instance, 16d,
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
             validate: IsFinitePositive,
             validationMessage: "FontSize must be positive and finite.",
-            inherits: true);
+            inherits: true, cssName: "font-size");
 
     /// <summary>Identifies the inherited <see cref="LineHeight"/> property.</summary>
     public static readonly Property<double> LineHeightProperty =
@@ -213,6 +215,21 @@ public abstract partial class UIElement : StyledObject
 
     internal void SetParent(Container? parent) =>
         SetValue(ParentPropertyKey, parent);
+
+    /// <summary>Completes ownership for a committed child list after parent notifications were interrupted.</summary>
+    internal void RecoverParentChange(Container? parent)
+    {
+        SetLocalValue(ParentProperty, parent);
+        var window = parent?.Window;
+        foreach (var node in PreOrderTraversal(this))
+        {
+            node.SetLocalValue(WindowProperty, window);
+            node.IsEffectivelyVisible =
+                node.Visibility == Visibility.Visible && (node.Parent?.IsEffectivelyVisible ?? true);
+            node.InvalidateStyleState();
+            node.ReconnectPendingStyles();
+        }
+    }
 
     internal void SetWindowRecursive(Window? window)
     {

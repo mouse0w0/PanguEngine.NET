@@ -1,4 +1,3 @@
-using PanguEngine.ComponentModel;
 using PanguEngine.Graphics;
 using PanguEngine.UI.Drawing;
 using PanguEngine.UI.Drawing.Geometry;
@@ -16,12 +15,14 @@ namespace PanguEngine.UI.Controls;
 public sealed class Rectangle : Shape
 {
     /// <summary>Identifies the <see cref="RadiusX"/> property.</summary>
-    public static readonly Property<double> RadiusXProperty = Property.Register<Rectangle, double>(
-        nameof(RadiusX), 0, onChanged: static (node, _, _) => node.InvalidateMeasure());
+    public static readonly StyleProperty<double, Length> RadiusXProperty =
+        StyleProperty.RegisterLength<Rectangle>(nameof(RadiusX), LengthEvaluator.NonNegative,
+            onChanged: static (node, _, _) => node.InvalidateMeasure(), cssName: "radius-x");
 
     /// <summary>Identifies the <see cref="RadiusY"/> property.</summary>
-    public static readonly Property<double> RadiusYProperty = Property.Register<Rectangle, double>(
-        nameof(RadiusY), 0, onChanged: static (node, _, _) => node.InvalidateMeasure());
+    public static readonly StyleProperty<double, Length> RadiusYProperty =
+        StyleProperty.RegisterLength<Rectangle>(nameof(RadiusY), LengthEvaluator.NonNegative,
+            onChanged: static (node, _, _) => node.InvalidateMeasure(), cssName: "radius-y");
 
     /// <summary>Gets or sets the finite non-negative horizontal corner radius in logical pixels.</summary>
     public double RadiusX
@@ -40,8 +41,6 @@ public sealed class Rectangle : Shape
     static Rectangle()
     {
         CssRegistry.RegisterElement<Rectangle>("Rectangle");
-        CssRegistry.RegisterProperty<Rectangle, double>("radius-x", RadiusXProperty, ParseRadius);
-        CssRegistry.RegisterProperty<Rectangle, double>("radius-y", RadiusYProperty, ParseRadius);
     }
 
     /// <summary>
@@ -49,14 +48,6 @@ public sealed class Rectangle : Shape
     /// </summary>
     public Rectangle()
     {
-    }
-
-    private static double ParseRadius(string value)
-    {
-        var radius = CssValueConverters.ParseLength(value);
-        if (radius < 0)
-            throw new FormatException("Rectangle radii must be non-negative.");
-        return radius;
     }
 
     /// <inheritdoc />

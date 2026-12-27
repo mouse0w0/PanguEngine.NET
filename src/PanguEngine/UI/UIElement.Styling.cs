@@ -10,6 +10,7 @@ namespace PanguEngine.UI;
 public abstract partial class UIElement
 {
     private Dictionary<Property, IReadOnlyList<StyleValueSource>>? _styleSources;
+    private bool _applyingStyleFont;
     private readonly ObservableSet<PseudoClass> _pseudoClasses = new();
 
     internal bool IsStyleValid { get; private set; }
@@ -26,31 +27,20 @@ public abstract partial class UIElement
             CssFontConverters.ParseWeight);
         CssRegistry.RegisterProperty<UIElement, FontStyle>("font-style", FontStyleProperty,
             CssFontConverters.ParseStyle);
-        CssRegistry.RegisterProperty<UIElement, double>("font-size", FontSizeProperty, CssValueConverters.ParseLength);
         CssRegistry.RegisterProperty<UIElement, double>("line-height", LineHeightProperty,
             CssFontConverters.ParseLineHeight);
         CssRegistry.RegisterProperty<UIElement, Color>("color", ColorProperty, CssValueConverters.ParseColor);
         CssRegistry.RegisterProperty<UIElement, IReadOnlyList<TextShadow>>("text-shadow", TextShadowProperty,
             CssShadowParser.ParseText);
-        CssRegistry.RegisterProperty<UIElement>("font", CssFontConverters.ParseFont);
-        CssRegistry.RegisterProperty<UIElement, double>("width", WidthProperty, CssValueConverters.ParseDimension);
-        CssRegistry.RegisterProperty<UIElement, double>("height", HeightProperty, CssValueConverters.ParseDimension);
-        CssRegistry.RegisterProperty<UIElement, double>("min-width", MinWidthProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UIElement, double>("min-height", MinHeightProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UIElement, double>("max-width", MaxWidthProperty,
-            CssValueConverters.ParseMaxDimension);
-        CssRegistry.RegisterProperty<UIElement, double>("max-height", MaxHeightProperty,
-            CssValueConverters.ParseMaxDimension);
-        CssRegistry.RegisterProperty<UIElement, Thickness>("margin", MarginProperty, CssValueConverters.ParseThickness);
-        CssRegistry.RegisterProperty<UIElement>("margin-top", value =>
-            new[] { StyleSetter.CreateEdge(MarginProperty, StyleEdge.Top, CssValueConverters.ParseLength(value)) });
-        CssRegistry.RegisterProperty<UIElement>("margin-right", value =>
-            new[] { StyleSetter.CreateEdge(MarginProperty, StyleEdge.Right, CssValueConverters.ParseLength(value)) });
-        CssRegistry.RegisterProperty<UIElement>("margin-bottom", value =>
-            new[] { StyleSetter.CreateEdge(MarginProperty, StyleEdge.Bottom, CssValueConverters.ParseLength(value)) });
-        CssRegistry.RegisterProperty<UIElement>("margin-left", value =>
-            new[] { StyleSetter.CreateEdge(MarginProperty, StyleEdge.Left, CssValueConverters.ParseLength(value)) });
+        CssRegistry.RegisterProperty<UIElement>("font", CssFontConverters.ParseFont, keyword =>
+        [
+            StyleSetter.Create(FontFamilyProperty, keyword),
+            StyleSetter.Create(FontWeightProperty, keyword),
+            StyleSetter.Create(FontStyleProperty, keyword),
+            StyleSetter.Create(FontSizeProperty, keyword),
+            StyleSetter.Create(LineHeightProperty, keyword)
+        ]);
+        CssRegistry.RegisterThickness<UIElement>("margin", MarginProperty, registerEdges: true);
         CssRegistry.RegisterProperty<UIElement, double>("opacity", OpacityProperty, CssValueConverters.ParseNumber);
         CssRegistry.RegisterProperty<UIElement, HorizontalAlignment>(
             "horizontal-alignment",
@@ -157,10 +147,10 @@ public abstract partial class UIElement
         return fromEnd ? Parent.ReadOnlyChildren.Count - index : index + 1;
     }
 
-    internal void InvalidateStyle()
+    internal void InvalidateStyle(bool includeSubtree = false)
     {
         var resolver = GetStyleResolver();
-        if (!resolver.HasRelationships && !resolver.HasVariables)
+        if (!includeSubtree && !resolver.HasRelationships && !resolver.HasVariables)
         {
             InvalidateStyleState();
             return;
@@ -190,9 +180,13 @@ public abstract partial class UIElement
             root.InvalidateStyleSubtree();
     }
 
-    internal void UpdateStyles() => UpdateStylesCore(this);
+    internal void UpdateStyles()
+    {
+        var parentScope = default(StyleResolver.VariableScope);
+        UpdateStylesCore(this, ref parentScope);
+    }
 
-    private void UpdateStylesCore(UIElement root)
+    private void UpdateStylesCore(UIElement root, ref StyleResolver.VariableScope parentScope)
     {
         if (IsUpdatingStyles)
             throw new InvalidOperationException("Styles are already being updated for this node.");
@@ -202,22 +196,21 @@ public abstract partial class UIElement
         IsStyleSubtreeValid = true;
         try
         {
+            var scope = default(StyleResolver.VariableScope);
             if (!IsStyleValid)
             {
                 IsStyleValid = true;
-                StyleSnapshot snapshot;
                 try
                 {
-                    snapshot = GetStyleResolver().Resolve(this);
-                    snapshot.ValidateValues();
+                    if (_retryLocalStyles && GetDynamicStyle(FontSizeProperty)?.Local is not null)
+                        RefreshStyle(FontSizeProperty);
+                    ApplyStyleSnapshot(GetStyleResolver().Resolve(this, ref parentScope, out scope));
                 }
                 catch
                 {
                     InvalidateStyleState();
                     throw;
                 }
-
-                ApplyStyleSnapshot(snapshot);
             }
 
             if (!ReferenceEquals(GetStyleRoot(), root))
@@ -226,8 +219,11 @@ public abstract partial class UIElement
             {
                 foreach (var child in parent.ReadOnlyChildren.ToArray())
                 {
-                    if (ReferenceEquals(child.Parent, this))
-                        child.UpdateStylesCore(root);
+                    if (!ReferenceEquals(child.Parent, this))
+                        continue;
+                    if (!IsStyleValid)
+                        scope = default;
+                    child.UpdateStylesCore(root, ref scope);
                 }
             }
         }
@@ -270,19 +266,54 @@ public abstract partial class UIElement
 
     private void ApplyStyleSnapshot(StyleSnapshot snapshot)
     {
-        var properties = new HashSet<Property>();
-        if (_styleSources is not null)
-            properties.UnionWith(_styleSources.Keys);
-        properties.UnionWith(snapshot.StyledProperties);
+        if (!_retryLocalStyles && _styleSources is null && snapshot == StyleSnapshot.Empty)
+            return;
 
-        foreach (var property in properties)
+        var previous = _styleSources?.Keys.ToArray();
+        if (snapshot.TryGetEntry(FontSizeProperty, out _) || _styleSources?.ContainsKey(FontSizeProperty) == true)
+        {
+            _applyingStyleFont = true;
+            try
+            {
+                Apply(FontSizeProperty);
+            }
+            finally
+            {
+                _applyingStyleFont = false;
+            }
+        }
+
+        if (_retryLocalStyles)
+            RetryLocalStyles();
+        if (previous is not null)
+        {
+            foreach (var property in previous)
+            {
+                if (property != FontSizeProperty)
+                    Apply(property);
+            }
+        }
+
+        foreach (var property in snapshot.StyledProperties)
+        {
+            if (property != FontSizeProperty && _styleSources?.ContainsKey(property) != true)
+                Apply(property);
+        }
+
+        void Apply(Property property)
         {
             var oldValue = property.GetBoxedValue(this);
-            if (snapshot.TryGetBoxedValue(property, out var value))
+            var masked = HasLocalValue(property);
+            var oldPercent = GetPercentages(property);
+            var result = default(StyleResult);
+            if (snapshot.TryGetEntry(property, out var entry))
             {
-                SetStyleValue(property, value);
+                result = entry.Input is StyleExpression input
+                    ? snapshot.GetComputedValue(this, property, input)
+                    : new StyleResult(entry.Input);
+                SetStyleValue(property, result.Value);
                 _styleSources ??= new(ReferenceEqualityComparer.Instance);
-                _styleSources[property] = snapshot.Sources[property];
+                _styleSources[property] = entry.Sources;
             }
             else
             {
@@ -292,9 +323,9 @@ public abstract partial class UIElement
                     _styleSources = null;
             }
 
-            var newValue = property.GetBoxedValue(this);
-            if (!property.AreEqual(oldValue, newValue))
-                property.RaiseEffectiveValueChanged(this, oldValue, newValue);
+            UpdateDeclaration(property, local: false, entry.Input as StyleExpression, result, masked);
+            if (!masked)
+                CompleteStyleChange(property, oldValue, oldPercent);
         }
     }
 

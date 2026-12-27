@@ -83,3 +83,39 @@ public readonly record struct Thickness
             throw new ArgumentOutOfRangeException(parameterName, "A thickness value must be finite and non-negative.");
     }
 }
+
+/// <summary>Represents a value for each edge of a rectangle, in left, top, right, bottom order.</summary>
+/// <typeparam name="T">The type of each edge value.</typeparam>
+public readonly record struct Thickness<T>
+{
+    /// <summary>Initializes all four edges with the same value.</summary>
+    public Thickness(T uniform) : this(uniform, uniform, uniform, uniform)
+    {
+    }
+
+    /// <summary>Initializes the left and right edges together and the top and bottom edges together.</summary>
+    public Thickness(T horizontal, T vertical) : this(horizontal, vertical, horizontal, vertical)
+    {
+    }
+
+    /// <summary>Initializes each edge independently.</summary>
+    public Thickness(T left, T top, T right, T bottom)
+    {
+        Left = left;
+        Top = top;
+        Right = right;
+        Bottom = bottom;
+    }
+
+    /// <summary>Gets the left edge value.</summary>
+    public T Left { get; }
+
+    /// <summary>Gets the top edge value.</summary>
+    public T Top { get; }
+
+    /// <summary>Gets the right edge value.</summary>
+    public T Right { get; }
+
+    /// <summary>Gets the bottom edge value.</summary>
+    public T Bottom { get; }
+}

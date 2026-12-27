@@ -260,7 +260,12 @@ public partial class Window
             try
             {
                 root.UpdateStyles();
-                root.Measure(availableSize);
+                var reference = usePlacement
+                    ? new Size(
+                        double.IsNaN(Width) && MinWidth < MaxWidth ? double.PositiveInfinity : availableSize.Width,
+                        double.IsNaN(Height) && MinHeight < MaxHeight ? double.PositiveInfinity : availableSize.Height)
+                    : logicalViewportSize;
+                root.Measure(availableSize, reference);
                 if (!root.IsStyleSubtreeValid || !root.IsMeasureValid) continue;
 
                 slot = usePlacement
@@ -346,10 +351,11 @@ public partial class Window
             oldRoot?.SetWindowRecursive(null);
             _root = root;
             root?.SetWindowRecursive(this);
+            var notifications = new UIElement.ReferenceNotifications(defer: true);
             if (oldRoot is not null && !ReferenceEquals(oldRootWindow, oldRoot.Window))
-                oldRoot.ResetLayoutSubtree();
+                oldRoot.ResetLayoutSubtree(ref notifications);
             if (root is not null && !ReferenceEquals(sourceWindow, root.Window))
-                root.ResetLayoutSubtree();
+                root.ResetLayoutSubtree(ref notifications);
             oldRoot?.InvalidateTreeStructure();
             root?.InvalidateTreeStructure();
 
@@ -370,6 +376,7 @@ public partial class Window
             if (sourceWindow is not null && rootOriginalParent is null && !ReferenceEquals(sourceWindow, this))
                 sourceWindow.ContentChanged(root, null);
             ContentChanged(oldRoot, root);
+            notifications.Flush();
         }
         finally
         {

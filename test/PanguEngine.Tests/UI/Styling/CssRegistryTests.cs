@@ -8,6 +8,17 @@ namespace PanguEngine.Tests.UI.Styling;
 [Collection(UIToolkitCollection.Name)]
 public sealed class CssRegistryTests
 {
+    [Fact]
+    public void FailedCombinedRegistrationDoesNotReserveTheDescriptorName()
+    {
+        var name = $"attached-{Guid.NewGuid():N}";
+        var taken = $"taken-{Guid.NewGuid():N}";
+        CssRegistry.RegisterLength<Panel>(taken, UIElement.WidthProperty);
+        Assert.Throws<InvalidOperationException>(() => StyleProperty.RegisterLength<Panel>(name, cssName: taken));
+        var property = StyleProperty.RegisterLength<Panel>(name, cssName: name);
+        Assert.Same(property, Assert.Single(CssRegistry.FindProperty(typeof(Panel), name)!.Convert("1em")).Property);
+    }
+
     private static bool LazyAliasInitialized;
 
     [Fact]
@@ -263,6 +274,7 @@ public sealed class CssRegistryTests
     public void ExpandRegistrationRejectsReadOnlyAndForeignOutputAtBind()
     {
         AssertBindInvalid("ExpandRejectNode { reject-readonly: 1; }");
+        AssertBindInvalid("ExpandRejectNode { reject-readonly: inherit; }");
         AssertBindInvalid("ExpandRejectNode { reject-foreign: 1; }");
     }
 
@@ -407,13 +419,17 @@ public sealed class CssRegistryTests
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, edge),
                     StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, edge)
                 ];
-            });
+            }, keyword =>
+            [
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, keyword),
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, keyword)
+            ]);
 
             CssRegistry.RegisterProperty<ExpandCssNode>("expand-duplicate", value =>
             [
                 StyleSetter.Create(PaddingProperty, new Thickness(CssValueConverters.ParseLength(value))),
                 StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, CssValueConverters.ParseLength(value))
-            ]);
+            ], keyword => [StyleSetter.Create(PaddingProperty, keyword)]);
         }
 
         internal static readonly Property<Thickness> PaddingProperty =
@@ -438,9 +454,11 @@ public sealed class CssRegistryTests
         static ExpandRejectNode()
         {
             CssRegistry.RegisterProperty<ExpandRejectNode>("reject-readonly", _ =>
-                new[] { StyleSetter.Create(ReadOnlyProperty, 1) });
+                    new[] { StyleSetter.Create(ReadOnlyProperty, 1) },
+                keyword => [StyleSetter.Create(ReadOnlyProperty, keyword)]);
             CssRegistry.RegisterProperty<ExpandRejectNode>("reject-foreign", _ =>
-                new[] { StyleSetter.Create(ExpandForeignOwner.ValueProperty, 1d) });
+                    new[] { StyleSetter.Create(ExpandForeignOwner.ValueProperty, 1d) },
+                keyword => [StyleSetter.Create(ExpandForeignOwner.ValueProperty, keyword)]);
         }
 
         internal static readonly Property<int> ReadOnlyProperty =
@@ -464,7 +482,11 @@ public sealed class CssRegistryTests
                 Output.Add(StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, edge));
                 Output.Add(StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, edge));
                 return Output;
-            });
+            }, keyword =>
+            [
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Left, keyword),
+                StyleSetter.CreateEdge(PaddingProperty, StyleEdge.Right, keyword)
+            ]);
         }
 
         internal static readonly List<StyleSetter> Output = [];

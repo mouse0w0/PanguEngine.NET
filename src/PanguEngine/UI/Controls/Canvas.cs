@@ -1,4 +1,3 @@
-using PanguEngine.ComponentModel;
 using PanguEngine.UI.Styling;
 
 namespace PanguEngine.UI.Controls;
@@ -11,54 +10,50 @@ public sealed class Canvas : Panel
     /// <summary>
     /// Identifies the attached horizontal position property.
     /// </summary>
-    public static readonly Property<double> LeftProperty =
-        Property.RegisterAttached<Canvas, UIElement, double>(
+    public static readonly StyleProperty<double, Length> LeftProperty =
+        StyleProperty.RegisterAttachedLength<Canvas, UIElement>(
             "Left",
             double.NaN,
             onChanged: static (node, _, _) => node.InvalidateArrange(),
             validate: IsPositionValid,
-            validationMessage: "Canvas Left must be finite or unspecified.");
+            validationMessage: "Canvas Left must be finite or unspecified.", cssName: "left");
 
     /// <summary>
     /// Identifies the attached vertical position property.
     /// </summary>
-    public static readonly Property<double> TopProperty =
-        Property.RegisterAttached<Canvas, UIElement, double>(
+    public static readonly StyleProperty<double, Length> TopProperty =
+        StyleProperty.RegisterAttachedLength<Canvas, UIElement>(
             "Top",
             double.NaN,
             onChanged: static (node, _, _) => node.InvalidateArrange(),
             validate: IsPositionValid,
-            validationMessage: "Canvas Top must be finite or unspecified.");
+            validationMessage: "Canvas Top must be finite or unspecified.", cssName: "top");
 
     /// <summary>
     /// Identifies the attached horizontal position from the right content edge.
     /// </summary>
-    public static readonly Property<double> RightProperty =
-        Property.RegisterAttached<Canvas, UIElement, double>(
+    public static readonly StyleProperty<double, Length> RightProperty =
+        StyleProperty.RegisterAttachedLength<Canvas, UIElement>(
             "Right",
             double.NaN,
             onChanged: static (node, _, _) => node.InvalidateArrange(),
             validate: IsPositionValid,
-            validationMessage: "Canvas Right must be finite or unspecified.");
+            validationMessage: "Canvas Right must be finite or unspecified.", cssName: "right");
 
     /// <summary>
     /// Identifies the attached vertical position from the bottom content edge.
     /// </summary>
-    public static readonly Property<double> BottomProperty =
-        Property.RegisterAttached<Canvas, UIElement, double>(
+    public static readonly StyleProperty<double, Length> BottomProperty =
+        StyleProperty.RegisterAttachedLength<Canvas, UIElement>(
             "Bottom",
             double.NaN,
             onChanged: static (node, _, _) => node.InvalidateArrange(),
             validate: IsPositionValid,
-            validationMessage: "Canvas Bottom must be finite or unspecified.");
+            validationMessage: "Canvas Bottom must be finite or unspecified.", cssName: "bottom");
 
     static Canvas()
     {
         CssRegistry.RegisterElement<Canvas>("Canvas");
-        CssRegistry.RegisterProperty<UIElement, double>("left", LeftProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UIElement, double>("top", TopProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UIElement, double>("right", RightProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<UIElement, double>("bottom", BottomProperty, CssValueConverters.ParseLength);
     }
 
     /// <summary>
@@ -165,7 +160,7 @@ public sealed class Canvas : Panel
     protected override Size MeasureContent(Size availableSize)
     {
         foreach (var child in Children)
-            child.Measure(Size.Infinite);
+            child.Measure(Size.Infinite, ContentReference, Size.Infinite);
 
         return Size.Zero;
     }

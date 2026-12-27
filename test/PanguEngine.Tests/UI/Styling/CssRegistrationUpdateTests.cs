@@ -166,6 +166,62 @@ public sealed class CssRegistrationUpdateTests
     }
 
     [Fact]
+    public void RegistrationInAnEarlierNotificationChangesVariablesForLaterSiblings()
+    {
+        var root = new NotificationAncestorNode();
+        var first = new Panel();
+        var last = new Panel();
+        root.Children.Add(first);
+        root.Children.Add(last);
+        var scene = new Window(root);
+        scene.SetBaseStyleSheets([]);
+        scene.SetStyleSheets([
+            StyleSheet.Parse("""
+                             notification-ancestor { --alpha: 0.7; }
+                             Panel { opacity: var(--alpha, 0.4); }
+                             """)
+        ]);
+        using var subscription = first.Subscribe(UIElement.OpacityProperty, (_, _) =>
+            CssRegistry.RegisterElement<NotificationAncestorNode>("notification-ancestor"));
+
+        root.UpdateStyles();
+
+        Assert.Equal(0.4, first.Opacity);
+        Assert.Equal(0.7, last.Opacity);
+    }
+
+    [Fact]
+    public void ATraversalWithNoPendingDeclarationsDoesNotReevaluateAncestorVariables()
+    {
+        var root = new DeferredAncestorNode();
+        var first = new Panel { StyleId = "first" };
+        var last = new Panel();
+        root.Children.Add(first);
+        root.Children.Add(last);
+        var scene = new Window(root);
+        scene.SetBaseStyleSheets([]);
+        scene.SetStyleSheets([
+            StyleSheet.Parse("""
+                             deferred-ancestor { --n: 4px !important !important; }
+                             #first { opacity: 0.4; }
+                             .active { padding: var(--n, 2px); }
+                             """)
+        ]);
+        using var subscription = first.Subscribe(UIElement.OpacityProperty, (_, _) => last.Classes.Add("active"));
+        root.UpdateStyles();
+        Assert.Equal(new Thickness(2), last.Padding);
+        Assert.False(root.IsStyleSubtreeValid);
+
+        CssRegistry.RegisterElement<DeferredAncestorNode>("deferred-ancestor");
+        root.UpdateStyles();
+        Assert.True(root.IsStyleSubtreeValid);
+
+        last.Classes.Add("refresh");
+        var error = Assert.Throws<StyleParseException>(root.UpdateStyles);
+        Assert.Equal(StyleParseError.InvalidValue, error.Error);
+    }
+
+    [Fact]
     [UIThreadTest]
     public void RegistrationDuringNotificationsWaitsForTheNextStyleInvalidation()
     {
@@ -320,6 +376,14 @@ public sealed class CssRegistrationUpdateTests
     }
 
     private sealed class LateAncestorNode : Panel
+    {
+    }
+
+    private sealed class NotificationAncestorNode : Panel
+    {
+    }
+
+    private sealed class DeferredAncestorNode : Panel
     {
     }
 

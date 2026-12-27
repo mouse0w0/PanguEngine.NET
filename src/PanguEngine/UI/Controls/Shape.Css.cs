@@ -10,10 +10,6 @@ public abstract partial class Shape
         CssRegistry.RegisterElement<Shape>("Shape");
         CssRegistry.RegisterProperty<Shape, Brush?>("fill", FillProperty, CssValueConverters.ParseBrush);
         CssRegistry.RegisterProperty<Shape, Brush?>("stroke", StrokeProperty, CssValueConverters.ParseBrush);
-        CssRegistry.RegisterProperty<Shape, double>(
-            "stroke-width",
-            StrokeThicknessProperty,
-            CssValueConverters.ParseLength);
         CssRegistry.RegisterProperty<Shape, StrokeLineCap>(
             "stroke-linecap",
             StrokeLineCapProperty,

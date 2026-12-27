@@ -30,8 +30,9 @@ public sealed class StyleRule
         var ordered = new List<StyleSetter>();
         foreach (var setter in setters)
         {
+            setter.Property.VerifyCanStyle(nameof(setter));
             foreach (var selector in Selectors)
-                ValidateSetter(selector.TargetType, setter);
+                ValidateSetterTarget(selector.TargetType, setter);
             for (var i = 0; i < ordered.Count; i++)
             {
                 if (ReferenceEquals(ordered[i].Property, setter.Property) && ordered[i].Component == setter.Component)
@@ -86,7 +87,8 @@ public sealed class StyleRule
     internal bool HasSiblingRelationships => Selectors.Any(static selector => selector.HasSiblingRelationships);
 
     /// <summary>Gets whether any selector depends on sibling positions or counts.</summary>
-    internal bool HasChildIndexedPseudoClasses => Selectors.Any(static selector => selector.HasChildIndexedPseudoClasses);
+    internal bool HasChildIndexedPseudoClasses =>
+        Selectors.Any(static selector => selector.HasChildIndexedPseudoClasses);
 
     /// <summary>Gets whether any selector depends on the presence of child nodes.</summary>
     internal bool HasEmptyPseudoClass => Selectors.Any(static selector => selector.HasEmptyPseudoClass);
@@ -185,7 +187,8 @@ public sealed class StyleRule
         {
             try
             {
-                ValidateSetter(targetType, setter);
+                setter.Property.VerifyCanStyle(nameof(setter));
+                ValidateSetterTarget(targetType, setter);
                 foreach (var component in setter.Expand())
                 {
                     if (!components.Add((component.Property, component.Component)))
@@ -223,21 +226,9 @@ public sealed class StyleRule
         }
     }
 
-    private static void ValidateSetter(Type? targetType, StyleSetter setter)
+    private static void ValidateSetterTarget(Type? targetType, StyleSetter setter)
     {
-        if (setter.Property.IsDirect)
-            throw new ArgumentException(
-                $"Property '{setter.Property.Name}' is direct and cannot be styled.", nameof(setter));
-        if (setter.Property.IsReadOnly)
-            throw new ArgumentException(
-                $"Property '{setter.Property.Name}' is read-only and cannot be styled.", nameof(setter));
-        if (targetType is not null)
-            ValidateSetterTarget(targetType, setter);
-    }
-
-    private static void ValidateSetterTarget(Type targetType, StyleSetter setter)
-    {
-        if (!setter.Property.TargetType.IsAssignableFrom(targetType))
+        if (targetType is not null && !setter.Property.TargetType.IsAssignableFrom(targetType))
             throw new ArgumentException(
                 $"Property '{setter.Property.Name}' targets '{setter.Property.TargetType}' which is not assignable from selector target '{targetType}'.",
                 nameof(setter));

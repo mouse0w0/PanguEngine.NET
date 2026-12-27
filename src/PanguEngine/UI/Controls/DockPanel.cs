@@ -24,7 +24,7 @@ public sealed class DockPanel : Panel
         Property.Register<DockPanel, bool>(
             nameof(LastChildFill),
             true,
-            onChanged: static (node, _, _) => node.InvalidateArrange());
+            onChanged: static (node, _, _) => node.InvalidateFill());
 
     static DockPanel()
     {
@@ -63,19 +63,38 @@ public sealed class DockPanel : Panel
     /// <param name="value">The dock direction.</param>
     public static void SetDock(UIElement node, Dock value) => node.SetValue(DockProperty, value);
 
+    private void InvalidateFill()
+    {
+        if (Children.Count != 0 && Children[^1] is Container last &&
+            double.IsFinite(GetDock(last) is Dock.Left or Dock.Right
+                ? ContentReference.Width
+                : ContentReference.Height))
+            InvalidateMeasure();
+        else
+            InvalidateArrange();
+    }
+
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
+        const string overflowMessage = "DockPanel measurement produced a non-finite desired size.";
         var consumedWidth = 0d;
         var consumedHeight = 0d;
         var desiredWidth = 0d;
         var desiredHeight = 0d;
+        var fillIndex = LastChildFill ? Children.Count - 1 : -1;
+        var index = 0;
 
         foreach (var child in Children)
         {
-            child.Measure(new Size(
-                Math.Max(0, availableSize.Width - consumedWidth),
-                Math.Max(0, availableSize.Height - consumedHeight)));
+            var remaining = LayoutHelper.SubtractSize(ContentReference, consumedWidth, consumedHeight);
+            var stretchSlot = index++ == fillIndex
+                ? remaining
+                : GetDock(child) is Dock.Left or Dock.Right
+                    ? new Size(double.PositiveInfinity, remaining.Height)
+                    : new Size(remaining.Width, double.PositiveInfinity);
+            var constraint = LayoutHelper.SubtractSize(availableSize, consumedWidth, consumedHeight);
+            child.Measure(constraint, remaining, stretchSlot);
             if (child.Visibility == Visibility.Collapsed)
                 continue;
 
@@ -84,14 +103,16 @@ public sealed class DockPanel : Panel
             {
                 case Dock.Left:
                 case Dock.Right:
-                    desiredHeight = Math.Max(desiredHeight, AddFinite(consumedHeight, childSize.Height));
-                    consumedWidth = AddFinite(consumedWidth, childSize.Width);
+                    desiredHeight = Math.Max(desiredHeight,
+                        LayoutHelper.AddFinite(consumedHeight, childSize.Height, overflowMessage));
+                    consumedWidth = LayoutHelper.AddFinite(consumedWidth, childSize.Width, overflowMessage);
                     break;
 
                 case Dock.Top:
                 case Dock.Bottom:
-                    desiredWidth = Math.Max(desiredWidth, AddFinite(consumedWidth, childSize.Width));
-                    consumedHeight = AddFinite(consumedHeight, childSize.Height);
+                    desiredWidth = Math.Max(desiredWidth,
+                        LayoutHelper.AddFinite(consumedWidth, childSize.Width, overflowMessage));
+                    consumedHeight = LayoutHelper.AddFinite(consumedHeight, childSize.Height, overflowMessage);
                     break;
             }
         }
@@ -162,16 +183,7 @@ public sealed class DockPanel : Panel
                 }
             }
 
-            child.Arrange(slot);
+            child.ArrangeMeasured(slot);
         }
-    }
-
-    private static double AddFinite(double value, double addition)
-    {
-        var result = value + addition;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException("DockPanel measurement produced a non-finite desired size.");
-
-        return result;
     }
 }
