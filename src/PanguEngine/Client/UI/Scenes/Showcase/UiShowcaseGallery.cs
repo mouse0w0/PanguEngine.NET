@@ -29,10 +29,12 @@ internal sealed class UiShowcaseGallery(double minimumColumnWidth = 360, int max
             child.Measure(Size.Zero);
         _rowHeights = new double[(_items.Length + _columns - 1) / _columns];
         var desiredWidth = 0d;
+        var referenceWidth = Math.Max(0, (ContentReference.Width - Gap * (_columns - 1)) / _columns);
         for (var index = 0; index < _items.Length; index++)
         {
             var child = _items[index];
-            child.Measure(new Size(columnWidth, double.PositiveInfinity));
+            child.Measure(new Size(columnWidth, double.PositiveInfinity),
+                new Size(referenceWidth, double.PositiveInfinity));
             desiredWidth = Math.Max(desiredWidth, child.DesiredSize.Width);
             _rowHeights[index / _columns] = Math.Max(_rowHeights[index / _columns], child.DesiredSize.Height);
         }

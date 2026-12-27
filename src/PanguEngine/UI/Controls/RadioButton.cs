@@ -14,16 +14,15 @@ public abstract class RadioButton : ContentControl
             static button => button.IsChecked, static (button, value) => button.IsChecked = value);
 
     /// <summary>Identifies the <see cref="Spacing"/> property.</summary>
-    public static readonly Property<double> SpacingProperty =
-        Property.Register<RadioButton, double>(nameof(Spacing), 8d,
+    public static readonly StyleProperty<double, Length> SpacingProperty =
+        StyleProperty.RegisterLength<RadioButton>(nameof(Spacing), 8d,
             onChanged: static (button, _, _) => button.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "Spacing must be a finite non-negative value.");
+            validationMessage: "Spacing must be a finite non-negative value.", cssName: "spacing");
 
     static RadioButton()
     {
         CssRegistry.RegisterElement<RadioButton>("RadioButton");
-        CssRegistry.RegisterProperty<RadioButton, double>("spacing", SpacingProperty, CssValueConverters.ParseLength);
     }
 
     private readonly RadioButtonIndicator _indicator;
@@ -67,11 +66,13 @@ public abstract class RadioButton : ContentControl
     protected override Size MeasureContent(Size availableSize)
     {
         var gap = GetLayoutSpacing();
-        _indicator.Measure(availableSize);
+        _indicator.Measure(availableSize, ContentReference, Size.Infinite);
         var width = double.IsPositiveInfinity(availableSize.Width)
             ? double.PositiveInfinity
             : Math.Max(0, availableSize.Width - _indicator.DesiredSize.Width - gap);
-        ContentRoot?.Measure(new Size(width, availableSize.Height));
+        ContentRoot?.Measure(new Size(width, availableSize.Height),
+            new Size(Math.Max(0, ContentReference.Width - _indicator.DesiredSize.Width - gap),
+                ContentReference.Height));
         var contentSize = ContentRoot?.DesiredSize ?? Size.Zero;
         return new Size(_indicator.DesiredSize.Width + gap + contentSize.Width,
             Math.Max(_indicator.DesiredSize.Height, contentSize.Height));
@@ -408,8 +409,8 @@ internal sealed class RadioButtonIndicator : Control
 
     protected override Size MeasureContent(Size availableSize)
     {
-        _ring.Measure(availableSize);
-        _dot.Measure(availableSize);
+        _ring.Measure(availableSize, ContentReference);
+        _dot.Measure(availableSize, ContentReference);
         return new Size(Math.Max(_ring.DesiredSize.Width, _dot.DesiredSize.Width),
             Math.Max(_ring.DesiredSize.Height, _dot.DesiredSize.Height));
     }

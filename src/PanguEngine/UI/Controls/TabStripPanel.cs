@@ -51,10 +51,13 @@ internal sealed class TabStripPanel : Control
         var length = horizontal ? availableSize.Width : availableSize.Height;
         var cross = horizontal ? availableSize.Height : availableSize.Width;
 
-        _viewport.Measure(availableSize);
+        _viewport.Measure(availableSize, ContentReference);
         _hasOverflow = _viewport.HasOverflow;
-        _decrease.Measure(availableSize);
-        _increase.Measure(availableSize);
+        var buttonSlot = horizontal
+            ? new Size(double.PositiveInfinity, ContentReference.Height)
+            : new Size(ContentReference.Width, double.PositiveInfinity);
+        _decrease.Measure(availableSize, ContentReference, buttonSlot);
+        _increase.Measure(availableSize, ContentReference, buttonSlot);
 
         if (_hasOverflow)
         {
@@ -65,10 +68,11 @@ internal sealed class TabStripPanel : Control
                 ? Math.Max(_decrease.DesiredSize.Height, _increase.DesiredSize.Height)
                 : Math.Max(_decrease.DesiredSize.Width, _increase.DesiredSize.Width);
 
-            var reducedMain = Math.Max(0, Subtract(length, _buttonMainLength));
-            _viewport.Measure(horizontal
-                ? new Size(reducedMain, cross)
-                : new Size(cross, reducedMain));
+            var reducedMain = LayoutHelper.SubtractLength(length, _buttonMainLength);
+            var reference = horizontal
+                ? new Size(Math.Max(0, ContentReference.Width - _buttonMainLength), ContentReference.Height)
+                : new Size(ContentReference.Width, Math.Max(0, ContentReference.Height - _buttonMainLength));
+            _viewport.Measure(horizontal ? new Size(reducedMain, cross) : new Size(cross, reducedMain), reference);
         }
         else
         {
@@ -80,7 +84,7 @@ internal sealed class TabStripPanel : Control
         var viewportMain = horizontal ? viewportDesired.Width : viewportDesired.Height;
         var viewportCross = horizontal ? viewportDesired.Height : viewportDesired.Width;
         var desiredMain = double.IsPositiveInfinity(length)
-            ? AddFinite(viewportMain, _buttonMainLength)
+            ? LayoutHelper.AddFinite(viewportMain, _buttonMainLength, "Tab strip layout produced a non-finite size.")
             : length;
         var desiredCross = Math.Max(viewportCross, _buttonCrossLength);
         return horizontal
@@ -103,7 +107,7 @@ internal sealed class TabStripPanel : Control
                 _decrease.Arrange(new Rect(
                     contentBounds.X, contentBounds.Y, decreaseWidth, contentBounds.Height));
                 var viewportX = contentBounds.X + decreaseWidth;
-                var viewportWidth = Math.Max(0, contentBounds.Width - _buttonMainLength);
+                var viewportWidth = LayoutHelper.SubtractLength(contentBounds.Width, _buttonMainLength);
                 _viewport.Arrange(new Rect(
                     viewportX, contentBounds.Y, viewportWidth, contentBounds.Height));
                 _increase.Arrange(new Rect(
@@ -116,7 +120,7 @@ internal sealed class TabStripPanel : Control
                 _decrease.Arrange(new Rect(
                     contentBounds.X, contentBounds.Y, contentBounds.Width, decreaseHeight));
                 var viewportY = contentBounds.Y + decreaseHeight;
-                var viewportHeight = Math.Max(0, contentBounds.Height - _buttonMainLength);
+                var viewportHeight = LayoutHelper.SubtractLength(contentBounds.Height, _buttonMainLength);
                 _viewport.Arrange(new Rect(
                     contentBounds.X, viewportY, contentBounds.Width, viewportHeight));
                 _increase.Arrange(new Rect(
@@ -168,16 +172,5 @@ internal sealed class TabStripPanel : Control
             _decrease.IsEnabled = canDecrease;
         if (_increase.IsEnabled != canIncrease)
             _increase.IsEnabled = canIncrease;
-    }
-
-    private static double Subtract(double available, double amount) =>
-        double.IsPositiveInfinity(available) ? double.PositiveInfinity : Math.Max(0, available - amount);
-
-    private static double AddFinite(double first, double second)
-    {
-        var result = first + second;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException("Tab strip layout produced a non-finite size.");
-        return result;
     }
 }

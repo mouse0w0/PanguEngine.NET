@@ -32,7 +32,24 @@ internal sealed class TreeItemContainer : Control
     internal object? Data { get; set; }
     internal IDataTemplate? Template { get; set; }
     internal UIElement? ContentRoot { get; private set; }
-    internal double DisclosureStart => BorderThickness.Left + Padding.Left + _indentation;
+
+    internal double DisclosureStart
+    {
+        get
+        {
+            var border = BorderThickness.Left;
+            var padding = LayoutValue(PaddingProperty).Left;
+            if (Window?.UseLayoutRounding ?? true)
+            {
+                var scale = Window?.Scale ?? 1;
+                border = LayoutHelper.RoundLayoutValue(border, scale);
+                padding = LayoutHelper.RoundLayoutValue(padding, scale);
+            }
+
+            return border + padding + _indentation;
+        }
+    }
+
     internal double ContentStart => DisclosureStart + DisclosureWidth + DisclosureSpacing;
 
     internal double Indentation
@@ -68,9 +85,12 @@ internal sealed class TreeItemContainer : Control
 
     protected override Size MeasureContent(Size availableSize)
     {
-        _expand.Measure(new Size(DisclosureWidth, availableSize.Height));
+        _expand.Measure(new Size(DisclosureWidth, availableSize.Height),
+            new Size(DisclosureWidth, ContentReference.Height));
         var natural = new Size(double.PositiveInfinity, availableSize.Height);
-        ContentRoot?.Measure(natural);
+        ContentRoot?.Measure(natural,
+            new Size(Math.Max(0, ContentReference.Width - _indentation - DisclosureWidth - DisclosureSpacing),
+                ContentReference.Height), new Size(double.PositiveInfinity, ContentReference.Height));
         var content = ContentRoot?.DesiredSize ?? Size.Zero;
         return new Size(_indentation + DisclosureWidth + DisclosureSpacing + content.Width,
             Math.Max(content.Height, _expand.DesiredSize.Height));

@@ -119,7 +119,7 @@ public sealed class ProgressBar : Control
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _fill.Measure(availableSize);
+        _fill.Measure(availableSize, ContentReference);
         return Size.Zero;
     }
 

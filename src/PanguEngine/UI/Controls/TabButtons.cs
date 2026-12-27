@@ -28,7 +28,7 @@ internal sealed class TabCloseButton : Control
     {
         var width = Width;
         var height = Height;
-        _icon.Measure(availableSize);
+        _icon.Measure(availableSize, ContentReference);
         return new Size(
             double.IsNaN(width) ? DefaultSize : width,
             double.IsNaN(height) ? DefaultSize : height);
@@ -114,7 +114,7 @@ internal sealed class TabScrollButton : Control
     {
         var width = Width;
         var height = Height;
-        _arrow.Measure(new Size(DefaultSize, DefaultSize));
+        _arrow.Measure(new Size(DefaultSize, DefaultSize), ContentReference);
         return new Size(
             double.IsNaN(width) ? DefaultSize : width,
             double.IsNaN(height) ? DefaultSize : height);
@@ -163,5 +163,7 @@ internal sealed class TabScrollButton : Control
     private static string CreateArrowDirectionClass(bool horizontal, int direction) =>
         horizontal
             ? direction < 0 ? "tab-scroll-arrow-left" : "tab-scroll-arrow-right"
-            : direction < 0 ? "tab-scroll-arrow-up" : "tab-scroll-arrow-down";
+            : direction < 0
+                ? "tab-scroll-arrow-up"
+                : "tab-scroll-arrow-down";
 }

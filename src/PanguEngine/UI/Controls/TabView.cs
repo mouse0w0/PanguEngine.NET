@@ -43,8 +43,8 @@ public sealed partial class TabView : Control
             });
 
     /// <summary>Identifies the <see cref="MinTabWidth"/> property.</summary>
-    public static readonly Property<double> MinTabWidthProperty =
-        Property.Register<TabView, double>(
+    public static readonly StyleProperty<double, Length> MinTabWidthProperty =
+        StyleProperty.RegisterLength<TabView>(
             nameof(MinTabWidth),
             96d,
             onChanged: static (node, _, _) => node._strip.Viewport.InvalidateMeasure(),
@@ -52,8 +52,8 @@ public sealed partial class TabView : Control
             validationMessage: "MinTabWidth must be a finite non-negative value.");
 
     /// <summary>Identifies the <see cref="MaxTabWidth"/> property.</summary>
-    public static readonly Property<double> MaxTabWidthProperty =
-        Property.Register<TabView, double>(
+    public static readonly StyleProperty<double, Length> MaxTabWidthProperty =
+        StyleProperty.RegisterLength<TabView>(
             nameof(MaxTabWidth),
             240d,
             onChanged: static (node, _, _) => node._strip.Viewport.InvalidateMeasure(),
@@ -61,8 +61,8 @@ public sealed partial class TabView : Control
             validationMessage: "MaxTabWidth must be a finite non-negative value.");
 
     /// <summary>Identifies the <see cref="VerticalTabStripWidth"/> property.</summary>
-    public static readonly Property<double> VerticalTabStripWidthProperty =
-        Property.Register<TabView, double>(
+    public static readonly StyleProperty<double, Length> VerticalTabStripWidthProperty =
+        StyleProperty.RegisterLength<TabView>(
             nameof(VerticalTabStripWidth),
             200d,
             onChanged: static (node, _, _) => node.InvalidateMeasure(),
@@ -72,12 +72,9 @@ public sealed partial class TabView : Control
     static TabView()
     {
         CssRegistry.RegisterElement<TabView>("TabView");
-        CssRegistry.RegisterProperty<TabView, double>(
-            "min-tab-width", MinTabWidthProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<TabView, double>(
-            "max-tab-width", MaxTabWidthProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<TabView, double>(
-            "vertical-tab-strip-width", VerticalTabStripWidthProperty, CssValueConverters.ParseLength);
+        CssRegistry.RegisterLength<TabView>("min-tab-width", MinTabWidthProperty);
+        CssRegistry.RegisterLength<TabView>("max-tab-width", MaxTabWidthProperty);
+        CssRegistry.RegisterLength<TabView>("vertical-tab-strip-width", VerticalTabStripWidthProperty);
     }
 
     private readonly TabStripPanel _strip;
@@ -188,30 +185,31 @@ public sealed partial class TabView : Control
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
+        const string overflowMessage = "Tab view layout produced a non-finite size.";
         if (IsHorizontalPlacement)
         {
-            _strip.Measure(availableSize);
+            _strip.Measure(availableSize, ContentReference, new Size(ContentReference.Width, double.PositiveInfinity));
             var stripHeight = _strip.DesiredSize.Height;
-            var contentHeight = SubtractFinite(availableSize.Height, stripHeight);
-            _contentArea.Measure(new Size(availableSize.Width, contentHeight));
+            var contentHeight = LayoutHelper.SubtractLength(availableSize.Height, stripHeight);
+            _contentArea.Measure(new Size(availableSize.Width, contentHeight),
+                new Size(ContentReference.Width, LayoutHelper.SubtractLength(ContentReference.Height, stripHeight)));
             var width = double.IsPositiveInfinity(availableSize.Width)
                 ? Math.Max(_strip.DesiredSize.Width, _contentArea.DesiredSize.Width)
                 : availableSize.Width;
             var height = double.IsPositiveInfinity(availableSize.Height)
-                ? AddFinite(stripHeight, _contentArea.DesiredSize.Height)
+                ? LayoutHelper.AddFinite(stripHeight, _contentArea.DesiredSize.Height, overflowMessage)
                 : availableSize.Height;
             return new Size(width, height);
         }
         else
         {
             var stripWidth = ResolveVerticalStripWidth(availableSize.Width);
-            _strip.Measure(new Size(stripWidth, availableSize.Height));
-            var contentWidth = double.IsPositiveInfinity(availableSize.Width)
-                ? double.PositiveInfinity
-                : Math.Max(0, availableSize.Width - stripWidth);
-            _contentArea.Measure(new Size(contentWidth, availableSize.Height));
+            _strip.Measure(new Size(stripWidth, availableSize.Height), new Size(stripWidth, ContentReference.Height));
+            var contentWidth = LayoutHelper.SubtractLength(availableSize.Width, stripWidth);
+            _contentArea.Measure(new Size(contentWidth, availableSize.Height),
+                new Size(LayoutHelper.SubtractLength(ContentReference.Width, stripWidth), ContentReference.Height));
             var width = double.IsPositiveInfinity(availableSize.Width)
-                ? AddFinite(stripWidth, _contentArea.DesiredSize.Width)
+                ? LayoutHelper.AddFinite(stripWidth, _contentArea.DesiredSize.Width, overflowMessage)
                 : availableSize.Width;
             var height = double.IsPositiveInfinity(availableSize.Height)
                 ? Math.Max(_strip.DesiredSize.Height, _contentArea.DesiredSize.Height)
@@ -226,7 +224,7 @@ public sealed partial class TabView : Control
         if (IsHorizontalPlacement)
         {
             var stripHeight = Math.Min(_strip.DesiredSize.Height, contentBounds.Height);
-            var contentHeight = Math.Max(0, contentBounds.Height - stripHeight);
+            var contentHeight = LayoutHelper.SubtractLength(contentBounds.Height, stripHeight);
             if (TabStripPlacement == TabStripPlacement.Top)
             {
                 _strip.Arrange(new Rect(contentBounds.X, contentBounds.Y, contentBounds.Width, stripHeight));
@@ -244,7 +242,7 @@ public sealed partial class TabView : Control
         else
         {
             var stripWidth = Math.Min(ResolveVerticalStripWidth(contentBounds.Width), contentBounds.Width);
-            var contentWidth = Math.Max(0, contentBounds.Width - stripWidth);
+            var contentWidth = LayoutHelper.SubtractLength(contentBounds.Width, stripWidth);
             if (TabStripPlacement == TabStripPlacement.Left)
             {
                 _strip.Arrange(new Rect(contentBounds.X, contentBounds.Y, stripWidth, contentBounds.Height));
@@ -259,16 +257,5 @@ public sealed partial class TabView : Control
                     contentBounds.X + contentWidth, contentBounds.Y, stripWidth, contentBounds.Height));
             }
         }
-    }
-
-    private static double SubtractFinite(double available, double amount) =>
-        double.IsPositiveInfinity(available) ? double.PositiveInfinity : Math.Max(0, available - amount);
-
-    private static double AddFinite(double first, double second)
-    {
-        var result = first + second;
-        if (!double.IsFinite(result))
-            throw new InvalidOperationException("Tab view layout produced a non-finite size.");
-        return result;
     }
 }

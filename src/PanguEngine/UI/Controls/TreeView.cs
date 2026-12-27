@@ -33,25 +33,25 @@ public sealed class TreeView<T> : Control where T : class
             unsetValue: SelectionMode.Single);
 
     /// <summary>Identifies the fixed row height.</summary>
-    public static readonly Property<double> ItemExtentProperty =
-        Property.Register<TreeView<T>, double>(nameof(ItemExtent), 32,
+    public static readonly StyleProperty<double, Length> ItemExtentProperty =
+        StyleProperty.RegisterLength<TreeView<T>>(nameof(ItemExtent), 32,
             onChanged: static (view, _, _) => view.InvalidateMeasure(),
             validate: static value => double.IsFinite(value) && value > 0,
-            validationMessage: "ItemExtent must be finite and positive.");
+            validationMessage: "ItemExtent must be finite and positive.", cssName: "item-extent");
 
     /// <summary>Identifies the indentation per level.</summary>
-    public static readonly Property<double> IndentProperty =
-        Property.Register<TreeView<T>, double>(nameof(Indent), 16,
+    public static readonly StyleProperty<double, Length> IndentProperty =
+        StyleProperty.RegisterLength<TreeView<T>>(nameof(Indent), 16,
             onChanged: static (view, _, _) => view.InvalidateMeasure(),
             validate: static value => double.IsFinite(value) && value >= 0,
-            validationMessage: "Indent must be finite and non-negative.");
+            validationMessage: "Indent must be finite and non-negative.", cssName: "indent");
 
     /// <summary>Identifies the space between rows.</summary>
-    public static readonly Property<double> SpacingProperty =
-        Property.Register<TreeView<T>, double>(nameof(Spacing),
+    public static readonly StyleProperty<double, Length> SpacingProperty =
+        StyleProperty.RegisterLength<TreeView<T>>(nameof(Spacing),
             onChanged: static (view, _, _) => view.InvalidateMeasure(),
             validate: static value => double.IsFinite(value) && value >= 0,
-            validationMessage: "Spacing must be finite and non-negative.");
+            validationMessage: "Spacing must be finite and non-negative.", cssName: "spacing");
 
     private static readonly DefaultTreeTemplate DefaultTemplate = new();
     private readonly Dictionary<T, NodeState> _nodes = new(ReferenceEqualityComparer.Instance);
@@ -83,10 +83,6 @@ public sealed class TreeView<T> : Control where T : class
     static TreeView()
     {
         CssRegistry.RegisterElement<TreeView<T>>("TreeView");
-        CssRegistry.RegisterProperty<TreeView<T>, double>("item-extent", ItemExtentProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<TreeView<T>, double>("indent", IndentProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<TreeView<T>, double>("spacing", SpacingProperty, CssValueConverters.ParseLength);
     }
 
     /// <summary>Creates a tree with child hints and a synchronous live child collection accessor.</summary>
@@ -665,7 +661,7 @@ public sealed class TreeView<T> : Control where T : class
     private void MeasureViewportAndBars(ScrollSolution solution)
     {
         UpdateRealizedRows(solution.Viewport);
-        _viewport.Measure(solution.Viewport);
+        _viewport.Measure(solution.Viewport, solution.Viewport);
         MeasureBars(solution);
     }
 
@@ -673,12 +669,14 @@ public sealed class TreeView<T> : Control where T : class
     {
         ConfigureBar(_horizontalBar, solution.Horizontal);
         ConfigureBar(_verticalBar, solution.Vertical);
-        _horizontalBar.Measure(solution.Horizontal
+        var horizontalSize = solution.Horizontal
             ? new Size(solution.Viewport.Width, solution.HorizontalThickness)
-            : Size.Zero);
-        _verticalBar.Measure(solution.Vertical
+            : Size.Zero;
+        var verticalSize = solution.Vertical
             ? new Size(solution.VerticalThickness, solution.Viewport.Height)
-            : Size.Zero);
+            : Size.Zero;
+        _horizontalBar.Measure(horizontalSize, horizontalSize);
+        _verticalBar.Measure(verticalSize, verticalSize);
     }
 
     private static void ConfigureBar(ScrollBar bar, bool visible)
@@ -886,7 +884,8 @@ public sealed class TreeView<T> : Control where T : class
             {
                 row.Height = view._rowExtent;
                 row.Indentation = state.Depth * view._indent;
-                row.Measure(new Size(double.PositiveInfinity, view._rowExtent));
+                row.Measure(new Size(double.PositiveInfinity, view._rowExtent),
+                    new Size(ContentReference.Width, view._rowExtent));
                 var width = row.DesiredSize.Width;
                 if (!double.IsFinite(width))
                     throw new InvalidOperationException("The tree row cannot represent a finite natural width.");
@@ -904,7 +903,8 @@ public sealed class TreeView<T> : Control where T : class
         {
             foreach (var (state, row) in view._realized)
                 row.Arrange(new Rect(0, state.VisibleIndex * (view._rowExtent + view._spacing),
-                    Math.Max(finalSize.Width, view._estimatedWidth), view._rowExtent));
+                        Math.Max(finalSize.Width, view._estimatedWidth), view._rowExtent),
+                    new Size(ContentReference.Width, view._rowExtent));
         }
     }
 

@@ -176,14 +176,16 @@ public sealed class TabItem : Control
     protected override Size MeasureContent(Size availableSize)
     {
         var closeButton = _closeButton;
-        closeButton?.Measure(availableSize);
+        closeButton?.Measure(availableSize, ContentReference, Size.Infinite);
         var closeWidth = closeButton?.DesiredSize.Width ?? 0;
         var closeHeight = closeButton?.DesiredSize.Height ?? 0;
 
         var headerAvailableWidth = double.IsPositiveInfinity(availableSize.Width)
             ? double.PositiveInfinity
             : Math.Max(0, availableSize.Width - closeWidth - (closeButton is null ? 0 : HeaderGap));
-        _headerHost.Measure(new Size(headerAvailableWidth, availableSize.Height));
+        var headerWidth = Math.Max(0, ContentReference.Width - closeWidth - (closeButton is null ? 0 : HeaderGap));
+        _headerHost.Measure(new Size(headerAvailableWidth, availableSize.Height),
+            new Size(headerWidth, ContentReference.Height));
         var width = _headerHost.DesiredSize.Width + (closeButton is null ? 0 : closeWidth + HeaderGap);
         var height = Math.Max(_headerHost.DesiredSize.Height, closeHeight);
         return new Size(width, height);

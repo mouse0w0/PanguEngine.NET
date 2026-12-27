@@ -38,7 +38,7 @@ internal sealed class ItemContainer : Control
 
     protected override Size MeasureContent(Size availableSize)
     {
-        ContentRoot?.Measure(availableSize);
+        ContentRoot?.Measure(availableSize, ContentReference);
         return ContentRoot?.DesiredSize ?? Size.Zero;
     }
 

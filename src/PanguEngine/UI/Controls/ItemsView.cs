@@ -194,7 +194,7 @@ public abstract class ItemsView<T> : Control
     private void MeasureScrollContent(ScrollLayoutSolution solution)
     {
         UpdateViewport(solution.Viewport, _offset);
-        _scrollViewport.Measure(solution.Viewport);
+        _scrollViewport.Measure(solution.Viewport, solution.Viewport);
     }
 
     private void MeasureScrollBar(ScrollLayoutSolution solution)
@@ -204,7 +204,7 @@ public abstract class ItemsView<T> : Control
             : solution.Axis == Orientation.Vertical
                 ? new Size(solution.BarThickness, solution.Viewport.Height)
                 : new Size(solution.Viewport.Width, solution.BarThickness);
-        _scrollBar.Measure(size);
+        _scrollBar.Measure(size, size);
     }
 
     internal void LayoutChanged(bool resetOffset)
@@ -635,7 +635,7 @@ public abstract class ItemsView<T> : Control
                 var bounds = view.Layout.Bounds(item.Index);
                 item.Width = bounds.Width;
                 item.Height = bounds.Height;
-                item.Measure(bounds.Size);
+                item.Measure(bounds.Size, bounds.Size);
             }
 
             return view.Layout.Extent;

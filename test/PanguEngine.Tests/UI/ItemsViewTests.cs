@@ -200,6 +200,41 @@ public sealed class ItemsViewTests
     }
 
     [Fact]
+    public void PercentageItemContentFollowsTheFinalViewportWhenTheBarDisappears()
+    {
+        var item = new Panel();
+        var nested = new Panel();
+        item.Children.Add(nested);
+        item.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        nested.SetStyle(UIElement.WidthProperty, Length.Percent(50));
+        var view = new ListView<Panel>
+        {
+            ItemsSource = new ObservableList<Panel>([item, new Panel(), new Panel()]),
+            ItemExtent = 40
+        };
+        var changes = new List<double>();
+        using var subscription = item.Subscribe(UIElement.WidthProperty, (_, args) => changes.Add(args.NewValue));
+        var window = new Window(view);
+        window.SetBaseStyleSheets([]);
+        window.SetStyleSheets([StyleSheet.Parse("ScrollBar { bar-thickness: 20px; }")]);
+        window.Show();
+        try
+        {
+            window.PrepareFrame(new Size(200, 80));
+            Assert.Equal(90, Assert.Single(changes));
+            Assert.Equal(45, nested.Bounds.Width);
+
+            window.PrepareFrame(new Size(200, 160));
+            Assert.Equal(new[] { 90d, 100d }, changes);
+            Assert.Equal(50, nested.Bounds.Width);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
     [UIThreadTest(false)]
     public void ClosedGenericCssAndSelectedStylesFollowRecycledContainers()
     {

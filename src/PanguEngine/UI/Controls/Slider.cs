@@ -23,19 +23,22 @@ public abstract class Slider : Control
         onChanged: static (slider, _, _) => slider.OnGeometryConfigurationChanged());
 
     /// <summary>Identifies the visible track thickness.</summary>
-    public static readonly Property<double> TrackThicknessProperty = RegisterLength(nameof(TrackThickness), 4);
+    public static readonly StyleProperty<double, Length> TrackThicknessProperty =
+        RegisterLength(nameof(TrackThickness), 4);
 
     /// <summary>Identifies the thumb size along the track.</summary>
-    public static readonly Property<double> ThumbLengthProperty = RegisterLength(nameof(ThumbLength), 20);
+    public static readonly StyleProperty<double, Length> ThumbLengthProperty = RegisterLength(nameof(ThumbLength), 20);
 
     /// <summary>Identifies the thumb size across the track.</summary>
-    public static readonly Property<double> ThumbThicknessProperty = RegisterLength(nameof(ThumbThickness), 20);
+    public static readonly StyleProperty<double, Length> ThumbThicknessProperty =
+        RegisterLength(nameof(ThumbThickness), 20);
 
     /// <summary>Identifies the tick mark length.</summary>
-    public static readonly Property<double> TickLengthProperty = RegisterLength(nameof(TickLength), 6);
+    public static readonly StyleProperty<double, Length> TickLengthProperty = RegisterLength(nameof(TickLength), 6);
 
     /// <summary>Identifies the distance between tick marks and their labels.</summary>
-    public static readonly Property<double> TickLabelSpacingProperty = RegisterLength(nameof(TickLabelSpacing), 4);
+    public static readonly StyleProperty<double, Length> TickLabelSpacingProperty =
+        RegisterLength(nameof(TickLabelSpacing), 4);
 
     static Slider()
     {
@@ -45,15 +48,11 @@ public abstract class Slider : Control
         CssRegistry.RegisterProperty<Slider, bool>("show-ticks", ShowTicksProperty, CssValueConverters.ParseBool);
         CssRegistry.RegisterProperty<Slider, bool>("show-tick-labels", ShowTickLabelsProperty,
             CssValueConverters.ParseBool);
-        CssRegistry.RegisterProperty<Slider, double>("track-thickness", TrackThicknessProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<Slider, double>("thumb-length", ThumbLengthProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<Slider, double>("thumb-thickness", ThumbThicknessProperty,
-            CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<Slider, double>("tick-length", TickLengthProperty, CssValueConverters.ParseLength);
-        CssRegistry.RegisterProperty<Slider, double>("tick-label-spacing", TickLabelSpacingProperty,
-            CssValueConverters.ParseLength);
+        CssRegistry.RegisterLength<Slider>("track-thickness", TrackThicknessProperty);
+        CssRegistry.RegisterLength<Slider>("thumb-length", ThumbLengthProperty);
+        CssRegistry.RegisterLength<Slider>("thumb-thickness", ThumbThicknessProperty);
+        CssRegistry.RegisterLength<Slider>("tick-length", TickLengthProperty);
+        CssRegistry.RegisterLength<Slider>("tick-label-spacing", TickLabelSpacingProperty);
     }
 
     /// <summary>Gets or sets the slider axis. Vertical values increase upwards.</summary>
@@ -122,8 +121,8 @@ public abstract class Slider : Control
         SetPseudoClass(PseudoClass.NoValue, !hasValue);
     }
 
-    private static Property<double> RegisterLength(string name, double defaultValue) =>
-        Property.Register<Slider, double>(
+    private static StyleProperty<double, Length> RegisterLength(string name, double defaultValue) =>
+        StyleProperty.RegisterLength<Slider>(
             name, defaultValue, onChanged: static (slider, _, _) => slider.OnGeometryConfigurationChanged(),
             validate: static value => double.IsFinite(value) && value >= 0,
             validationMessage: $"{name} must be finite and non-negative.");
@@ -563,7 +562,7 @@ public sealed class Slider<T> : Slider
                     (HasValue && ShowTickLabels ? TickLabelSpacing + labelCross : 0);
         var availableCross = Cross(availableSize);
         foreach (var part in new[] { _hitArea, _track, _fill, _thumb })
-            part.Measure(availableSize);
+            part.Measure(availableSize, ContentReference);
         return AxisSize(Math.Min(160, main), double.IsFinite(availableCross) ? Math.Min(cross, availableCross) : cross);
     }
 
@@ -668,7 +667,7 @@ public sealed class Slider<T> : Slider
             return cross;
         foreach (var part in _ticks)
         {
-            part.Label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            part.Label.Measure(Size.Infinite, ContentReference, Size.Infinite);
             cross = Math.Max(cross, Cross(part.Label.DesiredSize));
         }
 
@@ -696,7 +695,7 @@ public sealed class Slider<T> : Slider
             if (!fits)
                 continue;
             occupied.Add((origin, origin + extent));
-            part.Label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            part.Label.Measure(Size.Infinite, ContentReference, Size.Infinite);
             part.Label.Arrange(AxisRect(origin, crossOrigin, extent, crossExtent));
         }
     }
@@ -718,7 +717,7 @@ public sealed class Slider<T> : Slider
 
     private static void ArrangePart(SliderPart part, Rect bounds)
     {
-        part.Measure(new Size(bounds.Width, bounds.Height));
+        part.Measure(bounds.Size, bounds.Size);
         part.Arrange(bounds);
     }
 

@@ -537,10 +537,13 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
     protected override Size MeasureContent(Size availableSize)
     {
         var buttonSpace = new Size(availableSize.Width, availableSize.Height / 2);
-        _increase.Measure(buttonSpace);
-        _decrease.Measure(buttonSpace);
+        var reference = new Size(ContentReference.Width, ContentReference.Height / 2);
+        var slot = new Size(double.PositiveInfinity, reference.Height);
+        _increase.Measure(buttonSpace, reference, slot);
+        _decrease.Measure(buttonSpace, reference, slot);
         var columnWidth = Math.Max(_increase.DesiredSize.Width, _decrease.DesiredSize.Width);
-        _editor.Measure(new Size(Math.Max(0, availableSize.Width - columnWidth), availableSize.Height));
+        _editor.Measure(new Size(Math.Max(0, availableSize.Width - columnWidth), availableSize.Height),
+            new Size(Math.Max(0, ContentReference.Width - columnWidth), ContentReference.Height));
         return new Size(_editor.DesiredSize.Width + columnWidth,
             Math.Max(_editor.DesiredSize.Height, _increase.DesiredSize.Height + _decrease.DesiredSize.Height));
     }
@@ -581,7 +584,7 @@ public sealed class NumericUpDown<T> : NumericUpDown where T : INumber<T>
         /// <inheritdoc />
         protected override Size MeasureContent(Size availableSize)
         {
-            _arrow.Measure(availableSize);
+            _arrow.Measure(availableSize, ContentReference);
             return _arrow.DesiredSize;
         }
 

@@ -140,7 +140,8 @@ internal sealed class UiShowcaseShell : Region
     {
         var width = availableSize.Width;
         foreach (var node in new[] { _header, _pageAction, _feedback, _warning, _scaleRow, _returnButton })
-            node.Measure(new Size(width, double.PositiveInfinity));
+            node.Measure(new Size(width, double.PositiveInfinity), ContentReference,
+                new Size(ContentReference.Width, double.PositiveInfinity));
         var footerHeight = _isCompact
             ? _returnButton.DesiredSize.Height + Gap + _scaleRow.DesiredSize.Height
             : Math.Max(_returnButton.DesiredSize.Height, _scaleRow.DesiredSize.Height);
@@ -153,7 +154,8 @@ internal sealed class UiShowcaseShell : Region
         var pageHeight = double.IsPositiveInfinity(availableSize.Height)
             ? double.PositiveInfinity
             : Math.Max(0, availableSize.Height - reservedHeight);
-        _pageTabs.Measure(new Size(width, pageHeight));
+        _pageTabs.Measure(new Size(width, pageHeight),
+            new Size(ContentReference.Width, Math.Max(0, ContentReference.Height - reservedHeight)));
         return new Size(
             double.IsFinite(width)
                 ? width

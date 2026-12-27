@@ -20,11 +20,11 @@ public sealed class CheckBox : ContentControl
         Property.Register<CheckBox, bool>(nameof(IsThreeState));
 
     /// <summary>Identifies the <see cref="Spacing"/> property.</summary>
-    public static readonly Property<double> SpacingProperty =
-        Property.Register<CheckBox, double>(nameof(Spacing), 8,
+    public static readonly StyleProperty<double, Length> SpacingProperty =
+        StyleProperty.RegisterLength<CheckBox>(nameof(Spacing), 8,
             onChanged: static (box, _, _) => box.InvalidateMeasure(),
             validate: IsFiniteNonNegative,
-            validationMessage: "Spacing must be a finite non-negative value.");
+            validationMessage: "Spacing must be a finite non-negative value.", cssName: "spacing");
 
     private readonly Panel _box;
     private readonly Path _mark;
@@ -33,7 +33,6 @@ public sealed class CheckBox : ContentControl
     static CheckBox()
     {
         CssRegistry.RegisterElement<CheckBox>("CheckBox");
-        CssRegistry.RegisterProperty<CheckBox, double>("spacing", SpacingProperty, CssValueConverters.ParseLength);
     }
 
     /// <summary>Initializes a focusable check box with an empty label.</summary>
@@ -78,12 +77,14 @@ public sealed class CheckBox : ContentControl
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _box.Measure(availableSize);
+        _box.Measure(availableSize, ContentReference, Size.Infinite);
         var spacing = GetLayoutSpacing();
         var remainingWidth = double.IsPositiveInfinity(availableSize.Width)
             ? double.PositiveInfinity
             : Math.Max(0, availableSize.Width - _box.DesiredSize.Width - spacing);
-        ContentRoot?.Measure(new Size(remainingWidth, availableSize.Height));
+        var referenceWidth = Math.Max(0, ContentReference.Width - _box.DesiredSize.Width - spacing);
+        ContentRoot?.Measure(new Size(remainingWidth, availableSize.Height),
+            new Size(referenceWidth, ContentReference.Height), new Size(referenceWidth, double.PositiveInfinity));
         var contentSize = ContentRoot?.DesiredSize ?? Size.Zero;
         return new Size(
             _box.DesiredSize.Width + spacing + contentSize.Width,

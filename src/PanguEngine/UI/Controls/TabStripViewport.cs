@@ -6,12 +6,14 @@ namespace PanguEngine.UI.Controls;
 internal sealed class TabStripViewport : Control
 {
     private readonly TabView _owner;
+
     private readonly Panel _marker = new()
     {
         Focusable = false,
         IsHitTestVisible = false,
         Visibility = Visibility.Collapsed
     };
+
     private double _scrollOffset;
     private double _tabSlotLength;
     private double _viewportLength;
@@ -152,7 +154,8 @@ internal sealed class TabStripViewport : Control
 
     private bool HasSelectedRangeChanged()
     {
-        if (!_hasSelectedRange || _lastSelected is null || !ReferenceEquals(_lastSelected, _owner.Selection.SelectedItem))
+        if (!_hasSelectedRange || _lastSelected is null ||
+            !ReferenceEquals(_lastSelected, _owner.Selection.SelectedItem))
             return true;
 
         return !TryGetItemRange(_lastSelected, out var start, out var size) ||
@@ -178,7 +181,7 @@ internal sealed class TabStripViewport : Control
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _marker.Measure(availableSize);
+        _marker.Measure(availableSize, ContentReference);
         var horizontal = _owner.IsHorizontalPlacement;
         var count = CountVisibleTabs();
         if (count == 0)
@@ -186,7 +189,7 @@ internal sealed class TabStripViewport : Control
             foreach (var child in Children)
             {
                 if (child is TabItem item)
-                    item.Measure(availableSize);
+                    item.Measure(availableSize, ContentReference);
             }
 
             _hasOverflow = false;
@@ -224,7 +227,7 @@ internal sealed class TabStripViewport : Control
             {
                 if (child is not TabItem item)
                     continue;
-                item.Measure(new Size(slot, cross));
+                item.Measure(new Size(slot, cross), new Size(slot, ContentReference.Height));
                 if (item.Visibility == Visibility.Collapsed)
                     continue;
                 desiredCross = Math.Max(desiredCross, item.DesiredSize.Height);
@@ -248,7 +251,8 @@ internal sealed class TabStripViewport : Control
             {
                 if (child is not TabItem item)
                     continue;
-                item.Measure(new Size(cross, double.PositiveInfinity));
+                item.Measure(new Size(cross, double.PositiveInfinity), ContentReference,
+                    new Size(ContentReference.Width, double.PositiveInfinity));
                 if (item.Visibility == Visibility.Collapsed)
                     continue;
                 total += item.DesiredSize.Height;
@@ -360,5 +364,4 @@ internal sealed class TabStripViewport : Control
 
         return count;
     }
-
 }

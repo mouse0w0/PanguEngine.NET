@@ -57,7 +57,7 @@ public sealed class ToggleSwitch : Control
     /// <inheritdoc />
     protected override Size MeasureContent(Size availableSize)
     {
-        _thumb.Measure(availableSize);
+        _thumb.Measure(availableSize, ContentReference, Size.Infinite);
         return _thumb.DesiredSize;
     }
 

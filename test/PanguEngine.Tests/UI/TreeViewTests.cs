@@ -315,6 +315,37 @@ public sealed class TreeViewTests
 
     [Fact]
     [UIThreadTest]
+    public void FirstScrollIntoViewIncludesTheCurrentPercentagePaddingOfTheTargetRow()
+    {
+        var target = Branch("target", new Node("child"));
+        var parent = Branch("parent", target);
+        var tree = Create([parent]);
+        tree.Width = 200;
+        tree.Indent = 170;
+        var template = new RecordingTemplate();
+        tree.ItemTemplate = template;
+        tree.Expand(parent);
+        tree.ScrollIntoView(target);
+        var scene = new Window(tree);
+        scene.SetBaseStyleSheets([]);
+        scene.SetStyleSheets([StyleSheet.Parse("TreeItemContainer { padding-left: 10%; }")]);
+        scene.Show();
+        try
+        {
+            scene.PrepareFrame(new Size(200, 120));
+            var content = template.Active[target];
+            var row = Assert.IsType<TreeItemContainer>(content.Parent);
+            Assert.Equal(20, row.Padding.Left);
+            Assert.InRange(content.LocalToWindow(Point.Zero).X, 0, 199);
+        }
+        finally
+        {
+            scene.Close();
+        }
+    }
+
+    [Fact]
+    [UIThreadTest]
     public void LocationRequestedBeforeFirstLayoutUsesTheFinalViewportWithoutSelecting()
     {
         var nodes = Enumerable.Range(0, 300).Select(index => new Node($"node {index}")).ToArray();
