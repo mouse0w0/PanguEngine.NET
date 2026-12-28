@@ -84,34 +84,159 @@ public sealed class MultiplayerGameTests
         game.Destroy();
     }
 
+    [Fact]
+    public void TeleportWithLookPublishesTheEffectiveAnglesAndDiscardsInFlightInput()
+    {
+        var game = new ServerGame();
+        var (player, self) = CreatePlayer(game, "Alice");
+        var (other, observer) = CreatePlayer(game, "Bob");
+        var entity = player.Entity;
+        var input = new PlayerInputPacket(PlayerMove.FromAxes(1, 1), PlayerLook.FromAngles(45, 10));
+
+        game.BeginTick();
+        Assert.True(self.TrySend(input));
+        Assert.True(self.TrySend(new ChatInputPacket("/tp 1 20 3 1e10 -20.1")));
+        Assert.True(self.TrySend(input with { Action = InteractionAction.Pick }));
+        Assert.True(player.Session.TryReceiveBatch(out var requests));
+        game.Apply(player, requests);
+        game.AdvanceTick();
+
+        var look = PlayerLook.FromAngles(-80, -20.1);
+        var expected = new EntityTeleportPacket(entity.NetworkId, new(1, 20, 3), look);
+        var teleport = Assert.IsType<EntityTeleportPacket>(self.WaitForPacket(TimeSpan.Zero));
+        Assert.NotEqual(0u, teleport.TeleportId);
+        Assert.Equal(expected with { TeleportId = teleport.TeleportId }, teleport);
+        Assert.Equal(expected, observer.WaitForPacket(TimeSpan.Zero));
+        Assert.IsType<ChatMessagePacket>(self.WaitForPacket(TimeSpan.Zero));
+        Assert.False(self.TryReceive(out _));
+        Assert.False(observer.TryReceive(out _));
+        Assert.Equal((expected.Position, expected.Position), (entity.PreviousPosition, entity.Position));
+        Assert.Equal((look.Yaw, look.Pitch), (entity.Yaw, entity.Pitch));
+        Assert.Equal((0d, 0d), (entity.MoveForward, entity.MoveRight));
+        Assert.Empty(game.CreateUpdate(player).Deltas);
+
+        var confirmation = new TeleportConfirmPacket(teleport.TeleportId);
+        game.Apply(other, [confirmation, input]);
+        Assert.Equal(45, other.Entity.Yaw);
+        Assert.True(self.TrySend(new PlayerInputPacket(Action: InteractionAction.Pick)));
+        Assert.True(self.TrySend(confirmation));
+        Assert.True(self.TrySend(input));
+        Assert.True(player.Session.TryReceiveBatch(out var resumed));
+        game.Apply(player, resumed);
+        Assert.False(self.TryReceive(out _));
+        Assert.Equal((45d, 10d), (entity.Yaw, entity.Pitch));
+        Assert.Equal((1d, 1d), (entity.MoveForward, entity.MoveRight));
+        game.Destroy();
+    }
+
+    [Fact]
+    public void OnlyTheLatestTeleportConfirmationReleasesInputEvenAfterAPositionOnlyTeleport()
+    {
+        var game = new ServerGame();
+        var (player, connection) = CreatePlayer(game, "Alice");
+        var input = new PlayerInputPacket(Look: PlayerLook.FromAngles(45, 10));
+        game.Apply(player,
+        [
+            new ChatInputPacket("/tp 1 2 3 180 -89"),
+            new ChatInputPacket("/tp 4 5 6 539.99999999 -89")
+        ]);
+        var first = Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.IsType<ChatMessagePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var second = Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.IsType<ChatMessagePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.NotEqual(0u, first.TeleportId);
+        Assert.Equal(first.TeleportId + 1, second.TeleportId);
+        Assert.Equal(first.Look, second.Look);
+
+        game.Apply(player,
+        [
+            new TeleportConfirmPacket(first.TeleportId),
+            new ChatInputPacket("/tp 0 0 0 0 89.000000001"),
+            input
+        ]);
+        var error = Assert.IsType<ChatMessagePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Contains("Pitch", error.Message.Text);
+        Assert.Equal(second.Position, player.Entity.Position);
+        Assert.Equal((-180d, -89d), (player.Entity.Yaw, player.Entity.Pitch));
+
+        game.Apply(player, [new ChatInputPacket("/tp 7 8 9"), input]);
+        var positionOnly = Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Null(positionOnly.Look);
+        Assert.Equal((-180d, -89d), (player.Entity.Yaw, player.Entity.Pitch));
+        game.Apply(player, [new TeleportConfirmPacket(second.TeleportId), input]);
+        Assert.Equal((45d, 10d), (player.Entity.Yaw, player.Entity.Pitch));
+        game.Destroy();
+    }
+
     [Theory]
-    [InlineData("/unknown")]
-    [InlineData("/tp 1 2")]
-    [InlineData("/tp 1 2 3 4")]
-    [InlineData("/tp ~1 2 3")]
-    [InlineData("/tp a 2 3")]
-    [InlineData("/tp 1 NaN 3")]
-    [InlineData("/tp 1 Infinity 3")]
-    [InlineData("/tp 1 2 2147483648")]
-    [InlineData("/tp -2147483649 2 3")]
-    public void InvalidCommandDoesNotMovePlayersOrBroadcastResponse(string input)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TeleportConfirmationOnlyReleasesLaterInputInPlayAndShutdown(bool shutdown)
+    {
+        var game = new ServerGame();
+        var (player, connection) = CreatePlayer(game, "Alice");
+        player.Entity.Teleport(player.Entity.Position, 90, 89);
+        var teleport = Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var stale = new PlayerInputPacket(PlayerMove.FromAxes(0, 1), PlayerLook.FromAngles(-90, 0),
+            InteractionAction.Attack);
+        var current = new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(45, 10),
+            InteractionAction.Pick);
+
+        game.Apply(player, [stale, new TeleportConfirmPacket(teleport.TeleportId), current], shutdown);
+
+        Assert.Equal((45d, 10d), (player.Entity.Yaw, player.Entity.Pitch));
+        Assert.Equal((1d, 0d), (player.Entity.MoveForward, player.Entity.MoveRight));
+        var result = Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(InteractionAction.Pick, result.Action);
+        Assert.False(connection.TryReceive(out _));
+        game.Destroy();
+    }
+
+    [Theory]
+    [InlineData("/unknown", "Unknown command.")]
+    [InlineData("/tp 1 2", "Expected 3 or 5 arguments.")]
+    [InlineData("/tp 1 2 3 4", "Expected 3 or 5 arguments.")]
+    [InlineData("/tp 1 2 3 4 5 6", "Expected 3 or 5 arguments.")]
+    [InlineData("/tp ~1 2 3", "Invalid world coordinates.")]
+    [InlineData("/tp a 2 3", "Invalid world coordinates.")]
+    [InlineData("/tp 1 NaN 3", "Invalid world coordinates.")]
+    [InlineData("/tp 1 Infinity 3", "Invalid world coordinates.")]
+    [InlineData("/tp 1 2 2147483648", "Invalid world coordinates.")]
+    [InlineData("/tp -2147483649 2 3", "Invalid world coordinates.")]
+    [InlineData("/tp 1 2 3 a 0", "Yaw")]
+    [InlineData("/tp 1 2 3 Infinity 0", "Yaw")]
+    [InlineData("/tp 1 2 3 90 a", "Pitch")]
+    [InlineData("/tp 1 2 3 90 NaN", "Pitch")]
+    [InlineData("/tp 1 2 3 90 -90", "Pitch")]
+    [InlineData("/tp 1 2 3 90 89.000000001", "Pitch")]
+    public void InvalidCommandDoesNotMovePlayersOrBroadcastResponse(string input, string error)
     {
         var game = new ServerGame();
         var (alice, aliceConnection) = CreatePlayer(game, "Alice");
         var (_, bobConnection) = CreatePlayer(game, "Bob");
+        var entity = alice.Entity;
         game.BeginTick();
+        entity.Position = new(8.5, 22, 24);
+        entity.Rotation = new(0, 1, 0, 0);
         game.Apply(alice, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(45, 10))]);
-        var position = (alice.Entity.PreviousPosition, alice.Entity.Position);
-        var rotation = (alice.Entity.Yaw, alice.Entity.Pitch);
-        var intent = (alice.Entity.MoveForward, alice.Entity.MoveRight);
+        var position = (entity.PreviousPosition, entity.Position);
+        var rotation = (entity.Rotation, entity.Yaw, entity.Pitch);
+        var intent = (entity.MoveForward, entity.MoveRight);
+        var pending = Assert.Single(game.CreateUpdate(alice).Deltas).Fields.ToArray();
+
         game.Apply(alice, [new ChatInputPacket(input)]);
         game.AdvanceTick(advance: false);
 
-        Assert.Equal(position, (alice.Entity.PreviousPosition, alice.Entity.Position));
-        Assert.Equal(rotation, (alice.Entity.Yaw, alice.Entity.Pitch));
-        Assert.Equal(intent, (alice.Entity.MoveForward, alice.Entity.MoveRight));
-        Assert.Equal(BuiltinMessageCategories.Command,
-            Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message.Category);
+        Assert.Equal(position, (entity.PreviousPosition, entity.Position));
+        Assert.Equal(rotation, (entity.Rotation, entity.Yaw, entity.Pitch));
+        Assert.Equal(intent, (entity.MoveForward, entity.MoveRight));
+        Assert.Equal(pending, Assert.Single(game.CreateUpdate(alice).Deltas).Fields.ToArray());
+        Assert.False(alice.IsAwaitingTeleport);
+        var reply = Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message;
+        Assert.Equal(BuiltinMessageCategories.Command, reply.Category);
+        Assert.StartsWith(error, reply.Text);
+        if (input != "/unknown")
+            Assert.Contains("Usage: /tp <x> <y> <z> or /tp <x> <y> <z> <yaw> <pitch>", reply.Text);
         Assert.False(aliceConnection.TryReceive(out _));
         Assert.False(bobConnection.TryReceive(out _));
         game.Destroy();
@@ -419,6 +544,24 @@ public sealed class MultiplayerGameTests
         Assert.Equal(new Vector3D<double>(1, 2, 3), entity.Position);
         Assert.Equal(Vector3D<double>.Zero, entity.PreviousPosition);
         Assert.False(observer.TryReceive(out _));
+        game.Destroy();
+    }
+
+    [Fact]
+    public void InvalidTeleportLookDoesNotPartiallyUpdateAKnownPlayer()
+    {
+        var game = new ServerGame();
+        var (player, connection) = CreatePlayer(game, "Alice");
+        var entity = player.Entity;
+        var before = (entity.Position, entity.PreviousPosition, entity.Yaw, entity.Pitch);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Teleport(new(1, 2, 3), 450, 89.000000001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Teleport(new(1, 2, 3), double.NaN, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Teleport(new(1, double.NaN, 3), 90, 0));
+
+        Assert.Equal(before, (entity.Position, entity.PreviousPosition, entity.Yaw, entity.Pitch));
+        Assert.Empty(game.CreateUpdate(player).Deltas);
+        Assert.False(connection.TryReceive(out _));
         game.Destroy();
     }
 

@@ -1,6 +1,8 @@
 using PanguEngine.Audio;
 using PanguEngine.Maths;
+using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Synchronization;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
@@ -66,19 +68,30 @@ public sealed class ServerWorld : PanguEngine.World.World
         return false;
     }
 
-    internal void NotifyTeleport(Entity entity)
+    internal void NotifyTeleport(Entity entity, PlayerLook? look = null)
     {
-        var packet = new EntityTeleportPacket(entity.NetworkId, entity.Position);
+        var packet = new EntityTeleportPacket(entity.NetworkId, entity.Position, look);
+        ReadOnlySpan<SyncedField> fields = look.HasValue
+            ? [Entity.PositionField, PlayerEntity.YawField, PlayerEntity.PitchField]
+            : [Entity.PositionField];
         foreach (var player in _players)
         {
             if (!player.KnownEntities.Contains(entity.NetworkId) || player.Session.IsClosing ||
-                !player.Session.TryPublish(packet))
+                !player.TryPublishTeleport(packet))
                 continue;
-            var index = Entity.PositionField.Index;
-            player.PendingCorrections.Remove(entity.NetworkId, index);
-            if (player.JoiningStarts is { } joining && joining.TryGetValue(entity.NetworkId, out var starts))
-                starts[index] = null;
+
+            FieldSnapshot?[]? starts = null;
+            player.JoiningStarts?.TryGetValue(entity.NetworkId, out starts);
+            foreach (var field in fields)
+            {
+                player.PendingCorrections.Remove(entity.NetworkId, field.Index);
+                player.NextCorrections.Remove(entity.NetworkId, field.Index);
+                starts?[field.Index] = null;
+            }
         }
+
+        foreach (var field in fields)
+            entity.ClearSyncChange(field);
     }
 
     /// <summary>Requests a spatial sound for online players within the event's broadcast distance.</summary>

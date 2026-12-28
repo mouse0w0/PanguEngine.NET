@@ -1,6 +1,7 @@
 using System.Globalization;
 using PanguEngine.Chat;
 using PanguEngine.Registries;
+using PanguEngine.World.Entities;
 
 namespace PanguEngine.Server.Commands;
 
@@ -9,7 +10,7 @@ namespace PanguEngine.Server.Commands;
 /// </summary>
 public static class BuiltinCommands
 {
-    /// <summary>Gets the built-in command that teleports its executing player.</summary>
+    /// <summary>Gets the command that teleports the executing player and optionally sets their viewing direction.</summary>
     public static Command Teleport { get; } = new(ExecuteTeleport);
 
     /// <summary>Gets the command that toggles simulation pause or reports the current server state.</summary>
@@ -29,10 +30,10 @@ public static class BuiltinCommands
             return;
         }
 
-        const string usage = "Usage: /tp <x> <y> <z>";
-        if (arguments.Length != 3)
+        const string usage = "Usage: /tp <x> <y> <z> or /tp <x> <y> <z> <yaw> <pitch>";
+        if (arguments.Length is not (3 or 5))
         {
-            sender.SendMessage(BuiltinMessageCategories.Command, $"Expected exactly 3 coordinates. {usage}");
+            sender.SendMessage(BuiltinMessageCategories.Command, $"Expected 3 or 5 arguments. {usage}");
             return;
         }
 
@@ -43,7 +44,25 @@ public static class BuiltinCommands
             return;
         }
 
-        player.Entity.Teleport(new(x, y, z));
+        if (arguments.Length == 3)
+            player.Entity.Teleport(new(x, y, z));
+        else
+        {
+            if (!TryParseNumber(arguments[3], out var yaw) || !double.IsFinite(yaw))
+            {
+                sender.SendMessage(BuiltinMessageCategories.Command, $"Yaw must be a finite number. {usage}");
+                return;
+            }
+
+            if (!TryParseNumber(arguments[4], out var pitch) || !PlayerEntity.IsValidPitch(pitch))
+            {
+                sender.SendMessage(BuiltinMessageCategories.Command, $"Pitch must be between -89 and 89. {usage}");
+                return;
+            }
+
+            player.Entity.Teleport(new(x, y, z), yaw, pitch);
+        }
+
         player.Entity.MoveForward = 0;
         player.Entity.MoveRight = 0;
 
@@ -52,8 +71,10 @@ public static class BuiltinCommands
     }
 
     private static bool TryParseCoordinate(string text, out double value) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
-        value >= int.MinValue && value < (double)int.MaxValue + 1;
+        TryParseNumber(text, out value) && value >= int.MinValue && value < (double)int.MaxValue + 1;
+
+    private static bool TryParseNumber(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     private static void ExecutePause(ICommandSender sender, string[] arguments)
     {

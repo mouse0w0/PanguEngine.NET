@@ -11,12 +11,12 @@ public sealed partial class PlayerEntity : Entity
 {
     private const double MoveDistancePerTick = 0.4d;
 
-    private static readonly SyncedField<PlayerEntity, double> YawField = new(
+    internal static readonly SyncedField<PlayerEntity, double> YawField = new(
         static player => player.Yaw,
         PoseFieldCodecs.NetworkSetter<PlayerEntity, double>(static (player, value) => player.Yaw = value),
         NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
 
-    private static readonly SyncedField<PlayerEntity, double> PitchField = new(
+    internal static readonly SyncedField<PlayerEntity, double> PitchField = new(
         static player => player.Pitch,
         PoseFieldCodecs.NetworkSetter<PlayerEntity, double>(static (player, value) => player.Pitch = value),
         NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
@@ -24,6 +24,9 @@ public sealed partial class PlayerEntity : Entity
     private static readonly SyncedField<PlayerEntity, Item> HeldItemField = new(
         static player => player.HeldItem, static (player, item) => player.HeldItem = item,
         Item.NetworkCodec, ReferenceEqualityComparer.Instance);
+
+    private double _yaw;
+    private double _pitch;
 
     internal PlayerEntity(EntityType type) : base(type)
     {
@@ -38,13 +41,13 @@ public sealed partial class PlayerEntity : Entity
         get
         {
             EnsureThread();
-            return field;
+            return _yaw;
         }
         set
         {
             if (!double.IsFinite(value))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Yaw must be finite.");
-            SetSynced(YawField, ref field, EntityPoseMath.NormalizeYaw(value));
+            SetSynced(YawField, ref _yaw, EntityPoseMath.NormalizeYaw(value));
         }
     }
 
@@ -57,13 +60,13 @@ public sealed partial class PlayerEntity : Entity
         get
         {
             EnsureThread();
-            return field;
+            return _pitch;
         }
         set
         {
             if (!IsValidPitch(value))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Invalid player pitch.");
-            SetSynced(PitchField, ref field, value);
+            SetSynced(PitchField, ref _pitch, value);
         }
     }
 
@@ -94,6 +97,32 @@ public sealed partial class PlayerEntity : Entity
     public partial Item HeldItem { get; internal set; } = BuiltinItems.Stone;
 
     internal static bool IsValidPitch(double pitch) => pitch is >= -89 and <= 89;
+
+    /// <summary>Moves immediately and sets the viewing direction without changing the body rotation.</summary>
+    /// <param name="position">The destination in world coordinates.</param>
+    /// <param name="yaw">The horizontal angle in degrees, wrapped to [-180, 180).</param>
+    /// <param name="pitch">The vertical angle in degrees, in [-89, 89].</param>
+    /// <remarks>
+    /// The angles use the same precision as player input. On the server, the controlling player's
+    /// camera turns to this direction when the teleport arrives.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate or angle is not finite, or pitch is out of range.</exception>
+    public void Teleport(Vector3D<double> position, double yaw, double pitch)
+    {
+        if (!double.IsFinite(yaw))
+            throw new ArgumentOutOfRangeException(nameof(yaw), yaw, "Yaw must be finite.");
+        if (!IsValidPitch(pitch))
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Invalid player pitch.");
+        Teleport(position, PlayerLook.FromAngles(EntityPoseMath.NormalizeYaw(yaw), pitch));
+    }
+
+    internal void Teleport(Vector3D<double> position, PlayerLook look)
+    {
+        SetTeleportPosition(position);
+        _yaw = look.Yaw;
+        _pitch = look.Pitch;
+        AuthoritativeWorld?.NotifyTeleport(this, look);
+    }
 
     /// <inheritdoc/>
     protected internal override void OnServerTick()

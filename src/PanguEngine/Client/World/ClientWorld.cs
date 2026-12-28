@@ -118,12 +118,24 @@ public sealed class ClientWorld : PanguEngine.World.World
             BlockChanged?.Invoke(change.Position);
     }
 
-    internal void ApplyTeleport(EntityTeleportPacket packet)
+    internal Entity? ApplyTeleport(EntityTeleportPacket packet)
     {
         if (!Entities.TryGetEntity(packet.NetworkId, out var entity))
-            return;
-        entity.Teleport(packet.Position);
+            return null;
+
+        if (packet.Look is { } look)
+        {
+            if (entity is not PlayerEntity player)
+                throw new ConnectionClosedException("A non-player teleport cannot include a viewing direction.");
+            player.Teleport(packet.Position, look);
+            PlayerEntity.YawField.Remember(player, look.Yaw);
+            PlayerEntity.PitchField.Remember(player, look.Pitch);
+        }
+        else
+            entity.Teleport(packet.Position);
+
         Entity.PositionField.Remember(entity, packet.Position);
+        return entity;
     }
 
     private Entity Spawn(EntitySpawn spawn)

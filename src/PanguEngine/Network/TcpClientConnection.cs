@@ -162,6 +162,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
     {
         var ids = BuiltinIdTables.ServerboundPacket;
         if (!ids.TryGetId(BuiltinPackets.PlayerInput, out _) ||
+            !ids.TryGetId(BuiltinPackets.TeleportConfirm, out _) ||
             !ids.TryGetId(BuiltinPackets.ServerboundHeartbeat, out _))
             throw new InvalidDataException("The server mapping omits a required client packet.");
     }

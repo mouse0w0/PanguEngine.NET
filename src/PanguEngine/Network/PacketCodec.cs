@@ -8,7 +8,7 @@ namespace PanguEngine.Network;
 
 internal static class PacketCodec
 {
-    internal const int ProtocolVersion = 19;
+    internal const int ProtocolVersion = 20;
 
     internal static void Write(ConnectionPhase phase, ServerboundPacket packet, PacketBuffer buffer)
     {

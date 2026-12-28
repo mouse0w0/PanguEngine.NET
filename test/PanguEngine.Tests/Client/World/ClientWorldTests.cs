@@ -200,9 +200,7 @@ public sealed class ClientWorldTests
         var start = new Vector3D<double>(5, 4, 3);
         var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0, start)]));
         var local = new Vector3D<double>(100, 100, 100);
-        world.Player.Teleport(local);
-        world.Player.Yaw = 120;
-        world.Player.Pitch = 32;
+        world.Player.Teleport(local, 120, 32);
         world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 721)], []));
         Assert.Equal(local, world.Player.Position);
         Assert.Equal(1, world.Player.Yaw);
@@ -212,6 +210,19 @@ public sealed class ClientWorldTests
             []));
         Assert.Equal(next, world.Player.Position);
         Assert.Equal(1, world.Player.Yaw);
+        world.Destroy();
+    }
+
+    [Fact]
+    public void TeleportWithLookRejectsANonPlayerBeforeMovingIt()
+    {
+        var spawn = EntitySpawn.Capture(TestEntities.EmptyType.Create()) with { NetworkId = 2 };
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1), spawn]));
+        var packet = new EntityTeleportPacket(2, new(1, 2, 3), PlayerLook.FromAngles(45, 0));
+
+        Assert.Throws<ConnectionClosedException>(() => world.ApplyTeleport(packet));
+        Assert.True(world.Entities.TryGetEntity(2, out var entity));
+        Assert.Equal(Vector3D<double>.Zero, entity!.Position);
         world.Destroy();
     }
 

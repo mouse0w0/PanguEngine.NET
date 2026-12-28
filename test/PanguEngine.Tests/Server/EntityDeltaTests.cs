@@ -555,6 +555,38 @@ public sealed class EntityDeltaTests
     }
 
     [Fact]
+    public void TeleportWithLookRebasesSharedAndJoiningObserversWithoutLosingLaterChanges()
+    {
+        var game = new ServerGame();
+        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var alice = Observe(game, "Alice", source);
+        source.Yaw = 30;
+        source.Pitch = 10;
+        var bob = Observe(game, "Bob", source);
+        source.Rotation = new(1, 0, 0, 0);
+        source.Teleport(new(25, 0, 0), 450, -20);
+        source.Yaw = 91;
+        source.Pitch = -19;
+        source.Teleport(new(40, 0, 0));
+        source.Position = new(41, 0, 0);
+
+        foreach (var observer in new[] { alice, bob })
+        {
+            observer.ReceiveTeleport();
+            Assert.Equal((90d, -20d), (observer.Replica.Yaw, observer.Replica.Pitch));
+            observer.ReceiveTeleport();
+            Assert.Equal((90d, -20d), (observer.Replica.Yaw, observer.Replica.Pitch));
+            observer.Publish();
+            Assert.Equal((91d, -19d), (observer.Replica.Yaw, observer.Replica.Pitch));
+            Assert.Equal(41, observer.Replica.Position.X);
+            Assert.Equal(new Quaternion<double>(1, 0, 0, 0), observer.Replica.Rotation);
+            observer.World.Destroy();
+        }
+
+        game.Destroy();
+    }
+
+    [Fact]
     public void RemovingAnImpreciseReplicaClearsItsCorrectionBeforeReentry()
     {
         var game = new ServerGame();

@@ -44,7 +44,7 @@ public sealed class RemoteSessionTests
                 var prefix = new byte[NetworkLimits.MaxPrefixBytes];
                 var frame = await TcpFraming.ReadAsync(accepted.GetStream(), prefix, stop.Token);
                 Assert.NotNull(frame);
-                Assert.Equal(new byte[] { 2, 19 }, frame!.Value.ToArray());
+                Assert.Equal(new byte[] { 2, PacketCodec.ProtocolVersion }, frame!.Value.ToArray());
 
                 game.RequestClose();
                 await running;
@@ -170,7 +170,7 @@ public sealed class RemoteSessionTests
         try
         {
             using var peer = new SessionPeer(listener, new PlayerNames());
-            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(18));
+            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(19));
             Assert.NotEmpty(Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Handshake)).Reason);
             Assert.False(peer.Session.Preparation.WaitAsync(peer.Token).GetAwaiter().GetResult().IsReady);
         }
@@ -344,6 +344,37 @@ public sealed class RemoteSessionTests
     }
 
     [Fact]
+    public void RejectedControllingTeleportDoesNotStartWaitingOrApplyInFlightInput()
+    {
+        var game = new ServerGame();
+        var connection = new RejectingWorldConnection(typeof(EntityTeleportPacket));
+        var names = new PlayerNames();
+        names.Reserve("Alice");
+        var session = new RemoteSession(connection, "Alice", names);
+        Player? player = null;
+        ServerEngine.CollectPlayPackets(game, session, ref player);
+        Assert.NotNull(player);
+
+        var target = new BlockPos(10, 22, 22);
+        game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        game.BeginTick();
+        game.Apply(player,
+        [
+            new ChatInputPacket("/tp 10.5 22.5 24.5 0 0"),
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0), InteractionAction.Attack)
+        ]);
+
+        var teleport = Assert.IsType<EntityTeleportPacket>(connection.LastSendAttempt);
+        Assert.NotEqual(0u, teleport.TeleportId);
+        Assert.True(session.IsClosing);
+        Assert.False(player.IsAwaitingTeleport);
+        Assert.Equal(teleport.Position, player.Entity.Position);
+        Assert.Equal((0d, 0d, 0d), (player.Entity.Yaw, player.Entity.Pitch, player.Entity.MoveForward));
+        Assert.Same(BuiltinBlocks.Stone.DefaultState, game.World.GetBlock(target));
+        game.Destroy();
+    }
+
+    [Fact]
     public void RejectedTeleportClosesOnlyThatSessionAndDoesNotCommitItsNewBaseline()
     {
         var game = new ServerGame();
@@ -351,17 +382,24 @@ public sealed class RemoteSessionTests
         var names = new PlayerNames();
         names.Reserve("Alice");
         var session = new RemoteSession(connection, "Alice", names);
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         source.Position = new(1, 0, 0);
+        source.Yaw = 45;
+        source.Pitch = 10;
         Player? player = null;
         ServerEngine.CollectPlayPackets(game, session, ref player);
         var (other, peer) = MultiplayerGameTests.CreatePlayer(game, "Bob", out var initial);
         var world = TestEntities.Open(initial);
 
-        source.Teleport(new(30, 0, 0));
+        source.Teleport(new(30, 0, 0), 90, -20);
         Assert.True(session.IsClosing);
-        Assert.NotNull(player!.JoiningStarts![source.NetworkId][0]);
-        world.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(peer.WaitForPacket(TimeSpan.Zero)));
+        var starts = player!.JoiningStarts![source.NetworkId];
+        Assert.NotNull(starts[Entity.PositionField.Index]);
+        Assert.NotNull(starts[PlayerEntity.YawField.Index]);
+        Assert.NotNull(starts[PlayerEntity.PitchField.Index]);
+        var teleport = Assert.IsType<EntityTeleportPacket>(peer.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(0u, teleport.TeleportId);
+        world.ApplyTeleport(teleport);
         source.Position = new(31, 0, 0);
         ServerEngine.PublishPlayUpdate(game, player);
         ServerEngine.PublishPlayUpdate(game, other);
@@ -710,6 +748,9 @@ public sealed class RemoteSessionTests
             observer.Apply(bob.ReadUpdate());
             var player = sessions[0].Player!.Entity;
             var start = player.Position;
+            player.Teleport(start, 120, -20);
+            var teleport = Assert.IsType<EntityTeleportPacket>(alice.Read(ConnectionPhase.Play));
+            observer.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(bob.Read(ConnectionPhase.Play)));
             alice.Send(ConnectionPhase.Play, new ChatInputPacket("/pause"));
             alice.Connection.WaitForFrame(TimeSpan.FromSeconds(5));
             RunRound();
@@ -719,6 +760,10 @@ public sealed class RemoteSessionTests
             observer.Apply(bob.ReadUpdate());
             var pausedTick = tick;
 
+            alice.Send(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(0, 1),
+                PlayerLook.FromAngles(30, 10), InteractionAction.Use));
+            alice.Send(ConnectionPhase.Play, new ChatInputPacket("/pause status"));
+            alice.Send(ConnectionPhase.Play, new TeleportConfirmPacket(teleport.TeleportId));
             alice.Send(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(1, 0),
                 PlayerLook.FromAngles(45, -10), InteractionAction.Attack));
             alice.Send(ConnectionPhase.Play, new ChatInputPacket("Hello"));
@@ -727,11 +772,14 @@ public sealed class RemoteSessionTests
             bob.Send(ConnectionPhase.Play, new ChatInputPacket("/pause"));
             bob.Send(ConnectionPhase.Play, new ChatInputPacket("/tp 1 2 3"));
             bob.Send(ConnectionPhase.Play, new ChatInputPacket("/pause status"));
-            Assert.True(SpinWait.SpinUntil(() => alice.Connection.IncomingCount == 4 &&
+            Assert.True(SpinWait.SpinUntil(() => alice.Connection.IncomingCount == 7 &&
                                                  bob.Connection.IncomingCount == 3, TimeSpan.FromSeconds(5)));
             RunRound();
             Assert.False(server.IsPaused);
             Assert.Equal(pausedTick, tick);
+            var beforeConfirm = Assert.IsType<ChatMessagePacket>(alice.Read(ConnectionPhase.Play)).Message.Text;
+            Assert.Contains("Yaw: 120", beforeConfirm);
+            Assert.Contains("Pitch: -20", beforeConfirm);
             var status = Assert.IsType<ChatMessagePacket>(alice.Read(ConnectionPhase.Play)).Message.Text;
             Assert.Contains("Yaw: 45", status);
             Assert.IsType<ChatMessagePacket>(bob.Read(ConnectionPhase.Play));

@@ -398,11 +398,12 @@ public sealed class ServerEngineTests
     }
 
     [Fact]
-    public void ShutdownWithOnlyCustomInputDoesNotPublishAFinalUpdate()
+    public void ShutdownWithCustomInputAndTeleportConfirmationDoesNotPublishAFinalUpdate()
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
         Assert.True(connection.TrySend(new TestPlayPackets.EchoRequest(42)));
+        Assert.True(connection.TrySend(new TeleportConfirmPacket(1)));
         server.RequestShutdown();
         server.Start();
         try

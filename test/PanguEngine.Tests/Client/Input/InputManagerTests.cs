@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using PanguEngine.Client;
 using PanguEngine.Client.Game;
@@ -1178,6 +1179,59 @@ public sealed class InputManagerTests
     }
 
     [Fact]
+    public void TeleportConfirmsBeforeResubmittingHeldMovementWithTheNewLook()
+    {
+        var (input, window, ui) = CreateManager(("test:move", BuiltinInputActions.Move),
+            ("test:look", BuiltinInputActions.Look));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        input.RegisterHandler(BuiltinInputActions.Move, game.HandleMove);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
+        Assert.Single(ReceiveRequests(connection));
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
+
+        var positionOnly = new EntityTeleportPacket(1, new(1, 2, 3));
+        positionOnly.Type.Handle(game, positionOnly);
+        Assert.Equal(2, game.Camera.Yaw);
+        Assert.Empty(ReceiveRequests(connection));
+
+        var look = PlayerLook.FromAngles(90.1, -30);
+        var packet = new EntityTeleportPacket(1, new(4, 5, 6), look, 7);
+        packet.Type.Handle(game, packet);
+        Assert.Equal((look.Yaw, look.Pitch), (game.Camera.Yaw, game.Camera.Pitch));
+        window.RaiseKeyUp(new KeyEventArgs(Key.W, KeyAction.Release, KeyModifiers.None));
+        Assert.Equal<ServerboundPacket>([
+            new TeleportConfirmPacket(7),
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 0), look),
+            new PlayerInputPacket(new PlayerMove())
+        ], ReceiveRequests(connection));
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        DestroyPlayingGame(game, input, ui);
+    }
+
+    [Fact]
+    public void RejectedTeleportConfirmationUpdatesTheCameraWithoutResubmittingInput()
+    {
+        var (input, _, ui) = CreateManager(("test:move", BuiltinInputActions.Move));
+        var connection = new RejectingTeleportConfirmConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        input.Start();
+        var look = PlayerLook.FromAngles(90, -30);
+        var packet = new EntityTeleportPacket(1, new(4, 5, 6), look, 7);
+
+        packet.Type.Handle(game, packet);
+
+        Assert.Equal((look.Yaw, look.Pitch), (game.Camera.Yaw, game.Camera.Pitch));
+        Assert.Equal(new TeleportConfirmPacket(7), Assert.Single(connection.Attempts));
+        DestroyPlayingGame(game, input, ui);
+    }
+
+    [Fact]
     public void MovementFlushesPendingLookAndFullInputCanResubmitAnUnchangedState()
     {
         var (input, window, ui) = CreateManager(("test:move", BuiltinInputActions.Move),
@@ -1446,6 +1500,26 @@ public sealed class InputManagerTests
         while (connection.TryReceive(out var packet))
             packets.Add(packet);
         return packets;
+    }
+
+    private sealed class RejectingTeleportConfirmConnection : IClientConnection
+    {
+        internal List<ServerboundPacket> Attempts { get; } = [];
+        public bool IsClosed => false;
+
+        public bool TrySend(ServerboundPacket packet)
+        {
+            Attempts.Add(packet);
+            return packet is not TeleportConfirmPacket;
+        }
+
+        public bool TryReceive([NotNullWhen(true)] out ClientboundPacket? packet) => throw new NotSupportedException();
+        public ClientboundPacket WaitForPacket(TimeSpan? timeout = null) => throw new NotSupportedException();
+
+        public ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public void Close() => throw new NotSupportedException();
     }
 
     [Fact]

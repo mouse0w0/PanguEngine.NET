@@ -21,6 +21,7 @@ namespace PanguEngine.Server;
 public sealed class Player : ICommandSender
 {
     private static readonly Guid OfflineNamespace = new("4f1384dc-d72c-53df-b82b-4347779fc205");
+    private uint _lastTeleportId;
 
     internal Player(ServerGame game, string username, PlayerEntity entity, RemoteSession session)
     {
@@ -56,6 +57,27 @@ public sealed class Player : ICommandSender
     internal Dictionary<uint, FieldSnapshot?[]>? JoiningStarts { get; set; }
     internal FieldCorrections PendingCorrections { get; private set; } = new();
     internal FieldCorrections NextCorrections { get; private set; } = new();
+    internal bool IsAwaitingTeleport { get; private set; }
+
+    internal bool TryPublishTeleport(EntityTeleportPacket packet)
+    {
+        if (packet.Look is null || packet.NetworkId != Entity.NetworkId)
+            return Session.TryPublish(packet);
+
+        var id = _lastTeleportId == uint.MaxValue ? 1u : _lastTeleportId + 1;
+        if (!Session.TryPublish(packet with { TeleportId = id }))
+            return false;
+
+        _lastTeleportId = id;
+        IsAwaitingTeleport = true;
+        return true;
+    }
+
+    internal void ConfirmTeleport(uint teleportId)
+    {
+        if (teleportId == _lastTeleportId)
+            IsAwaitingTeleport = false;
+    }
 
     internal void CommitUpdate(WorldUpdatePacket update)
     {

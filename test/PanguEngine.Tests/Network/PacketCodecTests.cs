@@ -82,12 +82,73 @@ public sealed class PacketCodecTests
             PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
-    [Fact]
-    public void EntityTeleportRoundTripsNetworkIdAndPosition()
+    [Theory]
+    [InlineData(false, 0u, 30)]
+    [InlineData(true, 0u, 39)]
+    [InlineData(true, 300u, 40)]
+    public void EntityTeleportIncludesTheIdOnlyWithLook(bool hasLook, uint teleportId, int payloadSize)
     {
-        var packet = new EntityTeleportPacket(uint.MaxValue, new(1.5, 30, -2));
-        Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
+        var packet = new EntityTeleportPacket(uint.MaxValue, new(1.5, 30, -2),
+            hasLook ? PlayerLook.FromAngles(90.1, -20.2) : null, teleportId);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
+        var reader = new Reader(frame.Span);
+        Assert.Equal((uint)BuiltinIdTables.ClientboundPacket.GetId(BuiltinPackets.EntityTeleport),
+            reader.ReadVarUInt32());
+        Assert.Equal(payloadSize, reader.RemainingLength);
+        Assert.Equal(packet.NetworkId, reader.ReadVarUInt32());
+        Assert.Equal(packet.Position.X, reader.ReadDouble());
+        Assert.Equal(packet.Position.Y, reader.ReadDouble());
+        Assert.Equal(packet.Position.Z, reader.ReadDouble());
+        Assert.Equal(hasLook, reader.ReadBoolean());
+        if (packet.Look is { } look)
+        {
+            Assert.Equal(look.YawUnits, reader.ReadInt32());
+            Assert.Equal(look.PitchUnits, reader.ReadInt32());
+            Assert.Equal(teleportId, reader.ReadVarUInt32());
+        }
+
+        reader.EnsureEnd();
+        Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
+    }
+
+    [Fact]
+    public void EntityTeleportRejectsInvalidLookFlagAndIncompleteOrUnexpectedFields()
+    {
+        var packet = new EntityTeleportPacket(1, default);
+        var positionOnly = TcpFraming.Encode(ConnectionPhase.Play, packet).Body.ToArray();
+        Assert.Throws<EndOfStreamException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, positionOnly[..^1]));
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, [.. positionOnly, 0]));
+        positionOnly[^1] = 2;
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, positionOnly));
+
+        var withLook = packet with { Look = new PlayerLook(), TeleportId = 300 };
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, withLook).Body;
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span[..^2]));
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span[..^1]));
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, [.. frame.Span, 0]));
+    }
+
+    [Theory]
+    [InlineData(1u, 1)]
+    [InlineData(300u, 2)]
+    [InlineData(uint.MaxValue, 5)]
+    public void TeleportConfirmationContainsExactlyOneVarUInt32(uint teleportId, int payloadSize)
+    {
+        var confirm = new TeleportConfirmPacket(teleportId);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, confirm).Body;
+        var reader = new Reader(frame.Span);
+        Assert.Equal((uint)BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.TeleportConfirm),
+            reader.ReadVarUInt32());
+        Assert.Equal(payloadSize, reader.RemainingLength);
+        Assert.Equal(teleportId, reader.ReadVarUInt32());
+        reader.EnsureEnd();
+        Assert.Equal(confirm, PacketCodec.ReadServerbound(ConnectionPhase.Play, frame.Span));
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, frame.Span[..^1]));
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadServerbound(ConnectionPhase.Play, [.. frame.Span, 0]));
     }
 
     [Fact]
@@ -96,6 +157,20 @@ public sealed class PacketCodecTests
         var packet = new EntityTeleportPacket(0, new(1, 2, double.NaN));
         var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+    }
+
+    [Theory]
+    [InlineData(-(180 << 23) - 1, 0)]
+    [InlineData(180 << 23, 0)]
+    [InlineData(0, -(89 << 24) - 1)]
+    [InlineData(0, (89 << 24) + 1)]
+    public void PlayerInputAndEntityTeleportRejectInvalidLook(int yaw, int pitch)
+    {
+        var look = new PlayerLook(yaw, pitch);
+        var teleport = TcpFraming.Encode(ConnectionPhase.Play, new EntityTeleportPacket(0, default, look)).Body;
+        var input = TcpFraming.Encode(ConnectionPhase.Play, new PlayerInputPacket(Look: look)).Body;
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, teleport.Span));
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, input.Span));
     }
 
     [Theory]
@@ -1048,6 +1123,7 @@ public sealed class PacketCodecTests
     [Theory]
     [InlineData("pangu:heartbeat")]
     [InlineData("pangu:player_input")]
+    [InlineData("pangu:teleport_confirm")]
     public async Task RemoteHandshakeRejectsOmittedMandatoryClientPacketBeforeReady(string name)
     {
         var manager = TestRegistryBootstrap.Manager;

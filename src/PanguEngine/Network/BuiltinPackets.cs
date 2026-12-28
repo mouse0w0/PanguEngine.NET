@@ -12,6 +12,9 @@ internal static class BuiltinPackets
     internal static readonly ServerboundPacketType PlayerInput = ServerboundPacketType.Create(
         PlayerInputPacket.Read, Packet.Write, static (player, packet) => player.Game.ApplyInput(player, packet));
 
+    internal static readonly ServerboundPacketType TeleportConfirm = ServerboundPacketType.Create(
+        TeleportConfirmPacket.Read, Packet.Write, static (player, packet) => player.ConfirmTeleport(packet.TeleportId));
+
     internal static readonly ServerboundPacketType ChatInput = ServerboundPacketType.Create(
         ChatInputPacket.Read, Packet.Write, static (player, packet) => ServerChat.Handle(player, packet.Text));
 
@@ -35,7 +38,7 @@ internal static class BuiltinPackets
         static (game, packet) => game.ApplyWorldUpdate(packet, game.DisplayTimeSeconds));
 
     internal static readonly ClientboundPacketType EntityTeleport = ClientboundPacketType.Create(
-        EntityTeleportPacket.Read, Packet.Write, static (game, packet) => game.World.ApplyTeleport(packet));
+        EntityTeleportPacket.Read, Packet.Write, static (game, packet) => game.ApplyTeleport(packet));
 
     internal static readonly ClientboundPacketType InteractionResult = ClientboundPacketType.Create(
         InteractionResultPacket.Read, Packet.Write,
@@ -60,6 +63,7 @@ internal static class BuiltinPackets
         IWritableRegistry<ClientboundPacketType> clientbound)
     {
         serverbound.Register(Key("player_input"), PlayerInput);
+        serverbound.Register(Key("teleport_confirm"), TeleportConfirm);
         serverbound.Register(Key("chat_input"), ChatInput);
         serverbound.Register(Key("heartbeat"), ServerboundHeartbeat);
 

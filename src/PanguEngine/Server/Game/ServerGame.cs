@@ -193,14 +193,15 @@ public sealed class ServerGame
         {
             player.Entity.MoveForward = 0;
             player.Entity.MoveRight = 0;
-            if (!shutdown)
-                ApplyPausedInput(player, packets);
-            return;
+            if (shutdown)
+                return;
         }
 
         foreach (var packet in packets)
         {
-            if (shutdown && !IsFinalInput(packet))
+            if (IsRoundPaused && packet is not (PlayerInputPacket or TeleportConfirmPacket or ChatInputPacket))
+                continue;
+            if (shutdown && !IsFinalInput(packet) && packet is not TeleportConfirmPacket)
                 continue;
             packet.Type.Handle(player, packet);
         }
@@ -217,38 +218,29 @@ public sealed class ServerGame
         _tickChanges = World.CaptureBlockChanges();
     }
 
-    private static void ApplyPausedInput(Player player, IReadOnlyList<ServerboundPacket> packets)
-    {
-        foreach (var packet in packets)
-        {
-            if (packet is PlayerInputPacket { Look: { } look })
-                ApplyLook(player.Entity, look);
-            else if (packet is ChatInputPacket chat)
-                ServerChat.Handle(player, chat.Text);
-        }
-    }
-
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
     internal static bool IsFinalInput(ServerboundPacket packet) => packet is PlayerInputPacket;
 
     internal void ApplyInput(Player player, PlayerInputPacket input)
     {
+        if (player.IsAwaitingTeleport || player.Session.IsClosing)
+            return;
+
         var entity = player.Entity;
-        if (input.Move is { } move)
+        if (!IsRoundPaused && input.Move is { } move)
         {
             entity.MoveForward = move.Forward;
             entity.MoveRight = move.Right;
         }
-        if (input.Look is { } look)
-            ApplyLook(entity, look);
-        if (input.Action is { } action)
-            player.TrySendPacket(new InteractionResultPacket(action, ApplyInteraction(player, action)));
-    }
 
-    private static void ApplyLook(PlayerEntity entity, PlayerLook look)
-    {
-        entity.Yaw = look.Yaw;
-        entity.Pitch = look.Pitch;
+        if (input.Look is { } look)
+        {
+            entity.Yaw = look.Yaw;
+            entity.Pitch = look.Pitch;
+        }
+
+        if (!IsRoundPaused && input.Action is { } action)
+            player.TrySendPacket(new InteractionResultPacket(action, ApplyInteraction(player, action)));
     }
 
     internal InteractionResult ApplyInteraction(Player player, InteractionAction action)

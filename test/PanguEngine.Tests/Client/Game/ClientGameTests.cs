@@ -6,10 +6,12 @@ using PanguEngine.Client.UI;
 using PanguEngine.Client.World;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Tests.Network;
 using PanguEngine.Threading;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
+using PanguEngine.World.Entities;
 using PanguEngine.World.Items;
 using Silk.NET.Maths;
 
@@ -27,23 +29,36 @@ public sealed class ClientGameTests
             connection.Publish(new InitialWorldStatePacket(0, 1, 0.05,
                 [TestEntities.Player(1, new(1, 2, 3), 45, 10), TestEntities.Player(2, new(4, 5, 6))]));
             await LoadInitialWorldAsync(game, connection);
+            var camera = game.Camera;
             var target = new Vector3D<double>(100, 30, -200);
             var otherTarget = new Vector3D<double>(50, 60, 70);
             var next = target + new Vector3D<double>(1, 0, 0);
 
-            connection.Publish(new EntityTeleportPacket(1, target));
-            connection.Publish(new EntityTeleportPacket(2, otherTarget));
-            connection.Publish(new EntityTeleportPacket(3, otherTarget));
-            connection.Publish(new WorldUpdatePacket(1, [],
-                [TestEntities.Player(3, otherTarget)],
-                [TestEntities.ChangePlayer(1, player => player.Position = next, target)], []));
+            connection.Publish(new EntityTeleportPacket(1, target, PlayerLook.FromAngles(135, -15), 7));
+            connection.Publish(new EntityTeleportPacket(2, otherTarget, PlayerLook.FromAngles(90, -30), 9));
+            connection.Publish(new EntityTeleportPacket(3, otherTarget, PlayerLook.FromAngles(120, 30), 8));
+            var delta = TestEntities.ChangePlayer(1, player =>
+            {
+                player.Teleport(target, 135, -15);
+                player.Position = next;
+                player.Yaw = 136;
+                player.Pitch = -14;
+            });
+            connection.Publish(new WorldUpdatePacket(1, [], [TestEntities.Player(3, otherTarget)], [delta], []));
             connection.Publish(new DisconnectPacket("finished"));
 
             await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
             Assert.Equal(target, game.World.Player.PreviousPosition);
             Assert.Equal(next, game.World.Player.Position);
+            Assert.Equal((136d, -14d), (game.World.Player.Yaw, game.World.Player.Pitch));
+            Assert.Equal((135d, -15d), (camera.Yaw, camera.Pitch));
+            Assert.True(((IServerConnection)connection).TryReceive(out var confirmation));
+            Assert.Equal(new TeleportConfirmPacket(7), confirmation);
+            Assert.Equal(0, connection.IncomingCount);
             Assert.True(game.World.Entities.TryGetEntity(2, out var remote));
-            Assert.Equal(otherTarget, remote!.PreviousPosition);
+            var other = Assert.IsType<PlayerEntity>(remote);
+            Assert.Equal(otherTarget, other.PreviousPosition);
+            Assert.Equal((90d, -30d), (other.Yaw, other.Pitch));
             Assert.True(game.World.Entities.TryGetEntity(3, out var newReplica));
             Assert.Equal(otherTarget, newReplica!.PreviousPosition);
             game.World.Destroy();
@@ -401,6 +416,9 @@ public sealed class ClientGameTests
         var player = game.World.Player;
         Assert.Equal(target, player.Position);
         Assert.Equal(target, player.PreviousPosition);
+        packet.Type.Handle(game, packet with { Look = PlayerLook.FromAngles(45, -20) });
+        Assert.Equal((45d, -20d), (player.Yaw, player.Pitch));
+        Assert.Equal((0d, 0d), (game.Camera.Yaw, game.Camera.Pitch));
         game.World.Destroy();
     }
 

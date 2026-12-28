@@ -301,6 +301,18 @@ public sealed class ClientGame
         World.Apply(update);
     }
 
+    internal void ApplyTeleport(EntityTeleportPacket packet)
+    {
+        var target = World.ApplyTeleport(packet);
+        if (target != World.Player || packet.TeleportId == 0 || packet.Look is not { } look)
+            return;
+
+        Camera.Yaw = look.Yaw;
+        Camera.Pitch = look.Pitch;
+        if (_connection!.TrySend(new TeleportConfirmPacket(packet.TeleportId)))
+            TrySubmitFullInput();
+    }
+
     internal void ResetWorldTiming(double stepSeconds, double now)
     {
         _stepSeconds = stepSeconds;

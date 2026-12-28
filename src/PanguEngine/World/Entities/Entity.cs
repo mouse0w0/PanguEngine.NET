@@ -128,22 +128,25 @@ public abstract partial class Entity : SyncedObject
 
     internal int Index { get; set; }
 
-    /// <summary>Whether this entity belongs to the authoritative world.</summary>
-    protected sealed override bool IsAuthoritative => _world is ServerWorld;
+    private protected ServerWorld? AuthoritativeWorld => _world as ServerWorld;
 
-    /// <summary>Moves immediately without interpolating from the previous position.</summary>
+    /// <summary>Whether this entity belongs to the authoritative world.</summary>
+    protected sealed override bool IsAuthoritative => AuthoritativeWorld is not null;
+
+    /// <summary>Moves immediately without changing the body rotation or viewing direction.</summary>
     /// <param name="position">The destination in world coordinates.</param>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not finite.</exception>
     /// <remarks>The server immediately notifies clients that already know this entity.</remarks>
     public void Teleport(Vector3D<double> position)
     {
+        SetTeleportPosition(position);
+        AuthoritativeWorld?.NotifyTeleport(this);
+    }
+
+    private protected void SetTeleportPosition(Vector3D<double> position)
+    {
         Position = position;
         PreviousPosition = position;
-        if (_world is ServerWorld server)
-        {
-            server.NotifyTeleport(this);
-            ClearSyncChange(PositionField);
-        }
     }
 
     /// <summary>Permanently removes this entity from its world while retaining its state.</summary>
