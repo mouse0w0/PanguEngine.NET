@@ -24,8 +24,9 @@ public sealed class ServerGame
     private bool _shareDeltas;
     private WorldUpdatePacket.BlockChange[] _tickChanges = [];
 
-    internal ServerGame()
+    internal ServerGame(ServerEngine? server = null)
     {
+        Server = server;
         PlayerManager = new PlayerManager(this);
         World = new ServerWorld(PlayerManager.OnlinePlayers);
         FlatWorldGenerator.Generate(World);
@@ -37,7 +38,11 @@ public sealed class ServerGame
     /// <summary>The play-phase players belonging to this game, accessed from the server game thread.</summary>
     public PlayerManager PlayerManager { get; }
 
+    internal ServerEngine? Server { get; }
     internal long Tick { get; private set; }
+
+    /// <summary>Whether this round is paused, independent of requests made during the round.</summary>
+    internal bool IsRoundPaused { get; private set; }
 
     /// <summary>Creates a player entity in the authoritative world.</summary>
     internal PlayerEntity SpawnPlayerEntity()
@@ -176,10 +181,23 @@ public sealed class ServerGame
         }
     }
 
-    internal void BeginTick() => World.BeginTick();
+    internal void BeginTick(bool paused = false)
+    {
+        IsRoundPaused = paused;
+        World.BeginTick();
+    }
 
     internal void Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)
     {
+        if (IsRoundPaused)
+        {
+            player.Entity.MoveForward = 0;
+            player.Entity.MoveRight = 0;
+            if (!shutdown)
+                ApplyPausedInput(player, packets);
+            return;
+        }
+
         foreach (var packet in packets)
         {
             if (shutdown && !IsFinalInput(packet))
@@ -199,12 +217,14 @@ public sealed class ServerGame
         _tickChanges = World.CaptureBlockChanges();
     }
 
-    internal void ClearInput()
+    private static void ApplyPausedInput(Player player, IReadOnlyList<ServerboundPacket> packets)
     {
-        foreach (var player in PlayerManager.OnlinePlayers)
+        foreach (var packet in packets)
         {
-            player.Entity.MoveForward = 0;
-            player.Entity.MoveRight = 0;
+            if (packet is PlayerInputPacket { Look: { } look })
+                ApplyLook(player.Entity, look);
+            else if (packet is ChatInputPacket chat)
+                ServerChat.Handle(player, chat.Text);
         }
     }
 

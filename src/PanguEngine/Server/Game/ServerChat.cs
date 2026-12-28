@@ -2,6 +2,7 @@ using PanguEngine.Chat;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
+using PanguEngine.Server.Commands;
 
 namespace PanguEngine.Server.Game;
 
@@ -12,22 +13,24 @@ internal static class ServerChat
         if (string.IsNullOrWhiteSpace(text))
             return;
 
+        var paused = player.Game.IsRoundPaused;
         var isCommand = text[0] == '/';
         if (!ChatMessage.IsValidText(text, ChatMessage.MaxInputBytes))
         {
-            Reply(player, isCommand ? BuiltinMessageCategories.Command : BuiltinMessageCategories.System,
-                "Invalid message text.");
+            if (!paused)
+                Reply(player, isCommand ? BuiltinMessageCategories.Command : BuiltinMessageCategories.System,
+                    "Invalid message text.");
             return;
         }
 
         if (isCommand)
-            ExecuteCommand(player, text[1..]);
-        else
+            ExecuteCommand(player, text[1..], paused);
+        else if (!paused)
             Broadcast(player.Game,
                 new ChatMessagePacket(new(BuiltinMessageCategories.Public, $"{player.Username}: {text}")));
     }
 
-    private static void ExecuteCommand(Player player, string command)
+    private static void ExecuteCommand(Player player, string command, bool paused)
     {
         var arguments = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var name = arguments.FirstOrDefault();
@@ -36,11 +39,13 @@ internal static class ServerChat
 
         if (!ResourceKey.TryParse(name, out var key) || !BuiltinRegistries.Command.TryGet(key, out var registeredCommand))
         {
-            Reply(player, BuiltinMessageCategories.Command, "Unknown command.");
+            if (!paused)
+                Reply(player, BuiltinMessageCategories.Command, "Unknown command.");
             return;
         }
 
-        registeredCommand.Execute(player, arguments[1..]);
+        if (!paused || registeredCommand == BuiltinCommands.Pause)
+            registeredCommand.Execute(player, arguments[1..]);
     }
 
     private static void Reply(Player player, MessageCategory category, string text) =>

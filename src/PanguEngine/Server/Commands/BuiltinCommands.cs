@@ -12,9 +12,13 @@ public static class BuiltinCommands
     /// <summary>Gets the built-in command that teleports its executing player.</summary>
     public static Command Teleport { get; } = new(ExecuteTeleport);
 
+    /// <summary>Gets the command that toggles simulation pause or reports the current server state.</summary>
+    public static Command Pause { get; } = new(ExecutePause);
+
     internal static void Register(IWritableRegistry<Command> registry)
     {
         registry.Register(ResourceKey.Create("pangu", "tp"), Teleport);
+        registry.Register(ResourceKey.Create("pangu", "pause"), Pause);
     }
 
     private static void ExecuteTeleport(ICommandSender sender, string[] arguments)
@@ -50,4 +54,31 @@ public static class BuiltinCommands
     private static bool TryParseCoordinate(string text, out double value) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
         value >= int.MinValue && value < (double)int.MaxValue + 1;
+
+    private static void ExecutePause(ICommandSender sender, string[] arguments)
+    {
+        if (sender is not Player player || player.Game.Server is not { } server)
+        {
+            sender.SendMessage(BuiltinMessageCategories.Command, "This command requires a player on a running server.");
+            return;
+        }
+
+        if (arguments.Length == 0)
+        {
+            var paused = server.ToggleCommandPause();
+            var message = paused ? "Pause requested for the next round. Use /pause to resume."
+                : server.IsPaused ? "Command pause cleared. The host still requests a pause for the next round."
+                : "Resume requested for the next round.";
+            sender.SendMessage(BuiltinMessageCategories.Command, message);
+        }
+        else if (arguments is ["status"])
+        {
+            var state = player.Game.IsRoundPaused ? "paused" : "running";
+            var entity = player.Entity;
+            sender.SendMessage(BuiltinMessageCategories.Command, string.Create(CultureInfo.InvariantCulture,
+                $"Server: {state}, Tick: {player.Game.Tick}, Yaw: {entity.Yaw:F2}, Pitch: {entity.Pitch:F2}."));
+        }
+        else
+            sender.SendMessage(BuiltinMessageCategories.Command, "Usage: /pause [status]");
+    }
 }

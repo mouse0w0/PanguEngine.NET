@@ -113,7 +113,9 @@ public sealed class ServerGameTests
         Assert.True(delta.Y > 0);
         Assert.True(delta.X > 0);
         var current = entity.Position;
-        game.ClearInput();
+        game.BeginTick(paused: true);
+        game.Apply(player, []);
+        game.BeginTick();
         game.AdvanceTick();
         Assert.Equal(current, entity.Position);
         Assert.Equal(current, entity.PreviousPosition);

@@ -684,6 +684,78 @@ public sealed class RemoteSessionTests
     }
 
     [Fact]
+    public void DedicatedPauseProcessesLookInOrderAndLetsAnotherPlayerResumeTheNextRound()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = new ServerEngine(true);
+        var game = new ServerGame(server);
+        var names = new PlayerNames();
+        try
+        {
+            using var alice = new SessionPeer(listener, names);
+            using var bob = new SessionPeer(listener, names);
+            var sessions = new[] { alice.PreparePlay("Alice"), bob.PreparePlay("Bob") };
+            long tick = 0;
+            void RunRound() => ServerEngine.RunDedicatedPlayRound(game, sessions, server.IsPaused, false, ref tick);
+
+            RunRound();
+            alice.ReadUpdate();
+            var observer = TestEntities.Open(Assert.IsType<InitialWorldStatePacket>(bob.Read(ConnectionPhase.Play)));
+            observer.Apply(bob.ReadUpdate());
+            var player = sessions[0].Player!.Entity;
+            var start = player.Position;
+            alice.Send(ConnectionPhase.Play, new ChatInputPacket("/pause"));
+            alice.Connection.WaitForFrame(TimeSpan.FromSeconds(5));
+            RunRound();
+            Assert.True(server.IsPaused);
+            Assert.IsType<ChatMessagePacket>(alice.Read(ConnectionPhase.Play));
+            alice.ReadUpdate();
+            observer.Apply(bob.ReadUpdate());
+            var pausedTick = tick;
+
+            alice.Send(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(1, 0),
+                PlayerLook.FromAngles(45, -10), InteractionAction.Attack));
+            alice.Send(ConnectionPhase.Play, new ChatInputPacket("Hello"));
+            alice.Send(ConnectionPhase.Play, new ChatInputPacket("/pause status"));
+            alice.Send(ConnectionPhase.Play, new PlayerInputPacket(Look: PlayerLook.FromAngles(90, 15)));
+            bob.Send(ConnectionPhase.Play, new ChatInputPacket("/pause"));
+            bob.Send(ConnectionPhase.Play, new ChatInputPacket("/tp 1 2 3"));
+            bob.Send(ConnectionPhase.Play, new ChatInputPacket("/pause status"));
+            Assert.True(SpinWait.SpinUntil(() => alice.Connection.IncomingCount == 4 &&
+                bob.Connection.IncomingCount == 3, TimeSpan.FromSeconds(5)));
+            RunRound();
+            Assert.False(server.IsPaused);
+            Assert.Equal(pausedTick, tick);
+            var status = Assert.IsType<ChatMessagePacket>(alice.Read(ConnectionPhase.Play)).Message.Text;
+            Assert.Contains("Yaw: 45", status);
+            Assert.IsType<ChatMessagePacket>(bob.Read(ConnectionPhase.Play));
+            var beforeResume = Assert.IsType<ChatMessagePacket>(bob.Read(ConnectionPhase.Play)).Message.Text;
+            Assert.Contains("paused", beforeResume);
+            Assert.Contains($"Tick: {pausedTick}", beforeResume);
+            Assert.Equal((90d, 15d), (player.Yaw, player.Pitch));
+            Assert.Equal((0d, 0d), (player.MoveForward, player.MoveRight));
+            Assert.Equal(observer.Player.Position, sessions[1].Player!.Entity.Position);
+
+            RunRound();
+            Assert.Equal(pausedTick + 1, alice.ReadUpdate().Tick);
+            observer.Apply(bob.ReadUpdate());
+            Assert.Equal(pausedTick + 1, observer.Tick);
+            Assert.True(observer.Entities.TryGetEntity(player.NetworkId, out var replica));
+            var other = Assert.IsType<PlayerEntity>(replica);
+            Assert.Equal((start, 90d, 15d), (other.Position, other.Yaw, other.Pitch));
+            observer.Destroy();
+        }
+        finally
+        {
+            listener.Stop();
+            game.Destroy();
+        }
+    }
+
+    [Fact]
     public void ChangesSurvivePauseAndUseTheJoiningPeersInitialValuesOnResume()
     {
         TestRegistryBootstrap.Manager.AllocateIdTables();

@@ -19,7 +19,8 @@ public sealed class ServerEngine
     private readonly Thread _thread;
     private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _connectionClaimed;
-    private bool _isPaused;
+    private bool _pausedByHost;
+    private bool _pausedByCommand;
     private RemoteSession? _pendingLocalSession;
     private bool _reschedule;
     private bool _shutdownRequested;
@@ -51,24 +52,38 @@ public sealed class ServerEngine
     /// <summary>The number of completed world simulation steps.</summary>
     public long Tick => Interlocked.Read(ref _tick);
 
-    /// <summary>Whether server rounds discard gameplay input instead of advancing the world.</summary>
+    private bool PauseRequested => _pausedByHost || _pausedByCommand;
+
+    /// <summary>Gets whether the host or a command requests a pause, or sets the host's pause request.</summary>
     public bool IsPaused
     {
         get
         {
             lock (_gate)
-                return _isPaused;
+                return PauseRequested;
         }
         set
         {
             lock (_gate)
             {
-                if (_isPaused == value)
+                var wasPaused = PauseRequested;
+                _pausedByHost = value;
+                if (wasPaused == PauseRequested)
                     return;
-                _isPaused = value;
                 _reschedule = true;
                 Monitor.PulseAll(_gate);
             }
+        }
+    }
+
+    /// <summary>Toggles the command pause on the server thread for subsequent rounds.</summary>
+    /// <returns>Whether the command now requests a pause.</returns>
+    internal bool ToggleCommandPause()
+    {
+        lock (_gate)
+        {
+            _pausedByCommand = !_pausedByCommand;
+            return _pausedByCommand;
         }
     }
 
@@ -81,7 +96,7 @@ public sealed class ServerEngine
                 return;
             _shutdownRequested = true;
             if (!IsDedicated)
-                _connection.StopAcceptingRequests(clearPending: _isPaused);
+                _connection.StopAcceptingRequests(clearPending: PauseRequested);
             Monitor.PulseAll(_gate);
         }
     }
@@ -170,9 +185,7 @@ public sealed class ServerEngine
     internal static void RunDedicatedPlayRound(ServerGame game,
         IReadOnlyList<DedicatedSession> sessions, bool paused, bool shutdown, ref long tick)
     {
-        if (paused)
-            game.ClearInput();
-        game.BeginTick();
+        game.BeginTick(paused);
         var batches = new (Player? Player, IReadOnlyList<ServerboundPacket> Packets)[sessions.Count];
         for (var i = 0; i < sessions.Count; i++)
         {
@@ -183,14 +196,11 @@ public sealed class ServerEngine
             batches[i] = (entry.Player, packets);
         }
 
-        if (!paused)
+        for (var i = 0; i < batches.Length; i++)
         {
-            for (var i = 0; i < batches.Length; i++)
-            {
-                ref var batch = ref batches[i];
-                if (batch.Player is { } player)
-                    game.Apply(player, batch.Packets, shutdown);
-            }
+            ref var batch = ref batches[i];
+            if (batch.Player is { } player)
+                game.Apply(player, batch.Packets, shutdown);
         }
 
         game.AdvanceTick(advance: !paused && !shutdown);
@@ -252,7 +262,7 @@ public sealed class ServerEngine
 
         try
         {
-            Game = new ServerGame();
+            Game = new ServerGame(this);
             var clock = Stopwatch.StartNew();
             var deadline = ServerGame.StepSeconds;
             RemoteSession? session = null;
@@ -273,7 +283,7 @@ public sealed class ServerEngine
                         clientClosed = true;
                     else
                     {
-                        paused = _isPaused;
+                        paused = PauseRequested;
                         shutdownRequested = _shutdownRequested;
                         if (!shutdownRequested)
                         {
@@ -342,15 +352,12 @@ public sealed class ServerEngine
                 }
 
                 deadline += ServerGame.StepSeconds;
-                if (paused)
-                {
-                    Game.ClearInput();
-                    continue;
-                }
-
-                Game.BeginTick();
+                Game.BeginTick(paused);
                 if (player is not null)
                     Game.Apply(player, packets);
+                if (paused)
+                    continue;
+
                 Game.AdvanceTick();
                 Interlocked.Exchange(ref _tick, Game.Tick);
                 if (player is not null)
@@ -368,7 +375,7 @@ public sealed class ServerEngine
 
     private void RunDedicated()
     {
-        Game = new ServerGame();
+        Game = new ServerGame(this);
         Engine.ModManager.RunDedicatedServerSetup();
         Engine.ModManager.RunReady();
         var listener = new TcpConnectionListener(_listenEndpoint!);
@@ -385,7 +392,7 @@ public sealed class ServerEngine
             lock (_gate)
             {
                 shutdown = _shutdownRequested;
-                paused = _isPaused;
+                paused = PauseRequested;
                 if (_reschedule)
                 {
                     deadline = clock.Elapsed.TotalSeconds + ServerGame.StepSeconds;

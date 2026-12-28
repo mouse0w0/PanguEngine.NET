@@ -133,7 +133,7 @@ public sealed class ServerEngineTests
     }
 
     [Fact]
-    public async Task PausedRoundDiscardsInputAndMovementRequiresNewInputOnResume()
+    public async Task PausedRoundKeepsLookAndMovementRequiresNewInputOnResume()
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
@@ -169,6 +169,7 @@ public sealed class ServerEngineTests
                 Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
                     .WaitAsync(Timeout));
             Assert.Equal(updates[^1].Tick + 1, update.Tick);
+            var resumedTick = update.Tick;
             updates.Add(update);
 
             Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(90, 0),
@@ -194,7 +195,8 @@ public sealed class ServerEngineTests
             foreach (var queued in updates)
             {
                 world.Apply(queued);
-                Assert.Equal((-90d, 0d), (world.Player.Yaw, world.Player.Pitch));
+                Assert.Equal(queued.Tick < resumedTick ? (-90d, 0d) : (42d, 12d),
+                    (world.Player.Yaw, world.Player.Pitch));
             }
 
             var stopped = world.Player.Position;
@@ -211,6 +213,52 @@ public sealed class ServerEngineTests
         finally
         {
             await Task.Run(server.Destroy).WaitAsync(Timeout);
+        }
+    }
+
+    [Fact]
+    public void PauseCommandSurvivesHostPauseChangesAndReportsTheCurrentViewWithoutAdvancingTime()
+    {
+        var server = new ServerEngine(false);
+        var connection = server.ConnectInMemory();
+        Assert.True(connection.TrySend(new ChatInputPacket("/pause")));
+        Assert.True(connection.TrySend(new ChatInputPacket("/pause status")));
+        server.Start();
+        try
+        {
+            var initial = ReceiveInitial(connection);
+            Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection));
+            var beforePause = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection)).Message.Text;
+            Assert.Contains("running", beforePause);
+            Assert.Contains($"Tick: {initial.Tick}", beforePause);
+            var last = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
+            Assert.Equal(initial.Tick + 1, last.Tick);
+            Assert.True(server.IsPaused);
+            server.IsPaused = true;
+            server.IsPaused = false;
+            Assert.True(server.IsPaused);
+
+            Assert.True(connection.TrySend(new ChatInputPacket("/pause invalid")));
+            var usage = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection));
+            Assert.Contains("/pause", usage.Message.Text);
+            Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(45, -12))));
+            Assert.True(connection.TrySend(new ChatInputPacket("/pangu:pause status")));
+            var status = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection)).Message.Text;
+            Assert.Contains("paused", status);
+            Assert.Contains($"Tick: {last.Tick}", status);
+            Assert.Contains("Yaw: 45", status);
+            Assert.Contains("Pitch: -12", status);
+            Assert.Equal(last.Tick, server.Tick);
+
+            Assert.True(connection.TrySend(new ChatInputPacket("/pause")));
+            Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection));
+            var resumed = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
+            Assert.False(server.IsPaused);
+            Assert.Equal(last.Tick + 1, resumed.Tick);
+        }
+        finally
+        {
+            server.Destroy();
         }
     }
 
