@@ -16,16 +16,11 @@ public abstract partial class Entity : SyncedObject
 {
     internal static readonly SyncedField<Entity, Vector3D<double>> PositionField = new(
         static e => e.Position,
-        PoseFieldCodecs.NetworkSetter<Vector3D<double>>(static (e, value) => e.Position = value),
+        PoseFieldCodecs.NetworkSetter<Entity, Vector3D<double>>(static (e, value) => e.Position = value),
         NetworkCodecs.Vector3Double, delta: PoseFieldCodecs.PositionDelta);
 
-    private static readonly SyncedField<Entity, double> YawField = new(
-        static e => e.Yaw, PoseFieldCodecs.NetworkSetter<double>(static (e, value) => e.Yaw = value),
-        NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
-
-    private static readonly SyncedField<Entity, double> PitchField = new(
-        static e => e.Pitch, PoseFieldCodecs.NetworkSetter<double>(static (e, value) => e.Pitch = value),
-        NetworkCodecs.Double, delta: PoseFieldCodecs.AngleDelta);
+    private static readonly SyncedField<Entity, Quaternion<double>> RotationField = new(
+        static e => e.Rotation, static (e, value) => e.Rotation = value, RotationCodec.Instance);
 
     private World? _world;
     private bool _destroyStarted;
@@ -110,11 +105,11 @@ public abstract partial class Entity : SyncedObject
 
     internal void CaptureInterpolationStart() => PreviousPosition = Position;
 
-    /// <summary>The horizontal angle in degrees.</summary>
-    /// <remarks>Synchronization preserves whole turns and allows up to 1/512 degree of rounding error.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The angle is not finite.</exception>
-    [Synced(nameof(YawField))]
-    public double Yaw
+    /// <summary>The entity's world-space body rotation, independent of its viewing direction.</summary>
+    /// <remarks>Assignments are normalized. Replicas retain the compressed rotation.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The quaternion is zero or has a non-finite component.</exception>
+    [Synced(nameof(RotationField))]
+    public Quaternion<double> Rotation
     {
         get
         {
@@ -123,31 +118,13 @@ public abstract partial class Entity : SyncedObject
         }
         set
         {
-            if (!double.IsFinite(value))
-                throw new ArgumentOutOfRangeException(nameof(value), value, "Yaw must be finite.");
-            SetSynced(YawField, ref field, value);
+            // Re-normalizing the stored rotation can change its last bits.
+            var opposite = -field;
+            if (value != field && value != opposite)
+                value = EntityPoseMath.NormalizeRotation(value);
+            SetSynced(RotationField, ref field, value == opposite ? field : value);
         }
-    }
-
-    /// <summary>The vertical angle in degrees.</summary>
-    /// <remarks>Synchronization allows up to 1/512 degree of rounding error.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The angle is not finite or a player's angle is outside [-89, 89].</exception>
-    [Synced(nameof(PitchField))]
-    public double Pitch
-    {
-        get
-        {
-            EnsureThread();
-            return field;
-        }
-        set
-        {
-            var valid = this is PlayerEntity ? PlayerEntity.IsValidPitch(value) : double.IsFinite(value);
-            if (!valid)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "Invalid pitch for this entity.");
-            SetSynced(PitchField, ref field, value);
-        }
-    }
+    } = Quaternion<double>.Identity;
 
     internal int Index { get; set; }
 

@@ -24,8 +24,12 @@ public sealed class Camera
     /// <summary>The camera presentation position for the current frame.</summary>
     public Vector3D<double> Position { get; internal set; }
 
-    /// <summary>The horizontal camera angle in degrees.</summary>
-    public double Yaw { get; internal set; }
+    /// <summary>The horizontal camera angle in degrees, wrapped to [-180, 180).</summary>
+    public double Yaw
+    {
+        get;
+        internal set => field = EntityPoseMath.NormalizeYaw(value);
+    }
 
     /// <summary>The vertical camera angle in degrees.</summary>
     public double Pitch { get; internal set; }

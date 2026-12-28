@@ -9,9 +9,9 @@ namespace PanguEngine.Network;
 internal static class PoseFieldCodecs
 {
     internal static readonly FieldDeltaCodec<Entity, Vector3D<double>> PositionDelta = new PositionCodec();
-    internal static readonly FieldDeltaCodec<Entity, double> AngleDelta = new AngleCodec();
+    internal static readonly FieldDeltaCodec<PlayerEntity, double> AngleDelta = new AngleCodec();
 
-    internal static Action<Entity, TValue> NetworkSetter<TValue>(Action<Entity, TValue> set) => (entity, value) =>
+    internal static Action<TEntity, TValue> NetworkSetter<TEntity, TValue>(Action<TEntity, TValue> set) => (entity, value) =>
     {
         try
         {
@@ -61,11 +61,11 @@ internal static class PoseFieldCodecs
             ReadComponent(Quantizer, start.Z, ref reader));
     }
 
-    private sealed class AngleCodec : FieldDeltaCodec<Entity, double>
+    private sealed class AngleCodec : FieldDeltaCodec<PlayerEntity, double>
     {
         private static readonly FixedPointQuantizer Quantizer = new(256);
 
-        internal override DeltaWriteResult WriteDelta(Entity entity, uint tag, double start, double value,
+        internal override DeltaWriteResult WriteDelta(PlayerEntity entity, uint tag, double start, double value,
             bool unchanged, ref Writer writer)
         {
             if (unchanged)

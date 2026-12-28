@@ -43,8 +43,7 @@ public sealed class RemoteSessionTests
                 using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
                 var frame = await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token);
                 Assert.NotNull(frame);
-                Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake,
-                    frame!.Value.Span));
+                Assert.Equal(new byte[] { 2, 19 }, frame!.Value.ToArray());
 
                 game.RequestClose();
                 await running;
@@ -170,7 +169,7 @@ public sealed class RemoteSessionTests
         try
         {
             using var peer = new SessionPeer(listener, new PlayerNames());
-            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(17));
+            peer.Send(ConnectionPhase.Handshake, new ClientHelloPacket(18));
             Assert.NotEmpty(Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Handshake)).Reason);
             Assert.False(peer.Session.Preparation.WaitAsync(peer.Token).GetAwaiter().GetResult().IsReady);
         }
@@ -709,7 +708,7 @@ public sealed class RemoteSessionTests
             first.Apply(created);
 
             source.Number = 70;
-            source.Yaw = 80;
+            source.Rotation = new(0, 0, 1, 0);
             source.Position = new(20, 0, 0);
             sessions.Add(bob.PreparePlay("Bob"));
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: true, shutdown: false, ref tick);
@@ -728,7 +727,7 @@ public sealed class RemoteSessionTests
                 Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
                 var replica = Assert.IsType<EntityManagerTests.ProbeEntity>(entity);
                 Assert.Equal(0, replica.Position.X);
-                Assert.Equal(80, replica.Yaw);
+                Assert.Equal(source.Rotation, replica.Rotation);
                 Assert.Equal(5, replica.Number);
                 world.Destroy();
             }

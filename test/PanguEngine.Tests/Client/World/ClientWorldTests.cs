@@ -203,15 +203,15 @@ public sealed class ClientWorldTests
         world.Player.Teleport(local);
         world.Player.Yaw = 120;
         world.Player.Pitch = 32;
-        world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 720)], []));
+        world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 721)], []));
         Assert.Equal(local, world.Player.Position);
-        Assert.Equal(720, world.Player.Yaw);
+        Assert.Equal(1, world.Player.Yaw);
         Assert.Equal(32, world.Player.Pitch);
         var next = start + new Vector3D<double>(1, 0, 0);
         world.Apply(new WorldUpdatePacket(2, [], [], [TestEntities.ChangePlayer(0, p => p.Position = next, start)],
             []));
         Assert.Equal(next, world.Player.Position);
-        Assert.Equal(720, world.Player.Yaw);
+        Assert.Equal(1, world.Player.Yaw);
         world.Destroy();
     }
 
@@ -224,7 +224,7 @@ public sealed class ClientWorldTests
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(1, p => p.Yaw = 1)], [])));
         Assert.Throws<ConnectionClosedException>(() =>
-            world.Apply(new WorldUpdatePacket(1, [], [], [new(0, false, new byte[] { 5, 0x80, 0xe8, 2 })], [])));
+            world.Apply(new WorldUpdatePacket(1, [], [], [new(0, false, new byte[] { 7, 0x80, 0xe8, 2 })], [])));
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [TestEntities.Player(0)], [], [])));
         world.Destroy();
@@ -246,16 +246,20 @@ public sealed class ClientWorldTests
     }
 
     [Theory]
-    [InlineData(false, new byte[] { 8, 0 })]
-    [InlineData(false, new byte[] { 3, 0, 3, 0 })]
-    [InlineData(false, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0 })]
-    [InlineData(false, new byte[] { 5, 0, 3, 0 })]
-    [InlineData(false, new byte[] { 7, 0 })]
+    [InlineData(false, new byte[] { 10, 0 })]
+    [InlineData(false, new byte[] { 5, 0, 5, 0 })]
+    [InlineData(false, new byte[] { 4, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0 })]
+    [InlineData(false, new byte[] { 7, 0, 5, 0 })]
+    [InlineData(false, new byte[] { 9, 0 })]
+    [InlineData(false, new byte[] { 3, 0 })]
+    [InlineData(false, new byte[] { 2, 5 })]
+    [InlineData(false, new byte[] { 2, 1, 0, 128, 0, 0, 0, 0 })]
+    [InlineData(false, new byte[] { 2, 4, 255, 127, 255, 127, 0, 0 })]
     [InlineData(false, new byte[] { 1, 0 })]
     [InlineData(false, new byte[] { 0 })]
     [InlineData(false, new byte[] { 128 })]
     [InlineData(true, new byte[] { 1, 0, 0, 0 })]
-    [InlineData(true, new byte[] { 3, 0 })]
+    [InlineData(true, new byte[] { 5, 0 })]
     public void FieldDeltasRejectInvalidModesOrderingAndData(bool reset, byte[] fields)
     {
         var world = new ClientWorld();
@@ -305,7 +309,7 @@ public sealed class ClientWorldTests
         probe.Number = int.MaxValue;
         var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05,
             [TestEntities.Player(1), EntitySpawn.Capture(probe)]));
-        var delta = new EntityDelta(0, false, new byte[] { 7, 2 });
+        var delta = new EntityDelta(0, false, new byte[] { 5, 2 });
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
         Assert.True(world.Entities.TryGetEntity(0, out var replica));
         Assert.Equal(int.MaxValue, Assert.IsType<EntityManagerTests.ProbeEntity>(replica).Number);

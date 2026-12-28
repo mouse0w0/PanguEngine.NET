@@ -1,10 +1,12 @@
 using PanguEngine.Client.World;
 using PanguEngine.Network;
+using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Entities;
+using Silk.NET.Maths;
 
 namespace PanguEngine.Tests.Server;
 
@@ -37,8 +39,8 @@ public sealed class EntityDeltaTests
         var secondChange = Assert.Single(second.Deltas);
         Assert.Equal(end > 32, firstChange.ResetPosition);
         Assert.False(secondChange.ResetPosition);
-        Assert.Equal(end == 0 ? 7 : end > 32 ? 0 : 1, firstChange.Fields.Span[0]);
-        Assert.Equal(end == 20 ? 7 : 1, secondChange.Fields.Span[0]);
+        Assert.Equal(end == 0 ? 5 : end > 32 ? 0 : 1, firstChange.Fields.Span[0]);
+        Assert.Equal(end == 20 ? 5 : 1, secondChange.Fields.Span[0]);
         Assert.Equal(42, bob.Replica.Number);
         Assert.Equal(42, alice.Replica.Number);
 
@@ -60,7 +62,7 @@ public sealed class EntityDeltaTests
     public void OnlyAnObserverWithResidualPositionGetsOneCorrectionEvenWhileRotating(double x, double rounded)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var alice = Observe(game, "Alice", source);
         source.Position = new(x, 0, 0);
         alice.Publish();
@@ -139,7 +141,7 @@ public sealed class EntityDeltaTests
         var game = new ServerGame();
         var first = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var second = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
-        var silent = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var silent = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice", out var initial);
         var added = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var longLabel = new string('x', 4096);
@@ -212,7 +214,7 @@ public sealed class EntityDeltaTests
     public void RepeatedSubGridAndNegativeMovesDoNotAccumulateError(double step)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var viewer = Observe(game, "Alice", source);
         for (var i = 1; i <= 1000; i++)
         {
@@ -222,7 +224,8 @@ public sealed class EntityDeltaTests
             viewer.Publish();
             game.FinishPublication();
             Assert.InRange(Math.Abs(viewer.Replica.Position.X - x), 0d, 1d / 32768);
-            Assert.InRange(Math.Abs(viewer.Replica.Yaw - source.Yaw), 0d, 1d / 512);
+            var error = Math.Abs(viewer.Replica.Yaw - source.Yaw);
+            Assert.InRange(Math.Min(error, 360 - error), 0d, 1d / 512);
         }
 
         Assert.Empty(viewer.Publish().Deltas);
@@ -268,22 +271,68 @@ public sealed class EntityDeltaTests
     }
 
     [Fact]
-    public void CrossingAFullTurnKeepsTheAngleAndDoesNotScheduleACorrection()
+    public void CrossingTheYawBoundaryKeepsTheQuantizedBaselineAndDoesNotScheduleACorrection()
     {
         var game = new ServerGame();
-        var source = EntityManagerTests.ProbeType.Create();
-        source.Yaw = 359;
+        var source = BuiltinEntityTypes.Player.Create();
+        source.Yaw = 179;
         game.World.Entities.Spawn(source);
         var viewer = Observe(game, "Alice", source);
-        source.Yaw = 361;
-        Assert.Equal(new byte[] { 3, 0x80, 8 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
-        game.FinishPublication();
-        Assert.Equal(361, viewer.Replica.Yaw);
-        source.Yaw = 361.08;
+        source.Yaw = 539;
+        Assert.Empty(viewer.Publish().Deltas);
+        source.Yaw = 179.999;
         viewer.Publish();
         game.FinishPublication();
-        Assert.Equal(361 + 20d / 256, viewer.Replica.Yaw);
+        Assert.Equal(-180, viewer.Replica.Yaw);
+        source.Yaw = 181.08;
+        viewer.Publish();
+        game.FinishPublication();
+        Assert.Equal(-179 + 20d / 256, viewer.Replica.Yaw);
         Assert.Empty(viewer.Publish().Deltas);
+        viewer.World.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
+    public void TiedRotationComponentsHaveOneWireRepresentationForBothSigns()
+    {
+        var first = TestEntities.EmptyType.Create();
+        var second = TestEntities.EmptyType.Create();
+        first.Rotation = new(-1, 1, 0, 0);
+        second.Rotation = new(1, -1, 0, 0);
+        var fields = EntitySpawn.Capture(first).Fields;
+        Assert.Equal(new byte[] { 1, 1, 128, 0, 0, 0, 0 }, fields.Span[24..].ToArray());
+        Assert.Equal(fields.ToArray(), EntitySpawn.Capture(second).Fields.ToArray());
+    }
+
+    [Theory]
+    [InlineData(-4, 1, -2, 3, 1)]
+    [InlineData(1, -4, 2, 3, 2)]
+    [InlineData(1, 2, 4, -3, 3)]
+    [InlineData(1, -2, 3, 4, 4)]
+    [InlineData(1, 1, 1, 1, 1)]
+    public void BodyRotationUsesTheLargestComponentAndSettlesWithoutCorrection(
+        double x, double y, double z, double w, int omitted)
+    {
+        var game = new ServerGame();
+        var source = game.World.Entities.Spawn(TestEntities.EmptyType.Create());
+        var viewer = Observe(game, "Alice", source);
+        var rotation = new Quaternion<double>(x, y, z, w);
+        source.Rotation = rotation;
+        var delta = Assert.Single(viewer.Publish().Deltas);
+        Assert.Equal(8, delta.Fields.Length);
+        Assert.Equal(omitted, delta.Fields.Span[1]);
+        var copy = viewer.Replica.Rotation;
+        Assert.Equal(1d, copy.LengthSquared(), 14);
+        var error = Math.Min((source.Rotation - copy).Length(), (source.Rotation + copy).Length());
+        Assert.InRange(error, 0d, 0.000038);
+        game.FinishPublication();
+        source.Rotation = -source.Rotation;
+        source.Rotation = -rotation;
+        Assert.Empty(viewer.Publish().Deltas);
+        source.Rotation = -Quaternion<double>.Identity;
+        Assert.Equal(new byte[] { 2, 0 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
+        Assert.Equal(Quaternion<double>.Identity, viewer.Replica.Rotation);
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -475,13 +524,13 @@ public sealed class EntityDeltaTests
     public void LastTeleportReplacesBothSharedAndJoiningPositionStartsOnly()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var alice = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         alice.Publish();
         game.FinishPublication();
         source.Position = new(10, 0, 0);
-        source.Yaw = 360;
+        source.Yaw = 350;
         var bob = Observe(game, "Bob", source);
         source.Teleport(new(25, 0, 0));
         source.Teleport(new(40, 0, 0));
@@ -494,7 +543,7 @@ public sealed class EntityDeltaTests
             Assert.False(Assert.Single(observer.Publish().Deltas).ResetPosition);
             Assert.Equal(40, observer.Replica.PreviousPosition.X);
             Assert.Equal(41, observer.Replica.Position.X);
-            Assert.Equal(361, observer.Replica.Yaw);
+            Assert.Equal(1, observer.Replica.Yaw);
         }
 
         game.FinishPublication();
@@ -546,12 +595,12 @@ public sealed class EntityDeltaTests
         viewer.Replica.Number = 100;
         source.Number = 45;
         source.Number = 47;
-        Assert.Equal(new byte[] { 7, 10 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
+        Assert.Equal(new byte[] { 5, 10 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
         Assert.Equal(47, viewer.Replica.Number);
         game.FinishPublication();
         source.Number = int.MinValue;
         source.Label = "mixed";
-        Assert.Equal(6, Assert.Single(viewer.Publish().Deltas).Fields.Span[0]);
+        Assert.Equal(4, Assert.Single(viewer.Publish().Deltas).Fields.Span[0]);
         Assert.Equal(int.MinValue, viewer.Replica.Number);
         Assert.Equal(source.Label, viewer.Replica.Label);
         game.FinishPublication();
@@ -559,7 +608,7 @@ public sealed class EntityDeltaTests
         viewer.Publish();
         game.FinishPublication();
         source.Number--;
-        Assert.Equal(new byte[] { 7, 1 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
+        Assert.Equal(new byte[] { 5, 1 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
         Assert.Equal(int.MaxValue - 1, viewer.Replica.Number);
         viewer.World.Destroy();
         game.Destroy();

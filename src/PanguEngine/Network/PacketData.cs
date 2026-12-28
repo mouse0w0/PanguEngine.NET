@@ -14,7 +14,7 @@ internal static class PacketData
 {
     internal const int MinimumSpawnHeaderBytes = 3;
     internal const int MinimumDeltaHeaderBytes = 2;
-    private const int MinimumSpawnBytes = MinimumSpawnHeaderBytes + 5 * sizeof(double);
+    private const int MinimumSpawnBytes = MinimumSpawnHeaderBytes + 3 * sizeof(double) + 1;
     private const int BlockPositionBytes = 3 * sizeof(int);
     internal const int MinimumBlockChangeBytes = BlockPositionBytes + 1;
 

@@ -3,11 +3,27 @@ using Silk.NET.Maths;
 namespace PanguEngine.World.Entities;
 
 /// <summary>
-/// Provides shared direction calculations for yaw and pitch angles.
+/// Provides shared rotation and viewing direction calculations.
 /// </summary>
 public static class EntityPoseMath
 {
     private const double DirectionComponentEpsilon = 0.000001d;
+
+    internal static Quaternion<double> NormalizeRotation(Quaternion<double> value)
+    {
+        var scale = Math.Max(Math.Max(Math.Abs(value.X), Math.Abs(value.Y)),
+            Math.Max(Math.Abs(value.Z), Math.Abs(value.W)));
+        if (scale == 0 || !double.IsFinite(scale))
+            throw new ArgumentOutOfRangeException(nameof(value), value, "Rotation must be finite and nonzero.");
+
+        return Quaternion<double>.Normalize(new(value.X / scale, value.Y / scale, value.Z / scale, value.W / scale));
+    }
+
+    internal static double NormalizeYaw(double yaw)
+    {
+        var angle = yaw % 360d;
+        return angle >= 180d ? angle - 360d : angle < -180d ? angle + 360d : angle;
+    }
 
     /// <summary>
     /// Gets the normalized forward direction for yaw and pitch angles.

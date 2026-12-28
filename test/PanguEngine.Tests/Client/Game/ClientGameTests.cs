@@ -354,16 +354,27 @@ public sealed class ClientGameTests
         var game = CreateGame();
         var id = 1u;
         var initial = new InitialWorldStatePacket(0, id, 0.05, [TestEntities.Player(id)]);
-        var world = new ClientWorld();
-        world.ApplyInitial(initial);
-        typeof(ClientGame).GetField("_world", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(game, world);
+        game.InitializeWorld(initial);
+        var world = game.World;
         game.ResetWorldTiming(initial.StepSeconds, 0);
+        game.Camera.Yaw = -30;
+        game.Camera.Pitch = 15;
         var position = new Vector3D<double>(1, 0, 0);
-        var update = new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(id, p => p.Position = position)], []);
+        var change = TestEntities.ChangePlayer(id, p =>
+        {
+            p.Position = position;
+            p.Rotation = new(0, 1, 0, 0);
+            p.Yaw = 45;
+            p.Pitch = -10;
+        });
+        var update = new WorldUpdatePacket(1, [], [], [change], []);
 
         game.ApplyWorldUpdate(update, 10);
 
         Assert.Equal(position, world.Player.Position);
+        Assert.Equal((45d, -10d), (world.Player.Yaw, world.Player.Pitch));
+        Assert.Equal(new Quaternion<double>(0, 1, 0, 0), world.Player.Rotation);
+        Assert.Equal((-30d, 15d), (game.Camera.Yaw, game.Camera.Pitch));
         Assert.Equal(0, game.GetInterpolationAlpha(9));
         Assert.Equal(0.5, game.GetInterpolationAlpha(10.025), 8);
         Assert.Equal(1, game.GetInterpolationAlpha(11));

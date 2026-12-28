@@ -18,6 +18,18 @@ public sealed class PlayerInputControllerTests
     }
 
     [Fact]
+    public void MouseRotationWrapsBothWaysAtTheYawBoundary()
+    {
+        var camera = new Camera(default, 539, 0);
+        var controller = new PlayerInputController(camera) { MouseSensitivity = 1 };
+        Assert.Equal(179, camera.Yaw);
+        controller.ApplyMouseDelta(new(1, 0));
+        Assert.Equal(-180, camera.Yaw);
+        controller.ApplyMouseDelta(new(-2, 0));
+        Assert.Equal(178, camera.Yaw);
+    }
+
+    [Fact]
     public void MouseRotationUsesConfigurableSensitivity()
     {
         var camera = new Camera(default, -90, -20);

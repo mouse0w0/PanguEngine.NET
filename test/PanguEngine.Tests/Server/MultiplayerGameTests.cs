@@ -61,7 +61,7 @@ public sealed class MultiplayerGameTests
         Assert.Equal((45d, 10d), (alice.Entity.Yaw, alice.Entity.Pitch));
         Assert.Equal((0d, 0d), (alice.Entity.MoveForward, alice.Entity.MoveRight));
         Assert.Same(heldItem, alice.Entity.HeldItem);
-        Assert.Equal(3, Assert.Single(update.Deltas).Fields.Span[0]);
+        Assert.Equal(5, Assert.Single(update.Deltas).Fields.Span[0]);
         Assert.Equal(bobPosition, bob.Entity.Position);
         var teleport = Assert.IsType<EntityTeleportPacket>(aliceConnection.WaitForPacket(TimeSpan.Zero));
         Assert.Equal(new EntityTeleportPacket(alice.Entity.NetworkId, target), teleport);
@@ -181,7 +181,7 @@ public sealed class MultiplayerGameTests
         world.Apply(game.CreateUpdate(player));
         var position = world.Player.Position;
         Assert.True(double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z));
-        Assert.Equal(1e308, world.Player.Yaw);
+        Assert.Equal(EntityPoseMath.NormalizeYaw(1e308), world.Player.Yaw);
         world.Destroy();
         game.Destroy();
     }
@@ -321,7 +321,7 @@ public sealed class MultiplayerGameTests
         var game = new ServerGame();
         var source = EntityManagerTests.ProbeType.Create();
         source.Position = new(8, 72, 24);
-        source.Pitch = 120;
+        source.Rotation = new(1, 0, 0, 0);
         source.Label = "before spawn";
         game.World.Entities.Spawn(source);
         var (viewer, connection) = CreatePlayer(game, "Alice", out var initial);
@@ -331,7 +331,7 @@ public sealed class MultiplayerGameTests
         var replica = Assert.IsType<EntityManagerTests.ProbeEntity>(entity);
         Assert.NotSame(source, replica);
         Assert.Equal((42, "before spawn"), replica.AtSpawn);
-        Assert.Equal(120, replica.Pitch);
+        Assert.Equal(source.Rotation, replica.Rotation);
 
         replica.Number = 9;
         replica.Position = default;
@@ -342,20 +342,20 @@ public sealed class MultiplayerGameTests
         game.FinishPublication();
         source.Label = "after send";
         var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
-        Assert.Equal(8, Assert.Single(update.Deltas).Fields.Span[0]);
+        Assert.Equal(6, Assert.Single(update.Deltas).Fields.Span[0]);
         world.Apply(update);
         Assert.Equal("captured", replica.Label);
         Assert.Equal(9, replica.Number);
         Assert.Equal(Vector3D<double>.Zero, replica.Position);
 
         source.Number = 7;
-        source.Yaw = 45;
+        source.Rotation = new(0, 1, 0, 0);
         ServerEngine.PublishPlayUpdate(game, viewer);
         world.Apply(Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero)));
         Assert.Equal(7, replica.Number);
         Assert.Equal("after send", replica.Label);
         Assert.Equal(Vector3D<double>.Zero, replica.Position);
-        Assert.Equal(45, replica.Yaw);
+        Assert.Equal(source.Rotation, replica.Rotation);
         world.Destroy();
         game.Destroy();
     }
@@ -384,7 +384,7 @@ public sealed class MultiplayerGameTests
         Assert.Equal(bob.Entity.NetworkId, Assert.Single(changed.Spawned).NetworkId);
         var delta = Assert.Single(changed.Deltas);
         Assert.Equal(source.NetworkId, delta.NetworkId);
-        Assert.Equal(8, delta.Fields.Span[0]);
+        Assert.Equal(6, delta.Fields.Span[0]);
         Assert.False(delta.Fields.IsEmpty);
         source.Teleport(new(8, 22, 160));
         Assert.IsType<EntityTeleportPacket>(first.WaitForPacket(TimeSpan.Zero));

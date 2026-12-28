@@ -42,8 +42,8 @@ public sealed partial class EntityRegistryTests
         var type = new EntityType<StatLeaf>(static t => new StatLeaf(t));
         var source = type.Create();
         var data = EntityFieldData.CaptureFull(source, null, new PacketBuffer(64));
-        Assert.Equal(47, data.Length);
-        Assert.Equal(new byte[] { 0x78, 0x56, 0x34, 0x12, 5, 0xac, 2 }, data.Span[40..].ToArray());
+        Assert.Equal(32, data.Length);
+        Assert.Equal(new byte[] { 0x78, 0x56, 0x34, 0x12, 5, 0xac, 2 }, data.Span[25..].ToArray());
 
         var copy = type.Create();
         copy.Mode = 0;
@@ -51,7 +51,7 @@ public sealed partial class EntityRegistryTests
         SyncedData.ApplyFull(copy, data.Span);
         Assert.Equal(source.Mode, copy.Mode);
         Assert.Equal(300, copy.Count);
-        SyncedData.ApplyDelta(copy, [6, 1, 0, 0, 0]);
+        SyncedData.ApplyDelta(copy, [4, 1, 0, 0, 0]);
         Assert.Equal(1, copy.Code);
         Assert.Equal(0x12345678, source.Code);
         Assert.Equal(source.Mode, copy.Mode);
@@ -88,13 +88,13 @@ public sealed partial class EntityRegistryTests
         Assert.Throws<InvalidOperationException>(() => original.Extra = 1);
 
         var extra = EntityManagerTests.ProbeBase.ExtraField;
-        var inherited = fields[..4];
-        Assert.Throws<InvalidOperationException>(() => SyncedField.BindIndices([.. inherited, extra, fields[4]]));
+        var inherited = fields[..^1];
+        Assert.Throws<InvalidOperationException>(() => SyncedField.BindIndices([.. inherited, extra, fields[^1]]));
         Assert.Equal(-1, extra.Index);
-        Assert.Equal(4, fields[4].Index);
+        Assert.Equal(inherited.Length, fields[^1].Index);
 
         SyncedField.BindIndices([.. inherited, extra]);
-        Assert.Equal(4, extra.Index);
+        Assert.Equal(inherited.Length, extra.Index);
 
         Assert.Throws<InvalidOperationException>(() => original.Extra = 5);
         Assert.Equal(0, original.Extra);

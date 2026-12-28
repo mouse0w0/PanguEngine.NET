@@ -50,6 +50,7 @@ internal static partial class TestEntities
             Channel(Func<WideEntity, byte> get, Action<WideEntity, byte> set) =>
             new(get, set, NetworkCodecs.Byte, delta: Delta);
 
+        [Synced] private partial byte Field2 { get; set; }
         [Synced(nameof(First))] internal partial byte Field3 { get; set; }
         [Synced] private partial byte Field4 { get; set; }
         [Synced] private partial byte Field5 { get; set; }

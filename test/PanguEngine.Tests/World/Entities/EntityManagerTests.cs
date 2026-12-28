@@ -60,12 +60,20 @@ public sealed partial class EntityManagerTests
     }
 
     [Fact]
-    public void NonPlayerEntitiesCanFaceStraightUp()
+    public void BodyRotationNormalizesFiniteValuesAndRejectsInvalidAssignments()
     {
         var world = new ServerWorld([]);
         var entity = world.Entities.Spawn(ProbeType.Create());
-        entity.Pitch = 90;
-        Assert.Equal(90, entity.Pitch);
+        entity.Rotation = new(0, 0, double.MaxValue, double.MaxValue);
+        Assert.Equal(1d, entity.Rotation.LengthSquared(), 14);
+        Assert.Equal(entity.Rotation.W, entity.Rotation.Z);
+        entity.ClearSyncChanges();
+        entity.Rotation = new(0, 0, -double.Epsilon, -double.Epsilon);
+        entity.ClearSyncChanges();
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Rotation = default);
+        Assert.Throws<ArgumentOutOfRangeException>(() => entity.Rotation = new(0, double.NaN, 0, 1));
+        Assert.False(entity.HasFieldChanges);
+        world.Destroy();
     }
 
     [Fact]
