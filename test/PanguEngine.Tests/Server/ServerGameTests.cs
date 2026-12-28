@@ -52,9 +52,11 @@ public sealed class ServerGameTests
     public void LatestInputAdvancesMovementOnlyOnce()
     {
         var (game, player, initial, connection) = CreateGame();
-        var input = new InputStatePacket(1, 0, -90, 0);
-
-        var update = Update(game, player, [input, input with { Forward = -1 }]);
+        var update = Update(game, player,
+        [
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0)),
+            new PlayerInputPacket(PlayerMove.FromAxes(-1, 0))
+        ]);
 
         Assert.Equal(initial.Tick + 1, update.Tick);
         var client = TestEntities.Open(initial);
@@ -98,9 +100,15 @@ public sealed class ServerGameTests
         var (game, player, _, _) = CreateGame();
         var entity = player.Entity;
         var start = entity.Position;
-        Update(game, player, [new InputStatePacket(1, 1, -90, 45)]);
+        entity.Rotation = new(0, 1, 0, 0);
+        Update(game, player,
+        [
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 1)),
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 45))
+        ]);
 
         var delta = entity.Position - start;
+        Assert.Equal(new Quaternion<double>(0, 1, 0, 0), entity.Rotation);
         Assert.Equal(0.4, Math.Sqrt(Vector3D.Dot(delta, delta)), 8);
         Assert.True(delta.Y > 0);
         Assert.True(delta.X > 0);
@@ -121,23 +129,27 @@ public sealed class ServerGameTests
         var second = new BlockPos(8, 22, 21);
         world.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
         world.SetBlock(second, BuiltinBlocks.Stone.DefaultState);
-        var click = new InteractionPacket(InteractionAction.Attack, -90, 0);
+        var third = new BlockPos(10, 22, 24);
+        world.SetBlock(third, BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
-            click,
-            click,
-            new InputStatePacket(0, 0, 0, 0)
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0), Action: InteractionAction.Attack),
+            new PlayerInputPacket(Action: InteractionAction.Attack),
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(0, 0), Action: InteractionAction.Attack),
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(90, 0))
         ]);
 
         var results = new[]
         {
             ReadResult(connection, BuiltinSoundEvents.BlockBreak),
+            ReadResult(connection, BuiltinSoundEvents.BlockBreak),
             ReadResult(connection, BuiltinSoundEvents.BlockBreak)
         };
-        Assert.Equal([first, second], results.Select(result => result.Result.Position));
+        Assert.Equal([first, second, third], results.Select(result => result.Result.Position));
+        Assert.Equal(90, player.Entity.Yaw);
         Assert.All(results, result => Assert.True(result.Result.IsSuccess));
         Assert.False(connection.TryReceive(out _));
-        Assert.Equal([first, second], update.Changes.Select(change => change.Position));
+        Assert.Equal([first, second, third], update.Changes.Select(change => change.Position));
         Assert.True(world.GetBlock(first).IsAir);
         Assert.True(world.GetBlock(second).IsAir);
         game.Destroy();
@@ -151,8 +163,8 @@ public sealed class ServerGameTests
         world.SetBlock(new BlockPos(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
-            new InteractionPacket(InteractionAction.Use, -90, 0),
-            new InteractionPacket(InteractionAction.Attack, -90, 0)
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0), Action: InteractionAction.Use),
+            new PlayerInputPacket(Action: InteractionAction.Attack)
         ]);
 
         var placeSound = Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
@@ -183,8 +195,7 @@ public sealed class ServerGameTests
         world.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
-            new InputStatePacket(-1, 0, -90, 0),
-            new InteractionPacket(InteractionAction.Attack, -90, 0)
+            new PlayerInputPacket(PlayerMove.FromAxes(-1, 0), PlayerLook.FromAngles(-90, 0), InteractionAction.Attack)
         ]);
 
         Assert.True(ReadResult(connection, BuiltinSoundEvents.BlockBreak).Result.IsSuccess);

@@ -186,9 +186,9 @@ public sealed class RemoteSessionTests
         var names = new PlayerNames();
         names.Reserve("Alice");
         var session = new RemoteSession(connection, "Alice", names);
-        var place = new InteractionPacket(InteractionAction.Use, 0, 0);
-        var remove = new InteractionPacket(InteractionAction.Attack, 0, 0);
-        var input = new InputStatePacket(0, 0, 0, 0);
+        var place = new PlayerInputPacket(Action: InteractionAction.Use);
+        var remove = new PlayerInputPacket(Action: InteractionAction.Attack);
+        var input = new PlayerInputPacket(new PlayerMove());
         Assert.True(connection.TrySend(place));
         Assert.True(connection.TrySend(remove));
         Assert.True(session.TryReceiveBatch(out var first));
@@ -438,7 +438,7 @@ public sealed class RemoteSessionTests
             Assert.IsType<ContentManifestPacket>(first.Read(ConnectionPhase.Configuration));
             first.Send(ConnectionPhase.Configuration, new ContentReadyPacket());
             Assert.IsType<PlayStartPacket>(first.Read(ConnectionPhase.Configuration));
-            var input = new InputStatePacket(0, 0, 42, 12);
+            var input = new PlayerInputPacket(PlayerMove.FromAxes(0.5, -1), PlayerLook.FromAngles(42.08, 12));
             first.Send(ConnectionPhase.Play, input);
             first.Session.Preparation.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             first.Connection.WaitForFrame(TimeSpan.FromSeconds(5));
@@ -461,7 +461,7 @@ public sealed class RemoteSessionTests
             game.AdvanceTick();
 
             first.Send(ConnectionPhase.Play, input);
-            first.Send(ConnectionPhase.Play, new InputStatePacket(2, 0, 42, 12));
+            first.Send(ConnectionPhase.Play, new PlayerInputPacket(new PlayerMove(sbyte.MinValue, 0)));
             Assert.True(SpinWait.SpinUntil(() => first.Connection.IncomingCount == 2, TimeSpan.FromSeconds(5)));
             Assert.Empty(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer));
             Assert.Null(connectedPlayer);
@@ -869,7 +869,8 @@ public sealed class RemoteSessionTests
 
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(reply));
 
-            Assert.True(first.TrySend(new InteractionPacket(InteractionAction.Attack, -90, 0)));
+            Assert.True(first.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0),
+                Action: InteractionAction.Attack)));
             ClientboundPacket response;
             do
             {
@@ -905,7 +906,7 @@ public sealed class RemoteSessionTests
             firstWorld.Apply(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))));
 
             var start = firstWorld.Player.Position;
-            first.TrySend(new InputStatePacket(1, 0, -90, 0));
+            first.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0)));
             do
             {
                 update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
@@ -926,7 +927,7 @@ public sealed class RemoteSessionTests
             using var invalid = new TcpClient();
             invalid.Connect(endpoint);
             TcpFraming.WriteAsync(invalid.GetStream(),
-                    PacketCodec.Encode(ConnectionPhase.Play, new InputStatePacket(1, 0, 0, 0)), stop.Token)
+                    PacketCodec.Encode(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(1, 0))), stop.Token)
                 .GetAwaiter().GetResult();
             var frame = TcpFraming.ReadAsync(invalid.GetStream(), stop.Token).GetAwaiter().GetResult();
             Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
@@ -942,16 +943,16 @@ public sealed class RemoteSessionTests
             Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
                 frame!.Value.Span));
 
-            var inputAfterRejection = new InputStatePacket(0, 0, 42, 12);
-            Assert.True(second.TrySend(inputAfterRejection));
+            var look = PlayerLook.FromAngles(42, 12);
+            Assert.True(second.TrySend(new PlayerInputPacket(Look: look)));
             do
             {
                 stop.Token.ThrowIfCancellationRequested();
                 update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
                 secondWorld.Apply(update);
-            } while (secondWorld.Player.Yaw != inputAfterRejection.Yaw);
+            } while (secondWorld.Player.Yaw != look.Yaw);
 
-            Assert.Equal(inputAfterRejection.Pitch, secondWorld.Player.Pitch);
+            Assert.Equal(look.Pitch, secondWorld.Player.Pitch);
 
             using var reconnected = ConnectPlayPeer(endpoint, "Alice", stop.Token);
             var rejoined = Assert.IsType<InitialWorldStatePacket>(reconnected.WaitForPacket(TimeSpan.FromSeconds(5)));
@@ -1087,7 +1088,7 @@ public sealed class RemoteSessionTests
         public bool TryReceive([NotNullWhen(true)] out ServerboundPacket? packet)
         {
             ReceiveAttempts++;
-            packet = new InputStatePacket(1, 0, 0, 0);
+            packet = new PlayerInputPacket(PlayerMove.FromAxes(1, 0));
             return true;
         }
 

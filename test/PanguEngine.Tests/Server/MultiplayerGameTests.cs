@@ -52,7 +52,11 @@ public sealed class MultiplayerGameTests
         var target = new Vector3D<double>(1.5, 30, -2);
 
         game.BeginTick();
-        game.Apply(alice, [new InputStatePacket(1, 1, 45, 10), new ChatInputPacket("/tp 1.5 30 -2")]);
+        game.Apply(alice,
+        [
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 1), PlayerLook.FromAngles(45, 10)),
+            new ChatInputPacket("/tp 1.5 30 -2")
+        ]);
         game.AdvanceTick();
         var update = game.CreateUpdate(alice);
 
@@ -73,7 +77,7 @@ public sealed class MultiplayerGameTests
         Assert.False(bobConnection.TryReceive(out _));
 
         game.BeginTick();
-        game.Apply(alice, [new InputStatePacket(1, 0, 45, 10)]);
+        game.Apply(alice, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(45, 10))]);
         game.AdvanceTick();
         Assert.Equal(target, alice.Entity.PreviousPosition);
         Assert.NotEqual(target, alice.Entity.Position);
@@ -96,7 +100,7 @@ public sealed class MultiplayerGameTests
         var (alice, aliceConnection) = CreatePlayer(game, "Alice");
         var (_, bobConnection) = CreatePlayer(game, "Bob");
         game.BeginTick();
-        game.Apply(alice, [new InputStatePacket(1, 0, 45, 10)]);
+        game.Apply(alice, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(45, 10))]);
         var position = (alice.Entity.PreviousPosition, alice.Entity.Position);
         var rotation = (alice.Entity.Yaw, alice.Entity.Pitch);
         var intent = (alice.Entity.MoveForward, alice.Entity.MoveRight);
@@ -122,8 +126,8 @@ public sealed class MultiplayerGameTests
         var world = TestEntities.Open(initial);
         var before = first.Entity.Position;
         game.BeginTick();
-        game.Apply(first, [new InputStatePacket(1, 0, -90, 0)]);
-        game.Apply(second, [new InputStatePacket(-1, 0, -90, 0)]);
+        game.Apply(first, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0))]);
+        game.Apply(second, [new PlayerInputPacket(PlayerMove.FromAxes(-1, 0), PlayerLook.FromAngles(-90, 0))]);
         game.AdvanceTick();
         var update = game.CreateUpdate(second);
         Assert.Equal(1L, update.Tick);
@@ -171,11 +175,8 @@ public sealed class MultiplayerGameTests
         var game = new ServerGame();
         var (player, _) = CreatePlayer(game, "Alice", out var initial);
         game.BeginTick();
-        game.Apply(player,
-        [
-            new InputStatePacket(1, 0, 1e308, 0),
-            new InteractionPacket(InteractionAction.Attack, 1e308, 0)
-        ]);
+        player.Entity.Yaw = 1e308;
+        game.Apply(player, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), Action: InteractionAction.Attack)]);
         game.AdvanceTick();
         var world = TestEntities.Open(initial);
         world.Apply(game.CreateUpdate(player));
@@ -292,8 +293,9 @@ public sealed class MultiplayerGameTests
         var (first, firstConnection) = CreatePlayer(game, "Alice");
         var (second, secondConnection) = CreatePlayer(game, "Bob");
         game.BeginTick();
-        game.Apply(first, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
-        game.Apply(second, [new InteractionPacket(InteractionAction.Attack, -90, 0)]);
+        var attack = new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0), Action: InteractionAction.Attack);
+        game.Apply(first, [attack]);
+        game.Apply(second, [attack]);
         var firstSound = Assert.IsType<PlaySoundAtPacket>(firstConnection.WaitForPacket(TimeSpan.Zero));
         Assert.Same(BuiltinSoundEvents.BlockBreak, firstSound.Sound);
         Assert.Equal(new Vector3D<double>(8.5, 22.5, 22.5), firstSound.Position);
@@ -431,7 +433,7 @@ public sealed class MultiplayerGameTests
         var target = new Vector3D<double>(10, 22, 24);
 
         game.BeginTick();
-        game.Apply(player, [new InputStatePacket(1, 0, -90, 0)]);
+        game.Apply(player, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0))]);
         player.Entity.Teleport(target);
         Assert.Equal(target, player.Entity.PreviousPosition);
         game.AdvanceTick();

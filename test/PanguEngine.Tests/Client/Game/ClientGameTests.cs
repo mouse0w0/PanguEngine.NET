@@ -405,7 +405,7 @@ public sealed class ClientGameTests
     }
 
     [Fact]
-    public void ConnectionSurvivesWorldReplacementAndAppliesLaterPacketsToTheNewWorld()
+    public void ReplacingWorldKeepsConnectionAndCameraAndAppliesLaterPacketsToTheNewWorld()
     {
         RunOnClientThread(async () =>
         {
@@ -415,14 +415,20 @@ public sealed class ClientGameTests
             await LoadInitialWorldAsync(game, connection);
             var firstWorld = game.World;
             var firstPlayer = firstWorld.Player;
+            var camera = game.Camera;
+            camera.FieldOfView = 85;
             Assert.Same(BuiltinItems.Stone, firstPlayer.HeldItem);
             Assert.Same(connection, GetConnection(game));
+            var position = new Vector3D<double>(8, 6, 24);
             var next = new InitialWorldStatePacket(10, 2, 0.1,
-                [TestEntities.Player(2, heldItem: BuiltinItems.Dirt)]);
+                [TestEntities.Player(2, position, 90, -15, BuiltinItems.Dirt)]);
             connection.Publish(next);
             Assert.Same(next, await game.ReceivePlayPacketsAsync(default));
             game.InitializeWorld(next);
             Assert.Same(connection, GetConnection(game));
+            Assert.Same(camera, game.Camera);
+            Assert.Equal(85d, camera.FieldOfView);
+            Assert.Equal((position, 90d, -15d), (camera.Position, camera.Yaw, camera.Pitch));
             Assert.NotSame(firstWorld, game.World);
             Assert.False(firstPlayer.IsInWorld);
             Assert.Equal(2u, game.World.Player.NetworkId);

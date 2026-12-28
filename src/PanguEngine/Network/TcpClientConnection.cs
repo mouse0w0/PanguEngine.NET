@@ -161,8 +161,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
     private static void ValidateRequiredClientPackets()
     {
         var ids = BuiltinIdTables.ServerboundPacket;
-        if (!ids.TryGetId(BuiltinPackets.InputState, out _) ||
-            !ids.TryGetId(BuiltinPackets.Interaction, out _) ||
+        if (!ids.TryGetId(BuiltinPackets.PlayerInput, out _) ||
             !ids.TryGetId(BuiltinPackets.ServerboundHeartbeat, out _))
             throw new InvalidDataException("The server mapping omits a required client packet.");
     }

@@ -14,7 +14,7 @@ public sealed class Camera
     /// <param name="position">The initial camera position.</param>
     /// <param name="yaw">The horizontal angle in degrees.</param>
     /// <param name="pitch">The vertical angle in degrees.</param>
-    internal Camera(Vector3D<double> position, double yaw, double pitch)
+    internal Camera(Vector3D<double> position = default, double yaw = 0, double pitch = 0)
     {
         Position = position;
         Yaw = yaw;

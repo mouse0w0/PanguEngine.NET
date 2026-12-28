@@ -99,23 +99,69 @@ public sealed class PacketCodecTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void InteractionRequestRoundTrips(int action)
+    [InlineData(1, 3)]
+    [InlineData(2, 9)]
+    [InlineData(3, 11)]
+    [InlineData(4, 2)]
+    [InlineData(5, 4)]
+    [InlineData(6, 10)]
+    [InlineData(7, 12)]
+    public void PlayerInputRoundTripsOnlyThePresentGroups(int flags, int payloadSize)
     {
-        var packet = new InteractionPacket((InteractionAction)action, 45, 10);
-        Assert.Equal(packet, PacketCodec.ReadServerbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+        var packet = new PlayerInputPacket(
+            (flags & 1) != 0 ? PlayerMove.FromAxes(1, -1) : null,
+            (flags & 2) != 0 ? PlayerLook.FromAngles(179.99999999, -89) : null,
+            (flags & 4) != 0 ? InteractionAction.Pick : null);
+        var frame = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var reader = new Reader(frame.Span);
+        Assert.Equal((uint)BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.PlayerInput), reader.ReadVarUInt32());
+        Assert.Equal(payloadSize, reader.RemainingLength);
+        Assert.Equal(flags, reader.ReadByte());
+        if (packet.Move.HasValue)
+        {
+            Assert.Equal(127, reader.ReadSByte());
+            Assert.Equal(-127, reader.ReadSByte());
+        }
+        if (packet.Look.HasValue)
+        {
+            Assert.Equal(-180 * (1 << 23), reader.ReadInt32());
+            Assert.Equal(-89 * (1 << 24), reader.ReadInt32());
+        }
+        if (packet.Action.HasValue)
+            Assert.Equal(2, reader.ReadByte());
+        reader.EnsureEnd();
+        Assert.Equal(packet, PacketCodec.ReadServerbound(ConnectionPhase.Play, frame.Span));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0 })]
+    [InlineData(new byte[] { 9, 0, 0 })]
+    [InlineData(new byte[] { 1, 128, 0 })]
+    [InlineData(new byte[] { 1, 0, 128 })]
+    [InlineData(new byte[] { 2, 0, 0, 0, 90, 0, 0, 0, 0 })]
+    [InlineData(new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 90 })]
+    [InlineData(new byte[] { 4, 3 })]
+    public void PlayerInputRejectsInvalidGroups(byte[] payload)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new Writer(buffer);
+        writer.WriteCount(BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.PlayerInput));
+        writer.WriteRawBytes(payload);
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
     [Fact]
-    public void InteractionRequestRejectsUnknownAction()
+    public void PlayerInputRoundsHalfStepsToEvenBeforeEnteringEitherConnection()
     {
-        var packet = new InteractionPacket((InteractionAction)3, 45, 10);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
-
-        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
+        var input = new PlayerInputPacket(PlayerMove.FromAxes(0.5, -0.5),
+            PlayerLook.FromAngles(2.5 / (1 << 23), -3.5 / (1 << 24)));
+        var expected = new PlayerInputPacket(new PlayerMove(64, -64), new PlayerLook(2, -4));
+        var connection = new InMemoryConnection();
+        Assert.True(connection.TrySend(input));
+        Assert.True(((IServerConnection)connection).TryReceive(out var local));
+        Assert.Equal(expected, local);
+        var frame = PacketCodec.Encode(ConnectionPhase.Play, input);
+        Assert.Equal(expected, PacketCodec.ReadServerbound(ConnectionPhase.Play, frame.Span));
     }
 
     [Theory]
@@ -255,7 +301,7 @@ public sealed class PacketCodecTests
         Assert.Equal(new byte[] { 3 }, ready.ToArray());
         Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration, ready.Span));
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Login, ready.Span));
-        var input = new InputStatePacket(0, 0, 0, 0);
+        var input = new PlayerInputPacket(new PlayerMove());
         Assert.Throws<InvalidOperationException>(() => PacketCodec.Encode(ConnectionPhase.Configuration, input));
         Assert.Throws<InvalidOperationException>(() =>
             PacketCodec.Encode(ConnectionPhase.Login, new LoginStartPacket()));
@@ -679,11 +725,11 @@ public sealed class PacketCodecTests
     }
 
     [Fact]
-    public void RegisteredInputRejectsTrailingData()
+    public void RegisteredInputRejectsTruncationAndTrailingData()
     {
-        var input = new InputStatePacket(1, -1, 45, 20);
+        var input = new PlayerInputPacket(PlayerMove.FromAxes(1, -1), PlayerLook.FromAngles(45, 20));
         var encoded = PacketCodec.Encode(ConnectionPhase.Play, input);
-        Assert.Equal(input, PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span[..^1]));
         var extra = encoded.ToArray().Concat(new byte[] { 0 }).ToArray();
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, extra));
     }
@@ -975,15 +1021,17 @@ public sealed class PacketCodecTests
         }
     }
 
-    [Fact]
-    public async Task RemoteHandshakeRejectsOmittedMandatoryClientPacketBeforeReady()
+    [Theory]
+    [InlineData("pangu:heartbeat")]
+    [InlineData("pangu:player_input")]
+    public async Task RemoteHandshakeRejectsOmittedMandatoryClientPacketBeforeReady(string name)
     {
         var manager = TestRegistryBootstrap.Manager;
         manager.AllocateIdTables();
-        var heartbeatKey = BuiltinIdTables.ServerboundPacket.GetKey(BuiltinPackets.ServerboundHeartbeat);
+        var omitted = ResourceKey.Parse(name);
         var tables = manager.ExportIdMappings().Tables.Select(mapping =>
             mapping.RegistryKey == RegistryKeys.ServerboundPacket
-                ? new RegistryIdMapping(mapping.RegistryKey, [.. mapping.Keys.Where(key => key != heartbeatKey)])
+                ? new RegistryIdMapping(mapping.RegistryKey, [.. mapping.Keys.Where(key => key != omitted)])
                 : mapping).ToArray();
         try
         {

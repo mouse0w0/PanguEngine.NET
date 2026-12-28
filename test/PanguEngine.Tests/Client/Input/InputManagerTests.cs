@@ -8,14 +8,17 @@ using PanguEngine.Client.UI.Scenes;
 using PanguEngine.Input;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Registries;
+using PanguEngine.Server;
 using PanguEngine.Tests.Client.Game;
 using PanguEngine.Tests.UI;
 using PanguEngine.Tests.Windowing;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.Windowing;
+using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 using KeyEventArgs = PanguEngine.Windowing.KeyEventArgs;
 using UiKeyEventArgs = PanguEngine.UI.Input.KeyEventArgs;
@@ -1127,33 +1130,217 @@ public sealed class InputManagerTests
         ui.Destroy();
     }
 
+    [Fact]
+    public void LookIsImmediateLocallyAndCoalescedUntilAnUpdateOrClick()
+    {
+        var (input, window, ui) = CreateManager(("test:look", BuiltinInputActions.Look),
+            ("test:attack", BuiltinInputActions.Attack), ("test:use", BuiltinInputActions.Use));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.RegisterHandler(BuiltinInputActions.Attack, game.HandleAttack);
+        input.RegisterHandler(BuiltinInputActions.Use, game.HandleUse);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(0.0000001f, 0));
+        Assert.True(game.Camera.Yaw > 0);
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(50, 25));
+        Assert.Equal((4d, -2d), (game.Camera.Yaw, game.Camera.Pitch));
+        Assert.Empty(ReceiveRequests(connection));
+        game.Update();
+        Assert.Equal(new PlayerInputPacket(Look: PlayerLook.FromAngles(4, -2)),
+            Assert.Single(ReceiveRequests(connection)));
+
+        window.RaiseMouseMove(new MouseMoveEventArgs(75, 25));
+        Click(MouseButton.Right);
+        window.RaiseMouseMove(new MouseMoveEventArgs(100, 25));
+        Click(MouseButton.Left);
+        Click(MouseButton.Left);
+        var attack = new PlayerInputPacket(Look: PlayerLook.FromAngles(8, -2), Action: InteractionAction.Attack);
+        Assert.Equal<ServerboundPacket>([
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(6, -2), Action: InteractionAction.Use),
+            attack, attack
+        ], ReceiveRequests(connection));
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        DestroyPlayingGame(game, input, ui);
+
+        void Click(MouseButton button)
+        {
+            window.RaiseMouseDown(new MouseClickEventArgs(button, 0, 0));
+            window.RaiseMouseUp(new MouseClickEventArgs(button, 0, 0));
+        }
+    }
+
+    [Fact]
+    public void MovementFlushesPendingLookAndFullInputCanResubmitAnUnchangedState()
+    {
+        var (input, window, ui) = CreateManager(("test:move", BuiltinInputActions.Move),
+            ("test:look", BuiltinInputActions.Look));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        input.RegisterHandler(BuiltinInputActions.Move, game.HandleMove);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
+        window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
+        window.RaiseMouseMove(new MouseMoveEventArgs(50, 0));
+        window.RaiseKeyUp(new KeyEventArgs(Key.W, KeyAction.Release, KeyModifiers.None));
+        Assert.Equal<ServerboundPacket>([
+            new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(2, 0)),
+            new PlayerInputPacket(new PlayerMove(), PlayerLook.FromAngles(4, 0))
+        ], ReceiveRequests(connection));
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        Assert.True(game.TrySubmitFullInput());
+        Assert.Equal(new PlayerInputPacket(new PlayerMove(), PlayerLook.FromAngles(4, 0)),
+            Assert.Single(ReceiveRequests(connection)));
+        DestroyPlayingGame(game, input, ui);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingWorldDoesNotSubmitOldMovementOnTheFirstClick(bool sharedContext)
+    {
+        var (input, window, ui) = CreateManager(("test:move", BuiltinInputActions.Move),
+            ("test:look", BuiltinInputActions.Look), ("test:use", BuiltinInputActions.Use),
+            ("test:capture", BuiltinInputActions.CapturePointer));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        using var other = sharedContext ? input.ActivateContext(BuiltinInputContexts.Game) : null;
+        input.RegisterHandler(BuiltinInputActions.Move, game.HandleMove);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.RegisterHandler(BuiltinInputActions.Use, game.HandleUse);
+        input.RegisterHandler(BuiltinInputActions.CapturePointer, game.HandleCapturePointer);
+        input.Start();
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 0, 0));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Left, 0, 0));
+        Assert.True(input.IsPointerCaptured);
+        window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
+        Assert.Single(ReceiveRequests(connection));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
+
+        game.DeactivateWorldInput();
+        Assert.False(input.IsPointerCaptured);
+        game.InitializeWorld(new InitialWorldStatePacket(1, 2, 0.05, [TestEntities.Player(2, yaw: 90)]));
+        game.ActivateWorldInput();
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        Assert.Equal(sharedContext ? 1d : 0d, input.GetValue(BuiltinInputActions.Move).Axis2D.Y);
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Right, 0, 0));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Right, 0, 0));
+        var look = PlayerLook.FromAngles(90, 0);
+        Assert.Equal(new PlayerInputPacket(Look: look, Action: InteractionAction.Use),
+            Assert.Single(ReceiveRequests(connection)));
+        window.RaiseKeyDown(new KeyEventArgs(Key.D, KeyAction.Press, KeyModifiers.None));
+        Assert.Equal(new PlayerInputPacket(PlayerMove.FromAxes(sharedContext ? 1 : 0, 1), look),
+            Assert.Single(ReceiveRequests(connection)));
+
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 10, 20));
+        Assert.True(input.IsPointerCaptured);
+        window.RaiseMouseMove(new MouseMoveEventArgs(35, 45));
+        game.Update();
+        Assert.Equal(new PlayerInputPacket(Look: PlayerLook.FromAngles(92, -2)),
+            Assert.Single(ReceiveRequests(connection)));
+        DestroyPlayingGame(game, input, ui);
+    }
+
+    [Fact]
+    public void PendingViewPrecedesChatAndNormalShutdown()
+    {
+        var (input, window, ui) = CreateManager(("test:look", BuiltinInputActions.Look));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
+        Assert.True(game.TrySubmitChat("/tp 0 0 0"));
+        window.RaiseMouseMove(new MouseMoveEventArgs(50, 0));
+        game.RequestClose();
+        Assert.Equal<ServerboundPacket>([
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(2, 0)),
+            new ChatInputPacket("/tp 0 0 0"),
+            new PlayerInputPacket(Look: PlayerLook.FromAngles(4, 0))
+        ], ReceiveRequests(connection));
+        DestroyPlayingGame(game, input, ui);
+    }
+
+    [Fact]
+    public void PausedIntegratedServerAcceptsLookUntilAMenuTakesThePointer()
+    {
+        var (input, window, ui) = CreateManager(("test:look", BuiltinInputActions.Look));
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection);
+        var server = new ServerEngine(false) { IsPaused = true };
+        var serverProperty = typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer),
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        serverProperty.SetValue(game, server);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
+        input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 25));
+        Assert.Equal((2d, -2d), (game.Camera.Yaw, game.Camera.Pitch));
+        Assert.Empty(ReceiveRequests(connection));
+        game.Update();
+        Assert.Equal(new PlayerInputPacket(Look: PlayerLook.FromAngles(2, -2)),
+            Assert.Single(ReceiveRequests(connection)));
+
+        ui.Open(new PauseMenu());
+        Assert.False(input.IsPointerCaptured);
+        window.RaiseMouseMove(new MouseMoveEventArgs(50, 0));
+        game.Update();
+        Assert.Equal((2d, -2d), (game.Camera.Yaw, game.Camera.Pitch));
+        Assert.Empty(ReceiveRequests(connection));
+
+        ui.Close();
+        server.IsPaused = false;
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+
+        serverProperty.SetValue(game, null);
+        DestroyPlayingGame(game, input, ui);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void GameUsesMovementRemainingAfterInputInvalidation(bool loseFocus)
     {
         var action = BuiltinInputActions.Move;
-        var (input, window, ui) = CreateManager(("test:move", action));
-        using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
+        var (input, window, ui) = CreateManager(("test:move", action), ("test:look", BuiltinInputActions.Look));
         var connection = new InMemoryConnection();
-        var game = CreatePlayingGame(input, ui, connection, gameToken);
+        var game = CreatePlayingGame(input, ui, connection);
         input.RegisterHandler(action, game.HandleMove);
-        input.StateInvalidated += CreateInputSubmitter(game);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
         input.Start();
+        Assert.True(input.TryCapturePointer());
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
-        ReceiveRequests(connection);
+        Assert.Equal(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), new PlayerLook()),
+            Assert.Single(ReceiveRequests(connection)));
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
 
         if (loseFocus)
             window.RaiseFocusChanged(false);
         else
             ui.Open(new GameMenu { PausesGame = false, InputContext = new InputContext(InputScope.Ui) });
 
-        var packets = ReceiveRequests(connection);
-        Assert.NotEmpty(packets);
-        var submitted = Assert.IsType<InputStatePacket>(packets[^1]);
-        Assert.Equal(loseFocus ? 0d : 1d, submitted.Forward);
-        input.Destroy();
-        ui.Destroy();
+        var expected = new PlayerInputPacket(loseFocus ? new PlayerMove() : null, PlayerLook.FromAngles(2, 0));
+        Assert.Equal(expected, Assert.Single(ReceiveRequests(connection)));
+        game.Update();
+        Assert.Empty(ReceiveRequests(connection));
+        DestroyPlayingGame(game, input, ui);
     }
 
     [Fact]
@@ -1161,56 +1348,48 @@ public sealed class InputManagerTests
     {
         var action = BuiltinInputActions.Move;
         var (input, window, ui) = CreateManager(("test:move", action));
-        using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
         var connection = new InMemoryConnection();
-        var game = CreatePlayingGame(input, ui, connection, gameToken, 42, 12);
-        var submit = CreateInputSubmitter(game);
-        input.StateInvalidated += submit;
-        input.RegisterHandler(action, args =>
-        {
-            if (args.Phase == InputActionPhase.Started)
-                submit();
-            return InputHandling.Handled;
-        });
+        var game = CreatePlayingGame(input, ui, connection, 42, 12);
+        input.RegisterHandler(action, game.HandleMove);
         input.Start();
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
-        Assert.Equal(1d, Assert.IsType<InputStatePacket>(ReceiveRequests(connection)[^1]).Forward);
+        var forward = new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(42, 12));
+        Assert.Equal(forward, Assert.Single(ReceiveRequests(connection)));
 
         ui.Open(new PauseMenu());
-        var stopped = Assert.IsType<InputStatePacket>(ReceiveRequests(connection)[^1]);
-        Assert.Equal((0d, 0d, 42d, 12d), (stopped.Forward, stopped.Right, stopped.Yaw, stopped.Pitch));
+        Assert.Equal(new PlayerInputPacket(new PlayerMove()), Assert.Single(ReceiveRequests(connection)));
         ui.Close();
         Assert.Equal(0d, input.GetValue(action).Axis2D.Y);
-        Assert.All(ReceiveRequests(connection),
-            packet => Assert.Equal(0d, Assert.IsType<InputStatePacket>(packet).Forward));
+        Assert.Empty(ReceiveRequests(connection));
 
         window.RaiseKeyUp(new KeyEventArgs(Key.W, KeyAction.Release, KeyModifiers.None));
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
-        Assert.Equal(1d, Assert.IsType<InputStatePacket>(ReceiveRequests(connection)[^1]).Forward);
-        input.StateInvalidated -= submit;
-        input.Destroy();
-        ui.Destroy();
+        Assert.Equal(forward, Assert.Single(ReceiveRequests(connection)));
+        DestroyPlayingGame(game, input, ui);
     }
 
     [Fact]
-    public void InstantMovementSampleDoesNotBecomePersistentIntent()
+    public void InstantMovementSampleDoesNotSubmitMovementOrFlushPendingLook()
     {
         var action = BuiltinInputActions.Move;
-        var (input, window, ui) = CreateManager(("test:move", action));
-        using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
+        var (input, window, ui) = CreateManager(("test:move", action), ("test:look", BuiltinInputActions.Look));
         input.Bindings.SetBinding(ResourceKey.Parse("test:move/forward"), InputSource.MouseWheel, KeyModifiers.None);
         var connection = new InMemoryConnection();
-        var game = CreatePlayingGame(input, ui, connection, gameToken);
+        var game = CreatePlayingGame(input, ui, connection);
         input.RegisterHandler(action, game.HandleMove);
+        input.RegisterHandler(BuiltinInputActions.Look, game.HandleLook);
         input.Start();
+        Assert.True(input.TryCapturePointer());
+        window.RaiseMouseMove(new MouseMoveEventArgs(0, 0));
+        window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
 
         window.RaiseScroll(new ScrollEventArgs(0, 1));
 
-        var packet = Assert.Single(ReceiveRequests(connection));
-        var submitted = Assert.IsType<InputStatePacket>(packet);
-        Assert.Equal((0d, 0d), (submitted.Forward, submitted.Right));
-        input.Destroy();
-        ui.Destroy();
+        Assert.Empty(ReceiveRequests(connection));
+        game.Update();
+        Assert.Equal(new PlayerInputPacket(Look: PlayerLook.FromAngles(2, 0)),
+            Assert.Single(ReceiveRequests(connection)));
+        DestroyPlayingGame(game, input, ui);
     }
 
     [Theory]
@@ -1220,11 +1399,9 @@ public sealed class InputManagerTests
     {
         var action = BuiltinInputActions.Move;
         var (input, window, ui) = CreateManager(("test:move", action));
-        using var gameToken = input.ActivateContext(BuiltinInputContexts.Game);
         var connection = new InMemoryConnection();
-        var game = CreatePlayingGame(input, ui, connection, gameToken, 42, 12);
+        var game = CreatePlayingGame(input, ui, connection, 42, 12);
         input.RegisterHandler(action, game.HandleMove);
-        input.StateInvalidated += CreateInputSubmitter(game);
         input.Start();
         window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
         Assert.NotEmpty(ReceiveRequests(connection));
@@ -1239,29 +1416,28 @@ public sealed class InputManagerTests
         Assert.Empty(ReceiveRequests(connection));
         if (!closeConnection)
             Assert.False(game.IsPlaying);
-        input.Destroy();
-        ui.Destroy();
-    }
-
-    private static Action CreateInputSubmitter(ClientGame game)
-    {
-        var submit =
-            typeof(ClientGame).GetMethod("SubmitCurrentInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        return () => submit.Invoke(game, null);
+        DestroyPlayingGame(game, input, ui);
     }
 
     private static ClientGame CreatePlayingGame(InputManager input, UIManager ui, IClientConnection connection,
-        IDisposable activation, double yaw = 0, double pitch = 0, ClientEngine? engine = null)
+        double yaw = 0, double pitch = 0, ClientEngine? engine = null)
     {
         engine ??= ClientGameTests.CreateEngine();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         var game = new ClientGame(engine);
         ClientGameTests.AttachConnection(game, connection);
-        typeof(ClientGame).GetProperty(nameof(ClientGame.Camera))!.SetValue(game, new Camera(default, yaw, pitch));
-        typeof(ClientGame).GetField("_gameContextActivation", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(game, activation);
+        game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1, yaw: yaw, pitch: pitch)]));
+        game.ActivateWorldInput();
         return game;
+    }
+
+    private static void DestroyPlayingGame(ClientGame game, InputManager input, UIManager ui)
+    {
+        game.DeactivateWorldInput();
+        game.World.Destroy();
+        input.Destroy();
+        ui.Destroy();
     }
 
     private static List<ServerboundPacket> ReceiveRequests(IServerConnection connection)
@@ -1587,9 +1763,8 @@ public sealed class InputManagerTests
         definitions.Freeze();
         ui.InitializeHud(definitions);
         var debugInfo = ui.Hud.Get(debugKey);
-        using var activation = input.ActivateContext(BuiltinInputContexts.Game);
         var engine = ClientGameTests.CreateEngine();
-        var game = CreatePlayingGame(input, ui, new InMemoryConnection(), activation, engine: engine);
+        var game = CreatePlayingGame(input, ui, new InMemoryConnection(), engine: engine);
         engine.PublishGame(game, null);
         input.RegisterHandler(BuiltinInputActions.ToggleHud, Handler("HandleToggleHud"));
         input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, Handler("HandleToggleDebugInfo"));
@@ -1621,8 +1796,7 @@ public sealed class InputManagerTests
         }
         finally
         {
-            input.Destroy();
-            ui.Destroy();
+            DestroyPlayingGame(game, input, ui);
         }
 
         Func<InputActionEvent, InputHandling> Handler(string name) =>

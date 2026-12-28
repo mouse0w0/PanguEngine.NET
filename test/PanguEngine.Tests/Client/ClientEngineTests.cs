@@ -92,10 +92,9 @@ public sealed class ClientEngineTests
         var server = remote ? null : new ServerEngine(false) { IsPaused = !replaceLoading };
         typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
         typeof(ClientEngine).GetField("_runningGame", flags)!.SetValue(engine, game);
+        game.ActivateWorldInput();
         try
         {
-            using var activation = input.ActivateContext(BuiltinInputContexts.Game);
-            typeof(ClientGame).GetField("_gameContextActivation", flags)!.SetValue(game, activation);
             var loading = new StatusMenu("加载游戏", "正在加载世界");
             ui.Open(loading);
             if (replaceLoading)
@@ -143,6 +142,7 @@ public sealed class ClientEngineTests
         }
         finally
         {
+            game.DeactivateWorldInput();
             game.World.Destroy();
             ui.Destroy();
             input.Destroy();

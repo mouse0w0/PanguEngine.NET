@@ -29,7 +29,7 @@ public sealed class BlockInteractionTests
         var item = new RecordingItem();
         player.Entity.HeldItem = item;
 
-        var result = game.ApplyInteraction(player, new InteractionPacket(InteractionAction.Use, -90, 0));
+        var result = game.ApplyInteraction(player, InteractionAction.Use);
         Assert.True(item.Called);
         Assert.Same(player, item.Player);
         Assert.Same(game.World, item.World);
@@ -50,7 +50,7 @@ public sealed class BlockInteractionTests
         player.Entity.HeldItem = new RecordingItem(position);
 
         game.BeginTick();
-        var result = game.ApplyInteraction(player, new InteractionPacket(InteractionAction.Use, -90, 0));
+        var result = game.ApplyInteraction(player, InteractionAction.Use);
         player.Entity.HeldItem = BuiltinItems.Stone;
         game.AdvanceTick();
         var update = game.CreateUpdate(player);
@@ -67,7 +67,7 @@ public sealed class BlockInteractionTests
         var (game, player, connection) = CreateGame();
         player.Entity.HeldItem = new RecordingItem(playSounds: true);
 
-        var result = game.ApplyInteraction(player, new InteractionPacket(InteractionAction.Use, -90, 0));
+        var result = game.ApplyInteraction(player, InteractionAction.Use);
 
         Assert.True(result.IsSuccess);
         Assert.Null(result.Position);
@@ -103,7 +103,7 @@ public sealed class BlockInteractionTests
         game.World.SetBlock(new(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
         player.Entity.HeldItem = TestRegistryBootstrap.NonPlaceableItem;
 
-        var update = Update(game, player, [new InteractionPacket(InteractionAction.Use, -90, 0)]);
+        var update = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Use)]);
 
         Assert.Equal(InteractionStatus.NoEffect,
             Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.Status);
@@ -122,14 +122,14 @@ public sealed class BlockInteractionTests
         game.World.SetBlock(hit, BuiltinBlocks.Dirt.DefaultState);
         Assert.Same(BuiltinItems.Stone, player.Entity.HeldItem);
 
-        var picked = Update(game, player, [new InteractionPacket(InteractionAction.Pick, -90, 0)]);
+        var picked = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
 
         Assert.True(Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.IsSuccess);
         Assert.Empty(picked.Changes);
         Assert.Same(BuiltinItems.Dirt, player.Entity.HeldItem);
         Assert.False(connection.TryReceive(out _));
 
-        Update(game, player, [new InteractionPacket(InteractionAction.Use, -90, 0)]);
+        Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Use)]);
 
         Assert.Same(BuiltinSoundEvents.BlockPlace,
             Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero)).Sound);
@@ -145,9 +145,9 @@ public sealed class BlockInteractionTests
         var block = TestRegistryBootstrap.StatefulBlock;
         game.World.SetBlock(new(8, 22, 22), block.StateDefinition.States[^1]);
 
-        Update(game, player, [new InteractionPacket(InteractionAction.Pick, -90, 0)]);
+        Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
         connection.WaitForPacket(TimeSpan.Zero);
-        Update(game, player, [new InteractionPacket(InteractionAction.Use, -90, 0)]);
+        Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Use)]);
 
         Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
         Assert.True(Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.IsSuccess);
@@ -159,13 +159,13 @@ public sealed class BlockInteractionTests
     public void MissingPickAndBlockWithoutItemKeepHeldItem()
     {
         var (game, player, connection) = CreateGame();
-        var missing = Update(game, player, [new InteractionPacket(InteractionAction.Pick, -90, 0)]);
+        var missing = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
         Assert.Equal(InteractionStatus.NoHit,
             Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.Empty(missing.Changes);
         game.World.SetBlock(new(8, 22, 22), TestRegistryBootstrap.PaletteBlock.DefaultState);
 
-        var unmapped = Update(game, player, [new InteractionPacket(InteractionAction.Pick, -90, 0)]);
+        var unmapped = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
 
         Assert.Equal(InteractionStatus.NoItem,
             Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.Status);
@@ -179,7 +179,7 @@ public sealed class BlockInteractionTests
     {
         var (game, player, connection) = CreateGame();
 
-        var update = Update(game, player, [new InteractionPacket(InteractionAction.Use, -90, 0)]);
+        var update = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Use)]);
 
         var result = Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result;
         Assert.Equal(InteractionStatus.NoHit, result.Status);
@@ -197,7 +197,7 @@ public sealed class BlockInteractionTests
         var hit = new BlockPos(8, 22, 22);
         var target = new BlockPos(8, 22, 23);
         world.SetBlock(hit, BuiltinBlocks.Grass.DefaultState);
-        var request = new InteractionPacket(InteractionAction.Use, -90, 0);
+        var request = new PlayerInputPacket(Action: InteractionAction.Use);
 
         var placed = Update(game, player, [request]);
 
@@ -225,6 +225,7 @@ public sealed class BlockInteractionTests
     {
         var game = new ServerGame();
         var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Player");
+        player.Entity.Pitch = 0;
         return (game, player, connection);
     }
 

@@ -24,13 +24,16 @@ public sealed class FixedPointQuantizer
     /// <summary>The number of fixed-point steps per unit.</summary>
     public int Scale { get; }
 
+    /// <summary>Rounds a bounded value to signed 32-bit units.</summary>
+    internal int QuantizeInt32(double value) => checked((int)Round(value));
+
     /// <summary>Rounds a value to a stable fixed-point integer.</summary>
     /// <param name="value">The value to quantize.</param>
     /// <param name="units">The signed number of steps from zero on success.</param>
     /// <returns>Whether the value is finite and the rounded integer can be restored reliably.</returns>
     public bool TryQuantize(double value, out long units)
     {
-        var rounded = Math.Round(value * Scale, MidpointRounding.ToEven);
+        var rounded = Round(value);
         if (rounded >= -Limit && rounded <= Limit && CanRestore(rounded))
         {
             units = (long)rounded;
@@ -87,6 +90,8 @@ public sealed class FixedPointQuantizer
         value = 0;
         return TryQuantize(start, out var units) && TryDequantize(units + delta, out value);
     }
+
+    private double Round(double value) => Math.Round(value * Scale, MidpointRounding.ToEven);
 
     private bool CanRestore(double units) =>
         _binaryScale || Math.Round(units / Scale * Scale, MidpointRounding.ToEven) == units;

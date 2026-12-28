@@ -9,14 +9,8 @@ namespace PanguEngine.Network;
 /// <summary>Registers the standard Play packet definitions in the engine registries.</summary>
 internal static class BuiltinPackets
 {
-    internal static readonly ServerboundPacketType InputState = ServerboundPacketType.Create(
-        InputStatePacket.Read, Packet.Write,
-        static (player, packet) => ServerGame.ApplyInput(player.Entity, packet));
-
-    internal static readonly ServerboundPacketType Interaction = ServerboundPacketType.Create(
-        InteractionPacket.Read, Packet.Write,
-        static (player, packet) => player.TrySendPacket(
-            new InteractionResultPacket(packet.Action, player.Game.ApplyInteraction(player, packet))));
+    internal static readonly ServerboundPacketType PlayerInput = ServerboundPacketType.Create(
+        PlayerInputPacket.Read, Packet.Write, static (player, packet) => player.Game.ApplyInput(player, packet));
 
     internal static readonly ServerboundPacketType ChatInput = ServerboundPacketType.Create(
         ChatInputPacket.Read, Packet.Write, static (player, packet) => ServerChat.Handle(player, packet.Text));
@@ -65,8 +59,7 @@ internal static class BuiltinPackets
     internal static void Register(IWritableRegistry<ServerboundPacketType> serverbound,
         IWritableRegistry<ClientboundPacketType> clientbound)
     {
-        serverbound.Register(Key("input_state"), InputState);
-        serverbound.Register(Key("interaction"), Interaction);
+        serverbound.Register(Key("player_input"), PlayerInput);
         serverbound.Register(Key("chat_input"), ChatInput);
         serverbound.Register(Key("heartbeat"), ServerboundHeartbeat);
 

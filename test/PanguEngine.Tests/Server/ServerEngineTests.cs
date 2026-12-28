@@ -34,8 +34,8 @@ public sealed class ServerEngineTests
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
         server.IsPaused = true;
-        Assert.True(connection.TrySend(new InputStatePacket(0, 0, 42, 12)));
-        Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Attack, 0, 0)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(42, 12),
+            Action: InteractionAction.Attack)));
         server.RequestShutdown();
         server.IsPaused = false;
         server.Start();
@@ -73,7 +73,7 @@ public sealed class ServerEngineTests
         try
         {
             await Task.Run(() => ReceiveInitial(connection)).WaitAsync(Timeout);
-            connection.TrySend(new InteractionPacket(InteractionAction.Attack, double.NaN, 0));
+            connection.TrySend(new PlayerInputPacket(Look: new PlayerLook(0, 90 << 24)));
 
             actual = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
             {
@@ -97,9 +97,9 @@ public sealed class ServerEngineTests
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
-        var input = new InputStatePacket(0, 0, 42, 12);
-        Assert.True(connection.TrySend(input));
-        Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Attack, 0, 0)));
+        var look = PlayerLook.FromAngles(42, 12);
+        Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), look)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Action: InteractionAction.Attack)));
         server.RequestShutdown();
         if (pauseAfterShutdown)
             server.IsPaused = true;
@@ -119,7 +119,7 @@ public sealed class ServerEngineTests
             var world = TestEntities.Open(initial);
             var position = world.Player.Position;
             world.Apply(final);
-            Assert.Equal((input.Yaw, input.Pitch), (world.Player.Yaw, world.Player.Pitch));
+            Assert.Equal((look.Yaw, look.Pitch), (world.Player.Yaw, world.Player.Pitch));
             Assert.Equal(position, world.Player.Position);
             world.Destroy();
             Assert.Equal(initial.Tick, final.Tick);
@@ -139,7 +139,8 @@ public sealed class ServerEngineTests
         var connection = server.ConnectInMemory();
         var serverEndpoint = (IServerConnection)connection;
         server.IsPaused = true;
-        Assert.True(connection.TrySend(new InputStatePacket(1, 0, -90, 0)));
+        var move = new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0));
+        Assert.True(connection.TrySend(move));
         server.IsPaused = false;
         server.Start();
         try
@@ -150,8 +151,8 @@ public sealed class ServerEngineTests
                     .WaitAsync(Timeout));
             var updates = new List<WorldUpdatePacket> { moving };
             server.IsPaused = true;
-            Assert.True(connection.TrySend(new InputStatePacket(-1, 0, 42, 12)));
-            Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Attack, double.NaN, 0)));
+            Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(-1, 0),
+                PlayerLook.FromAngles(42, 12), InteractionAction.Attack)));
             using var deadline = new CancellationTokenSource(Timeout);
             while (serverEndpoint.IncomingCount != 0)
                 await Task.Delay(1, deadline.Token);
@@ -170,7 +171,17 @@ public sealed class ServerEngineTests
             Assert.Equal(updates[^1].Tick + 1, update.Tick);
             updates.Add(update);
 
-            Assert.True(connection.TrySend(new InputStatePacket(1, 0, -90, 0)));
+            Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(90, 0),
+                Action: InteractionAction.Pick)));
+            ClientboundPacket response;
+            while ((response = await connection.WaitForPacketAsync(cancellationToken: deadline.Token))
+                   is WorldUpdatePacket idle)
+                updates.Add(idle);
+            Assert.Equal(InteractionAction.Pick, Assert.IsType<InteractionResultPacket>(response).Action);
+            var looking = Assert.IsType<WorldUpdatePacket>(
+                await connection.WaitForPacketAsync(cancellationToken: deadline.Token));
+
+            Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), new PlayerLook())));
             var started = Stopwatch.GetTimestamp();
             do
             {
@@ -189,8 +200,12 @@ public sealed class ServerEngineTests
             var stopped = world.Player.Position;
             Assert.NotEqual(start, stopped);
             Assert.InRange(Math.Abs(stopped.Z - world.Player.PreviousPosition.Z), 0d, 1d / 32768);
+            world.Apply(looking);
+            Assert.Equal(90, world.Player.Yaw);
+            Assert.Equal(stopped, world.Player.Position);
             world.Apply(update);
-            Assert.True(world.Player.Position.Z < stopped.Z);
+            Assert.True(world.Player.Position.X > stopped.X);
+            Assert.InRange(Math.Abs(stopped.Z - world.Player.Position.Z), 0d, 1d / 32768);
             world.Destroy();
         }
         finally
@@ -219,7 +234,7 @@ public sealed class ServerEngineTests
                     Assert.Equal(0L, initial.Tick);
                     Assert.Throws<InvalidOperationException>(() => server.ConnectInMemory("AnotherPlayer"));
                     server.IsPaused = false;
-                    Assert.True(connection.TrySend(new InputStatePacket(0, 0, 42, 12)));
+                    Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(42, 12))));
                     receiving = game.ReceivePlayPacketsAsync(stopReceiving.Token);
 
                     var started = Stopwatch.GetTimestamp();
@@ -310,8 +325,8 @@ public sealed class ServerEngineTests
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
-        Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Use, 0, 0)));
-        Assert.True(connection.TrySend(new InteractionPacket(InteractionAction.Attack, 0, 0)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Look: new PlayerLook(), Action: InteractionAction.Use)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Action: InteractionAction.Attack)));
         server.Start();
         try
         {

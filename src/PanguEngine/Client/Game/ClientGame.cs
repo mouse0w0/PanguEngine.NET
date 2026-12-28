@@ -19,6 +19,7 @@ public sealed class ClientGame
     private readonly ClientEngine _engine;
     private readonly AudioSystem _audio;
     private readonly InputManager _input;
+    private readonly PlayerInputController _playerInput;
     private readonly Stopwatch _displayClock = Stopwatch.StartNew();
     private readonly CancellationTokenSource _stop = new();
 
@@ -30,7 +31,8 @@ public sealed class ClientGame
     private double _interpolationStart;
 
     private IDisposable? _gameContextActivation;
-    private PlayerInputController _playerInput = null!;
+    private PlayerMove _moveBaseline;
+    private PlayerLook _lookBaseline;
 
     /// <summary>Creates a client game before its connection has been started.</summary>
     /// <param name="engine">The engine that owns this game.</param>
@@ -39,6 +41,7 @@ public sealed class ClientGame
         _engine = engine;
         _input = engine.Input;
         _audio = engine.Audio;
+        _playerInput = new PlayerInputController(Camera);
     }
 
     /// <summary>Gets whether the game's input resources are active and exit has not been requested.</summary>
@@ -48,8 +51,8 @@ public sealed class ClientGame
     /// <exception cref="InvalidOperationException">No current world is available.</exception>
     public ClientWorld World => _world ?? throw new InvalidOperationException("The client world is not available.");
 
-    /// <summary>Gets the local camera, available during play.</summary>
-    public Camera Camera { get; private set; } = null!;
+    /// <summary>Gets the local camera shared by all worlds in this game.</summary>
+    public Camera Camera { get; } = new();
 
     /// <summary>The display block selected by the current camera ray, or null when it misses.</summary>
     public BlockHit? SelectedBlock { get; private set; }
@@ -157,13 +160,11 @@ public sealed class ClientGame
     {
         DeactivateWorld();
         InitializeWorld(initial);
-
         _engine.Renderer.AttachWorld(World);
-        _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
-        _input.StateInvalidated += SubmitCurrentInput;
+        ActivateWorldInput();
     }
 
-    /// <summary>Replaces the current world and establishes its player and camera.</summary>
+    /// <summary>Replaces the current world and resets the camera to the new player's pose.</summary>
     /// <param name="initial">The server's description of the world being entered.</param>
     internal void InitializeWorld(InitialWorldStatePacket initial)
     {
@@ -171,10 +172,32 @@ public sealed class ClientGame
         _world = new ClientWorld();
         World.ApplyInitial(initial);
         ResetWorldTiming(initial.StepSeconds, DisplayTimeSeconds);
+
         var player = World.Player;
-        Camera = new Camera(player.Position, player.Yaw, player.Pitch);
-        _playerInput = new PlayerInputController(Camera);
+        Camera.Position = player.Position;
+        Camera.Yaw = player.Yaw;
+        Camera.Pitch = player.Pitch;
         SelectedBlock = null;
+    }
+
+    /// <summary>Begins tracking input changes for the current world.</summary>
+    internal void ActivateWorldInput()
+    {
+        _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
+        // Another context owner may have kept a key held across the world change.
+        _moveBaseline = ReadMovement();
+        _lookBaseline = PlayerLook.FromAngles(Camera.Yaw, Camera.Pitch);
+        _input.StateInvalidated += SubmitCurrentInput;
+    }
+
+    /// <summary>Stops submissions before releasing the current world's input resources.</summary>
+    internal void DeactivateWorldInput()
+    {
+        var activation = _gameContextActivation!;
+        _gameContextActivation = null;
+        _input.StateInvalidated -= SubmitCurrentInput;
+        _input.ReleasePointer();
+        activation.Dispose();
     }
 
     /// <summary>Receives Play packets until the server starts another world or the connection ends.</summary>
@@ -203,6 +226,7 @@ public sealed class ClientGame
     {
         if (_closing)
             return;
+        SubmitPendingLook();
         _closing = true;
         IntegratedServer?.RequestShutdown();
         _stop.Cancel();
@@ -238,16 +262,13 @@ public sealed class ClientGame
     {
         if (_gameContextActivation is null)
             return;
-        var activation = _gameContextActivation;
-        _gameContextActivation = null;
-        _input.StateInvalidated -= SubmitCurrentInput;
-        _input.ReleasePointer();
-        activation.Dispose();
+        DeactivateWorldInput();
         _engine.Renderer.DetachWorld();
     }
 
     internal void Update()
     {
+        SubmitPendingLook();
         if (IsPlaying && IntegratedServer?.IsPaused != true)
             World.Entities.TickClient();
     }
@@ -292,7 +313,8 @@ public sealed class ClientGame
     {
         if (!CanSubmitInput)
             return InputHandling.Pass;
-        SubmitCurrentInput();
+        if (ReadMovementChange() is { } move)
+            TrySendInput(move);
         return InputHandling.Handled;
     }
 
@@ -302,7 +324,6 @@ public sealed class ClientGame
             return InputHandling.Pass;
         var delta = args.Value.Axis2D;
         _playerInput.ApplyMouseDelta(new Vector2D<float>((float)delta.X, (float)delta.Y));
-        SubmitCurrentInput();
         return InputHandling.Handled;
     }
 
@@ -324,7 +345,7 @@ public sealed class ClientGame
 
     internal bool TrySubmitChat(string text)
     {
-        if (!CanSubmitInput || !_connection!.TrySend(new ChatInputPacket(text)))
+        if (!CanSubmitInput || !TrySendInput(ReadMovementChange()) || !_connection!.TrySend(new ChatInputPacket(text)))
             return false;
 
         Chat.RecordInput(text);
@@ -335,19 +356,56 @@ public sealed class ClientGame
     {
         if (CanSubmitInput && args.Phase == InputActionPhase.Started)
         {
-            _connection!.TrySend(new InteractionPacket(action, Camera.Yaw, Camera.Pitch));
+            TrySendInput(ReadMovementChange(), action);
             return InputHandling.Handled;
         }
 
         return InputHandling.Pass;
     }
 
+    private PlayerMove ReadMovement()
+    {
+        var movement = _input.GetValue(BuiltinInputActions.Move).Axis2D;
+        return PlayerMove.FromAxes(movement.Y, movement.X);
+    }
+
+    private PlayerMove? ReadMovementChange()
+    {
+        var move = ReadMovement();
+        return move != _moveBaseline ? move : null;
+    }
+
+    private void SubmitPendingLook()
+    {
+        if (CanSubmitInput)
+            TrySendInput();
+    }
+
     private void SubmitCurrentInput()
     {
-        if (!CanSubmitInput)
-            return;
-        var movement = _input.GetValue(BuiltinInputActions.Move).Axis2D;
-        _connection!.TrySend(new InputStatePacket(movement.Y, movement.X, Camera.Yaw, Camera.Pitch));
+        if (CanSubmitInput)
+            TrySendInput(ReadMovementChange());
+    }
+
+    /// <summary>Resubmits the current persistent input even when it matches the last queued state.</summary>
+    internal bool TrySubmitFullInput() => CanSubmitInput && TrySendInput(ReadMovement(), forceLook: true);
+
+    private bool TrySendInput(PlayerMove? move = null, InteractionAction? action = null, bool forceLook = false)
+    {
+        var look = PlayerLook.FromAngles(Camera.Yaw, Camera.Pitch);
+        var sendLook = forceLook || action.HasValue || look != _lookBaseline || move.GetValueOrDefault() != default;
+        if (!move.HasValue && !sendLook)
+            return true;
+
+        var packet = new PlayerInputPacket(move, sendLook ? look : null, action);
+        if (!_connection!.TrySend(packet))
+            return false;
+
+        if (move is { } submitted)
+            _moveBaseline = submitted;
+        if (sendLook)
+            _lookBaseline = look;
+        return true;
     }
 
     /// <summary>Plays a non-spatial sound requested by the server.</summary>

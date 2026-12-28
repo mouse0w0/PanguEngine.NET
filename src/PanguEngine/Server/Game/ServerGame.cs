@@ -209,22 +209,34 @@ public sealed class ServerGame
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
-    internal static bool IsFinalInput(ServerboundPacket packet) => packet is InputStatePacket or InteractionPacket;
+    internal static bool IsFinalInput(ServerboundPacket packet) => packet is PlayerInputPacket;
 
-    internal static void ApplyInput(PlayerEntity player, InputStatePacket input)
-    {
-        player.MoveForward = input.Forward;
-        player.MoveRight = input.Right;
-        player.Yaw = input.Yaw;
-        player.Pitch = input.Pitch;
-    }
-
-    internal InteractionResult ApplyInteraction(Player player, InteractionPacket packet)
+    internal void ApplyInput(Player player, PlayerInputPacket input)
     {
         var entity = player.Entity;
-        var ray = new Ray3D<double>(entity.Position, EntityPoseMath.GetForward(packet.Yaw, packet.Pitch));
+        if (input.Move is { } move)
+        {
+            entity.MoveForward = move.Forward;
+            entity.MoveRight = move.Right;
+        }
+        if (input.Look is { } look)
+            ApplyLook(entity, look);
+        if (input.Action is { } action)
+            player.TrySendPacket(new InteractionResultPacket(action, ApplyInteraction(player, action)));
+    }
+
+    private static void ApplyLook(PlayerEntity entity, PlayerLook look)
+    {
+        entity.Yaw = look.Yaw;
+        entity.Pitch = look.Pitch;
+    }
+
+    internal InteractionResult ApplyInteraction(Player player, InteractionAction action)
+    {
+        var entity = player.Entity;
+        var ray = new Ray3D<double>(entity.Position, EntityPoseMath.GetForward(entity.Yaw, entity.Pitch));
         var hasHit = BlockRaycaster.TryRaycast(World, ray, 5, out var hit);
-        if (packet.Action == InteractionAction.Use)
+        if (action == InteractionAction.Use)
         {
             var context = new ItemUseContext(player, ray, hasHit ? hit : null);
             return entity.HeldItem.Use(context);
@@ -233,7 +245,7 @@ public sealed class ServerGame
         if (!hasHit)
             return new InteractionResult(InteractionStatus.NoHit);
 
-        if (packet.Action == InteractionAction.Pick)
+        if (action == InteractionAction.Pick)
         {
             var item = BuiltinItems.FindBlockItem(hit.BlockState.Block);
             if (item is null)

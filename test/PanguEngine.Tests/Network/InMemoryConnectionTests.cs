@@ -74,6 +74,6 @@ public sealed class InMemoryConnectionTests
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => connection.TryReceive(out _)));
         Assert.Same(error, Assert.Throws<InvalidOperationException>(connection.ThrowIfFaulted));
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() =>
-            connection.TrySend(new InputStatePacket(0, 0, 0, 0))));
+            connection.TrySend(new PlayerInputPacket(new PlayerMove()))));
     }
 }
