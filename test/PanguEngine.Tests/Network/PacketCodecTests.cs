@@ -427,7 +427,7 @@ public sealed class PacketCodecTests
         var source = server.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         source.InterpolationDistance = 1L << 40;
         source.Position = new(0.4, 0.8, 1L << 39);
-        source.Number = 52;
+        source.Number += 20;
         var change = EntityFieldData.CaptureDelta(source)!.Value;
         Assert.False(change.ResetPosition);
         var reader = new Reader(change.Fields.Span);
