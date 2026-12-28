@@ -31,22 +31,22 @@ public sealed class PacketCodecTests
     {
         var input = new ChatInputPacket(new string('你', 340) + "abcd");
         Assert.Equal(input, PacketCodec.ReadServerbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, input).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, input).Body.Span));
         var message = new ChatMessagePacket(new(BuiltinMessageCategories.Public, $"Alice: {input.Text}"));
         Assert.Equal(message, PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, message).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, message).Body.Span));
         var result = new ChatMessagePacket(new(BuiltinMessageCategories.Command, "Teleported."));
         Assert.Equal(result, PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, result).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, result).Body.Span));
         var custom = new ChatMessagePacket(new(TestRegistryBootstrap.CustomMessageCategory, "Custom message"));
         Assert.Equal(custom, PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, custom).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, custom).Body.Span));
     }
 
     [Fact]
     public void ChatInputRejectsTextExceedingUtf8ByteLimit()
     {
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, new ChatInputPacket(new string('你', 342)));
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, new ChatInputPacket(new string('你', 342))).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span));
     }
 
@@ -54,7 +54,7 @@ public sealed class PacketCodecTests
     public void ChatMessageRejectsTextExceedingUtf8ByteLimit()
     {
         var packet = new ChatMessagePacket(new(BuiltinMessageCategories.Public, new string('你', 683)));
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
@@ -65,7 +65,7 @@ public sealed class PacketCodecTests
     public void ChatMessageRejectsControlCharacters(string text)
     {
         var packet = new ChatMessagePacket(new(BuiltinMessageCategories.Public, text));
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
@@ -87,14 +87,14 @@ public sealed class PacketCodecTests
     {
         var packet = new EntityTeleportPacket(uint.MaxValue, new(1.5, 30, -2));
         Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
     }
 
     [Fact]
     public void EntityTeleportRejectsNonFiniteCoordinates()
     {
         var packet = new EntityTeleportPacket(0, new(1, 2, double.NaN));
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
 
@@ -112,7 +112,7 @@ public sealed class PacketCodecTests
             (flags & 1) != 0 ? PlayerMove.FromAxes(1, -1) : null,
             (flags & 2) != 0 ? PlayerLook.FromAngles(179.99999999, -89) : null,
             (flags & 4) != 0 ? InteractionAction.Pick : null);
-        var frame = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
         var reader = new Reader(frame.Span);
         Assert.Equal((uint)BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.PlayerInput), reader.ReadVarUInt32());
         Assert.Equal(payloadSize, reader.RemainingLength);
@@ -122,11 +122,13 @@ public sealed class PacketCodecTests
             Assert.Equal(127, reader.ReadSByte());
             Assert.Equal(-127, reader.ReadSByte());
         }
+
         if (packet.Look.HasValue)
         {
             Assert.Equal(-180 * (1 << 23), reader.ReadInt32());
             Assert.Equal(-89 * (1 << 24), reader.ReadInt32());
         }
+
         if (packet.Action.HasValue)
             Assert.Equal(2, reader.ReadByte());
         reader.EnsureEnd();
@@ -147,7 +149,8 @@ public sealed class PacketCodecTests
         var writer = new Writer(buffer);
         writer.WriteCount(BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.PlayerInput));
         writer.WriteRawBytes(payload);
-        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, buffer.WrittenSpan));
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadServerbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
     [Fact]
@@ -160,7 +163,7 @@ public sealed class PacketCodecTests
         Assert.True(connection.TrySend(input));
         Assert.True(((IServerConnection)connection).TryReceive(out var local));
         Assert.Equal(expected, local);
-        var frame = PacketCodec.Encode(ConnectionPhase.Play, input);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, input).Body;
         Assert.Equal(expected, PacketCodec.ReadServerbound(ConnectionPhase.Play, frame.Span));
     }
 
@@ -181,7 +184,7 @@ public sealed class PacketCodecTests
             writer.WriteCount(ids.Count);
             var initial = new InitialWorldStatePacket(0, 1, 0.05,
                 [new(1, BuiltinEntityTypes.Player, fields.WrittenMemory)]);
-            var encoded = PacketCodec.Encode(ConnectionPhase.Play, initial);
+            var encoded = TcpFraming.Encode(ConnectionPhase.Play, initial).Body;
             var decoded = Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
                 encoded.Span));
             var world = new ClientWorld();
@@ -213,9 +216,10 @@ public sealed class PacketCodecTests
             });
             using var server = await listener.AcceptTcpClientAsync(stop.Token);
             var stream = server.GetStream();
-            var frame = await TcpFraming.ReadAsync(stream, stop.Token);
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+            var frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
-            await TcpFraming.WriteAsync(stream, PacketCodec.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
+            await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
                 stop.Token);
 
             var failed = await connecting.WaitAsync(stop.Token);
@@ -223,7 +227,7 @@ public sealed class PacketCodecTests
             Assert.False(failed.IsPlaying);
             Assert.Null(ClientGameTests.GetConnection(failed));
             Assert.Throws<InvalidOperationException>(() => failed.World);
-            Assert.Null(await TcpFraming.ReadAsync(stream, stop.Token));
+            Assert.Null(await TcpFraming.ReadAsync(stream, prefix, stop.Token));
         }
         finally
         {
@@ -246,15 +250,16 @@ public sealed class PacketCodecTests
                 TcpConnectionTests.ConnectToPlayAsync(endpoint, "Alice", TestRegistryBootstrap.Manager, []));
             using var server = await listener.AcceptTcpClientAsync(stop.Token);
             var stream = server.GetStream();
-            var frame = await TcpFraming.ReadAsync(stream, stop.Token);
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+            var frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
-            await TcpFraming.WriteAsync(stream, PacketCodec.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
+            await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
                 stop.Token);
-            frame = await TcpFraming.ReadAsync(stream, stop.Token);
+            frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<LoginRequestPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Login, frame!.Value.Span));
-            await TcpFraming.WriteAsync(stream, PacketCodec.Encode(ConnectionPhase.Login, new LoginSuccessPacket()),
+            await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Login, new LoginSuccessPacket()),
                 stop.Token);
-            frame = await TcpFraming.ReadAsync(stream, stop.Token);
+            frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<ClientModsPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
                 frame!.Value.Span));
             const string rejected = "Configuration was not accepted.";
@@ -262,24 +267,24 @@ public sealed class PacketCodecTests
             {
                 var manager = TestRegistryBootstrap.Manager;
                 manager.AllocateIdTables();
-                await TcpFraming.WriteAsync(stream, PacketCodec.Encode(ConnectionPhase.Configuration,
+                await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Configuration,
                     new ContentManifestPacket(manager.ExportIdMappings())), stop.Token);
-                frame = await TcpFraming.ReadAsync(stream, stop.Token);
+                frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
                 Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
                     frame!.Value.Span));
                 await TcpFraming.WriteAsync(stream,
-                    PacketCodec.Encode(ConnectionPhase.Configuration, new DisconnectPacket(rejected)), stop.Token);
+                    TcpFraming.Encode(ConnectionPhase.Configuration, new DisconnectPacket(rejected)), stop.Token);
             }
             else
             {
                 await TcpFraming.WriteAsync(stream,
-                    PacketCodec.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()), stop.Token);
+                    TcpFraming.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()), stop.Token);
             }
 
             var error = await Assert.ThrowsAsync<ConnectionClosedException>(() => connecting.WaitAsync(stop.Token));
             if (rejectAfterReady)
                 Assert.Equal(rejected, error.Message);
-            Assert.Null(await TcpFraming.ReadAsync(stream, stop.Token));
+            Assert.Null(await TcpFraming.ReadAsync(stream, prefix, stop.Token));
         }
         finally
         {
@@ -290,21 +295,21 @@ public sealed class PacketCodecTests
     [Fact]
     public void PacketIdsAreScopedToTheCurrentPhaseAndDirection()
     {
-        var start = PacketCodec.Encode(ConnectionPhase.Handshake, new LoginStartPacket());
-        var success = PacketCodec.Encode(ConnectionPhase.Login, new LoginSuccessPacket());
+        var start = TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()).Body;
+        var success = TcpFraming.Encode(ConnectionPhase.Login, new LoginSuccessPacket()).Body;
         Assert.Equal(new byte[] { 2 }, start.ToArray());
         Assert.Equal(start.ToArray(), success.ToArray());
         Assert.IsType<LoginStartPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, start.Span));
         Assert.IsType<LoginSuccessPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Login, start.Span));
 
-        var ready = PacketCodec.Encode(ConnectionPhase.Configuration, new ContentReadyPacket());
+        var ready = TcpFraming.Encode(ConnectionPhase.Configuration, new ContentReadyPacket()).Body;
         Assert.Equal(new byte[] { 3 }, ready.ToArray());
         Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration, ready.Span));
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Login, ready.Span));
         var input = new PlayerInputPacket(new PlayerMove());
-        Assert.Throws<InvalidOperationException>(() => PacketCodec.Encode(ConnectionPhase.Configuration, input));
+        Assert.Throws<InvalidOperationException>(() => TcpFraming.Encode(ConnectionPhase.Configuration, input));
         Assert.Throws<InvalidOperationException>(() =>
-            PacketCodec.Encode(ConnectionPhase.Login, new LoginStartPacket()));
+            TcpFraming.Encode(ConnectionPhase.Login, new LoginStartPacket()));
     }
 
     [Theory]
@@ -315,7 +320,7 @@ public sealed class PacketCodecTests
     {
         var state = TestEntities.Player(networkId, new(1, 2, 3), 45, 10, BuiltinItems.Dirt);
         var initial = new InitialWorldStatePacket(7, networkId, 0.05, [state]);
-        var encodedInitial = PacketCodec.Encode(ConnectionPhase.Play, initial);
+        var encodedInitial = TcpFraming.Encode(ConnectionPhase.Play, initial).Body;
         var decodedInitial =
             Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
                 encodedInitial.Span));
@@ -330,7 +335,7 @@ public sealed class PacketCodecTests
 
         var delta = TestEntities.ChangePlayer(networkId, p => p.Position = new(2, 2, 3), world.Player.Position);
         var update = new WorldUpdatePacket(8, [], [], [delta], []);
-        var encodedUpdate = PacketCodec.Encode(ConnectionPhase.Play, update);
+        var encodedUpdate = TcpFraming.Encode(ConnectionPhase.Play, update).Body;
         var decodedUpdate =
             Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encodedUpdate.Span));
 
@@ -345,10 +350,10 @@ public sealed class PacketCodecTests
     public void ReceivedEntityFieldsRetainTheirFrameSlicesUntilApplied()
     {
         var player = TestEntities.Player(1, new(8, 0, 0));
-        var initial = PacketCodec.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(7, 1, 0.05, [player]));
+        var initial = TcpFraming.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(7, 1, 0.05, [player])).Body;
         var move = TestEntities.ChangePlayer(1, p => p.Position = new(9, 0, 0), new(8, 0, 0));
-        var update = PacketCodec.Encode(ConnectionPhase.Play,
-            new WorldUpdatePacket(8, [], [TestEntities.Player(2, yaw: 45)], [move], []));
+        var update = TcpFraming.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(8, [], [TestEntities.Player(2, yaw: 45)], [move], [])).Body;
         byte[] received = [0, .. initial.Span, .. update.Span];
         ReadOnlyMemory<byte> first = received.AsMemory(1, initial.Length);
         ReadOnlyMemory<byte> second = received.AsMemory(1 + initial.Length);
@@ -375,8 +380,8 @@ public sealed class PacketCodecTests
     {
         var spawn = TestEntities.Player(2, yaw: 45);
         var move = TestEntities.ChangePlayer(1, p => p.Position = new(9, 0, 0));
-        var input = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(8, [], [spawn], [move], []))
-            .ToArray();
+        var input = TcpFraming.Encode(ConnectionPhase.Play, new WorldUpdatePacket(8, [], [spawn], [move], []))
+            .Body.ToArray();
         var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, input));
         Array.Clear(input);
 
@@ -401,7 +406,7 @@ public sealed class PacketCodecTests
             player.Position = new(x, 0, 0);
             player.Yaw = yaw;
         });
-        var frame = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], []));
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], [])).Body;
         var reader = new Reader(frame.Span);
         reader.ReadVarUInt32();
         Assert.Equal(1L, reader.ReadInt64());
@@ -471,7 +476,7 @@ public sealed class PacketCodecTests
     public void ResetBitSharesTheFieldLengthHeader(int size, bool reset, byte[] header)
     {
         var delta = new EntityDelta(1, reset, new byte[size]);
-        var frame = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], []));
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], [], [delta], [])).Body;
         var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
         var decoded = Assert.Single(update.Deltas);
         Assert.Equal(reset, decoded.ResetPosition);
@@ -483,8 +488,8 @@ public sealed class PacketCodecTests
     [Fact]
     public void EmptyEntityChangeIsRejected()
     {
-        var frame = PacketCodec.Encode(ConnectionPhase.Play,
-            new WorldUpdatePacket(1, [], [], [new(1, false, default)], []));
+        var frame = TcpFraming.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(1, [], [], [new(1, false, default)], [])).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
     }
 
@@ -493,8 +498,8 @@ public sealed class PacketCodecTests
     [InlineData(uint.MaxValue)]
     public void InitialWorldRejectsMissingControlledPlayer(uint networkId)
     {
-        var initial = PacketCodec.Encode(ConnectionPhase.Play,
-            new InitialWorldStatePacket(0, networkId, 0.05, [TestEntities.Player(1)]));
+        var initial = TcpFraming.Encode(ConnectionPhase.Play,
+            new InitialWorldStatePacket(0, networkId, 0.05, [TestEntities.Player(1)])).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, initial.Span));
     }
@@ -502,8 +507,8 @@ public sealed class PacketCodecTests
     [Fact]
     public void UpdatesRejectConflictingOperationsOnTheSameNetworkId()
     {
-        var update = PacketCodec.Encode(ConnectionPhase.Play,
-            new WorldUpdatePacket(0, [0], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 1)], []));
+        var update = TcpFraming.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(0, [0], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 1)], [])).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, update.Span));
     }
@@ -514,7 +519,7 @@ public sealed class PacketCodecTests
         var entity = TestEntities.EmptyType.Create();
         var spawned = Enumerable.Range(0, NetworkLimits.MaxConnections + 1)
             .Select(id => EntitySpawn.Capture(entity) with { NetworkId = (uint)id }).ToArray();
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], spawned, [], []));
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, new WorldUpdatePacket(1, [], spawned, [], [])).Body;
         var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
         Assert.Equal(spawned.Length, decoded.Spawned.Count);
         var world = new ClientWorld();
@@ -529,7 +534,7 @@ public sealed class PacketCodecTests
     public void InitialWorldRequiresAPlayerTypeForTheControlledId()
     {
         var spawn = EntitySpawn.Capture(EntityManagerTests.ProbeType.Create());
-        var bytes = PacketCodec.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(0, 0, 0.05, [spawn]));
+        var bytes = TcpFraming.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(0, 0, 0.05, [spawn])).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
     }
 
@@ -554,7 +559,8 @@ public sealed class PacketCodecTests
         ];
 
         foreach (var packet in packets)
-            Assert.Equal(PacketCodec.Encode(ConnectionPhase.Play, packet).Length, PacketData.GetWorldFrameSize(packet));
+            Assert.Equal(TcpFraming.Encode(ConnectionPhase.Play, packet).BodyLength,
+                PacketData.GetWorldFrameSize(packet));
     }
 
     [Fact]
@@ -591,9 +597,9 @@ public sealed class PacketCodecTests
         }
 
         const int sampleLength = 1 << 14;
-        var overhead = PacketCodec.Encode(ConnectionPhase.Play, Capture(sampleLength)).Length - sampleLength;
+        var overhead = TcpFraming.Encode(ConnectionPhase.Play, Capture(sampleLength)).BodyLength - sampleLength;
         var initial = Capture(NetworkLimits.MaxFrameBytes - overhead);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, initial);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, initial).Body;
         Assert.Equal(NetworkLimits.MaxFrameBytes, encoded.Length);
         Assert.Equal(encoded.Length, PacketData.GetWorldFrameSize(initial));
         var world = new ClientWorld();
@@ -607,7 +613,7 @@ public sealed class PacketCodecTests
 
         var oversized = Capture(NetworkLimits.MaxFrameBytes - overhead + 1);
         Assert.Equal(NetworkLimits.MaxFrameBytes + 1, PacketData.GetWorldFrameSize(oversized));
-        Assert.Throws<FrameTooLargeException>(() => PacketCodec.Encode(ConnectionPhase.Play, oversized));
+        Assert.Throws<FrameTooLargeException>(() => TcpFraming.Encode(ConnectionPhase.Play, oversized));
         var connection = new InMemoryConnection();
         var server = (IServerConnection)connection;
         Assert.True(server.TrySend(initial));
@@ -625,12 +631,12 @@ public sealed class PacketCodecTests
         var world = TestEntities.Open(initial);
         const int sampleLength = 1 << 14;
         source.Label = new string('x', sampleLength);
-        var overhead = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).Length - sampleLength;
+        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).BodyLength - sampleLength;
         source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
         ServerEngine.PublishPlayUpdate(game, viewer);
         game.FinishPublication();
         var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
-        var frame = PacketCodec.Encode(ConnectionPhase.Play, update);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, update).Body;
         Assert.Equal(NetworkLimits.MaxFrameBytes, frame.Length);
         Assert.Equal(frame.Length, PacketData.GetWorldFrameSize(update));
         world.Apply(Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span)));
@@ -640,7 +646,7 @@ public sealed class PacketCodecTests
         source.Label += "x";
         var oversized = game.CreateUpdate(viewer);
         Assert.Equal(NetworkLimits.MaxFrameBytes + 1, PacketData.GetWorldFrameSize(oversized));
-        Assert.Throws<FrameTooLargeException>(() => PacketCodec.Encode(ConnectionPhase.Play, oversized));
+        Assert.Throws<FrameTooLargeException>(() => TcpFraming.Encode(ConnectionPhase.Play, oversized));
         ServerEngine.PublishPlayUpdate(game, viewer);
         Assert.IsType<DisconnectPacket>(connection.WaitForPacket(TimeSpan.Zero));
         world.Destroy();
@@ -683,7 +689,7 @@ public sealed class PacketCodecTests
         writer.WriteCount(BuiltinIdTables.Item.GetId(BuiltinItems.Stone));
         var spawn = new EntitySpawn(0, BuiltinEntityTypes.Player, buffer.WrittenMemory);
         var update = new WorldUpdatePacket(1, [], [spawn], [], []);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, update).Body;
         var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
         var world = new ClientWorld();
         Assert.Throws<ConnectionClosedException>(() => world.Apply(decoded));
@@ -701,7 +707,7 @@ public sealed class PacketCodecTests
         {
             ids.Bind(new RegistryIdMapping(ids.Key, keys));
             var packet = new DisconnectPacket("服务端主动断开连接。");
-            var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+            var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
             var id = new Reader(encoded.Span).ReadVarUInt32();
             Assert.Equal((uint)Array.IndexOf(keys, ResourceKey.Parse("pangu:disconnect")), id);
@@ -711,7 +717,7 @@ public sealed class PacketCodecTests
             Assert.Equal(packet, decoded);
             Assert.Same(BuiltinPackets.Disconnect, decoded.Type);
             Assert.Same(decoded.Type, ids.Get((int)id));
-            var configuration = PacketCodec.Encode(ConnectionPhase.Configuration, packet);
+            var configuration = TcpFraming.Encode(ConnectionPhase.Configuration, packet).Body;
             Assert.Equal(1u, new Reader(configuration.Span).ReadVarUInt32());
             Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Configuration, configuration.Span));
             Assert.Throws<InvalidDataException>(() =>
@@ -728,8 +734,9 @@ public sealed class PacketCodecTests
     public void RegisteredInputRejectsTruncationAndTrailingData()
     {
         var input = new PlayerInputPacket(PlayerMove.FromAxes(1, -1), PlayerLook.FromAngles(45, 20));
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, input);
-        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span[..^1]));
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, input).Body;
+        Assert.Throws<EndOfStreamException>(() =>
+            PacketCodec.ReadServerbound(ConnectionPhase.Play, encoded.Span[..^1]));
         var extra = encoded.ToArray().Concat(new byte[] { 0 }).ToArray();
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Play, extra));
     }
@@ -742,7 +749,7 @@ public sealed class PacketCodecTests
             new ChunkPos(-3, 2, 7),
             new ChunkPos(1, 0, -2)
         ]);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
         var decoded = Assert.IsType<ChunkUnloadPacket>(
             PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
 
@@ -763,7 +770,7 @@ public sealed class PacketCodecTests
         source.SetBlock(new BlockPos(5, 0, 2), state);
         var chunk = ChunkDataPacket.Capture(source);
         var decoded = Assert.IsType<ChunkDataPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, chunk).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, chunk).Body.Span));
         Assert.Equal(chunk.Position, decoded.Position);
         Assert.Same(state, decoded.GetBlock(37));
         Assert.Same(BuiltinBlocks.Air.DefaultState, decoded.GetBlock(38));
@@ -786,7 +793,7 @@ public sealed class PacketCodecTests
         var source = new ChunkDataPacket(default, storage.Capture());
 
         var decoded = Assert.IsType<ChunkDataPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, source).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, source).Body.Span));
 
         Assert.Equal(source.Blocks.Bits, decoded.Blocks.Bits);
         Assert.Equal(source.Blocks.EntryCount, decoded.Blocks.EntryCount);
@@ -806,7 +813,7 @@ public sealed class PacketCodecTests
         var packet = new ChunkDataPacket(default, storage.Capture());
 
         var decoded = Assert.IsType<ChunkDataPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
 
         Assert.Equal(5, decoded.Blocks.Bits);
         Assert.Equal(3, decoded.Blocks.EntryCount);
@@ -950,8 +957,9 @@ public sealed class PacketCodecTests
                 writer.WriteVarUInt32(0);
                 writer.WriteString(reply.Username);
                 writer.WriteInt32(reply.Value);
-                Assert.Equal(buffer.WrittenSpan.ToArray(), PacketCodec.Encode(ConnectionPhase.Play, reply).ToArray());
-                Assert.True(connection.TrySend(buffer.WrittenMemory));
+                var encoded = TcpFraming.Encode(ConnectionPhase.Play, reply);
+                Assert.Equal(buffer.WrittenSpan.ToArray(), encoded.Body.ToArray());
+                Assert.True(connection.TrySend(encoded));
                 Assert.Equal(reply, Assert.IsType<TestPlayPackets.EchoReply>(client.WaitForPacket()));
 
                 var heartbeatWait = 2 * NetworkLimits.HeartbeatInterval;
@@ -1128,7 +1136,7 @@ public sealed class PacketCodecTests
             new(new BlockPos(2, 0, 0), states[3])
         ]);
 
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, update);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, update).Body;
         var decoded = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
 
         Assert.Equal(1 + 8 + 3 + 1 + 3 * 13, encoded.Length);
@@ -1161,7 +1169,7 @@ public sealed class PacketCodecTests
         var packet = new InteractionResultPacket((InteractionAction)action,
             new InteractionResult((InteractionStatus)status, hasPosition ? new BlockPos(-1, 64, 2) : null));
 
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
         var decoded =
             Assert.IsType<InteractionResultPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
                 encoded.Span));
@@ -1177,7 +1185,7 @@ public sealed class PacketCodecTests
     {
         var packet = new InteractionResultPacket((InteractionAction)action,
             new InteractionResult((InteractionStatus)status));
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
@@ -1189,7 +1197,7 @@ public sealed class PacketCodecTests
             new InteractionResult(InteractionStatus.Success, new BlockPos(0, 0, 0)));
 
         var decoded = Assert.IsType<InteractionResultPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
 
         Assert.Equal(new BlockPos(0, 0, 0), decoded.Result.Position);
     }
@@ -1200,7 +1208,7 @@ public sealed class PacketCodecTests
         var packet = new PlaySoundAtPacket(
             TestRegistryBootstrap.ItemUseSound, new(1.25, -2.5, 3.75), 0.4f, 1.5f, long.MinValue);
         var decoded = Assert.IsType<PlaySoundAtPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
 
         Assert.Equal(packet, decoded);
         Assert.Same(BuiltinPackets.PlaySoundAt, decoded.Type);
@@ -1211,7 +1219,7 @@ public sealed class PacketCodecTests
     {
         var packet = new PlaySoundPacket(BuiltinSoundEvents.BlockPlace, 0.4f, 1.5f, long.MinValue);
         var decoded = Assert.IsType<PlaySoundPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
-            PacketCodec.Encode(ConnectionPhase.Play, packet).Span));
+            TcpFraming.Encode(ConnectionPhase.Play, packet).Body.Span));
 
         Assert.Equal(packet, decoded);
         Assert.Same(BuiltinPackets.PlaySound, decoded.Type);
@@ -1261,7 +1269,7 @@ public sealed class PacketCodecTests
     public void SoundPacketRejectsNonFinitePosition(double x, double y, double z)
     {
         var packet = new PlaySoundAtPacket(BuiltinSoundEvents.BlockPlace, new(x, y, z), 1, 1, 0);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }
@@ -1280,7 +1288,7 @@ public sealed class PacketCodecTests
         ClientboundPacket packet = spatial
             ? new PlaySoundAtPacket(BuiltinSoundEvents.BlockPlace, new(0, 0, 0), volume, pitch, 0)
             : new PlaySoundPacket(BuiltinSoundEvents.BlockPlace, volume, pitch, 0);
-        var encoded = PacketCodec.Encode(ConnectionPhase.Play, packet);
+        var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
 
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
     }

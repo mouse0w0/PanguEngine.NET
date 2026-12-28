@@ -17,7 +17,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
 
     public bool IsClosed => connection.IsClosed;
 
-    public bool TrySend(ServerboundPacket packet) => connection.TrySend(PacketCodec.Encode(_phase, packet));
+    public bool TrySend(ServerboundPacket packet) => connection.TrySend(TcpFraming.Encode(_phase, packet));
 
     public bool TryReceive([NotNullWhen(true)] out ClientboundPacket? packet)
     {
@@ -123,7 +123,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             SendSetup(new ContentReadyPacket());
             await WaitExpectedAsync<PlayStartPacket>(started, cancellationToken);
             _phase = ConnectionPhase.Play;
-            connection.EnableHeartbeat(PacketCodec.Encode(_phase, new ServerboundHeartbeatPacket()));
+            connection.EnableHeartbeat(TcpFraming.Encode(_phase, new ServerboundHeartbeatPacket()));
         }
         catch (Exception error) when (error is InvalidDataException or EncoderFallbackException)
         {

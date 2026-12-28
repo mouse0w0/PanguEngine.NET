@@ -84,7 +84,7 @@ public sealed class ServerGameTests
         Assert.Throws<ArgumentOutOfRangeException>(() => entity.Yaw = double.PositiveInfinity);
         Assert.Throws<ArgumentOutOfRangeException>(() => entity.Position = new(double.NaN, 30, 24));
 
-        var bytes = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(player));
+        var bytes = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(player)).Body;
         var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
         var client = TestEntities.Open(initial);
         client.Apply(update);

@@ -529,7 +529,7 @@ public sealed class MultiplayerGameTests
         var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         const int sampleLength = 1 << 14;
         source.Label = new string('x', sampleLength);
-        var overhead = PacketCodec.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).Length - sampleLength;
+        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).BodyLength - sampleLength;
         source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
 
         game.BeginTick();
@@ -538,7 +538,7 @@ public sealed class MultiplayerGameTests
         game.AdvanceTick(advance: false);
         var full = game.CreateUpdate(viewer);
         Assert.Empty(full.Changes);
-        Assert.Equal(NetworkLimits.MaxFrameBytes, PacketCodec.Encode(ConnectionPhase.Play, full).Length);
+        Assert.Equal(NetworkLimits.MaxFrameBytes, TcpFraming.Encode(ConnectionPhase.Play, full).BodyLength);
 
         var target = new BlockPos(8, 16, 40);
         game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);

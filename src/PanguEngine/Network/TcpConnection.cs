@@ -18,7 +18,7 @@ internal sealed class TcpConnection
     private bool _closed;
     private bool _draining;
     private ExceptionDispatchInfo? _fault;
-    private ReadOnlyMemory<byte> _heartbeatFrame;
+    private TcpFrame _heartbeatFrame;
     private TaskCompletionSource? _incomingAvailable;
     private string? _reason;
 
@@ -33,18 +33,38 @@ internal sealed class TcpConnection
 
     internal long ConnectedAt { get; } = Stopwatch.GetTimestamp();
 
-    internal bool IsClosed { get { lock (_gate) return _closed; } }
-    internal int IncomingCount { get { lock (_gate) return _incoming.Count; } }
-    internal string CloseReason { get { lock (_gate) return _reason ?? "The connection ended."; } }
+    internal bool IsClosed
+    {
+        get
+        {
+            lock (_gate) return _closed;
+        }
+    }
+
+    internal int IncomingCount
+    {
+        get
+        {
+            lock (_gate) return _incoming.Count;
+        }
+    }
+
+    internal string CloseReason
+    {
+        get
+        {
+            lock (_gate) return _reason ?? "The connection ended.";
+        }
+    }
 
     /// <summary>Enables idle sends of the heartbeat frame encoded for this connection.</summary>
-    internal void EnableHeartbeat(ReadOnlyMemory<byte> frame)
+    internal void EnableHeartbeat(TcpFrame frame)
     {
         lock (_gate)
             _heartbeatFrame = frame;
     }
 
-    internal bool TrySend(ReadOnlyMemory<byte> frame)
+    internal bool TrySend(TcpFrame frame)
     {
         lock (_gate)
         {
@@ -56,6 +76,7 @@ internal sealed class TcpConnection
                 Close("The outgoing queue limit was exceeded.");
                 return false;
             }
+
             _sendSignal.Release();
             return true;
         }
@@ -66,10 +87,15 @@ internal sealed class TcpConnection
         lock (_gate)
         {
             _fault?.Throw();
-            if (_incoming.TryPeek(out frame))
+            if (_incoming.TryPeek(out var incoming))
+            {
+                frame = incoming.Body;
                 return true;
+            }
+
             if (_closed)
                 throw new ConnectionClosedException(_reason ?? "The connection ended.");
+            frame = default;
             return false;
         }
     }
@@ -97,11 +123,16 @@ internal sealed class TcpConnection
             _incomingAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
             available = _incomingAvailable.Task;
         }
-        try { await available.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
+
+        try
+        {
+            await available.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
         catch (TimeoutException)
         {
             throw new ConnectionClosedException("Timed out waiting for remote data.");
         }
+
         lock (_gate)
         {
             _fault?.Throw();
@@ -122,6 +153,7 @@ internal sealed class TcpConnection
                 if (remaining <= TimeSpan.Zero || !Monitor.Wait(_gate, remaining))
                     throw new ConnectionClosedException("Timed out waiting for server data.");
             }
+
             _fault?.Throw();
         }
     }
@@ -175,26 +207,31 @@ internal sealed class TcpConnection
     {
         try
         {
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
             while (!_stop.IsCancellationRequested)
             {
-                var frame = await TcpFraming.ReadAsync(_stream, _stop.Token).ConfigureAwait(false);
+                var frame = await TcpFraming.ReadAsync(_stream, prefix, _stop.Token).ConfigureAwait(false);
                 if (frame is null)
                 {
                     Close("The remote endpoint closed the connection.");
                     return;
                 }
+
                 lock (_gate)
                 {
                     if (_closed)
                         return;
-                    if (!_incoming.TryEnqueue(frame.Value))
+                    if (!_incoming.TryEnqueue(new TcpFrame(frame.Value, frame.Value.Length)))
                         throw new InvalidDataException("The incoming queue limit was exceeded.");
                     _incomingAvailable?.TrySetResult();
                     Monitor.PulseAll(_gate);
                 }
             }
         }
-        catch (Exception error) { HandleFailure(error); }
+        catch (Exception error)
+        {
+            HandleFailure(error);
+        }
     }
 
     private async Task SendAsync()
@@ -203,8 +240,9 @@ internal sealed class TcpConnection
         {
             while (!_stop.IsCancellationRequested)
             {
-                var signaled = await _sendSignal.WaitAsync(NetworkLimits.HeartbeatInterval, _stop.Token).ConfigureAwait(false);
-                ReadOnlyMemory<byte> frame;
+                var signaled = await _sendSignal.WaitAsync(NetworkLimits.HeartbeatInterval, _stop.Token)
+                    .ConfigureAwait(false);
+                TcpFrame frame;
                 bool queued;
                 lock (_gate)
                 {
@@ -216,11 +254,13 @@ internal sealed class TcpConnection
                             Close(_reason ?? "The connection ended.");
                             return;
                         }
-                        if (signaled || _heartbeatFrame.IsEmpty)
+
+                        if (signaled || _heartbeatFrame.Data.IsEmpty)
                             continue;
                         frame = _heartbeatFrame;
                     }
                 }
+
                 await TcpFraming.WriteAsync(_stream, frame, _stop.Token).ConfigureAwait(false);
                 if (queued)
                 {
@@ -229,7 +269,10 @@ internal sealed class TcpConnection
                 }
             }
         }
-        catch (Exception error) { HandleFailure(error); }
+        catch (Exception error)
+        {
+            HandleFailure(error);
+        }
     }
 
     private void HandleFailure(Exception error)
@@ -240,6 +283,7 @@ internal sealed class TcpConnection
                 !(error is ObjectDisposedException && _closed))
                 _fault ??= ExceptionDispatchInfo.Capture(error);
         }
+
         Close(error is OperationCanceledException ? "Network I/O timed out or was canceled." : error.Message);
     }
 }

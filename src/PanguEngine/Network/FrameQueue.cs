@@ -2,21 +2,21 @@ namespace PanguEngine.Network;
 
 internal sealed class FrameQueue
 {
-    private readonly Queue<ReadOnlyMemory<byte>> _frames = [];
+    private readonly Queue<TcpFrame> _frames = [];
     private int _bytes;
 
     internal int Count => _frames.Count;
 
-    internal bool TryEnqueue(ReadOnlyMemory<byte> frame)
+    internal bool TryEnqueue(TcpFrame frame)
     {
-        if (_frames.Count >= NetworkLimits.MaxQueuedFrames || frame.Length > NetworkLimits.MaxQueuedBytes - _bytes)
+        if (_frames.Count >= NetworkLimits.MaxQueuedFrames || frame.BodyLength > NetworkLimits.MaxQueuedBytes - _bytes)
             return false;
         _frames.Enqueue(frame);
-        _bytes += frame.Length;
+        _bytes += frame.BodyLength;
         return true;
     }
 
-    internal bool TryPeek(out ReadOnlyMemory<byte> frame) => _frames.TryPeek(out frame);
+    internal bool TryPeek(out TcpFrame frame) => _frames.TryPeek(out frame);
 
-    internal void Dequeue() => _bytes -= _frames.Dequeue().Length;
+    internal void Dequeue() => _bytes -= _frames.Dequeue().BodyLength;
 }

@@ -41,7 +41,8 @@ public sealed class RemoteSessionTests
                 var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port),
                     []);
                 using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
-                var frame = await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token);
+                var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+                var frame = await TcpFraming.ReadAsync(accepted.GetStream(), prefix, stop.Token);
                 Assert.NotNull(frame);
                 Assert.Equal(new byte[] { 2, 19 }, frame!.Value.ToArray());
 
@@ -49,7 +50,7 @@ public sealed class RemoteSessionTests
                 await running;
 
                 Assert.Null(game.FailureReason);
-                Assert.Null(await TcpFraming.ReadAsync(accepted.GetStream(), stop.Token));
+                Assert.Null(await TcpFraming.ReadAsync(accepted.GetStream(), prefix, stop.Token));
             }
             finally
             {
@@ -548,10 +549,11 @@ public sealed class RemoteSessionTests
 
                 Assert.IsType<LoginSuccessPacket>(Login(client, "Alice", deadline.Token));
                 TcpFraming.WriteAsync(client.GetStream(),
-                        PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket(clientMods)),
+                        TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket(clientMods)),
                         deadline.Token)
                     .GetAwaiter().GetResult();
-                var frame = TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult();
+                var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+                var frame = TcpFraming.ReadAsync(client.GetStream(), prefix, deadline.Token).GetAwaiter().GetResult();
                 var response = PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span);
 
                 if (acceptedHello)
@@ -597,12 +599,13 @@ public sealed class RemoteSessionTests
                 session.Disconnect(reason);
                 endpoint.Disconnect("A later close reason.");
 
-                var frame = TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult();
+                var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+                var frame = TcpFraming.ReadAsync(client.GetStream(), prefix, deadline.Token).GetAwaiter().GetResult();
                 var packet =
                     Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake,
                         frame!.Value.Span));
                 Assert.Equal(reason, packet.Reason);
-                Assert.Null(TcpFraming.ReadAsync(client.GetStream(), deadline.Token).GetAwaiter().GetResult());
+                Assert.Null(TcpFraming.ReadAsync(client.GetStream(), prefix, deadline.Token).GetAwaiter().GetResult());
             }
             finally
             {
@@ -725,7 +728,7 @@ public sealed class RemoteSessionTests
             bob.Send(ConnectionPhase.Play, new ChatInputPacket("/tp 1 2 3"));
             bob.Send(ConnectionPhase.Play, new ChatInputPacket("/pause status"));
             Assert.True(SpinWait.SpinUntil(() => alice.Connection.IncomingCount == 4 &&
-                bob.Connection.IncomingCount == 3, TimeSpan.FromSeconds(5)));
+                                                 bob.Connection.IncomingCount == 3, TimeSpan.FromSeconds(5)));
             RunRound();
             Assert.False(server.IsPaused);
             Assert.Equal(pausedTick, tick);
@@ -999,19 +1002,21 @@ public sealed class RemoteSessionTests
             using var invalid = new TcpClient();
             invalid.Connect(endpoint);
             TcpFraming.WriteAsync(invalid.GetStream(),
-                    PacketCodec.Encode(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(1, 0))), stop.Token)
+                    TcpFraming.Encode(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(1, 0))),
+                    stop.Token)
                 .GetAwaiter().GetResult();
-            var frame = TcpFraming.ReadAsync(invalid.GetStream(), stop.Token).GetAwaiter().GetResult();
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+            var frame = TcpFraming.ReadAsync(invalid.GetStream(), prefix, stop.Token).GetAwaiter().GetResult();
             Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
             using var mismatched = new TcpClient();
             mismatched.Connect(endpoint);
             Assert.IsType<LoginSuccessPacket>(Login(mismatched, "Charlie", stop.Token));
             var version = "1.0.0+" + new string('a', NetworkLimits.MaxFrameBytes - 13);
             var clientMods =
-                PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", version)]));
-            Assert.Equal(NetworkLimits.MaxFrameBytes, clientMods.Length);
+                TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", version)]));
+            Assert.Equal(NetworkLimits.MaxFrameBytes, clientMods.BodyLength);
             TcpFraming.WriteAsync(mismatched.GetStream(), clientMods, stop.Token).GetAwaiter().GetResult();
-            frame = TcpFraming.ReadAsync(mismatched.GetStream(), stop.Token).GetAwaiter().GetResult();
+            frame = TcpFraming.ReadAsync(mismatched.GetStream(), prefix, stop.Token).GetAwaiter().GetResult();
             Assert.IsType<DisconnectPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
                 frame!.Value.Span));
 
@@ -1050,16 +1055,17 @@ public sealed class RemoteSessionTests
             Assert.IsType<LoginSuccessPacket>(Login(client, username, cancellationToken));
             var stream = client.GetStream();
             TcpFraming.WriteAsync(stream,
-                    PacketCodec.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", "1.0.0")])),
+                    TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", "1.0.0")])),
                     cancellationToken)
                 .GetAwaiter().GetResult();
-            var frame = TcpFraming.ReadAsync(stream, cancellationToken).GetAwaiter().GetResult();
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+            var frame = TcpFraming.ReadAsync(stream, prefix, cancellationToken).GetAwaiter().GetResult();
             Assert.IsType<ContentManifestPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
                 frame!.Value.Span));
             TcpFraming.WriteAsync(stream,
-                    PacketCodec.Encode(ConnectionPhase.Configuration, new ContentReadyPacket()), cancellationToken)
+                    TcpFraming.Encode(ConnectionPhase.Configuration, new ContentReadyPacket()), cancellationToken)
                 .GetAwaiter().GetResult();
-            frame = TcpFraming.ReadAsync(stream, cancellationToken).GetAwaiter().GetResult();
+            frame = TcpFraming.ReadAsync(stream, prefix, cancellationToken).GetAwaiter().GetResult();
             Assert.IsType<PlayStartPacket>(
                 PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Span));
             return new PlayPeer(new TcpConnection(client));
@@ -1074,15 +1080,16 @@ public sealed class RemoteSessionTests
     private static ClientboundPacket Login(TcpClient client, string username, CancellationToken cancellationToken)
     {
         TcpFraming.WriteAsync(client.GetStream(),
-                PacketCodec.Encode(ConnectionPhase.Handshake, new ClientHelloPacket(PacketCodec.ProtocolVersion)),
+                TcpFraming.Encode(ConnectionPhase.Handshake, new ClientHelloPacket(PacketCodec.ProtocolVersion)),
                 cancellationToken)
             .GetAwaiter().GetResult();
-        var frame = TcpFraming.ReadAsync(client.GetStream(), cancellationToken).GetAwaiter().GetResult();
+        var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+        var frame = TcpFraming.ReadAsync(client.GetStream(), prefix, cancellationToken).GetAwaiter().GetResult();
         Assert.IsType<LoginStartPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Handshake, frame!.Value.Span));
         TcpFraming.WriteAsync(client.GetStream(),
-                PacketCodec.Encode(ConnectionPhase.Login, new LoginRequestPacket(username)), cancellationToken)
+                TcpFraming.Encode(ConnectionPhase.Login, new LoginRequestPacket(username)), cancellationToken)
             .GetAwaiter().GetResult();
-        frame = TcpFraming.ReadAsync(client.GetStream(), cancellationToken).GetAwaiter().GetResult();
+        frame = TcpFraming.ReadAsync(client.GetStream(), prefix, cancellationToken).GetAwaiter().GetResult();
         return PacketCodec.ReadClientbound(ConnectionPhase.Login, frame!.Value.Span);
     }
 
@@ -1091,7 +1098,7 @@ public sealed class RemoteSessionTests
         public bool IsClosed => connection.IsClosed;
 
         public bool TrySend(ServerboundPacket packet) =>
-            connection.TrySend(PacketCodec.Encode(ConnectionPhase.Play, packet));
+            connection.TrySend(TcpFraming.Encode(ConnectionPhase.Play, packet));
 
         public bool TryReceive([NotNullWhen(true)] out ClientboundPacket? packet)
         {
@@ -1181,6 +1188,7 @@ public sealed class RemoteSessionTests
 
     private sealed class SessionPeer : IDisposable
     {
+        private readonly byte[] _prefix = new byte[NetworkLimits.MaxPrefixBytes];
         private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(5));
 
         internal SessionPeer(TcpListener listener, PlayerNames playerNames)
@@ -1231,12 +1239,12 @@ public sealed class RemoteSessionTests
         }
 
         internal void Send(ConnectionPhase phase, ServerboundPacket packet) =>
-            TcpFraming.WriteAsync(Client.GetStream(), PacketCodec.Encode(phase, packet), Token).GetAwaiter()
+            TcpFraming.WriteAsync(Client.GetStream(), TcpFraming.Encode(phase, packet), Token).GetAwaiter()
                 .GetResult();
 
         internal ClientboundPacket Read(ConnectionPhase phase)
         {
-            var frame = TcpFraming.ReadAsync(Client.GetStream(), Token).GetAwaiter().GetResult();
+            var frame = TcpFraming.ReadAsync(Client.GetStream(), _prefix, Token).GetAwaiter().GetResult();
             return PacketCodec.ReadClientbound(phase, frame!.Value.Span);
         }
     }

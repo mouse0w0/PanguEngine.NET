@@ -102,7 +102,10 @@ public sealed class TcpConnectionTests
                 connection.Destroy();
             }
         }
-        finally { listener.Stop(); }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     [Fact]
@@ -122,7 +125,7 @@ public sealed class TcpConnectionTests
             {
                 var waiting = connection.WaitForFrameAsync(timeout);
                 Assert.False(waiting.IsCompleted);
-                await TcpFraming.WriteAsync(client.GetStream(), new byte[] { 0 }, stop.Token);
+                await client.GetStream().WriteAsync(new byte[] { 1, 0 }, stop.Token);
                 await waiting.WaitAsync(timeout);
                 Assert.True(connection.TryPeek(out var frame));
                 Assert.Equal(new byte[] { 0 }, frame.ToArray());
@@ -130,18 +133,25 @@ public sealed class TcpConnectionTests
 
                 waiting = connection.WaitForFrameAsync(timeout);
                 Assert.False(waiting.IsCompleted);
-                await TcpFraming.WriteAsync(client.GetStream(), new byte[] { 2 }, stop.Token);
+                await client.GetStream().WriteAsync(new byte[] { 1, 2 }, stop.Token);
                 await waiting.WaitAsync(timeout);
                 connection.Consume();
 
-                await Assert.ThrowsAsync<ConnectionClosedException>(() => connection.WaitForFrameAsync(TimeSpan.FromMilliseconds(20)));
+                await Assert.ThrowsAsync<ConnectionClosedException>(() =>
+                    connection.WaitForFrameAsync(TimeSpan.FromMilliseconds(20)));
                 waiting = connection.WaitForFrameAsync(timeout);
                 Assert.False(waiting.IsCompleted);
                 connection.Close("Test complete.");
                 await Assert.ThrowsAsync<ConnectionClosedException>(() => waiting.WaitAsync(timeout));
             }
-            finally { connection.Destroy(); }
+            finally
+            {
+                connection.Destroy();
+            }
         }
-        finally { listener.Stop(); }
+        finally
+        {
+            listener.Stop();
+        }
     }
 }

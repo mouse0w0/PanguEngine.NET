@@ -27,6 +27,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             packet = null;
             return false;
         }
+
         packet = PacketCodec.ReadServerbound(_phase, frame.Span);
         connection.Consume();
         return true;
@@ -35,7 +36,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
     public bool TrySend(ClientboundPacket packet)
     {
         lock (_gate)
-            return connection.TrySend(PacketCodec.Encode(_phase, packet));
+            return connection.TrySend(TcpFraming.Encode(_phase, packet));
     }
 
     public void Disconnect(string reason)
@@ -45,7 +46,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             if (_closing)
                 return;
             var notice = DisconnectPacket.FromReason(reason);
-            connection.TrySend(PacketCodec.Encode(_phase, notice));
+            connection.TrySend(TcpFraming.Encode(_phase, notice));
             _closing = true;
             connection.CompleteSending(notice.Reason);
         }
@@ -86,14 +87,16 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             {
                 throw new InvalidDataException("Server content manifest exceeds the 1 MiB message limit.");
             }
+
             await ReadExpectedAsync<ContentReadyPacket>().ConfigureAwait(false);
             RemainingPreparationTime();
             if (!SendTransition(new PlayStartPacket(), ConnectionPhase.Play))
                 return (username, false);
-            connection.EnableHeartbeat(PacketCodec.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()));
+            connection.EnableHeartbeat(TcpFraming.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()));
             return (username, true);
         }
-        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or DecoderFallbackException or ConnectionClosedException)
+        catch (Exception error) when (error is InvalidDataException or EndOfStreamException or DecoderFallbackException
+                                          or ConnectionClosedException)
         {
             Disconnect(error.Message);
             return (username, false);
@@ -111,14 +114,16 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
     private TimeSpan RemainingPreparationTime()
     {
         var remaining = NetworkLimits.HandshakeTimeout - Stopwatch.GetElapsedTime(connection.ConnectedAt);
-        return remaining > TimeSpan.Zero ? remaining : throw new ConnectionClosedException("Connection setup timed out.");
+        return remaining > TimeSpan.Zero
+            ? remaining
+            : throw new ConnectionClosedException("Connection setup timed out.");
     }
 
     private bool SendTransition(ClientboundPacket packet, ConnectionPhase nextPhase)
     {
         lock (_gate)
         {
-            if (_closing || !connection.TrySend(PacketCodec.Encode(_phase, packet)))
+            if (_closing || !connection.TrySend(TcpFraming.Encode(_phase, packet)))
                 return false;
             _phase = nextPhase;
             return true;
@@ -133,6 +138,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             if (!SemVersion.TryParse(mod.Version, out var version) || !versions.TryAdd(mod.Id, version))
                 throw new InvalidDataException("Invalid or duplicate client mod version.");
         }
+
         foreach (var mod in server)
         {
             if (!versions.TryGetValue(mod.Id, out var version))
@@ -140,6 +146,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             if (!mod.Version.Equals(version))
                 return $"Required client mod '{mod.Id}' needs {mod.Version}, but client has {version}.";
         }
+
         return null;
     }
 }

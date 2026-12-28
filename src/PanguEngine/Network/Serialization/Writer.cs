@@ -108,14 +108,20 @@ public readonly struct Writer
     private void WriteMultiByteVarUInt(ulong value)
     {
         var length = VarUIntBytes(value);
-        var bytes = _output.GetSpan(length);
-        for (var i = 0; i < length - 1; i++)
+        WriteVarUInt(_output.GetSpan(length)[..length], value);
+        _output.Advance(length);
+    }
+
+    /// <summary>Writes unsigned LEB128 into a destination of exactly <see cref="VarUIntBytes"/> bytes.</summary>
+    internal static void WriteVarUInt(Span<byte> bytes, ulong value)
+    {
+        for (var i = 0; i < bytes.Length - 1; i++)
         {
             bytes[i] = (byte)((value & 0x7f) | 0x80);
             value >>= 7;
         }
-        bytes[length - 1] = (byte)value;
-        _output.Advance(length);
+
+        bytes[^1] = (byte)value;
     }
 
     /// <summary>Writes a signed 32-bit integer's two's-complement bit pattern using shortest unsigned LEB128.</summary>

@@ -10,33 +10,35 @@ internal static class PacketCodec
 {
     internal const int ProtocolVersion = 19;
 
-    internal static ReadOnlyMemory<byte> Encode(ConnectionPhase phase, ServerboundPacket packet)
+    internal static void Write(ConnectionPhase phase, ServerboundPacket packet, PacketBuffer buffer)
     {
         if (phase == ConnectionPhase.Play)
         {
             var type = packet.Type;
-            return Encode(packet, (uint)BuiltinIdTables.ServerboundPacket.GetId(type), type.Write);
+            Write(packet, (uint)BuiltinIdTables.ServerboundPacket.GetId(type), type.Write, buffer);
+            return;
         }
 
-        return Encode(packet, (phase, packet) switch
+        Write(packet, (phase, packet) switch
         {
             (ConnectionPhase.Handshake, ClientHelloPacket) => 2,
             (ConnectionPhase.Login, LoginRequestPacket) => 2,
             (ConnectionPhase.Configuration, ClientModsPacket) => 2,
             (ConnectionPhase.Configuration, ContentReadyPacket) => 3,
             _ => throw new InvalidOperationException("Serverbound packet is not registered in the current phase.")
-        }, Packet.Write);
+        }, Packet.Write, buffer);
     }
 
-    internal static ReadOnlyMemory<byte> Encode(ConnectionPhase phase, ClientboundPacket packet)
+    internal static void Write(ConnectionPhase phase, ClientboundPacket packet, PacketBuffer buffer)
     {
         if (phase == ConnectionPhase.Play)
         {
             var type = packet.Type;
-            return Encode(packet, (uint)BuiltinIdTables.ClientboundPacket.GetId(type), type.Write);
+            Write(packet, (uint)BuiltinIdTables.ClientboundPacket.GetId(type), type.Write, buffer);
+            return;
         }
 
-        return Encode(packet, (phase, packet) switch
+        Write(packet, (phase, packet) switch
         {
             (ConnectionPhase.Handshake or ConnectionPhase.Login or ConnectionPhase.Configuration, DisconnectPacket) =>
                 1,
@@ -45,7 +47,22 @@ internal static class PacketCodec
             (ConnectionPhase.Configuration, ContentManifestPacket) => 2,
             (ConnectionPhase.Configuration, PlayStartPacket) => 3,
             _ => throw new InvalidOperationException("Clientbound packet is not registered in the current phase.")
-        }, Packet.Write);
+        }, Packet.Write, buffer);
+    }
+
+    private static void Write<TPacket>(TPacket packet, uint id, PacketWriter<TPacket> write, PacketBuffer buffer)
+        where TPacket : Packet
+    {
+        var writer = new Writer(buffer);
+        writer.WriteVarUInt32(id);
+        try
+        {
+            write(packet, ref writer);
+        }
+        catch (FrameTooLargeException error) when (packet is not (InitialWorldStatePacket or WorldUpdatePacket))
+        {
+            throw new InvalidDataException(error.Message, error);
+        }
     }
 
     internal static ServerboundPacket ReadServerbound(ConnectionPhase phase, ReadOnlySpan<byte> frame)
@@ -107,24 +124,6 @@ internal static class PacketCodec
         if (type.PacketClass != packetClass)
             throw new InvalidOperationException($"Packet class '{packetClass}' does not return its Play packet type.");
         return HasPlayId(BuiltinIdTables.ClientboundPacket, BuiltinRegistries.ClientboundPacket, type);
-    }
-
-    private static ReadOnlyMemory<byte> Encode<TPacket>(TPacket packet, uint id, PacketWriter<TPacket> write)
-        where TPacket : Packet
-    {
-        var buffer = new PacketBuffer();
-        var writer = new Writer(buffer);
-        writer.WriteVarUInt32(id);
-        try
-        {
-            write(packet, ref writer);
-        }
-        catch (FrameTooLargeException error) when (packet is not (InitialWorldStatePacket or WorldUpdatePacket))
-        {
-            throw new InvalidDataException(error.Message, error);
-        }
-
-        return buffer.WrittenMemory;
     }
 
     private static ServerboundPacket ReadPlayServerbound(uint id, ref Reader reader)
