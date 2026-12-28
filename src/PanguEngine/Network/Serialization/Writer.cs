@@ -148,6 +148,8 @@ public readonly struct Writer
         if (byteCount > maxByteCount)
             throw new ArgumentOutOfRangeException(nameof(value), "The UTF-8 string exceeds the allowed byte count.");
         WriteCount(byteCount);
+        if (byteCount == 0)
+            return;
         var written = Utf8.GetBytes(value.AsSpan(), _output.GetSpan(byteCount));
         _output.Advance(written);
     }

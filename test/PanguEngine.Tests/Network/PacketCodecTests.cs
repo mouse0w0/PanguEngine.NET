@@ -582,6 +582,22 @@ public sealed class PacketCodecTests
     }
 
     [Fact]
+    public void OnlyAnEmptyStringFitsInTheLastByteOfAFrame()
+    {
+        var prefix = new byte[NetworkLimits.MaxFrameBytes - 1];
+        var exact = new PacketBuffer(NetworkLimits.MaxFrameBytes);
+        var writer = new Writer(exact);
+        writer.WriteRawBytes(prefix);
+        writer.WriteString("");
+        Assert.Equal(NetworkLimits.MaxFrameBytes, exact.WrittenMemory.Length);
+        Assert.Equal((byte)0, exact.WrittenMemory.Span[^1]);
+
+        var other = new Writer(new PacketBuffer(NetworkLimits.MaxFrameBytes));
+        other.WriteRawBytes(prefix);
+        Assert.Throws<FrameTooLargeException>(() => other.WriteString("A"));
+    }
+
+    [Fact]
     public void PoseOnlyFinalEntityFitsExactlyAtTheWorldFrameLimit()
     {
         var player = TestEntities.Player(0);
