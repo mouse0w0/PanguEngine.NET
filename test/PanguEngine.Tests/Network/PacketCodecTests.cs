@@ -290,7 +290,8 @@ public sealed class PacketCodecTests
             var stream = server.GetStream();
             var prefix = new byte[NetworkLimits.MaxPrefixBytes];
             var frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
-            Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
+            Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake,
+                frame!.Value.Body.Span));
             await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
                 stop.Token);
 
@@ -324,16 +325,18 @@ public sealed class PacketCodecTests
             var stream = server.GetStream();
             var prefix = new byte[NetworkLimits.MaxPrefixBytes];
             var frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
-            Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake, frame!.Value.Span));
+            Assert.IsType<ClientHelloPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Handshake,
+                frame!.Value.Body.Span));
             await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
                 stop.Token);
             frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
-            Assert.IsType<LoginRequestPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Login, frame!.Value.Span));
+            Assert.IsType<LoginRequestPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Login,
+                frame!.Value.Body.Span));
             await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Login, new LoginSuccessPacket()),
                 stop.Token);
             frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<ClientModsPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
-                frame!.Value.Span));
+                frame!.Value.Body.Span));
             const string rejected = "Configuration was not accepted.";
             if (rejectAfterReady)
             {
@@ -343,7 +346,7 @@ public sealed class PacketCodecTests
                     new ContentManifestPacket(manager.ExportIdMappings())), stop.Token);
                 frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
                 Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
-                    frame!.Value.Span));
+                    frame!.Value.Body.Span));
                 await TcpFraming.WriteAsync(stream,
                     TcpFraming.Encode(ConnectionPhase.Configuration, new DisconnectPacket(rejected)), stop.Token);
             }
@@ -1075,11 +1078,21 @@ public sealed class PacketCodecTests
                 Assert.True(connection.TrySend(encoded));
                 Assert.Equal(reply, Assert.IsType<TestPlayPackets.EchoReply>(client.WaitForPacket()));
 
+                var beforeHeartbeat = client.Statistics;
                 var heartbeatWait = 2 * NetworkLimits.HeartbeatInterval;
                 connection.WaitForFrameAsync(heartbeatWait).WaitAsync(deadline.Token).GetAwaiter().GetResult();
                 Assert.True(serverConnection.TryReceive(out var serverboundHeartbeat));
                 Assert.IsType<ServerboundHeartbeatPacket>(serverboundHeartbeat);
                 Assert.IsType<ClientboundHeartbeatPacket>(client.WaitForPacket(heartbeatWait));
+                var afterHeartbeat = beforeHeartbeat;
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    afterHeartbeat = client.Statistics;
+                    return afterHeartbeat.SentPackets > beforeHeartbeat.SentPackets &&
+                           afterHeartbeat.ReceivedPackets > beforeHeartbeat.ReceivedPackets;
+                }, heartbeatWait));
+                Assert.True(afterHeartbeat.SentBytes > beforeHeartbeat.SentBytes);
+                Assert.True(afterHeartbeat.ReceivedBytes > beforeHeartbeat.ReceivedBytes);
             }
             finally
             {

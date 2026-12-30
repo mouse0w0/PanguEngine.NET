@@ -1518,6 +1518,7 @@ public sealed class InputManagerTests
     {
         internal List<ServerboundPacket> Attempts { get; } = [];
         public bool IsClosed => false;
+        public ConnectionStatistics Statistics => throw new NotSupportedException();
 
         public bool TrySend(ServerboundPacket packet)
         {

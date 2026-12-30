@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Registries;
 
 namespace PanguEngine.Tests.Network;
@@ -100,6 +101,48 @@ public sealed class TcpConnectionTests
             {
                 receiver.Close();
                 connection.Destroy();
+            }
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task StatisticsCountCompleteFramesWithTheirActualPrefixes()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        using var stop = new CancellationTokenSource(timeout);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var endpoint = (IPEndPoint)listener.LocalEndpoint;
+            var client = await TcpClientConnection.ConnectAsync(endpoint.Address.ToString(), endpoint.Port, stop.Token);
+            try
+            {
+                using var server = await listener.AcceptTcpClientAsync(stop.Token);
+                var stream = server.GetStream();
+                Assert.True(client.TrySend(new ClientHelloPacket(128)));
+                await stream.ReadExactlyAsync(new byte[4], stop.Token);
+                await stream.WriteAsync(new byte[]
+                {
+                    0x81, 0x80, 0x80, 0, 2,
+                    1, 2,
+                    3, 1
+                }, stop.Token);
+                server.Client.Shutdown(SocketShutdown.Send);
+                Assert.True(SpinWait.SpinUntil(() => client.IsClosed && client.Statistics.SentPackets > 0, timeout));
+
+                var expected = new ConnectionStatistics(1, 4, 2, 7);
+                Assert.Equal(expected, client.Statistics);
+                Assert.IsType<LoginStartPacket>(client.WaitForPacket(timeout));
+                Assert.Equal(expected, client.Statistics);
+            }
+            finally
+            {
+                await client.CloseAsync();
             }
         }
         finally

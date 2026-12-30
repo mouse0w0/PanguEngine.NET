@@ -16,6 +16,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
     private ConnectionPhase _phase = ConnectionPhase.Handshake;
 
     public bool IsClosed => connection.IsClosed;
+    public ConnectionStatistics Statistics => connection.Statistics;
 
     public bool TrySend(ServerboundPacket packet) => connection.TrySend(TcpFraming.Encode(_phase, packet));
 

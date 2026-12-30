@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using PanguEngine.Client.Game;
 using PanguEngine.Client.Rendering.World;
+using PanguEngine.Network;
 using PanguEngine.UI;
 using PanguEngine.UI.Controls;
 using PanguEngine.World.Chunking;
@@ -12,7 +14,8 @@ namespace PanguEngine.Client.UI.Huds;
 /// </summary>
 public sealed class DebugInfoHud : Hud
 {
-    private const double BytesPerMiB = 1024 * 1024;
+    private const double BytesPerKiB = 1024;
+    private const double BytesPerMiB = 1024 * BytesPerKiB;
 
     private static readonly CultureInfo FormatCulture = CultureInfo.InvariantCulture;
 
@@ -21,6 +24,7 @@ public sealed class DebugInfoHud : Hud
     private long? _sampleTimestamp;
     private TimeSpan _sampleProcessorTime;
     private long _sampleAllocatedBytes;
+    private ConnectionStatistics _sampleNetwork;
 
     /// <summary>
     /// Initializes a hidden debug information component.
@@ -33,7 +37,7 @@ public sealed class DebugInfoHud : Hud
         [
             new Text(), new Text(), new Text(), new Text(), new Text(),
             new Text(), new Text(), new Text(), new Text(), new Text(),
-            new Text()
+            new Text(), new Text()
         ];
         foreach (var line in _lines)
             ((StackPanel)Root).Children.Add(line);
@@ -49,6 +53,9 @@ public sealed class DebugInfoHud : Hud
             : Visibility.Visible;
         _sampleTimestamp = null;
     }
+
+    /// <inheritdoc />
+    protected override void OnGameStarted(ClientGame game) => _sampleTimestamp = null;
 
     /// <inheritdoc />
     protected override void OnFrameUpdate(double alpha)
@@ -68,34 +75,34 @@ public sealed class DebugInfoHud : Hud
         var statistics = engine.Renderer.FrameStatistics;
         SetText(0, string.Create(FormatCulture,
             $"FPS: {statistics.FramesPerSecond} | avg: {statistics.AverageFrameTimeMilliseconds:F1} ms | 1% low: {statistics.OnePercentLowFrameTimeMilliseconds:F1} ms"));
-        UpdateProcessStatistics();
-        SetText(4, string.Create(FormatCulture,
-            $"Position: {position.X:F3}, {position.Y:F3}, {position.Z:F3}"));
+        UpdateStatistics(game);
         SetText(5, string.Create(FormatCulture,
-            $"Block: {block.X}, {block.Y}, {block.Z}"));
+            $"Position: {position.X:F3}, {position.Y:F3}, {position.Z:F3}"));
         SetText(6, string.Create(FormatCulture,
+            $"Block: {block.X}, {block.Y}, {block.Z}"));
+        SetText(7, string.Create(FormatCulture,
             $"Facing: yaw: {camera.Yaw:F1}, pitch: {camera.Pitch:F1}"));
         var target = game.SelectedBlock is { } hit
             ? string.Create(FormatCulture,
                 $"{hit.BlockState} @ {hit.BlockPosition.X}, {hit.BlockPosition.Y}, {hit.BlockPosition.Z}")
             : "none";
-        SetText(7, $"Target: {target}");
+        SetText(8, $"Target: {target}");
         var light = game.SelectedBlock is { } selected
                     && engine.Renderer.TryGetBlockLight(selected.BlockPosition.Offset(selected.Face), out var faceLight)
             ? string.Create(FormatCulture,
                 $"Light: sky {ChunkLightStorage.Sky(faceLight)} | rgb {ChunkLightStorage.Red(faceLight)},{ChunkLightStorage.Green(faceLight)},{ChunkLightStorage.Blue(faceLight)}")
             : "Light: --";
-        SetText(8, light);
-        SetText(9, string.Create(FormatCulture,
-            $"Chunk: {chunk.X}, {chunk.Y}, {chunk.Z}"));
+        SetText(9, light);
         SetText(10, string.Create(FormatCulture,
+            $"Chunk: {chunk.X}, {chunk.Y}, {chunk.Z}"));
+        SetText(11, string.Create(FormatCulture,
             $"Loaded chunks: {game.World.Chunks.Count}"));
     }
 
     /// <inheritdoc />
     protected override void OnDestroy() => _process?.Dispose();
 
-    private void UpdateProcessStatistics()
+    private void UpdateStatistics(ClientGame game)
     {
         var timestamp = Stopwatch.GetTimestamp();
         var elapsedSeconds = _sampleTimestamp is { } previousTimestamp
@@ -108,6 +115,7 @@ public sealed class DebugInfoHud : Hud
         _process.Refresh();
         var processorTime = _process.TotalProcessorTime;
         var allocatedBytes = GC.GetTotalAllocatedBytes(false);
+        var network = game.NetworkStatistics;
         var allocationRate = "--";
         if (_sampleTimestamp.HasValue)
         {
@@ -116,10 +124,17 @@ public sealed class DebugInfoHud : Hud
             var allocatedMiBPerSecond = (allocatedBytes - _sampleAllocatedBytes) / elapsedSeconds / BytesPerMiB;
             SetText(1, string.Create(FormatCulture, $"CPU: {cpuPercent:F1}%"));
             allocationRate = string.Create(FormatCulture, $"{allocatedMiBPerSecond:F1} MiB/s");
+
+            var up = FormatNetworkRate(network.SentPackets - _sampleNetwork.SentPackets,
+                network.SentBytes - _sampleNetwork.SentBytes, elapsedSeconds);
+            var down = FormatNetworkRate(network.ReceivedPackets - _sampleNetwork.ReceivedPackets,
+                network.ReceivedBytes - _sampleNetwork.ReceivedBytes, elapsedSeconds);
+            SetText(4, $"Network: up {up} | down {down}");
         }
         else
         {
             SetText(1, "CPU: --");
+            SetText(4, "Network: up -- | down --");
         }
 
         SetText(2, string.Create(FormatCulture,
@@ -130,6 +145,23 @@ public sealed class DebugInfoHud : Hud
         _sampleTimestamp = timestamp;
         _sampleProcessorTime = processorTime;
         _sampleAllocatedBytes = allocatedBytes;
+        _sampleNetwork = network;
+    }
+
+    private static string FormatNetworkRate(long packets, long? bytes, double elapsedSeconds)
+    {
+        var packetRate = packets / elapsedSeconds;
+        if (bytes is not { } byteCount)
+            return string.Create(FormatCulture, $"{packetRate:F0} pkt/s");
+
+        var byteRate = byteCount / elapsedSeconds;
+        var (value, unit) = byteRate switch
+        {
+            >= BytesPerMiB => (byteRate / BytesPerMiB, "MiB/s"),
+            >= BytesPerKiB => (byteRate / BytesPerKiB, "KiB/s"),
+            _ => (byteRate, "B/s")
+        };
+        return string.Create(FormatCulture, $"{value:F1} {unit} ({packetRate:F0} pkt/s)");
     }
 
     private void SetText(int index, string value)

@@ -9,6 +9,28 @@ namespace PanguEngine.Tests.Network;
 public sealed class InMemoryConnectionTests
 {
     [Fact]
+    public void StatisticsCountAcceptedPacketsBeforeConsumptionAndIncludeDisconnect()
+    {
+        var connection = new InMemoryConnection();
+        IServerConnection server = connection;
+        var request = new PlayerInputPacket(new PlayerMove());
+        var reply = new ClientboundHeartbeatPacket();
+        Assert.True(connection.TrySend(request));
+        Assert.True(server.TrySend(reply));
+        server.Disconnect("Done.");
+
+        var expected = new ConnectionStatistics(1, null, 2, null);
+        Assert.Equal(expected, connection.Statistics);
+        Assert.True(server.TryReceive(out var received));
+        Assert.Same(request, received);
+        Assert.Same(reply, connection.WaitForPacket());
+        Assert.IsType<DisconnectPacket>(connection.WaitForPacket());
+        Assert.False(connection.TrySend(request));
+        Assert.False(server.TrySend(reply));
+        Assert.Equal(expected, connection.Statistics);
+    }
+
+    [Fact]
     public async Task AsyncWaitWakesForPacketsAndCancellationDoesNotConsumeMessages()
     {
         var connection = new InMemoryConnection();

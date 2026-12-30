@@ -74,9 +74,9 @@ public sealed class TcpFramingTests
             var first = await TcpFraming.ReadAsync(input, prefix, deadline.Token);
             var second = await TcpFraming.ReadAsync(input, prefix, deadline.Token);
             var third = await TcpFraming.ReadAsync(input, prefix, deadline.Token);
-            Assert.Equal(payload, first!.Value.ToArray());
-            Assert.Equal(new byte[] { 6 }, second!.Value.ToArray());
-            Assert.Equal(new byte[] { 7, 8 }, third!.Value.ToArray());
+            Assert.Equal(payload, first!.Value.Body.ToArray());
+            Assert.Equal(new byte[] { 6 }, second!.Value.Body.ToArray());
+            Assert.Equal(new byte[] { 7, 8 }, third!.Value.Body.ToArray());
         }
         finally
         {

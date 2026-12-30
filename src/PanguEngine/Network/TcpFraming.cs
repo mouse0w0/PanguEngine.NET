@@ -29,8 +29,8 @@ internal static class TcpFraming
         return new TcpFrame(data, length);
     }
 
-    internal static async Task<ReadOnlyMemory<byte>?> ReadAsync(NetworkStream stream, byte[] prefix,
-        CancellationToken cancellationToken)
+    internal static async Task<(ReadOnlyMemory<byte> Body, int PrefixLength)?> ReadAsync(
+        NetworkStream stream, byte[] prefix, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(NetworkLimits.FrameTimeout);
@@ -47,7 +47,7 @@ internal static class TcpFraming
         var length = ReadLength(prefix.AsSpan(0, count));
         var frame = new byte[length];
         await stream.ReadExactlyAsync(frame, deadline.Token).ConfigureAwait(false);
-        return frame;
+        return (frame, count);
     }
 
     internal static async Task WriteAsync(NetworkStream stream, TcpFrame frame, CancellationToken cancellationToken)

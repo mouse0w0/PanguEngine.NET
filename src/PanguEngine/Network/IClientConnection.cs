@@ -7,6 +7,10 @@ internal interface IClientConnection
 {
     /// <summary>Whether the connection has ended, even if packets remain to be read.</summary>
     bool IsClosed { get; }
+
+    /// <summary>Gets a snapshot of traffic since the connection opened, from the client's perspective.</summary>
+    ConnectionStatistics Statistics { get; }
+
     bool TrySend(ServerboundPacket packet);
 
     /// <summary>Reads the next queued packet, including disconnect notices, or returns false while open with no packets.</summary>
@@ -21,6 +25,8 @@ internal interface IClientConnection
     /// <param name="timeout">The wait limit, or null for the connection's default.</param>
     /// <param name="cancellationToken">Cancels this wait.</param>
     /// <returns>The next queued packet, including a disconnect notice.</returns>
-    ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default);
+    ValueTask<ClientboundPacket> WaitForPacketAsync(TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default);
+
     void Close();
 }

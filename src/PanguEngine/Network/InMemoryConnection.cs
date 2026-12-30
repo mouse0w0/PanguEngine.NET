@@ -12,6 +12,8 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
     private readonly object _gate;
     private readonly Queue<ServerboundPacket> _serverboundPackets = [];
     private readonly Queue<ClientboundPacket> _clientboundPackets = [];
+    private long _totalServerboundPackets;
+    private long _totalClientboundPackets;
     private bool _completed;
     private bool _acceptingRequests = true;
     private ExceptionDispatchInfo? _fault;
@@ -30,6 +32,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
             if (_completed || !_acceptingRequests)
                 return false;
             _serverboundPackets.Enqueue(packet);
+            _totalServerboundPackets++;
             return true;
         }
     }
@@ -39,6 +42,14 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         get
         {
             lock (_gate) return _completed;
+        }
+    }
+
+    public ConnectionStatistics Statistics
+    {
+        get
+        {
+            lock (_gate) return new(_totalServerboundPackets, null, _totalClientboundPackets, null);
         }
     }
 
@@ -71,7 +82,7 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         {
             if (_completed)
                 return false;
-            _clientboundPackets.Enqueue(packet);
+            EnqueueClientbound(packet);
             _incomingAvailable?.TrySetResult();
             Monitor.PulseAll(_gate);
             return true;
@@ -92,9 +103,15 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         {
             if (_completed)
                 return;
-            _clientboundPackets.Enqueue(DisconnectPacket.FromReason(reason));
+            EnqueueClientbound(DisconnectPacket.FromReason(reason));
             Complete();
         }
+    }
+
+    private void EnqueueClientbound(ClientboundPacket packet)
+    {
+        _clientboundPackets.Enqueue(packet);
+        _totalClientboundPackets++;
     }
 
     public bool TryReceive([NotNullWhen(true)] out ClientboundPacket? packet)

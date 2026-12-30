@@ -15,6 +15,10 @@ internal sealed class TcpConnection
     private readonly Task _sendTask;
     private readonly CancellationTokenSource _stop = new();
     private readonly NetworkStream _stream;
+    private long _sentPackets;
+    private long _sentBytes;
+    private long _receivedPackets;
+    private long _receivedBytes;
     private bool _closed;
     private bool _draining;
     private ExceptionDispatchInfo? _fault;
@@ -38,6 +42,14 @@ internal sealed class TcpConnection
         get
         {
             lock (_gate) return _closed;
+        }
+    }
+
+    internal ConnectionStatistics Statistics
+    {
+        get
+        {
+            lock (_gate) return new(_sentPackets, _sentBytes, _receivedPackets, _receivedBytes);
         }
     }
 
@@ -217,11 +229,14 @@ internal sealed class TcpConnection
                     return;
                 }
 
+                var (body, prefixLength) = frame.Value;
                 lock (_gate)
                 {
+                    _receivedPackets++;
+                    _receivedBytes += prefixLength + body.Length;
                     if (_closed)
                         return;
-                    if (!_incoming.TryEnqueue(new TcpFrame(frame.Value, frame.Value.Length)))
+                    if (!_incoming.TryEnqueue(new TcpFrame(body, body.Length)))
                         throw new InvalidDataException("The incoming queue limit was exceeded.");
                     _incomingAvailable?.TrySetResult();
                     Monitor.PulseAll(_gate);
@@ -262,9 +277,11 @@ internal sealed class TcpConnection
                 }
 
                 await TcpFraming.WriteAsync(_stream, frame, _stop.Token).ConfigureAwait(false);
-                if (queued)
+                lock (_gate)
                 {
-                    lock (_gate)
+                    _sentPackets++;
+                    _sentBytes += frame.Data.Length;
+                    if (queued)
                         _outgoing.Dequeue();
                 }
             }

@@ -62,6 +62,7 @@ public sealed class ClientGame
     public BlockHit? SelectedBlock { get; private set; }
 
     internal ChatHistory Chat { get; } = new();
+    internal ConnectionStatistics NetworkStatistics => _connection!.Statistics;
     internal ServerEngine? IntegratedServer { get; private set; }
     internal string? FailureReason { get; private set; }
     internal double DisplayTimeSeconds => _displayClock.Elapsed.TotalSeconds;
