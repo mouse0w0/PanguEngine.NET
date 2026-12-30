@@ -295,10 +295,12 @@ internal sealed class ClientRenderer
         PresentFrame(frame);
     }
 
-    private void PresentFrame(Frame frame)
+    private bool PresentFrame(Frame frame)
     {
-        _presenter.EndFrame(frame);
+        if (!_presenter.TryEndFrame(frame))
+            return false;
         _frameTimeTracker.RecordPresentedFrame();
+        return true;
     }
 
     internal void Destroy()

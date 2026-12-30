@@ -55,6 +55,8 @@ public abstract class Presenter
     /// <param name="frame">The frame returned by <see cref="BeginFrame"/>.</param>
     public abstract void EndFrame(Frame frame);
 
+    internal abstract bool TryEndFrame(Frame frame);
+
     /// <summary>
     /// Destroys the presenter.
     /// </summary>

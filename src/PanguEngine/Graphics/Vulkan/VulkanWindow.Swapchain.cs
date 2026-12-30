@@ -54,11 +54,14 @@ public sealed unsafe partial class VulkanWindow
     /// <summary>Presents the rendered image at the given swapchain image index.</summary>
     /// <param name="imageIndex">The swapchain image index to present.</param>
     /// <param name="renderFinishedSemaphore">The semaphore signaled when rendering is complete.</param>
-    public void PresentImage(uint imageIndex, Semaphore renderFinishedSemaphore)
+    public void PresentImage(uint imageIndex, Semaphore renderFinishedSemaphore) =>
+        TryPresentImage(imageIndex, renderFinishedSemaphore);
+
+    internal bool TryPresentImage(uint imageIndex, Semaphore renderFinishedSemaphore)
     {
         VulkanContext.EnsureRenderThread();
         if (IsDestroyed)
-            return;
+            return false;
 
         var swapChains = stackalloc[] { _swapchain };
         var signalSemaphores = stackalloc[] { renderFinishedSemaphore };
@@ -74,16 +77,16 @@ public sealed unsafe partial class VulkanWindow
         };
 
         var result = VulkanContext.KhrSwapchain.QueuePresent(VulkanContext.PresentQueue, in presentInfo);
+        if (result != Result.Success && result != Result.SuboptimalKhr && result != Result.ErrorOutOfDateKhr)
+            throw new InvalidOperationException("Failed to present swap chain image.");
 
-        if (result == Result.ErrorOutOfDateKhr || result == Result.SuboptimalKhr || _framebufferResized)
+        if (result != Result.Success || _framebufferResized)
         {
             _framebufferResized = false;
             RecreateSwapchain();
-            return;
         }
 
-        if (result != Result.Success)
-            throw new InvalidOperationException("Failed to present swap chain image.");
+        return result != Result.ErrorOutOfDateKhr;
     }
 
     /// <summary>Gets the render-finished semaphore assigned to a swapchain image.</summary>

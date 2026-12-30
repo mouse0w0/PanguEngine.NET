@@ -114,7 +114,9 @@ internal sealed unsafe class VulkanPresenter : Presenter
     }
 
     /// <inheritdoc/>
-    public override void EndFrame(Frame frame)
+    public override void EndFrame(Frame frame) => TryEndFrame(frame);
+
+    internal override bool TryEndFrame(Frame frame)
     {
         VulkanContext.EnsureRenderThread();
         EnsureUsable();
@@ -139,12 +141,13 @@ internal sealed unsafe class VulkanPresenter : Presenter
             Submit(context, renderFinishedSemaphore, timelineValue);
             context.MarkSubmitted();
             vulkanFrame.VulkanCommandList.PublishSubmission(timelineValue);
-            _window.PresentImage(vulkanFrame.ImageIndex, renderFinishedSemaphore);
+            var presented = _window.TryPresentImage(vulkanFrame.ImageIndex, renderFinishedSemaphore);
 
             if (!vulkanFrame.VulkanColorOutput.IsDestroyed)
                 vulkanFrame.VulkanColorOutput.VulkanTexture.ResetLayout();
 
             _frameSlot = (_frameSlot + 1) % VulkanContext.MaxFramesInFlight;
+            return presented;
         }
         catch
         {
