@@ -1,6 +1,8 @@
 using System.Globalization;
 using PanguEngine.Chat;
+using PanguEngine.Network;
 using PanguEngine.Registries;
+using PanguEngine.Server.Game;
 using PanguEngine.World.Entities;
 
 namespace PanguEngine.Server.Commands;
@@ -16,10 +18,107 @@ public static class BuiltinCommands
     /// <summary>Gets the command that toggles simulation pause or reports the current server state.</summary>
     public static Command Pause { get; } = new(ExecutePause);
 
+    /// <summary>Gets the command for listing, creating, and traveling between worlds.</summary>
+    public static Command World { get; } = new(ExecuteWorld);
+
     internal static void Register(IWritableRegistry<Command> registry)
     {
         registry.Register(ResourceKey.Create("pangu", "tp"), Teleport);
         registry.Register(ResourceKey.Create("pangu", "pause"), Pause);
+        registry.Register(ResourceKey.Create("pangu", "world"), World);
+    }
+
+    private static void ExecuteWorld(ICommandSender sender, string[] arguments)
+    {
+        var category = BuiltinMessageCategories.Command;
+        if (sender is not Player player)
+        {
+            sender.SendMessage(category, "This command can only be executed by a player.");
+            return;
+        }
+
+        var worlds = player.Game.WorldManager;
+        switch (arguments)
+        {
+            case ["list"]:
+                foreach (var world in worlds.Worlds.OrderBy(static world => world.Id))
+                    player.SendMessage(category, $"World {world.Id}: {world.Key}");
+                return;
+            case ["list", ..]:
+                player.SendMessage(category, "Usage: /world list");
+                return;
+            case ["create", ..] when arguments.Length != 2:
+                player.SendMessage(category, "Usage: /world create <namespace:path>");
+                return;
+            case ["tp", ..] when arguments.Length is not (5 or 7):
+                player.SendMessage(category, "Usage: /world tp <namespace:path> <x> <y> <z>");
+                player.SendMessage(category, "Usage: /world tp <namespace:path> <x> <y> <z> <yaw> <pitch>");
+                return;
+            case ["create" or "tp", ..]:
+                break;
+            default:
+                player.SendMessage(category, "Usage: /world <list|create|tp>.");
+                return;
+        }
+
+        if (!ResourceKey.TryParse(arguments[1], out var key))
+        {
+            player.SendMessage(category, "Invalid world key.");
+            return;
+        }
+
+        if (arguments[0] == "create")
+        {
+            if (worlds.TryGet(key, out _))
+            {
+                player.SendMessage(category, $"World key already exists: {key}.");
+                return;
+            }
+
+            var created = worlds.Create(key);
+            player.SendMessage(category, $"Created world {created.Key} with ID {created.Id}.");
+            return;
+        }
+
+        if (!worlds.TryGet(key, out var target))
+        {
+            player.SendMessage(category, $"Unknown world: {key}.");
+            return;
+        }
+
+        if (!TryParseCoordinate(arguments[2], out var x) || !TryParseCoordinate(arguments[3], out var y) ||
+            !TryParseCoordinate(arguments[4], out var z))
+        {
+            player.SendMessage(category, "Invalid world coordinates.");
+            return;
+        }
+
+        var yaw = player.Entity.Yaw;
+        var pitch = player.Entity.Pitch;
+        if (arguments.Length == 7)
+        {
+            if (!TryParseNumber(arguments[5], out yaw) || !double.IsFinite(yaw) ||
+                !TryParseNumber(arguments[6], out pitch) || !PlayerEntity.IsValidPitch(pitch))
+            {
+                player.SendMessage(category, "Invalid world rotation.");
+                return;
+            }
+
+            var look = PlayerLook.FromAngles(EntityPoseMath.NormalizeYaw(yaw), pitch);
+            (yaw, pitch) = (look.Yaw, look.Pitch);
+        }
+
+        try
+        {
+            player.Game.RequestPlayerTransfer(player, target, new(x, y, z), yaw, pitch);
+        }
+        catch (PlayerTransferRejectedException error)
+        {
+            player.SendMessage(category, error.Message);
+            return;
+        }
+
+        player.SendMessage(category, $"Teleporting to world {key}.");
     }
 
     private static void ExecuteTeleport(ICommandSender sender, string[] arguments)

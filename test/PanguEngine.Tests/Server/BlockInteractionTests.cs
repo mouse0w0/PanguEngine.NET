@@ -3,6 +3,7 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Registries;
 using PanguEngine.Server;
 using PanguEngine.Server.Game;
 using PanguEngine.Server.World;
@@ -17,6 +18,53 @@ namespace PanguEngine.Tests.Server;
 
 public sealed class BlockInteractionTests
 {
+    [Fact]
+    public void TransferBatchEditsTheSourceAndOnlyConfirmedInputCanPlaceInTheTarget()
+    {
+        var (game, player, connection) = CreateGame();
+        var source = player.World;
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var hit = new BlockPos(8, 22, 22);
+        var placed = new BlockPos(8, 22, 23);
+        source.SetBlock(hit, BuiltinBlocks.Stone.DefaultState);
+        moon.SetBlock(hit, BuiltinBlocks.Dirt.DefaultState);
+        var attack = new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(-90, 0),
+            InteractionAction.Attack);
+        Assert.True(connection.TrySend(new ChatInputPacket("/world tp example:moon 8 22 24")));
+        Assert.True(connection.TrySend(attack));
+        Assert.True(player.Session.TryReceiveBatch(out var requests));
+        game.BeginTick();
+        game.Apply(player, requests);
+        Assert.Same(source, player.World);
+        Assert.True(source.GetBlock(hit).IsAir);
+        Assert.IsType<ChatMessagePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.True(Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.IsSuccess);
+        game.AdvanceTick();
+        var (entry, world, _) = MultiplayerGameTests.PublishTransfer(player, connection);
+        game.FinishPublication();
+        Assert.Same(moon, player.World);
+        Assert.Same(BuiltinBlocks.Dirt.DefaultState, world.GetBlock(hit));
+        Assert.True(connection.TrySend(attack));
+        Assert.True(connection.TrySend(new TeleportConfirmPacket(entry.TeleportId)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Action: InteractionAction.Pick)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(Action: InteractionAction.Use)));
+        Assert.True(player.Session.TryReceiveBatch(out var confirmed));
+        var update = Update(game, player, confirmed);
+        Assert.Equal(InteractionAction.Pick,
+            Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Action);
+        Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(InteractionAction.Use,
+            Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Action);
+        Assert.False(connection.TryReceive(out _));
+        Assert.Equal(placed, Assert.Single(update.Changes).Position);
+        Assert.Same(BuiltinBlocks.Dirt.DefaultState, moon.GetBlock(placed));
+        Assert.True(source.GetBlock(placed).IsAir);
+        Assert.Equal(0, player.Entity.MoveForward);
+        world.Destroy();
+        game.Destroy();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
