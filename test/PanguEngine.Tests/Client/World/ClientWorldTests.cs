@@ -2,7 +2,6 @@ using PanguEngine.Client.World;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
-using PanguEngine.Server.World;
 using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
@@ -17,7 +16,7 @@ public sealed class ClientWorldTests
     [Fact]
     public void ConstructorCreatesEmptyWorld()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
 
         Assert.Empty(world.Chunks.EnumerateChunks());
     }
@@ -25,7 +24,7 @@ public sealed class ClientWorldTests
     [Fact]
     public void IsAirReflectsStoredBlockState()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 4, 32);
 
         Assert.True(world.IsAir(position));
@@ -38,11 +37,11 @@ public sealed class ClientWorldTests
     [Fact]
     public void SetBlockNotifiesAfterStateIsStored()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 4, 32);
         var notifications = new List<BlockPos>();
         BlockState? observedState = null;
-        world.BlockChanged += changedPosition =>
+        world.BlockChanged += (changedPosition, _) =>
         {
             notifications.Add(changedPosition);
             observedState = world.GetBlock(changedPosition);
@@ -52,6 +51,35 @@ public sealed class ClientWorldTests
 
         Assert.Equal([position], notifications);
         Assert.Same(BuiltinBlocks.Stone.DefaultState, observedState);
+    }
+
+    [Fact]
+    public void UpdateNotifiesOnlyNetChangesAfterTheBatchAndPreservesNewAirChunks()
+    {
+        var world = new ClientWorld(0);
+        var existing = new BlockPos(4, 4, 4);
+        var added = new BlockPos(20, 4, 4);
+        var changed = new BlockPos(5, 4, 4);
+        var stone = BuiltinBlocks.Stone.DefaultState;
+        var dirt = BuiltinBlocks.Dirt.DefaultState;
+        var air = BuiltinBlocks.Air.DefaultState;
+        world.SetBlock(existing, stone);
+        var notifications = new Dictionary<BlockPos, BlockState?>();
+        world.BlockChanged += (position, previous) =>
+        {
+            Assert.Same(dirt, world.GetBlock(changed));
+            notifications.Add(position, previous);
+        };
+
+        world.Apply(new WorldUpdatePacket(1, [], [], [],
+            [new(existing, dirt), new(added, air), new(existing, stone), new(changed, dirt)]));
+        world.SetBlock(changed, dirt);
+
+        Assert.True(world.Chunks.TryGetChunk(added.ToChunkPos(), out _));
+        Assert.Null(notifications[added]);
+        Assert.Same(air, notifications[changed]);
+        Assert.DoesNotContain(existing, notifications.Keys);
+        world.Destroy();
     }
 
     [Fact]
@@ -66,17 +94,15 @@ public sealed class ClientWorldTests
             chunkPosition.X * Chunk.SizeX + localPosition.X,
             chunkPosition.Y * Chunk.SizeY + localPosition.Y,
             chunkPosition.Z * Chunk.SizeZ + localPosition.Z);
-        var world = new ClientWorld();
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 7, 0.05, 0, TestEntities.Player(1)));
         var notifications = 0;
         var snapshots = new List<ChunkPos>();
-        world.BlockChanged += _ => notifications++;
+        world.BlockChanged += (_, _) => notifications++;
         world.ChunkChanged += changed =>
         {
             snapshots.Add(changed);
             Assert.Same(BuiltinBlocks.Stone.DefaultState, world.GetBlock(position));
         };
-        var id = 1u;
-        world.ApplyInitial(new InitialWorldStatePacket(7, id, 0.05, [TestEntities.Player(id)]));
         world.Chunks.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         world.ApplyChunk(packet);
 
@@ -96,7 +122,7 @@ public sealed class ClientWorldTests
         var chunkPosition = new ChunkPos(2, 1, -3);
         var source = new Chunk(chunkPosition);
         source.SetBlock(new BlockPos(1, 2, 3), BuiltinBlocks.Stone.DefaultState);
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var notifications = new List<ChunkPos>();
         var changedCount = 0;
         world.ChunkChanged += _ => changedCount++;
@@ -123,18 +149,16 @@ public sealed class ClientWorldTests
     [InlineData(128u)]
     public void PlayerReplicaHasIndependentStorageAndLifetime(uint id)
     {
-        var server = new ServerWorld([]);
+        var server = TestEntities.CreateWorld();
         var source = BuiltinEntityTypes.Player.Create();
         source.Position = new(8, 22, 24);
         source.Yaw = -90;
         source.Pitch = -20;
         server.Entities.Spawn(source);
-        var initial = new InitialWorldStatePacket(7, id, 0.05,
-            [EntitySpawn.Capture(source) with { NetworkId = id }]);
-        var world = new ClientWorld();
-        world.ApplyInitial(initial);
+        var initial = new InitialWorldStatePacket(server.Id, 7, 0.05, 0,
+            EntitySpawn.Capture(source) with { NetworkId = id });
+        var world = TestEntities.Open(initial);
 
-        Assert.Equal(initial.PlayerNetworkId, world.PlayerNetworkId);
         Assert.Equal(id, world.Player.NetworkId);
         Assert.Same(source.Type, world.Player.Type);
         Assert.NotSame(source, world.Player);
@@ -164,8 +188,7 @@ public sealed class ClientWorldTests
     {
         var self = 1u;
         var remote = 2u;
-        var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, self, 0.05, [TestEntities.Player(self)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(self)));
         var controlled = world.Player;
         var position = new Vector3D<double>(3, 4, 5);
         world.Apply(new WorldUpdatePacket(1, [], [TestEntities.Player(remote, position, 40, 10)], [], []));
@@ -198,7 +221,7 @@ public sealed class ClientWorldTests
     public void LocalWritesAndTeleportNeverChangeTheNetworkBaseline()
     {
         var start = new Vector3D<double>(5, 4, 3);
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0, start)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0, start)));
         var local = new Vector3D<double>(100, 100, 100);
         world.Player.Teleport(local, 120, 32);
         world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 721)], []));
@@ -217,7 +240,8 @@ public sealed class ClientWorldTests
     public void TeleportWithLookRejectsANonPlayerBeforeMovingIt()
     {
         var spawn = EntitySpawn.Capture(TestEntities.EmptyType.Create()) with { NetworkId = 2 };
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1), spawn]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        world.Apply(new WorldUpdatePacket(1, [], [spawn], [], []));
         var packet = new EntityTeleportPacket(2, new(1, 2, 3), PlayerLook.FromAngles(45, 0));
 
         Assert.Throws<ConnectionClosedException>(() => world.ApplyTeleport(packet));
@@ -229,8 +253,7 @@ public sealed class ClientWorldTests
     [Fact]
     public void WorldUpdatesMustRespectReplicaMembershipAndType()
     {
-        var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [1], [], [], [])));
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(1, p => p.Yaw = 1)], [])));
@@ -246,14 +269,11 @@ public sealed class ClientWorldTests
     [InlineData(true)]
     public void TruncatedOrTrailingInitialFieldsPreventAdmission(bool truncate)
     {
-        var world = new ClientWorld();
         var player = TestEntities.Player(0);
         var fields = player.Fields.ToArray();
         player = player with { Fields = truncate ? fields[..^1] : fields.Append((byte)0).ToArray() };
         Assert.Throws<ConnectionClosedException>(() =>
-            world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [player])));
-        Assert.Empty(world.Entities);
-        world.Destroy();
+            ClientWorld.DecodeInitialPlayer(new InitialWorldStatePacket(0, 0, 0.05, 0, player)));
     }
 
     [Theory]
@@ -273,8 +293,7 @@ public sealed class ClientWorldTests
     [InlineData(true, new byte[] { 5, 0 })]
     public void FieldDeltasRejectInvalidModesOrderingAndData(bool reset, byte[] fields)
     {
-        var world = new ClientWorld();
-        world.ApplyInitial(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [], [new(0, reset, fields)], [])));
         world.Destroy();
@@ -285,8 +304,8 @@ public sealed class ClientWorldTests
     [InlineData(549755813887.99994d)]
     public void DeltasCannotStartOrEndOutsideQuantizedRange(double x)
     {
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05,
-            [TestEntities.Player(0, new(x, 0, 0))]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0,
+            TestEntities.Player(0, new(x, 0, 0))));
         var delta = new EntityDelta(0, false, new byte[] { 1, 2, 0, 0 });
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
         world.Destroy();
@@ -296,7 +315,7 @@ public sealed class ClientWorldTests
     public void FullFallbackPreservesInterpolationAndRestoresTheBaselineForLaterMovement()
     {
         var start = new Vector3D<double>(549755813888d, 0, 0);
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0, start)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0, start)));
         var inside = new Vector3D<double>(start.X - 1, 0.4, 0);
         var fallback = TestEntities.ChangePlayer(0, p => p.Position = inside, start);
         Assert.False(fallback.ResetPosition);
@@ -318,8 +337,8 @@ public sealed class ClientWorldTests
     {
         var probe = EntityManagerTests.ProbeType.Create();
         probe.Number = int.MaxValue;
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 1, 0.05,
-            [TestEntities.Player(1), EntitySpawn.Capture(probe)]));
+        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        world.Apply(new WorldUpdatePacket(1, [], [EntitySpawn.Capture(probe)], [], []));
         var delta = new EntityDelta(0, false, new byte[] { 5, 2 });
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
         Assert.True(world.Entities.TryGetEntity(0, out var replica));
@@ -330,7 +349,7 @@ public sealed class ClientWorldTests
     [Fact]
     public void LocalPoseCannotSubstituteForAMissingNetworkSnapshot()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var replica = world.Entities.Spawn(BuiltinEntityTypes.Player.Create(), 1);
         replica.Yaw = 50;
         var delta = TestEntities.ChangePlayer(1, p => p.Yaw = 20);

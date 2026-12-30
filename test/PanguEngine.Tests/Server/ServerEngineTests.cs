@@ -328,6 +328,7 @@ public sealed class ServerEngineTests
             } while (packet is ChunkDataPacket);
 
             Assert.IsType<WorldUpdatePacket>(packet);
+            Assert.Equal(new ChunkPos(0, 0, 1), chunks[0].Position);
             Assert.Contains(chunks, chunk => chunk.Position == new ChunkPos(0, 0, -3));
             Assert.DoesNotContain(chunks, chunk => chunk.Position.Z == -4);
         }
@@ -336,6 +337,32 @@ public sealed class ServerEngineTests
             await Task.Run(server.Destroy).WaitAsync(Timeout);
             connection.Close();
         }
+    }
+
+    [Fact]
+    public void JoiningAnEmptyInterestAreaWhilePausedPublishesAnEmptyUpdateWithoutAdvancingTime()
+    {
+        var game = new ServerGame();
+        var chunks = game.WorldManager.DefaultWorld.Chunks;
+        foreach (var position in chunks.EnumerateChunks().Select(chunk => chunk.Position).ToArray())
+            chunks.RemoveChunk(position);
+        var names = new PlayerNames();
+        names.Reserve("Player");
+        var connection = new InMemoryConnection();
+        var session = new RemoteSession(connection, "Player", names);
+        Player? player = null;
+
+        game.BeginTick(paused: true);
+        ServerEngine.CollectPlayPackets(game, session, ref player);
+
+        var initial = Assert.IsType<InitialWorldStatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(initial.Tick, update.Tick);
+        Assert.Equal(0, game.Tick);
+        Assert.Empty(update.Spawned);
+        Assert.Empty(update.Changes);
+        Assert.False(connection.TryReceive(out _));
+        game.Destroy();
     }
 
     [Fact]
@@ -350,20 +377,24 @@ public sealed class ServerEngineTests
         var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
         game.InitializeInterest(player);
         var target = new BlockPos(0, 0, 96);
-        game.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(new BlockPos(-16, 0, 96), BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(new BlockPos(0, 16, 96), BuiltinBlocks.Stone.DefaultState);
         var moved = new Vector3D<double>(8, 22, 96);
         player.Entity.Position = moved;
 
         game.BeginTick();
-        game.World.SetBlock(target, BuiltinBlocks.Dirt.DefaultState);
+        player.World.SetBlock(target, BuiltinBlocks.Dirt.DefaultState);
         game.AdvanceTick(advance: false);
         ServerEngine.PublishPlayUpdate(game, player);
 
         var unload = Assert.IsType<ChunkUnloadPacket>(connection.WaitForPacket(TimeSpan.Zero));
-        var load = Assert.IsType<ChunkDataPacket>(connection.WaitForPacket(TimeSpan.Zero));
+        var loads = new List<ChunkPos>();
+        while (loads.Count < 3)
+            loads.Add(Assert.IsType<ChunkDataPacket>(connection.WaitForPacket(TimeSpan.Zero)).Position);
         var update = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
         Assert.Contains(new ChunkPos(0, 0, 0), unload.Positions);
-        Assert.Equal(new ChunkPos(0, 0, 6), load.Position);
+        Assert.Equal([new ChunkPos(0, 1, 6), new ChunkPos(0, 0, 6), new ChunkPos(-1, 0, 6)], loads);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         game.Destroy();
     }

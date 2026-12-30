@@ -63,11 +63,13 @@ public sealed class ChunkRendererStateTests : IDisposable
         Assert.Equal(1, state.CollectNearest(default, tickets));
         var first = tickets[0];
         state.MarkDispatched(first);
+        Assert.False(state.IsReady(position));
 
         state.Invalidate(position);
 
         Assert.Equal(0, state.CollectNearest(default, tickets));
         Assert.False(state.Complete(first.Position, first.Version));
+        Assert.False(state.IsReady(position));
         Assert.Equal(1, state.CollectNearest(default, tickets));
         var second = tickets[0];
         Assert.Equal(2, second.Version);
@@ -126,8 +128,10 @@ public sealed class ChunkRendererStateTests : IDisposable
     [Fact]
     public void CurrentCompletionClearsInFlightWithoutRequeueing()
     {
-        var state = new ChunkMeshUpdateState();
+        var lightReady = true;
+        var state = new ChunkMeshUpdateState(_ => lightReady);
         var position = new ChunkPos(0, 0, 0);
+        Assert.False(state.IsReady(position));
         state.Register(position);
         state.Invalidate(position);
         var tickets = new ChunkMeshBuildTicket[1];
@@ -140,6 +144,12 @@ public sealed class ChunkRendererStateTests : IDisposable
         Assert.True(isCurrent);
         Assert.False(state.IsDirty(position));
         Assert.False(state.IsInFlight(position));
+        Assert.True(state.IsReady(position));
+        lightReady = false;
+        Assert.False(state.IsReady(position));
+        lightReady = true;
+        state.Remove(position);
+        Assert.False(state.IsReady(position));
     }
 
     [Fact]

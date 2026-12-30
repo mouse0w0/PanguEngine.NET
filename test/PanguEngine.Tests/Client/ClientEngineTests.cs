@@ -85,26 +85,30 @@ public sealed class ClientEngineTests
         var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
         ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
         var game = new ClientGame(engine);
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        var loading = new StatusMenu("加载游戏", string.Empty);
+        ui.Open(loading);
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)), loading);
         var ticks = 0;
         var replica = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create(), 1);
         replica.ClientTick = () => ticks++;
         var server = remote ? null : new ServerEngine(false) { IsPaused = !replaceLoading };
         typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
         typeof(ClientEngine).GetField("_runningGame", flags)!.SetValue(engine, game);
-        game.ActivateWorldInput();
+        game.ActivateWorldInput(0);
         try
         {
-            var loading = new StatusMenu("加载游戏", "正在加载世界");
-            ui.Open(loading);
             if (replaceLoading)
                 ui.Open(new PauseMenu());
 
-            engine.PublishGame(game, loading);
+            engine.PublishGame(game);
 
             Assert.True(ui.IsGameActive);
             if (server is not null)
                 Assert.Equal(replaceLoading, server.IsPaused);
+            if (!replaceLoading)
+                Assert.Same(loading, ui.CurrentMenu);
+            game.ApplyWorldUpdate(new WorldUpdatePacket(0, [], [], [], []), 0);
+            game.OnEntryFrameEnded(loading, presented: true);
             if (replaceLoading)
                 Assert.IsType<PauseMenu>(ui.CurrentMenu);
             else
@@ -151,6 +155,63 @@ public sealed class ClientEngineTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnteringAnotherWorldResumesHostPauseAndOnlyTheLatestEntryCanRestoreInput(bool close)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var engine = ClientGameTests.CreateEngine();
+        var ui = new UIManager();
+        var input = new InputManager(new TestWindow(), ui, InputBindingMapTests.CreateMap());
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
+        typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
+        var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
+        ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
+        var game = new ClientGame(engine);
+        var server = new ServerEngine(false);
+        typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
+        ClientGameTests.AttachConnection(game, new InMemoryConnection());
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        game.ActivateWorldInput(0);
+        engine.PublishGame(game);
+        try
+        {
+            ui.Open(new PauseMenu());
+            Assert.True(server.IsPaused);
+            game.InitializeWorld(new InitialWorldStatePacket(1, 1, 0.05, 1, TestEntities.Player(1)));
+            game.ActivateWorldInput(1);
+            Assert.False(server.IsPaused);
+            var prior = Assert.IsType<StatusMenu>(ui.CurrentMenu);
+            game.ApplyWorldUpdate(new WorldUpdatePacket(1, [], [], [], []), 0);
+            Assert.True(game.HasEntryData);
+            game.InitializeWorld(new InitialWorldStatePacket(0, 2, 0.05, 2, TestEntities.Player(1)));
+            game.ActivateWorldInput(2);
+            var current = Assert.IsType<StatusMenu>(ui.CurrentMenu);
+            game.OnEntryFrameEnded(prior, presented: true);
+            Assert.Same(current, ui.CurrentMenu);
+            Assert.False(game.HasEntryData);
+            Assert.False(game.TrySubmitFullInput());
+            if (close)
+                engine.EndGame();
+            else
+            {
+                game.ApplyWorldUpdate(new WorldUpdatePacket(2, [], [], [], []), 0);
+                game.OnEntryFrameEnded(current, presented: true);
+            }
+
+            Assert.False(game.IsEnteringWorld);
+            Assert.Equal(!close, game.TrySubmitFullInput());
+        }
+        finally
+        {
+            game.DeactivateWorldInput();
+            game.World.Destroy();
+            ui.Destroy();
+            input.Destroy();
+        }
+    }
+
+    [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]
     [InlineData(false, true, false)]
@@ -169,8 +230,8 @@ public sealed class ClientEngineTests
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
         if (published)
         {
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
-            engine.PublishGame(game, null);
+            game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+            engine.PublishGame(game);
             engine.OnGameClosing(game);
         }
 

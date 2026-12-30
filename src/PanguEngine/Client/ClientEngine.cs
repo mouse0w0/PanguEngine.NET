@@ -165,16 +165,13 @@ public sealed class ClientEngine
         _gameTask = game.RunAsync(username, address, mods, loading);
     }
 
-    internal void PublishGame(ClientGame game, IStatusDisplay? status)
+    internal void PublishGame(ClientGame game)
     {
         Game = game;
         Ui.IsGameActive = true;
         Ui.Hud.GameStarted(game);
 
-        if (status is not null && ReferenceEquals(Ui.CurrentMenu, status))
-            Ui.Close();
-        else
-            UpdateGamePauseState();
+        UpdateGamePauseState();
     }
 
     /// <summary>Requests the current game to end and return to the main menu after resource closure.</summary>
@@ -441,7 +438,7 @@ public sealed class ClientEngine
 
     private void UpdateGamePauseState()
     {
-        if (Game is { IsPlaying: true, IntegratedServer: { } server })
+        if (Ui.IsGameActive && Game?.IntegratedServer is { } server)
             server.IsPaused = Ui.CurrentMenu?.PausesGame == true;
     }
 

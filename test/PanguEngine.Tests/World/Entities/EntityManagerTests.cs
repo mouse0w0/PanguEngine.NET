@@ -2,7 +2,6 @@ using System.Reflection;
 using PanguEngine.Client.World;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Network.Synchronization;
-using PanguEngine.Server.World;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
 
@@ -15,8 +14,8 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void MembershipIncludesCallbacksAndEndsPermanentlyAfterDestruction()
     {
-        var world = new ServerWorld([]);
-        var other = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
+        var other = TestEntities.CreateWorld(1);
         var entity = ProbeType.Create();
         var position = new Vector3D<double>(2, 4, 8);
         entity.Position = position;
@@ -60,9 +59,80 @@ public sealed partial class EntityManagerTests
     }
 
     [Fact]
+    public void TransferKeepsTheLiveEntityAndBothManagersUsableAfterCallbackFailure()
+    {
+        var source = TestEntities.CreateWorld();
+        var target = TestEntities.CreateWorld(1);
+        var entity = ProbeType.Create();
+        var spawns = 0;
+        var destroys = 0;
+        entity.Spawning = () => spawns++;
+        entity.Destroying = () => destroys++;
+        source.Entities.Spawn(entity);
+        var previousId = entity.NetworkId;
+        var survivor = source.Entities.Spawn(ProbeType.Create());
+        survivor.ServerTick = () => survivor.Number++;
+        var occupied = target.Entities.Spawn(ProbeType.Create());
+        entity.Number = 57;
+        entity.Rotation = new(0, 1, 0, 1);
+        var rotation = entity.Rotation;
+        var destination = new Vector3D<double>(5, 6, 7);
+        var failure = new InvalidOperationException();
+        entity.WorldChanged = (previous, current) =>
+        {
+            Assert.Same(source, previous);
+            Assert.Same(target, current);
+            Assert.Same(current, entity.World);
+            Assert.False(previous.Entities.TryGetEntity(previousId, out _));
+            Assert.True(current.Entities.TryGetEntity(entity.NetworkId, out var indexed));
+            Assert.Same(entity, indexed);
+            Assert.NotEqual(occupied.NetworkId, entity.NetworkId);
+            Assert.Equal(destination, entity.Position);
+            Assert.Equal(destination, entity.PreviousPosition);
+            Assert.Equal(rotation, entity.Rotation);
+            Assert.False(entity.HasFieldChanges);
+            throw failure;
+        };
+
+        source.Entities.Transfer(entity, target.Entities, destination);
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => entity.NotifyWorldChanged(source)));
+        Assert.Same(target, entity.World);
+        Assert.Equal(57, entity.Number);
+        Assert.Equal((1, 0), (spawns, destroys));
+        source.Entities.TickServer();
+        Assert.Equal(43, survivor.Number);
+        survivor.Destroy();
+        occupied.Destroy();
+        entity.Destroy();
+        Assert.Equal(1, destroys);
+        Assert.Empty(source.Entities);
+        Assert.Empty(target.Entities);
+    }
+
+    [Fact]
+    public void TransferRejectsUpdatingOrClosedManagersBeforeDetaching()
+    {
+        var source = TestEntities.CreateWorld();
+        var target = TestEntities.CreateWorld(1);
+        var entity = source.Entities.Spawn(ProbeType.Create());
+        var id = entity.NetworkId;
+        var peer = target.Entities.Spawn(ProbeType.Create());
+        void Transfer() => source.Entities.Transfer(entity, target.Entities, default);
+        entity.ServerTick = peer.ServerTick = Transfer;
+        Assert.Throws<InvalidOperationException>(source.Entities.TickServer);
+        Assert.Throws<InvalidOperationException>(target.Entities.TickServer);
+        target.Destroy();
+        Assert.Throws<InvalidOperationException>(Transfer);
+        Assert.Same(source, entity.World);
+        Assert.True(source.Entities.TryGetEntity(id, out var indexed));
+        Assert.Same(entity, indexed);
+        source.Destroy();
+    }
+
+    [Fact]
     public void BodyRotationNormalizesFiniteValuesAndRejectsInvalidAssignments()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entity = world.Entities.Spawn(ProbeType.Create());
         entity.Rotation = new(0, 0, double.MaxValue, double.MaxValue);
         Assert.Equal(1d, entity.Rotation.LengthSquared(), 14);
@@ -79,7 +149,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void SpawnCallbackCanImmediatelyRemoveTheNewMember()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entity = ProbeType.Create();
         entity.Spawning = entity.Destroy;
 
@@ -92,7 +162,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void FailedSpawnCallbackLeavesTheAcceptedEntityInItsWorld()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entity = ProbeType.Create();
         var failure = new InvalidOperationException();
         entity.Spawning = () => throw failure;
@@ -107,7 +177,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void TickStopsAtTheFirstCallbackFailure()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var first = world.Entities.Spawn(ProbeType.Create());
         var second = world.Entities.Spawn(ProbeType.Create());
         var failure = new InvalidOperationException();
@@ -125,7 +195,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void WorldCloseStopsAtTheFirstDestructionFailure()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var first = world.Entities.Spawn(ProbeType.Create());
         var second = world.Entities.Spawn(ProbeType.Create());
         var failure = new InvalidOperationException();
@@ -143,7 +213,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void DestructionUsesTheNewIndexWhenItsCallbackRemovesAnotherEntity()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var first = world.Entities.Spawn(ProbeType.Create());
         var survivor = world.Entities.Spawn(ProbeType.Create());
         var last = world.Entities.Spawn(ProbeType.Create());
@@ -159,7 +229,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void TickSkipsDestroyedPeersAndDefersNewMembersWithoutHidingThem()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entities = world.Entities;
         var first = entities.Spawn(ProbeType.Create());
         var second = entities.Spawn(ProbeType.Create());
@@ -192,7 +262,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void ServerCapturesAllPreviousPositionsBeforeTheFirstCallback()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var first = world.Entities.Spawn(ProbeType.Create());
         var second = world.Entities.Spawn(ProbeType.Create());
         first.Position = second.Position = new(1, 2, 3);
@@ -212,7 +282,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void ClientOnlyTicksReplicasAndPreservesInterpolationHistory()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var entity = ProbeType.Create();
         Assert.Throws<InvalidOperationException>(() => world.Entities.Spawn(entity));
         world.Entities.Spawn(entity, 0);
@@ -237,7 +307,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void NetworkIdsWrapAndSkipOccupiedIds()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entities = world.Entities;
         var first = entities.Spawn(ProbeType.Create());
         Assert.Equal(0u, first.NetworkId);
@@ -253,7 +323,7 @@ public sealed partial class EntityManagerTests
     [Fact]
     public void AnotherThreadCannotAccessAnAttachedEntity()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var entity = world.Entities.Spawn(ProbeType.Create());
         Exception? error = null, read = null, write = null;
         var thread = new Thread(() =>
@@ -320,6 +390,7 @@ public sealed partial class EntityManagerTests
 
         internal (int Number, string Label) AtSpawn { get; private set; }
         internal Action? Spawning { get; set; }
+        internal Action<PanguEngine.World.World, PanguEngine.World.World>? WorldChanged { get; set; }
         internal Action? Destroying { get; set; }
         internal Action? ServerTick { get; set; }
         internal Action? ClientTick { get; set; }
@@ -329,6 +400,10 @@ public sealed partial class EntityManagerTests
             AtSpawn = (Number, Label);
             Spawning?.Invoke();
         }
+
+        protected override void OnWorldChanged(PanguEngine.World.World previousWorld,
+            PanguEngine.World.World currentWorld) =>
+            WorldChanged?.Invoke(previousWorld, currentWorld);
 
         protected override void OnDestroy() => Destroying?.Invoke();
         protected internal override void OnServerTick() => ServerTick?.Invoke();

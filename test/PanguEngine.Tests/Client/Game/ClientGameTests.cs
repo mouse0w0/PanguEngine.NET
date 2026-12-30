@@ -26,9 +26,10 @@ public sealed class ClientGameTests
         {
             var game = CreateGame();
             var connection = new InMemoryConnection();
-            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05,
-                [TestEntities.Player(1, new(1, 2, 3), 45, 10), TestEntities.Player(2, new(4, 5, 6))]));
+            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0,
+                TestEntities.Player(1, new(1, 2, 3), 45, 10)));
             await LoadInitialWorldAsync(game, connection);
+            connection.Publish(new WorldUpdatePacket(0, [], [TestEntities.Player(2, new(4, 5, 6))], [], []));
             var camera = game.Camera;
             var target = new Vector3D<double>(100, 30, -200);
             var otherTarget = new Vector3D<double>(50, 60, 70);
@@ -72,11 +73,11 @@ public sealed class ClientGameTests
         {
             var game = CreateGame();
             var connection = new InMemoryConnection();
-            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
             await LoadInitialWorldAsync(game, connection);
             var message = new ChatMessage(BuiltinMessageCategories.Public, "Alice: Hello");
             connection.Publish(new ChatMessagePacket(message));
-            connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [TestEntities.Player(2)]));
+            connection.Publish(new InitialWorldStatePacket(1, 0, 0.05, 1, TestEntities.Player(2)));
             var initial = await game.ReceivePlayPacketsAsync(default);
             game.Chat.SetEnabled(BuiltinMessageCategories.Public, false);
             game.InitializeWorld(initial);
@@ -195,7 +196,7 @@ public sealed class ClientGameTests
         RunOnClientThread(async () =>
         {
             var game = CreateGame();
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+            game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
             var player = game.World.Player;
 
             await CloseGameAsync(game);
@@ -214,13 +215,74 @@ public sealed class ClientGameTests
             var game = CreateGame();
             var loading = LoadInitialWorldAsync(game, connection);
             Assert.False(loading.IsCompleted);
-            var initial = new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]);
+            var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1));
             connection.Publish(initial);
             Assert.Same(initial, await loading);
             Assert.NotNull(game.World.Player);
             Assert.Equal(0, game.World.Chunks.Count);
             game.World.Destroy();
         });
+    }
+
+    [Fact]
+    public void EntryWaitsForTheFirstSnapshotAndReselectsAfterAnUnloadUsingTheUpdatedPosition()
+    {
+        var game = CreateGame();
+        game.InitializeWorld(new InitialWorldStatePacket(0, 7, 0.05, 0, TestEntities.Player(1, new(8, 8, 8))),
+            new TestStatusDisplay());
+        Assert.False(game.HasEntryData);
+        var first = new ChunkPos(0, 0, 0);
+        var far = new ChunkPos(4, 0, 0);
+        foreach (var pos in new[] { first, new ChunkPos(1, 0, 0), far })
+        {
+            var packet = ChunkDataPacket.Capture(new Chunk(pos));
+            packet.Type.Handle(game, packet);
+        }
+
+        Assert.True(game.HasEntryData);
+        Assert.Equal(first, game.EntryChunk);
+        var unload = new ChunkUnloadPacket([first]);
+        unload.Type.Handle(game, unload);
+        var moved = TestEntities.ChangePlayer(1, player => player.Position = new(72, 8, 8), game.World.Player.Position);
+        game.ApplyWorldUpdate(new WorldUpdatePacket(8, [], [], [moved], []), 0);
+        Assert.Equal(far, game.EntryChunk);
+        game.World.Destroy();
+    }
+
+    [Fact]
+    public void FirstUpdateWithBlockChangesSelectsAnExistingChunkRatherThanAnEmptyRegion()
+    {
+        var game = CreateGame();
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1, new(8, 8, 8))),
+            new TestStatusDisplay());
+        var stone = BuiltinBlocks.Stone.DefaultState;
+        var update = new WorldUpdatePacket(1, [], [], [], [new(new(48, 0, 0), stone), new(new(0, 0, 0), stone)]);
+        update.Type.Handle(game, update);
+        Assert.Equal(new ChunkPos(0, 0, 0), game.EntryChunk);
+        game.RequestClose();
+        Assert.Null(game.EntryChunk);
+        Assert.False(game.HasEntryData);
+        game.World.Destroy();
+    }
+
+    [Fact]
+    public void EmptyEntryRequiresAnUpdateEvenWhenItsTickMatchesAndClosingCancelsTheWait()
+    {
+        var game = CreateGame();
+        game.InitializeWorld(new InitialWorldStatePacket(0, 6, 0.05, 0, TestEntities.Player(1)),
+            new TestStatusDisplay());
+        game.ApplyChunk(ChunkDataPacket.Capture(new Chunk(default)));
+        Assert.NotNull(game.EntryChunk);
+        game.InitializeWorld(new InitialWorldStatePacket(1, 7, 0.05, 3, TestEntities.Player(1)),
+            new TestStatusDisplay());
+        Assert.True(game.IsEnteringWorld);
+        Assert.False(game.HasEntryData);
+        game.ApplyWorldUpdate(new WorldUpdatePacket(7, [], [], [], []), 0);
+        Assert.True(game.HasEntryData);
+        Assert.Null(game.EntryChunk);
+        game.RequestClose();
+        Assert.False(game.IsEnteringWorld);
+        game.World.Destroy();
     }
 
     [Fact]
@@ -232,7 +294,7 @@ public sealed class ClientGameTests
             var game = CreateGame();
             for (var index = 0; index < 32; index++)
                 connection.Publish(new ClientboundHeartbeatPacket());
-            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
             var loading = LoadInitialWorldAsync(game, connection);
             Assert.False(loading.IsCompleted);
             Assert.NotNull(await loading);
@@ -253,7 +315,7 @@ public sealed class ClientGameTests
             Task receiving;
             if (playing)
             {
-                var initial = new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]);
+                var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1));
                 connection.Publish(initial);
                 await LoadInitialWorldAsync(game, connection);
                 receiving = game.ReceivePlayPacketsAsync(stop.Token);
@@ -262,7 +324,7 @@ public sealed class ClientGameTests
             else
             {
                 receiving = LoadInitialWorldAsync(game, connection, stop.Token);
-                connection.Publish(new InitialWorldStatePacket(1, 1, 0.05, [TestEntities.Player(1)]));
+                connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, 0, TestEntities.Player(1)));
             }
 
             Assert.True(SpinWait.SpinUntil(() => queue.PendingCount > 0, TimeSpan.FromSeconds(5)));
@@ -281,7 +343,7 @@ public sealed class ClientGameTests
     {
         var connection = new InMemoryConnection();
         var game = CreateGame();
-        connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+        connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
         LoadInitialWorld(game, connection);
         var source = new Chunk(default);
         source.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
@@ -318,7 +380,7 @@ public sealed class ClientGameTests
     {
         var connection = new InMemoryConnection();
         var game = CreateGame();
-        var initial = new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]);
+        var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1));
         connection.Publish(new ClientboundHeartbeatPacket());
         connection.Publish(initial);
         var heartbeat = new ClientboundHeartbeatPacket();
@@ -345,7 +407,7 @@ public sealed class ClientGameTests
         {
             var playerNetworkId = 1u;
             connection.Publish(
-                new InitialWorldStatePacket(0, playerNetworkId, 0.05, [TestEntities.Player(playerNetworkId)]));
+                new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(playerNetworkId)));
         }
 
         var reason = "Initial world loading was stopped.";
@@ -368,7 +430,7 @@ public sealed class ClientGameTests
     {
         var game = CreateGame();
         var id = 1u;
-        var initial = new InitialWorldStatePacket(0, id, 0.05, [TestEntities.Player(id)]);
+        var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(id));
         game.InitializeWorld(initial);
         var world = game.World;
         game.ResetWorldTiming(initial.StepSeconds, 0);
@@ -405,7 +467,7 @@ public sealed class ClientGameTests
     public void TeleportOnlySnapsAnExistingReplicaWithoutWaitingForAWorldUpdate()
     {
         var game = CreateGame();
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, [TestEntities.Player(0)]));
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
         var target = new Vector3D<double>(42, 16, 30);
         var packet = new EntityTeleportPacket(0, target);
         packet.Type.Handle(game, packet with { NetworkId = 1 });
@@ -423,13 +485,27 @@ public sealed class ClientGameTests
     }
 
     [Fact]
+    public void EntryChecksWorldAndConfirmationBeforeDestroyingTheCurrentReplica()
+    {
+        var game = CreateGame();
+        var initial = new InitialWorldStatePacket(3, 0, 0.05, 0, TestEntities.Player(0));
+        Assert.Throws<ConnectionClosedException>(() => game.EnterWorld(initial with { TeleportId = 1 }));
+        game.InitializeWorld(initial);
+        var original = game.World.Player;
+        Assert.Throws<ConnectionClosedException>(() => game.EnterWorld(initial with { TeleportId = 2 }));
+        Assert.Throws<ConnectionClosedException>(() => game.EnterWorld(initial with { WorldId = 4 }));
+        Assert.True(original.IsInWorld);
+        game.World.Destroy();
+    }
+
+    [Fact]
     public void ReplacingWorldKeepsConnectionAndCameraAndAppliesLaterPacketsToTheNewWorld()
     {
         RunOnClientThread(async () =>
         {
             var connection = new InMemoryConnection();
             var game = CreateGame();
-            connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
             await LoadInitialWorldAsync(game, connection);
             var firstWorld = game.World;
             var firstPlayer = firstWorld.Player;
@@ -438,8 +514,8 @@ public sealed class ClientGameTests
             Assert.Same(BuiltinItems.Stone, firstPlayer.HeldItem);
             Assert.Same(connection, GetConnection(game));
             var position = new Vector3D<double>(8, 6, 24);
-            var next = new InitialWorldStatePacket(10, 2, 0.1,
-                [TestEntities.Player(2, position, 90, -15, BuiltinItems.Dirt)]);
+            var next = new InitialWorldStatePacket(4, 10, 0.1, 3,
+                TestEntities.Player(2, position, 90, -15, BuiltinItems.Dirt));
             connection.Publish(next);
             Assert.Same(next, await game.ReceivePlayPacketsAsync(default));
             game.InitializeWorld(next);
@@ -448,6 +524,7 @@ public sealed class ClientGameTests
             Assert.Equal(85d, camera.FieldOfView);
             Assert.Equal((position, 90d, -15d), (camera.Position, camera.Yaw, camera.Pitch));
             Assert.NotSame(firstWorld, game.World);
+            Assert.Equal(4, game.World.Id);
             Assert.False(firstPlayer.IsInWorld);
             Assert.Equal(2u, game.World.Player.NetworkId);
             Assert.Same(BuiltinItems.Dirt, game.World.Player.HeldItem);

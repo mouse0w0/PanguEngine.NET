@@ -11,7 +11,6 @@ namespace PanguEngine.Client.Rendering.World;
 internal sealed class SelectionRenderer
 {
     private readonly GraphicsDevice _device;
-    private readonly IReadOnlyBlockAccessor _blockAccessor;
     private readonly GraphicsBuffer?[] _buffers;
     private readonly uint[] _vertexCounts;
     private readonly BlockPos[] _blockPositions;
@@ -24,11 +23,9 @@ internal sealed class SelectionRenderer
         TextureFormat colorFormat,
         TextureFormat depthStencilFormat,
         DescriptorSetLayout cameraLayout,
-        IReadOnlyBlockAccessor blockAccessor,
         uint frameSlotCount)
     {
         _device = device;
-        _blockAccessor = blockAccessor;
         _buffers = new GraphicsBuffer?[checked((int)frameSlotCount)];
         _vertexCounts = new uint[_buffers.Length];
         _blockPositions = new BlockPos[_buffers.Length];
@@ -67,7 +64,7 @@ internal sealed class SelectionRenderer
         });
     }
 
-    internal void Prepare(uint frameSlot, BlockHit? selection)
+    internal void Prepare(uint frameSlot, IReadOnlyBlockAccessor blockAccessor, BlockHit? selection)
     {
         var frameIndex = checked((int)frameSlot);
         if (selection is null)
@@ -78,7 +75,7 @@ internal sealed class SelectionRenderer
 
         var hit = selection.Value;
         _blockPositions[frameIndex] = hit.BlockPosition;
-        var shape = hit.BlockState.GetSelectionShape(_blockAccessor, hit.BlockPosition);
+        var shape = hit.BlockState.GetSelectionShape(blockAccessor, hit.BlockPosition);
         var vertices = SelectionMeshBuilder.Build(shape);
         _vertexCounts[frameIndex] = checked((uint)vertices.Length);
         if (vertices.Length == 0)

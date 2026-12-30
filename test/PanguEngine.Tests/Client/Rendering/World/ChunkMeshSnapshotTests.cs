@@ -10,7 +10,7 @@ public sealed class ChunkMeshSnapshotTests
     [Fact]
     public void CompleteNeighborChunksRemainReadableAfterWorldChanges()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var corner = new BlockPos(-16, 31, -16);
         world.SetBlock(corner, BuiltinBlocks.Stone.DefaultState);
         using var batch = new ChunkMeshSnapshotBatch();
@@ -25,7 +25,7 @@ public sealed class ChunkMeshSnapshotTests
     [Fact]
     public void OverlappingTasksReuseTheirBatchCaptureButNotOtherBatches()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         world.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
         using var firstBatch = new ChunkMeshSnapshotBatch();
         var first = firstBatch.Capture(world, default);

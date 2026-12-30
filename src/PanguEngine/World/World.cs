@@ -7,10 +7,14 @@ namespace PanguEngine.World;
 /// <summary>Owns the chunks and entities of one simulation or display world.</summary>
 public abstract class World : IReadOnlyBlockAccessor
 {
-    private protected World()
+    private protected World(int id)
     {
+        Id = id;
         Entities = new EntityManager(this);
     }
+
+    /// <summary>The world's identifier, shared by the server and its client replicas.</summary>
+    public int Id { get; }
 
     internal ChunkManager Chunks { get; } = new();
 

@@ -10,6 +10,7 @@ using PanguEngine.Network.Synchronization;
 using PanguEngine.Registries;
 using PanguEngine.Server.Commands;
 using PanguEngine.Server.Game;
+using PanguEngine.Server.World;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
@@ -44,9 +45,17 @@ public sealed class Player : ICommandSender
     /// <summary>The player's character in the authoritative world.</summary>
     public PlayerEntity Entity { get; }
 
+    /// <summary>The authoritative world currently containing the player's character.</summary>
+    public ServerWorld World => (ServerWorld)Entity.World;
+
     /// <summary>The server session through which this player entered Play.</summary>
     /// <remarks>This reference does not indicate whether the player is still online.</remarks>
     internal RemoteSession Session { get; }
+
+    internal sealed record WorldTransfer(ServerWorld Target, Vector3D<double> Position, double Yaw, double Pitch);
+
+    internal WorldTransfer? PendingTransfer { get; set; }
+    internal bool IsEnteringWorld { get; private set; }
 
     internal ChunkPos? InterestCenter { get; set; }
 
@@ -58,19 +67,49 @@ public sealed class Player : ICommandSender
     internal FieldCorrections PendingCorrections { get; private set; } = new();
     internal FieldCorrections NextCorrections { get; private set; } = new();
     internal bool IsAwaitingTeleport { get; private set; }
+    internal uint NextTeleportId => _lastTeleportId == uint.MaxValue ? 1u : _lastTeleportId + 1;
+
+    internal void BeginWorldEntry()
+    {
+        PendingTransfer = null;
+        Entity.MoveForward = 0;
+        Entity.MoveRight = 0;
+        InterestCenter = null;
+        InterestChunks.Clear();
+        ClearKnownEntities();
+        IsEnteringWorld = true;
+    }
+
+    internal bool TryPublishWorldEntry(InitialWorldStatePacket initial, Dictionary<uint, FieldSnapshot?[]> starts)
+    {
+        if (!Session.TryPublish(initial))
+            return false;
+
+        KnownEntities.Add(initial.Player.NetworkId);
+        JoiningStarts = starts.Count == 0 ? null : starts;
+        if (initial.TeleportId != 0)
+            AwaitTeleport(initial.TeleportId);
+        IsEnteringWorld = false;
+        return true;
+    }
 
     internal bool TryPublishTeleport(EntityTeleportPacket packet)
     {
         if (packet.Look is null || packet.NetworkId != Entity.NetworkId)
             return Session.TryPublish(packet);
 
-        var id = _lastTeleportId == uint.MaxValue ? 1u : _lastTeleportId + 1;
+        var id = NextTeleportId;
         if (!Session.TryPublish(packet with { TeleportId = id }))
             return false;
 
+        AwaitTeleport(id);
+        return true;
+    }
+
+    private void AwaitTeleport(uint id)
+    {
         _lastTeleportId = id;
         IsAwaitingTeleport = true;
-        return true;
     }
 
     internal void ConfirmTeleport(uint teleportId)
@@ -149,7 +188,8 @@ public sealed class Player : ICommandSender
             throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be finite and non-negative.");
         if (!float.IsFinite(pitch) || pitch <= 0)
             throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Pitch must be finite and positive.");
-        TrySendPacket(new PlaySoundAtPacket(sound, position, volume, pitch, Random.Shared.NextInt64()));
+        if (!IsEnteringWorld)
+            TrySendPacket(new PlaySoundAtPacket(sound, position, volume, pitch, Random.Shared.NextInt64()));
     }
 
     private static Guid CreateOfflineId(string username)

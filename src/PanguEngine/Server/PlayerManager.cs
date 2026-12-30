@@ -37,12 +37,16 @@ public sealed class PlayerManager
         var player = new Player(_game, username, entity, session);
         _players.Add(player.Id, player);
         _playersByUsername.Add(player.Username, player);
+        player.World.AddPlayer(player);
         return player;
     }
 
     internal void Remove(Player player)
     {
-        _game.World.Entities.Remove(player.Entity);
+        player.PendingTransfer = null;
+        var world = player.World;
+        world.RemovePlayer(player);
+        world.Entities.Remove(player.Entity);
         player.ClearKnownEntities();
         _players.Remove(player.Id);
         _playersByUsername.Remove(player.Username);

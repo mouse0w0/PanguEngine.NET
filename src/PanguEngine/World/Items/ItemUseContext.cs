@@ -18,7 +18,7 @@ public sealed class ItemUseContext
     }
 
     /// <summary>Gets the server world in which the item is being used.</summary>
-    public ServerWorld World => Player.Game.World;
+    public ServerWorld World => Player.World;
 
     /// <summary>Gets the player using the item.</summary>
     public Player Player { get; }

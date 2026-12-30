@@ -4,6 +4,7 @@ using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Network.Synchronization;
+using PanguEngine.Registries;
 using PanguEngine.Server.World;
 using PanguEngine.World.Entities;
 using PanguEngine.World.Items;
@@ -115,6 +116,8 @@ internal static partial class TestEntities
         [Synced(nameof(Upper))] internal partial byte Field64 { get; set; }
     }
 
+    internal static ServerWorld CreateWorld(int id = 0) => new(id, ResourceKey.Create("test", $"world_{id}"));
+
     internal static EntitySpawn Player(uint id, Vector3D<double> position = default, double yaw = 0,
         double pitch = 0, Item? heldItem = null)
     {
@@ -129,7 +132,7 @@ internal static partial class TestEntities
 
     internal static EntityDelta ChangePlayer(uint id, Action<PlayerEntity> change, Vector3D<double> start = default)
     {
-        var world = new ServerWorld([]);
+        var world = CreateWorld();
         var player = BuiltinEntityTypes.Player.Create();
         player.Position = start;
         world.Entities.Spawn(player);
@@ -139,10 +142,6 @@ internal static partial class TestEntities
         return (delta ?? throw new InvalidOperationException("Expected a player change.")) with { NetworkId = id };
     }
 
-    internal static ClientWorld Open(InitialWorldStatePacket initial)
-    {
-        var world = new ClientWorld();
-        world.ApplyInitial(initial);
-        return world;
-    }
+    internal static ClientWorld Open(InitialWorldStatePacket initial) =>
+        new(initial, ClientWorld.DecodeInitialPlayer(initial));
 }

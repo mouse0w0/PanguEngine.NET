@@ -2,7 +2,6 @@ using PanguEngine.Network;
 using PanguEngine.Network.Serialization;
 using PanguEngine.Network.Synchronization;
 using PanguEngine.Registries;
-using PanguEngine.Server.World;
 using PanguEngine.World.Entities;
 
 namespace PanguEngine.Tests.World.Entities;
@@ -23,7 +22,7 @@ public sealed partial class EntityRegistryTests
         Assert.Same(variant, other.Type);
         Assert.Same(player.GetSyncedFields(), other.GetSyncedFields());
         Assert.Equal(30, variant.Create().Yaw);
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         Assert.Throws<InvalidOperationException>(() => world.Entities.Spawn(other));
         Assert.False(other.IsInWorld);
     }
@@ -82,7 +81,7 @@ public sealed partial class EntityRegistryTests
     [Fact]
     public void ConflictingIndexDoesNotBindEarlierFieldsOrChangeTheOriginalLayout()
     {
-        var world = new ServerWorld([]);
+        var world = TestEntities.CreateWorld();
         var original = world.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var fields = original.GetSyncedFields();
         Assert.Throws<InvalidOperationException>(() => original.Extra = 1);

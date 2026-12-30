@@ -28,7 +28,7 @@ internal static class BuiltinPackets
         InitialWorldStatePacket.Read, Packet.Write, static (game, packet) => game.EnterWorld(packet));
 
     internal static readonly ClientboundPacketType ChunkData = ClientboundPacketType.Create(
-        ChunkDataPacket.Read, Packet.Write, static (game, packet) => game.World.ApplyChunk(packet));
+        ChunkDataPacket.Read, Packet.Write, static (game, packet) => game.ApplyChunk(packet));
 
     internal static readonly ClientboundPacketType ChunkUnload = ClientboundPacketType.Create(
         ChunkUnloadPacket.Read, Packet.Write, static (game, packet) => game.World.ApplyChunkUnload(packet));

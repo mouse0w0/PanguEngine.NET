@@ -14,11 +14,24 @@ namespace PanguEngine.Client.World;
 /// </summary>
 public sealed class ClientWorld : PanguEngine.World.World
 {
+    private readonly Dictionary<BlockPos, BlockState?> _previousBlocks = [];
+
+    /// <summary>Creates a display world with the server's world identifier.</summary>
+    public ClientWorld(int id) : base(id)
+    {
+    }
+
+    internal ClientWorld(InitialWorldStatePacket initial, PlayerEntity player) : this(initial.WorldId)
+    {
+        Player = Entities.Spawn(player, initial.Player.NetworkId);
+        Tick = initial.Tick;
+    }
+
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
     public long Tick { get; private set; }
 
     /// <summary>The controlled player entity in the client world.</summary>
-    public PlayerEntity Player { get; private set; } = null!;
+    public PlayerEntity Player { get; } = null!;
 
     internal uint PlayerNetworkId => Player.NetworkId;
 
@@ -26,7 +39,7 @@ public sealed class ClientWorld : PanguEngine.World.World
     internal float SkyLightIntensity { get; set; } = 1;
 
     /// <summary>Raised after a block state is stored.</summary>
-    internal event Action<BlockPos>? BlockChanged;
+    internal event Action<BlockPos, BlockState?>? BlockChanged;
 
     /// <summary>Raised after a chunk snapshot has been applied to this world.</summary>
     internal event Action<ChunkPos>? ChunkChanged;
@@ -41,8 +54,25 @@ public sealed class ClientWorld : PanguEngine.World.World
     /// <param name="state">The block state to store.</param>
     internal void SetBlock(BlockPos position, BlockState state)
     {
-        Chunks.SetBlock(position, state);
-        BlockChanged?.Invoke(position);
+        if (TryStoreBlock(position, state, out var previous))
+            BlockChanged?.Invoke(position, previous);
+    }
+
+    private bool TryStoreBlock(BlockPos position, BlockState state, out BlockState? previous)
+    {
+        if (!Chunks.TryGetChunk(position.ToChunkPos(), out var chunk))
+        {
+            previous = null;
+            Chunks.SetBlock(position, state);
+            return true;
+        }
+
+        previous = chunk.GetBlock(position);
+        if (previous == state)
+            return false;
+
+        chunk.SetBlock(position, state);
+        return true;
     }
 
     /// <summary>
@@ -56,16 +86,9 @@ public sealed class ClientWorld : PanguEngine.World.World
         ChunkRemoved = null;
     }
 
-    internal void ApplyInitial(InitialWorldStatePacket initial)
-    {
-        Tick = initial.Tick;
-        foreach (var spawn in initial.Entities)
-        {
-            var entity = Spawn(spawn);
-            if (spawn.NetworkId == initial.PlayerNetworkId)
-                Player = (PlayerEntity)entity;
-        }
-    }
+    /// <summary>Decodes an unattached player before the current world is destroyed.</summary>
+    internal static PlayerEntity DecodeInitialPlayer(InitialWorldStatePacket initial) =>
+        (PlayerEntity)DecodeReplica(initial.Player);
 
     internal void ApplyChunk(ChunkDataPacket snapshot)
     {
@@ -101,7 +124,7 @@ public sealed class ClientWorld : PanguEngine.World.World
         {
             if (Entities.TryGetEntity(spawn.NetworkId, out _))
                 throw new ConnectionClosedException("The server created an existing entity.");
-            Spawn(spawn);
+            Entities.Spawn(DecodeReplica(spawn), spawn.NetworkId);
         }
 
         foreach (var delta in update.Deltas)
@@ -112,10 +135,22 @@ public sealed class ClientWorld : PanguEngine.World.World
                 delta.ResetPosition ? (Entity.PositionField, static e => e.CaptureInterpolationStart()) : null);
         }
 
+        if (update.Changes.Count == 0)
+            return;
+
         foreach (var change in update.Changes)
-            Chunks.SetBlock(change.Position, change.State);
-        foreach (var change in update.Changes)
-            BlockChanged?.Invoke(change.Position);
+        {
+            if (TryStoreBlock(change.Position, change.State, out var previous))
+                _previousBlocks.TryAdd(change.Position, previous);
+        }
+
+        foreach (var (position, previous) in _previousBlocks)
+        {
+            if (previous != GetBlock(position))
+                BlockChanged?.Invoke(position, previous);
+        }
+
+        _previousBlocks.Clear();
     }
 
     internal Entity? ApplyTeleport(EntityTeleportPacket packet)
@@ -138,10 +173,10 @@ public sealed class ClientWorld : PanguEngine.World.World
         return entity;
     }
 
-    private Entity Spawn(EntitySpawn spawn)
+    private static Entity DecodeReplica(EntitySpawn spawn)
     {
         var entity = spawn.Type.Create();
         SyncedData.ApplyFull(entity, spawn.Fields.Span);
-        return Entities.Spawn(entity, spawn.NetworkId);
+        return entity;
     }
 }

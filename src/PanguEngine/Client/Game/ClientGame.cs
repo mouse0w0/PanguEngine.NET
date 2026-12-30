@@ -2,12 +2,14 @@ using System.Diagnostics;
 using PanguEngine.Audio;
 using PanguEngine.Client.Input;
 using PanguEngine.Client.UI;
+using PanguEngine.Client.UI.Scenes;
 using PanguEngine.Client.World;
 using PanguEngine.Input;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Server;
+using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
 using Silk.NET.Maths;
 
@@ -16,6 +18,8 @@ namespace PanguEngine.Client.Game;
 /// <summary>Owns one client game from connection through world loading, play, and closure.</summary>
 public sealed class ClientGame
 {
+    private const string EnteringWorldMessage = "正在进入目标世界";
+
     private readonly ClientEngine _engine;
     private readonly AudioSystem _audio;
     private readonly InputManager _input;
@@ -62,7 +66,12 @@ public sealed class ClientGame
     internal string? FailureReason { get; private set; }
     internal double DisplayTimeSeconds => _displayClock.Elapsed.TotalSeconds;
 
-    private bool CanSubmitInput => IsPlaying && _connection is { IsClosed: false };
+    internal IStatusDisplay? EntryStatus { get; private set; }
+    internal bool IsEnteringWorld => EntryStatus is not null;
+    internal bool HasEntryData { get; private set; }
+    internal ChunkPos? EntryChunk { get; private set; }
+
+    private bool CanSubmitInput => IsPlaying && !IsEnteringWorld && _connection is { IsClosed: false };
 
     /// <summary>Runs this game until exit or disconnection and closes its resources after normal completion.</summary>
     /// <param name="username">The player name used for this connection.</param>
@@ -79,12 +88,12 @@ public sealed class ClientGame
             status?.Text = "正在连接";
             await ConnectAsync(username, address, mods);
 
-            status?.Text = "正在加载世界";
+            status?.Text = EnteringWorldMessage;
             await Task.Yield();
             var initial = await WaitForWorldAsync(_stop.Token);
             _stop.Token.ThrowIfCancellationRequested();
-            EnterWorld(initial);
-            _engine.PublishGame(this, status);
+            EnterWorld(initial, status);
+            _engine.PublishGame(this);
             status = null;
 
             while (true)
@@ -156,38 +165,77 @@ public sealed class ClientGame
 
     /// <summary>Enters a world and enables its display and player input.</summary>
     /// <param name="initial">The server's description of the world being entered.</param>
-    internal void EnterWorld(InitialWorldStatePacket initial)
+    /// <param name="status">The initial connection's loading display, if any.</param>
+    internal void EnterWorld(InitialWorldStatePacket initial, IStatusDisplay? status = null)
     {
-        DeactivateWorld();
-        InitializeWorld(initial);
+        if (_world?.Id == initial.WorldId)
+            throw new ConnectionClosedException("The server entered the current world twice.");
+        if ((_world is null) != (initial.TeleportId == 0))
+            throw new ConnectionClosedException("Invalid world entry teleport identifier.");
+
+        InitializeWorld(initial, status);
         _engine.Renderer.AttachWorld(World);
-        ActivateWorldInput();
+        ActivateWorldInput(initial.TeleportId);
     }
 
     /// <summary>Replaces the current world and resets the camera to the new player's pose.</summary>
     /// <param name="initial">The server's description of the world being entered.</param>
-    internal void InitializeWorld(InitialWorldStatePacket initial)
+    /// <param name="status">The initial connection's loading display, if any.</param>
+    internal void InitializeWorld(InitialWorldStatePacket initial, IStatusDisplay? status = null)
     {
+        var player = ClientWorld.DecodeInitialPlayer(initial);
+        if (_gameContextActivation is not null)
+        {
+            DeactivateWorldInput();
+            var menu = new StatusMenu("加载游戏", EnteringWorldMessage);
+            _engine.Ui.Open(menu);
+            status = menu;
+        }
+
+        ResetWorldEntry(status);
         _world?.Destroy();
-        _world = new ClientWorld();
-        World.ApplyInitial(initial);
+        _world = new ClientWorld(initial, player);
         ResetWorldTiming(initial.StepSeconds, DisplayTimeSeconds);
 
-        var player = World.Player;
         Camera.Position = player.Position;
         Camera.Yaw = player.Yaw;
         Camera.Pitch = player.Pitch;
         SelectedBlock = null;
     }
 
+    internal void OnEntryFrameEnded(IStatusDisplay status, bool presented)
+    {
+        if (!presented || !ReferenceEquals(EntryStatus, status))
+            return;
+        if (ReferenceEquals(_engine.Ui.CurrentMenu, status))
+            _engine.Ui.Close();
+        ResetInputBaseline();
+        ResetWorldEntry(null);
+    }
+
+    private void ResetWorldEntry(IStatusDisplay? status)
+    {
+        EntryStatus = status;
+        HasEntryData = false;
+        EntryChunk = null;
+    }
+
     /// <summary>Begins tracking input changes for the current world.</summary>
-    internal void ActivateWorldInput()
+    /// <param name="teleportId">The world entry to confirm, or zero for the first world.</param>
+    internal void ActivateWorldInput(uint teleportId)
     {
         _gameContextActivation = _input.ActivateContext(BuiltinInputContexts.Game);
+        ResetInputBaseline();
+        _input.StateInvalidated += SubmitCurrentInput;
+        if (teleportId != 0)
+            _connection!.TrySend(new TeleportConfirmPacket(teleportId));
+    }
+
+    private void ResetInputBaseline()
+    {
         // Another context owner may have kept a key held across the world change.
         _moveBaseline = ReadMovement();
         _lookBaseline = PlayerLook.FromAngles(Camera.Yaw, Camera.Pitch);
-        _input.StateInvalidated += SubmitCurrentInput;
     }
 
     /// <summary>Stops submissions before releasing the current world's input resources.</summary>
@@ -228,6 +276,7 @@ public sealed class ClientGame
             return;
         SubmitPendingLook();
         _closing = true;
+        ResetWorldEntry(null);
         IntegratedServer?.RequestShutdown();
         _stop.Cancel();
     }
@@ -237,6 +286,7 @@ public sealed class ClientGame
         if (FailureReason is not null)
             status?.Text = "正在结束连接";
         _closing = true;
+        ResetWorldEntry(null);
         await _stop.CancelAsync();
         IntegratedServer?.RequestShutdown();
         DeactivateWorld();
@@ -292,6 +342,16 @@ public sealed class ClientGame
         return BlockRaycaster.TryRaycast(World, ray, 5d, out var hit) ? hit : null;
     }
 
+    internal void ApplyChunk(ChunkDataPacket packet)
+    {
+        World.ApplyChunk(packet);
+        if (!IsEnteringWorld)
+            return;
+
+        EntryChunk ??= packet.Position;
+        HasEntryData = true;
+    }
+
     /// <summary>Applies an update to the current world at the specified display time.</summary>
     /// <param name="update">The authoritative world update.</param>
     /// <param name="now">The game's display time when handling the update, in seconds.</param>
@@ -299,6 +359,18 @@ public sealed class ClientGame
     {
         _interpolationStart = now;
         World.Apply(update);
+        if (!IsEnteringWorld || EntryChunk is { } target && World.Chunks.TryGetChunk(target, out _))
+            return;
+
+        // The update ends a load/unload batch and supplies the new authoritative position.
+        HasEntryData = true;
+        EntryChunk = null;
+        var origin = World.Player.Position;
+        foreach (var chunk in World.Chunks.EnumerateChunks())
+        {
+            if (EntryChunk is not { } nearest || ChunkPos.CompareDistance(chunk.Position, nearest, origin) < 0)
+                EntryChunk = chunk.Position;
+        }
     }
 
     internal void ApplyTeleport(EntityTeleportPacket packet)
@@ -350,7 +422,7 @@ public sealed class ClientGame
 
     internal InputHandling HandleCapturePointer(InputActionEvent args)
     {
-        if (!IsPlaying || args.Phase != InputActionPhase.Started || _input.IsPointerCaptured)
+        if (!IsPlaying || IsEnteringWorld || args.Phase != InputActionPhase.Started || _input.IsPointerCaptured)
             return InputHandling.Pass;
         return _input.TryCapturePointer() ? InputHandling.Handled : InputHandling.Pass;
     }

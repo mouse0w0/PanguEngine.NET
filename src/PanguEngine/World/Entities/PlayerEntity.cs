@@ -119,9 +119,14 @@ public sealed partial class PlayerEntity : Entity
     internal void Teleport(Vector3D<double> position, PlayerLook look)
     {
         SetTeleportPosition(position);
-        _yaw = look.Yaw;
-        _pitch = look.Pitch;
+        SetTeleportLook(look.Yaw, look.Pitch);
         AuthoritativeWorld?.NotifyTeleport(this, look);
+    }
+
+    internal void SetTeleportLook(double yaw, double pitch)
+    {
+        _yaw = yaw;
+        _pitch = pitch;
     }
 
     /// <inheritdoc/>

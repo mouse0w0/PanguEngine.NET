@@ -164,6 +164,8 @@ public sealed class ChunkMeshArenaTests : IDisposable
 internal sealed class TestGraphicsDevice(uint maxDrawIndirectCount) : GraphicsDevice
 {
     internal List<TestBufferUpload> Uploads { get; } = [];
+    internal UploadHandle BufferUpload { get; set; } = TestUploadHandle.Instance;
+    internal Exception? BufferUploadException { get; init; }
 
     public override uint MaxTextureDimension2D => 4096;
 
@@ -179,8 +181,10 @@ internal sealed class TestGraphicsDevice(uint maxDrawIndirectCount) : GraphicsDe
         ReadOnlySpan<T> data,
         ulong destinationOffset = 0)
     {
+        if (BufferUploadException is not null)
+            throw BufferUploadException;
         Uploads.Add(new TestBufferUpload(destination, data.Length, destinationOffset));
-        return TestUploadHandle.Instance;
+        return BufferUpload;
     }
 
     public override Texture CreateTexture(in TextureDescription description) => throw new NotSupportedException();

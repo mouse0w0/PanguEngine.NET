@@ -25,14 +25,14 @@ public sealed class BlockInteractionTests
         var (game, player, connection) = CreateGame();
         var position = new BlockPos(8, 22, 22);
         if (hit)
-            game.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
+            player.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         var item = new RecordingItem();
         player.Entity.HeldItem = item;
 
         var result = game.ApplyInteraction(player, InteractionAction.Use);
         Assert.True(item.Called);
         Assert.Same(player, item.Player);
-        Assert.Same(game.World, item.World);
+        Assert.Same(player.World, item.World);
         Assert.Equal(hit, item.Hit.HasValue);
         if (hit)
             Assert.Equal(position, item.Hit!.Value.BlockPosition);
@@ -57,7 +57,7 @@ public sealed class BlockInteractionTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(position, Assert.Single(update.Changes).Position);
-        Assert.Same(BuiltinBlocks.Stone.DefaultState, game.World.GetBlock(position));
+        Assert.Same(BuiltinBlocks.Stone.DefaultState, player.World.GetBlock(position));
         game.Destroy();
     }
 
@@ -87,7 +87,7 @@ public sealed class BlockInteractionTests
         var (game, _, connection) = CreateGame();
         var position = new Vector3D<double>(8, 22, 23);
 
-        game.World.PlaySoundAt(TestRegistryBootstrap.ItemUseSound, position);
+        game.WorldManager.DefaultWorld.PlaySoundAt(TestRegistryBootstrap.ItemUseSound, position);
 
         var sound = Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
         Assert.Same(TestRegistryBootstrap.ItemUseSound, sound.Sound);
@@ -100,7 +100,7 @@ public sealed class BlockInteractionTests
     public void DefaultItemHasNoEffectAndDoesNotPlaceAReplacementBlock()
     {
         var (game, player, connection) = CreateGame();
-        game.World.SetBlock(new(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(new(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
         player.Entity.HeldItem = TestRegistryBootstrap.NonPlaceableItem;
 
         var update = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Use)]);
@@ -108,7 +108,7 @@ public sealed class BlockInteractionTests
         Assert.Equal(InteractionStatus.NoEffect,
             Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.Empty(update.Changes);
-        Assert.True(game.World.GetBlock(new(8, 22, 23)).IsAir);
+        Assert.True(player.World.GetBlock(new(8, 22, 23)).IsAir);
         Assert.False(connection.TryReceive(out _));
         game.Destroy();
     }
@@ -119,7 +119,7 @@ public sealed class BlockInteractionTests
         var (game, player, connection) = CreateGame();
         var hit = new BlockPos(8, 22, 22);
         var target = new BlockPos(8, 22, 23);
-        game.World.SetBlock(hit, BuiltinBlocks.Dirt.DefaultState);
+        player.World.SetBlock(hit, BuiltinBlocks.Dirt.DefaultState);
         Assert.Same(BuiltinItems.Stone, player.Entity.HeldItem);
 
         var picked = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
@@ -134,7 +134,7 @@ public sealed class BlockInteractionTests
         Assert.Same(BuiltinSoundEvents.BlockPlace,
             Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero)).Sound);
         Assert.True(Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.IsSuccess);
-        Assert.Same(BuiltinBlocks.Dirt.DefaultState, game.World.GetBlock(target));
+        Assert.Same(BuiltinBlocks.Dirt.DefaultState, player.World.GetBlock(target));
         game.Destroy();
     }
 
@@ -143,7 +143,7 @@ public sealed class BlockInteractionTests
     {
         var (game, player, connection) = CreateGame();
         var block = TestRegistryBootstrap.StatefulBlock;
-        game.World.SetBlock(new(8, 22, 22), block.StateDefinition.States[^1]);
+        player.World.SetBlock(new(8, 22, 22), block.StateDefinition.States[^1]);
 
         Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
         connection.WaitForPacket(TimeSpan.Zero);
@@ -151,7 +151,7 @@ public sealed class BlockInteractionTests
 
         Assert.IsType<PlaySoundAtPacket>(connection.WaitForPacket(TimeSpan.Zero));
         Assert.True(Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.IsSuccess);
-        Assert.Same(block.DefaultState, game.World.GetBlock(new(8, 22, 23)));
+        Assert.Same(block.DefaultState, player.World.GetBlock(new(8, 22, 23)));
         game.Destroy();
     }
 
@@ -163,7 +163,7 @@ public sealed class BlockInteractionTests
         Assert.Equal(InteractionStatus.NoHit,
             Assert.IsType<InteractionResultPacket>(connection.WaitForPacket(TimeSpan.Zero)).Result.Status);
         Assert.Empty(missing.Changes);
-        game.World.SetBlock(new(8, 22, 22), TestRegistryBootstrap.PaletteBlock.DefaultState);
+        player.World.SetBlock(new(8, 22, 22), TestRegistryBootstrap.PaletteBlock.DefaultState);
 
         var unmapped = Update(game, player, [new PlayerInputPacket(Action: InteractionAction.Pick)]);
 
@@ -193,7 +193,7 @@ public sealed class BlockInteractionTests
     public void PlacementUsesAdjacentFaceAndDoesNotReplaceOccupiedTarget()
     {
         var (game, player, connection) = CreateGame();
-        var world = game.World;
+        var world = player.World;
         var hit = new BlockPos(8, 22, 22);
         var target = new BlockPos(8, 22, 23);
         world.SetBlock(hit, BuiltinBlocks.Grass.DefaultState);

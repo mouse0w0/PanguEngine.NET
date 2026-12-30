@@ -3,6 +3,7 @@ using PanguEngine.Maths;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Synchronization;
+using PanguEngine.Registries;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
@@ -15,15 +16,25 @@ using static WorldUpdatePacket;
 /// <summary>Stores authoritative block and entity state on the server thread.</summary>
 public sealed class ServerWorld : PanguEngine.World.World
 {
-    private readonly IReadOnlyCollection<Player> _players;
+    private readonly HashSet<Player> _players = [];
     private readonly List<BlockChange> _changes = [];
     private readonly HashSet<ChunkPos> _addedChunks = [];
+    private EntityDeltaCache? _deltaCache;
 
-    internal ServerWorld(IReadOnlyCollection<Player> players)
+    internal ServerWorld(int id, ResourceKey key) : base(id)
     {
-        _players = players;
+        Key = key;
         Chunks.ChunkAddedByBlockChange += position => _addedChunks.Add(position);
     }
+
+    /// <summary>The unique logical key of this world within its game.</summary>
+    public ResourceKey Key { get; }
+
+    /// <summary>The live collection of online players currently in this world.</summary>
+    public IReadOnlyCollection<Player> OnlinePlayers => _players;
+
+    internal void AddPlayer(Player player) => _players.Add(player);
+    internal void RemovePlayer(Player player) => _players.Remove(player);
 
     /// <summary>Sets a block state in the authoritative world and records it for player updates.</summary>
     /// <param name="position">The position to change.</param>
@@ -42,9 +53,25 @@ public sealed class ServerWorld : PanguEngine.World.World
     }
 
     internal IReadOnlySet<ChunkPos> ChunksAddedByBlockChange => _addedChunks;
+    internal BlockChange[] TickChanges { get; private set; } = [];
+    internal EntityDeltaCache? SharedDeltas { get; private set; }
 
     /// <summary>Captures the current tick's block changes in write order.</summary>
-    internal BlockChange[] CaptureBlockChanges() => _changes.ToArray();
+    internal void CaptureBlockChanges() => TickChanges = _changes.ToArray();
+
+    internal void BeginPublication()
+    {
+        if (_players.Count > 1)
+            SharedDeltas = _deltaCache ??= new EntityDeltaCache();
+    }
+
+    internal void FinishPublication()
+    {
+        SharedDeltas?.Clear();
+        SharedDeltas = null;
+        foreach (var entity in Entities)
+            entity.ClearSyncChanges();
+    }
 
     internal bool IsOnlinePlayer(PlayerEntity entity)
     {
@@ -76,7 +103,8 @@ public sealed class ServerWorld : PanguEngine.World.World
             : [Entity.PositionField];
         foreach (var player in _players)
         {
-            if (!player.KnownEntities.Contains(entity.NetworkId) || player.Session.IsClosing ||
+            if (player.IsEnteringWorld || !player.KnownEntities.Contains(entity.NetworkId) ||
+                player.Session.IsClosing ||
                 !player.TryPublishTeleport(packet))
                 continue;
 
@@ -114,6 +142,8 @@ public sealed class ServerWorld : PanguEngine.World.World
         var distanceSquared = distance * distance;
         foreach (var player in _players)
         {
+            if (player.IsEnteringWorld)
+                continue;
             var offset = player.Entity.Position - position;
             var isInRange = distance == 0
                 ? offset.X == 0 && offset.Y == 0 && offset.Z == 0

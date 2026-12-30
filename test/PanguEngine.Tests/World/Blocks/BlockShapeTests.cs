@@ -143,7 +143,7 @@ public sealed class BlockShapeTests
     public void DefaultBlockReturnsFullBlockShape()
     {
         var block = new Block();
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
 
         Assert.Same(BlockShape.FullBlock, block.DefaultState.GetSelectionShape(world, default));
     }
@@ -151,7 +151,7 @@ public sealed class BlockShapeTests
     [Fact]
     public void AirReturnsEmptyShape()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
 
         Assert.Same(
             BlockShape.Empty,
@@ -163,7 +163,7 @@ public sealed class BlockShapeTests
     {
         var block = new ContextBlock();
         var state = block.DefaultState;
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(2, 3, 4);
 
         var shape = state.GetSelectionShape(world, position);

@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PanguEngine.Client.Rendering.World;
 using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.World;
+using PanguEngine.Graphics;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
 using PanguEngine.Resources;
 using PanguEngine.World;
@@ -12,6 +14,89 @@ namespace PanguEngine.Tests.Client.Rendering.World;
 
 public sealed class ChunkMeshBuildQueueTests
 {
+    [Fact]
+    public void EntryWaitsForAllAtlasLevelsAndReportsALateFailureInTheNextWorld()
+    {
+        using var resources = new ResourceManager([]);
+        var device = new TestGraphicsDevice(16);
+        var models = CreateModels(resources);
+        var level = new Tests.UI.TestUploadHandle();
+        UploadHandle[] atlas = [TestUploadHandle.Instance, level];
+        var first = new WorldChunkMeshes(device, new ClientWorld(0), models, atlas);
+        try
+        {
+            Assert.False(first.AreUploadsReady(true, out var failure));
+            Assert.Null(failure);
+            level.SetReady();
+            Assert.True(first.AreUploadsReady(true, out _));
+        }
+        finally
+        {
+            first.Destroy();
+            first.World.Destroy();
+        }
+
+        var next = new WorldChunkMeshes(device, new ClientWorld(1), models, atlas);
+        try
+        {
+            next.Update(default);
+            var error = new InvalidOperationException("Atlas upload failed.");
+            level.SetFaulted(error);
+            Assert.False(next.AreUploadsReady(true, out var failure));
+            Assert.Same(error, failure!.InnerException);
+        }
+        finally
+        {
+            next.Destroy();
+            next.World.Destroy();
+        }
+    }
+
+    [Fact]
+    public void EmptyMeshCompletesWithoutAnUploadAndAReplacementWorldStartsWithFreshLightAndBuilds()
+    {
+        using var resources = new ResourceManager([]);
+        var device = new TestGraphicsDevice(16);
+        var models = CreateModels(resources);
+        var position = new ChunkPos(0, 1, 0);
+        var snapshot = ChunkDataPacket.Capture(new Chunk(position));
+        var first = new ClientWorld(0);
+        var meshes = new WorldChunkMeshes(device, first, models, []);
+        try
+        {
+            first.ApplyChunk(snapshot);
+            Assert.False(meshes.IsReady(position));
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                meshes.Update(default);
+                return meshes.IsReady(position);
+            }, TimeSpan.FromSeconds(5)));
+            Assert.Empty(device.Uploads);
+            first.ApplyChunk(snapshot);
+            Assert.False(meshes.IsReady(position));
+            meshes.Update(default);
+        }
+        finally
+        {
+            meshes.Destroy();
+            first.Destroy();
+        }
+
+        var second = new ClientWorld(1);
+        second.ApplyChunk(snapshot);
+        var replacement = new WorldChunkMeshes(device, second, models, []);
+        try
+        {
+            Assert.False(replacement.IsReady(position));
+            Assert.False(replacement.TryGetLight(new BlockPos(0, 16, 0), out _));
+        }
+        finally
+        {
+            replacement.Destroy();
+            second.Destroy();
+        }
+    }
+
     [Fact]
     public void TaskReservationsAreBounded()
     {
@@ -40,7 +125,7 @@ public sealed class ChunkMeshBuildQueueTests
         {
             using (var batch = new ChunkMeshSnapshotBatch())
             {
-                var snapshot = batch.Capture(new ClientWorld(), default);
+                var snapshot = batch.Capture(new ClientWorld(0), default);
                 Assert.True(queue.TryReserveTaskSlot());
                 Assert.True(queue.TryEnqueueReserved(new ChunkMeshBuildTask(snapshot, 1)));
             }
@@ -70,7 +155,7 @@ public sealed class ChunkMeshBuildQueueTests
         var queue = new ChunkMeshBuildQueue(CreateModels(resources), 1, 1, 1);
         try
         {
-            var world = new ClientWorld();
+            var world = new ClientWorld(0);
             world.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
             using (var batch = new ChunkMeshSnapshotBatch())
             {
@@ -112,7 +197,7 @@ public sealed class ChunkMeshBuildQueueTests
     {
         using var resources = new ResourceManager([]);
         using var queue = new ChunkMeshBuildQueue(CreateModels(resources), 1, 1, 1);
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         world.SetBlock(new BlockPos(16, 0, 0), BuiltinBlocks.Stone.DefaultState);
         using var batch = new ChunkMeshSnapshotBatch();
         var first = batch.Capture(world, default);
@@ -142,7 +227,7 @@ public sealed class ChunkMeshBuildQueueTests
         using var entered = new ManualResetEventSlim();
         using var resume = new ManualResetEventSlim();
         using var queue = new ChunkMeshBuildQueue(CreateModels(resources), 1, 1, 1);
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         world.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
         world.SetBlock(new BlockPos(1, 0, 0), new BlockingOccluder(entered, resume).DefaultState);
         try

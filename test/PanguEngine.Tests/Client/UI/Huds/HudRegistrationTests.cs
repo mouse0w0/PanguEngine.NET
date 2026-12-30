@@ -245,8 +245,10 @@ public sealed class HudRegistrationTests
         manager.Close();
     }
 
-    [Fact]
-    public void GameCallbacksBracketPublishedGamesRatherThanIndividualWorlds()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GameCallbacksBracketPublishedGamesRatherThanIndividualWorlds(bool corruptTransfer)
     {
         var events = new List<string>();
         var manager = new UIManager();
@@ -262,7 +264,8 @@ public sealed class HudRegistrationTests
                     Assert.Same(game, engine.Game);
                     Assert.True(manager.IsGameActive);
                     manager.Open(replacement);
-                }
+                },
+                ClosingAction = game => Assert.True(game.World.Player.IsInWorld)
             }));
         definitions.Register(ResourceKey.Create("test", "second"),
             new HudDefinition(() => new RecordingHud(events: events, name: "second")));
@@ -277,23 +280,38 @@ public sealed class HudRegistrationTests
                 await cancelled.RunAsync("Alice", null, []);
                 Assert.Empty(events);
 
-                var loading = new StatusMenu("加载游戏", "正在加载世界");
+                var loading = new StatusMenu("加载游戏", string.Empty);
                 manager.Open(loading);
                 var game = new ClientGame(engine);
                 var connection = new InMemoryConnection();
-                connection.Publish(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+                connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
                 await ClientGameTests.LoadInitialWorldAsync(game, connection);
-                engine.PublishGame(game, loading);
+                engine.PublishGame(game);
                 Assert.Same(replacement, manager.CurrentMenu);
 
-                connection.Publish(new InitialWorldStatePacket(0, 2, 0.05, [TestEntities.Player(2)]));
+                connection.Publish(new InitialWorldStatePacket(1, 0, 0.05, 1, TestEntities.Player(2)));
                 game.InitializeWorld(await game.ReceivePlayPacketsAsync(default));
                 Assert.True(manager.IsGameActive);
                 Assert.Equal(["first:start:1", "second:start:1"], events);
 
-                connection.Publish(new DisconnectPacket("finished"));
-                await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+                var lastPlayer = game.World.Player;
+                if (corruptTransfer)
+                {
+                    var broken = TestEntities.Player(3) with { Fields = default };
+                    connection.Publish(new InitialWorldStatePacket(2, 0, 0.05, 2, broken));
+                    var entry = await game.ReceivePlayPacketsAsync(default);
+                    Assert.Throws<ConnectionClosedException>(() => game.EnterWorld(entry));
+                    Assert.Same(lastPlayer, game.World.Player);
+                }
+                else
+                {
+                    connection.Publish(new DisconnectPacket("finished"));
+                    await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+                }
+
                 await ClientGameTests.CloseGameAsync(game);
+                Assert.True(connection.IsClosed);
+                Assert.False(lastPlayer.IsInWorld);
                 Assert.False(manager.IsGameActive);
                 Assert.Same(game, engine.Game);
             });
@@ -330,7 +348,7 @@ public sealed class HudRegistrationTests
         try
         {
             manager.Initialize(definitions);
-            game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1)]));
+            game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
             if (closing)
             {
                 manager.GameStarted(game);

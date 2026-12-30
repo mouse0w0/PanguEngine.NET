@@ -22,7 +22,6 @@ internal sealed class WorldRenderer
     private static readonly Vector3D<float> LightColor = new(0.8f, 0.8f, 0.8f);
     private static readonly Vector3D<float> AmbientColor = new(0.01f, 0.01f, 0.01f);
 
-    private readonly ClientWorld _world;
     private readonly DescriptorSetLayout _worldDescriptorLayout;
     private readonly GraphicsBuffer _worldBuffer;
     private readonly ulong _worldUniformStride;
@@ -31,7 +30,6 @@ internal sealed class WorldRenderer
     private readonly SelectionRenderer _selectionRenderer;
     private readonly PlayerRenderer _playerRenderer;
     private double _worldAlpha;
-    private List<UploadHandle> _preparedUploadHandles = [];
 
     /// <summary>
     /// Creates a world renderer.
@@ -55,7 +53,6 @@ internal sealed class WorldRenderer
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(world);
 
-        _world = world;
         _worldDescriptorLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
         [
             new DescriptorSetLayoutBinding(
@@ -100,10 +97,9 @@ internal sealed class WorldRenderer
             colorFormat,
             depthStencilFormat,
             _worldDescriptorLayout,
-            world,
             frameSlotCount);
         _playerRenderer = new PlayerRenderer(device, colorFormat, depthStencilFormat,
-            _worldDescriptorLayout, world, frameSlotCount);
+            _worldDescriptorLayout, frameSlotCount);
     }
 
     internal ShadowRenderer Shadows => _chunkRenderer.Shadows;
@@ -118,7 +114,10 @@ internal sealed class WorldRenderer
         return device.CreateShader(new ShaderDescription(ShaderStage.Fragment, bytecode, name));
     }
 
-    internal bool TryGetLight(BlockPos position, out ushort light) => _chunkRenderer.TryGetLight(position, out light);
+    internal void ChangeWorld(ClientWorld world) => _chunkRenderer.ChangeWorld(world);
+
+    internal bool TryGetLight(BlockPos position, out ushort light) =>
+        _chunkRenderer.Chunks.TryGetLight(position, out light);
 
     internal void DrawShadow(RenderGraphContext context, int cascade)
     {
@@ -136,19 +135,25 @@ internal sealed class WorldRenderer
     internal void PrepareFrame(Camera camera, double worldAlpha)
     {
         _worldAlpha = worldAlpha;
-        var uploadHandles = _chunkRenderer.UpdateMeshes(camera.Position);
-        _preparedUploadHandles = uploadHandles;
+        _chunkRenderer.Chunks.Update(camera.Position);
     }
 
-    internal InvalidOperationException? PrepareDraw(
+    internal bool TryPrepareDraw(
         Frame frame,
-        Camera camera,
+        ClientGame game,
         BlockHit? selection,
-        out WorldRenderState worldRenderState)
+        out WorldRenderState worldRenderState,
+        out InvalidOperationException? uploadFailure)
     {
-        ArgumentNullException.ThrowIfNull(camera);
+        worldRenderState = default;
+        var chunks = _chunkRenderer.Chunks;
+        if (!chunks.AreUploadsReady(game.IsEnteringWorld, out uploadFailure))
+            return false;
+        if (game.IsEnteringWorld && (!game.HasEntryData || game.EntryChunk is { } target && !chunks.IsReady(target)))
+            return false;
 
-        var uploadFailure = GetUploadReadinessFailure(_preparedUploadHandles);
+        var world = chunks.World;
+        var camera = game.Camera;
         camera.AspectRatio = (double)frame.Width / frame.Height;
         worldRenderState = camera.CreateWorldRenderState();
         var worldUniform = new WorldUniform(
@@ -156,19 +161,15 @@ internal sealed class WorldRenderer
             (Vector3D<float>)LightDirection,
             LightColor,
             AmbientColor,
-            _world.SkyLightColor,
-            _world.SkyLightIntensity);
+            world.SkyLightColor,
+            world.SkyLightIntensity);
         _worldBuffer.Write(
             worldUniform,
             checked(frame.FrameSlot * _worldUniformStride));
-        if (uploadFailure is null)
-        {
-            _chunkRenderer.PrepareDraw(frame.FrameSlot, camera, worldRenderState, LightDirection);
-            _selectionRenderer.Prepare(frame.FrameSlot, selection);
-            _playerRenderer.Prepare(frame.FrameSlot, worldRenderState, _worldAlpha);
-        }
-
-        return uploadFailure;
+        _chunkRenderer.PrepareDraw(frame.FrameSlot, camera, worldRenderState, LightDirection);
+        _selectionRenderer.Prepare(frame.FrameSlot, world, selection);
+        _playerRenderer.Prepare(frame.FrameSlot, world, worldRenderState, _worldAlpha);
+        return true;
     }
 
     internal void Draw(
@@ -194,30 +195,6 @@ internal sealed class WorldRenderer
             descriptorSet.Destroy();
         _worldDescriptorLayout.Destroy();
         _worldBuffer.Destroy();
-    }
-
-    /// <summary>
-    /// Checks whether a set of upload handles is ready to be consumed by a graphics submission.
-    /// </summary>
-    /// <param name="uploadHandles">The upload handles to inspect.</param>
-    /// <returns>
-    /// The upload readiness failure, or null when every upload is ready to be consumed.
-    /// </returns>
-    private static InvalidOperationException? GetUploadReadinessFailure(List<UploadHandle> uploadHandles)
-    {
-        foreach (var uploadHandle in uploadHandles)
-        {
-            try
-            {
-                uploadHandle.ThrowIfNotReady();
-            }
-            catch (Exception exception)
-            {
-                return new InvalidOperationException("World chunk mesh upload is not ready.", exception);
-            }
-        }
-
-        return null;
     }
 }
 

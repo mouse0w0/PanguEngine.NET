@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using PanguEngine.Client.World;
+using PanguEngine.Maths;
 using PanguEngine.Registries;
 using PanguEngine.Server.World;
+using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
@@ -44,13 +46,7 @@ public sealed class EntityManager : IReadOnlyCollection<Entity>
         if (_world is not ServerWorld server)
             throw new InvalidOperationException("Clients cannot spawn local entities.");
         ValidateSpawn(entity);
-        uint id;
-        do
-        {
-            id = unchecked(_nextNetworkId++);
-        } while (server.IsEntityKnown(id) || !_byNetworkId.TryAdd(id, entity));
-
-        return Add(entity, id);
+        return Add(entity, ReserveNetworkId(server, entity));
     }
 
     internal TEntity Spawn<TEntity>(TEntity entity, uint networkId) where TEntity : Entity
@@ -87,6 +83,26 @@ public sealed class EntityManager : IReadOnlyCollection<Entity>
     internal void TickServer() => Tick(server: true);
 
     internal void TickClient() => Tick(server: false);
+
+    /// <summary>Transfers membership before the game commits player state and notifies the entity.</summary>
+    internal void Transfer(Entity entity, EntityManager target, Vector3D<double> position)
+    {
+        EnsureAvailable();
+        target.EnsureAvailable();
+        if (_world is not ServerWorld || target._world is not ServerWorld destination || target == this)
+            throw new InvalidOperationException("Transfers require two different server worlds.");
+        if (_isUpdating || target._isUpdating)
+            throw new InvalidOperationException("Cannot transfer an entity during an entity update.");
+        entity.EnsureCanTransfer(_world);
+        if (!VectorMath.IsFinite(position))
+            throw new ArgumentOutOfRangeException(nameof(position), "Position components must be finite.");
+
+        var id = target.ReserveNetworkId(destination, entity);
+        _byNetworkId.Remove(entity.NetworkId);
+        RemoveAtSwapBack(entity.Index);
+        target.Append(entity);
+        entity.ChangeWorld(destination, id, position);
+    }
 
     internal void Remove(Entity entity)
     {
@@ -134,10 +150,32 @@ public sealed class EntityManager : IReadOnlyCollection<Entity>
             throw new InvalidOperationException("The entity type is not registered.");
     }
 
-    private TEntity Add<TEntity>(TEntity entity, uint networkId) where TEntity : Entity
+    private uint ReserveNetworkId(ServerWorld world, Entity entity)
+    {
+        var id = _nextNetworkId;
+        do
+        {
+            if (!world.IsEntityKnown(id) && _byNetworkId.TryAdd(id, entity))
+            {
+                _nextNetworkId = unchecked(id + 1);
+                return id;
+            }
+
+            id = unchecked(id + 1);
+        } while (id != _nextNetworkId);
+
+        throw new InvalidOperationException("No entity network identifiers remain in the world.");
+    }
+
+    private void Append(Entity entity)
     {
         entity.Index = _entities.Count;
         _entities.Add(entity);
+    }
+
+    private TEntity Add<TEntity>(TEntity entity, uint networkId) where TEntity : Entity
+    {
+        Append(entity);
         entity.EnterWorld(_world, networkId);
         return entity;
     }

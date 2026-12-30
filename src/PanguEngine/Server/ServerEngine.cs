@@ -458,17 +458,25 @@ public sealed class ServerEngine
         var entity = game.SpawnPlayerEntity();
         var joined = game.PlayerManager.Add(username, entity, session);
         player = joined;
+        if (!PublishWorldEntry(game, joined))
+            return false;
+        // Admission can precede a pause, so an empty region needs a boundary even without a simulation tick.
+        if (joined.InterestChunks.Count == 0 && !session.TryPublish(new WorldUpdatePacket(game.Tick, [], [], [], [])))
+            return false;
+        session.EnableCustomPackets();
+        return true;
+    }
+
+    private static bool PublishWorldEntry(ServerGame game, Player joined)
+    {
+        var session = joined.Session;
         game.InitializeInterest(joined);
         try
         {
             var starts = new Dictionary<uint, FieldSnapshot?[]>();
             var initial = game.CreateInitial(joined, starts);
-            if (!session.TryPublish(initial))
+            if (!joined.TryPublishWorldEntry(initial, starts))
                 return false;
-            if (starts.Count != 0)
-                joined.JoiningStarts = starts;
-            foreach (var spawn in initial.Entities)
-                joined.KnownEntities.Add(spawn.NetworkId);
         }
         catch (FrameTooLargeException error)
         {
@@ -482,7 +490,6 @@ public sealed class ServerEngine
                 return false;
         }
 
-        joined.Session.EnableCustomPackets();
         return true;
     }
 
@@ -499,19 +506,28 @@ public sealed class ServerEngine
         if (player.Session.IsClosing)
             return;
 
-        var interest = game.RefreshInterest(player);
-        if (interest.Unloaded.Count != 0 && !player.Session.TryPublish(new ChunkUnloadPacket(interest.Unloaded)))
-            return;
-        foreach (var chunk in interest.Loaded)
+        var entering = player.IsEnteringWorld;
+        if (entering)
         {
-            if (!player.Session.TryPublish(chunk))
+            if (!PublishWorldEntry(game, player))
                 return;
+        }
+        else
+        {
+            var interest = game.RefreshInterest(player);
+            if (interest.Unloaded.Count != 0 && !player.Session.TryPublish(new ChunkUnloadPacket(interest.Unloaded)))
+                return;
+            foreach (var chunk in interest.Loaded)
+            {
+                if (!player.Session.TryPublish(chunk))
+                    return;
+            }
         }
 
         WorldUpdatePacket update;
         try
         {
-            update = game.CreateUpdate(player, player.NextCorrections);
+            update = game.CreateUpdate(player, player.NextCorrections, entering);
             if (!player.Session.TryPublish(update))
                 return;
         }

@@ -10,7 +10,6 @@ namespace PanguEngine.Client.Rendering.World;
 internal sealed class PlayerRenderer
 {
     private readonly GraphicsDevice _device;
-    private readonly ClientWorld _world;
     private readonly GraphicsBuffer?[] _buffers;
     private readonly uint[] _vertexCounts;
     private readonly Shader _vertexShader;
@@ -18,10 +17,9 @@ internal sealed class PlayerRenderer
     private readonly GraphicsPipeline _pipeline;
 
     internal PlayerRenderer(GraphicsDevice device, TextureFormat colorFormat, TextureFormat depthStencilFormat,
-        DescriptorSetLayout cameraLayout, ClientWorld world, uint frameSlotCount)
+        DescriptorSetLayout cameraLayout, uint frameSlotCount)
     {
         _device = device;
-        _world = world;
         _buffers = new GraphicsBuffer?[checked((int)frameSlotCount)];
         _vertexCounts = new uint[_buffers.Length];
         var vertSource = Engine.ResourceManager.ReadAllText("pangu/shaders/world_color.vert");
@@ -46,12 +44,12 @@ internal sealed class PlayerRenderer
         });
     }
 
-    internal void Prepare(uint frameSlot, WorldRenderState renderState, double alpha)
+    internal void Prepare(uint frameSlot, ClientWorld world, WorldRenderState renderState, double alpha)
     {
         var vertices = new List<SelectionVertex>();
-        foreach (var entity in _world.Entities)
+        foreach (var entity in world.Entities)
         {
-            if (entity is not PlayerEntity player || ReferenceEquals(player, _world.Player))
+            if (entity is not PlayerEntity player || ReferenceEquals(player, world.Player))
                 continue;
             var previous = player.PreviousPosition;
             var origin = previous + (player.Position - previous) * alpha - renderState.WorldOrigin;

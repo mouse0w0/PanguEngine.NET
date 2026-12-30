@@ -2,8 +2,10 @@ using PanguEngine.Client.World;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Registries;
 using PanguEngine.Server;
 using PanguEngine.Server.Game;
+using PanguEngine.Server.World;
 using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Entities;
 using Silk.NET.Maths;
@@ -12,47 +14,90 @@ namespace PanguEngine.Tests.Server;
 
 public sealed class EntityDeltaTests
 {
+    [Fact]
+    public void SharedPublicationSeparatesEqualIdsAndTheirCorrectionsByWorld()
+    {
+        var game = new ServerGame();
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var first = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
+        var second = moon.Entities.Spawn(TestEntities.WideType.Create());
+        Assert.Equal(first.NetworkId, second.NetworkId);
+        var alice = Observe(game, "Alice", first);
+        var bob = Observe(game, "Bob", first);
+        var carol = Observe(game, "Carol", second);
+        var dan = Observe(game, "Dan", second);
+        first.Field64 = 3;
+        second.Field64 = 6;
+        game.BeginPublication();
+        alice.Publish();
+        carol.Publish();
+        bob.Publish();
+        dan.Publish();
+        game.FinishPublication();
+        Assert.Equal(2, alice.Replica.Field64);
+        Assert.Equal(2, bob.Replica.Field64);
+        Assert.Equal(6, carol.Replica.Field64);
+        Assert.Equal(6, dan.Replica.Field64);
+
+        game.BeginPublication();
+        Assert.Empty(carol.Publish().Deltas);
+        Assert.Empty(dan.Publish().Deltas);
+        alice.Publish();
+        bob.Publish();
+        game.FinishPublication();
+        Assert.Equal(3, alice.Replica.Field64);
+        Assert.Equal(3, bob.Replica.Field64);
+        alice.World.Destroy();
+        bob.World.Destroy();
+        carol.World.Destroy();
+        dan.World.Destroy();
+        game.Destroy();
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(20)]
     [InlineData(40)]
-    public void MidRoundJoinUsesThePositionAndCustomFieldFromThatObserversInitialPacket(double end)
+    public void MidRoundJoinSpawnsTheRemoteEntityAtItsFinalPositionAndValue(double end)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var alice = Observe(game, "Alice", source);
         source.Position = new(20, 0, 0);
         source.Number = 70;
-        var bob = Observe(game, "Bob", source);
+        var (bob, connection) = MultiplayerGameTests.CreatePlayer(game, "Bob", out var initial);
+        var world = TestEntities.Open(initial);
+        Assert.False(world.Entities.TryGetEntity(source.NetworkId, out _));
         source.Position = new(end, 0, 0);
         source.Number = 42;
 
         game.BeginPublication();
         var first = alice.Publish();
-        var second = bob.Publish();
+        var second = MultiplayerGameTests.Publish(bob, connection);
+        world.Apply(second);
         game.FinishPublication();
+        Assert.Empty(second.Deltas);
+        Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
+        var remote = Assert.IsType<EntityManagerTests.ProbeEntity>(entity);
         Assert.Equal(end, alice.Replica.Position.X);
-        Assert.Equal(end, bob.Replica.Position.X);
+        Assert.Equal(end, remote.Position.X);
         Assert.Equal(end > 32 ? end : 0, alice.Replica.PreviousPosition.X);
-        Assert.Equal(20, bob.Replica.PreviousPosition.X);
+        Assert.Equal(end, remote.PreviousPosition.X);
         var firstChange = Assert.Single(first.Deltas);
-        var secondChange = Assert.Single(second.Deltas);
         Assert.Equal(end > 32, firstChange.ResetPosition);
-        Assert.False(secondChange.ResetPosition);
         Assert.Equal(end == 0 ? 5 : end > 32 ? 0 : 1, firstChange.Fields.Span[0]);
-        Assert.Equal(end == 20 ? 5 : 1, secondChange.Fields.Span[0]);
-        Assert.Equal(42, bob.Replica.Number);
+        Assert.Equal(42, remote.Number);
         Assert.Equal(42, alice.Replica.Number);
 
         source.Position = new(end + 1, 0, 0);
         source.Number++;
         alice.Publish();
-        bob.Publish();
+        world.Apply(MultiplayerGameTests.Publish(bob, connection));
         Assert.Equal(source.Position, alice.Replica.Position);
-        Assert.Equal(source.Position, bob.Replica.Position);
-        Assert.Equal(43, bob.Replica.Number);
+        Assert.Equal(source.Position, remote.Position);
+        Assert.Equal(43, remote.Number);
         alice.World.Destroy();
-        bob.World.Destroy();
+        world.Destroy();
         game.Destroy();
     }
 
@@ -62,7 +107,7 @@ public sealed class EntityDeltaTests
     public void OnlyAnObserverWithResidualPositionGetsOneCorrectionEvenWhileRotating(double x, double rounded)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var alice = Observe(game, "Alice", source);
         source.Position = new(x, 0, 0);
         alice.Publish();
@@ -93,7 +138,7 @@ public sealed class EntityDeltaTests
     public void SharedMovementRetainsCorrectionsForBothObserversAndExpiresAtTheEndOfTheRound()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var alice = Observe(game, "Alice", source);
         var bob = Observe(game, "Bob", source);
         source.Position = new(0.4, 0, 0);
@@ -139,11 +184,13 @@ public sealed class EntityDeltaTests
     public void QueuedUpdatesKeepDistinctFieldSlicesAcrossBufferGrowthAndLaterPublications()
     {
         var game = new ServerGame();
-        var first = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
-        var second = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
-        var silent = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var entities = game.WorldManager.DefaultWorld.Entities;
+        var first = entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var second = entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var silent = entities.Spawn(BuiltinEntityTypes.Player.Create());
         var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice", out var initial);
-        var added = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var firstUpdate = MultiplayerGameTests.Publish(player, connection);
+        var added = entities.Spawn(EntityManagerTests.ProbeType.Create());
         var longLabel = new string('x', 4096);
         first.Number = 47;
         second.Label = longLabel;
@@ -159,6 +206,7 @@ public sealed class EntityDeltaTests
         game.FinishPublication();
 
         var world = TestEntities.Open(initial);
+        world.Apply(firstUpdate);
 
         EntityManagerTests.ProbeEntity Replica(Entity source)
         {
@@ -185,7 +233,7 @@ public sealed class EntityDeltaTests
     public void UnchangedEntityStillReceivesItsCorrectionAndAnExactMoveCancelsTheOldOne()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         viewer.Publish();
@@ -214,7 +262,7 @@ public sealed class EntityDeltaTests
     public void RepeatedSubGridAndNegativeMovesDoNotAccumulateError(double step)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var viewer = Observe(game, "Alice", source);
         for (var i = 1; i <= 1000; i++)
         {
@@ -240,7 +288,7 @@ public sealed class EntityDeltaTests
     public void InvalidInterpolationLimitsAreEntityErrors(double limit)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         source.InterpolationDistance = limit;
         source.Position = new(1, 0, 0);
         Assert.Throws<InvalidOperationException>(() => EntityFieldData.CaptureDelta(source));
@@ -258,7 +306,7 @@ public sealed class EntityDeltaTests
     public void InterpolationUsesExactThreeDimensionalDistance(double limit, double x, double y, double z, bool reset)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         source.InterpolationDistance = limit;
         var viewer = Observe(game, "Alice", source);
         source.Position = new(x, y, z);
@@ -276,7 +324,7 @@ public sealed class EntityDeltaTests
         var game = new ServerGame();
         var source = BuiltinEntityTypes.Player.Create();
         source.Yaw = 179;
-        game.World.Entities.Spawn(source);
+        game.WorldManager.DefaultWorld.Entities.Spawn(source);
         var viewer = Observe(game, "Alice", source);
         source.Yaw = 539;
         Assert.Empty(viewer.Publish().Deltas);
@@ -315,7 +363,7 @@ public sealed class EntityDeltaTests
         double x, double y, double z, double w, int omitted)
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.EmptyType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.EmptyType.Create());
         var viewer = Observe(game, "Alice", source);
         var rotation = new Quaternion<double>(x, y, z, w);
         source.Rotation = rotation;
@@ -341,7 +389,7 @@ public sealed class EntityDeltaTests
     public void CustomFieldsSettleIndependentlyOfMovementAndEachOther()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         source.Field3 = 5;
@@ -378,30 +426,28 @@ public sealed class EntityDeltaTests
     public void EachObserverOnlyCorrectsFieldsItReceivedAsLossyDeltas()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var alice = Observe(game, "Alice", source);
         var carol = Observe(game, "Carol", source);
         source.Field3 = 3;
-        source.Field64 = 10;
-        var bob = Observe(game, "Bob", source);
         source.Field64 = 11;
 
         game.BeginPublication();
         var change = Assert.Single(alice.Publish().Deltas);
         Assert.Equal(new byte[] { 7, 2, 0x80, 1, 11 }, change.Fields.ToArray());
-        Assert.Equal(new byte[] { 0x81, 1, 0 }, Assert.Single(bob.Publish().Deltas).Fields.ToArray());
         Assert.True(change.Fields.Equals(Assert.Single(carol.Publish().Deltas).Fields));
         game.FinishPublication();
+        var bob = Observe(game, "Bob", source);
         Assert.Equal(2, alice.Replica.Field3);
         Assert.Equal(11, alice.Replica.Field64);
         Assert.Equal(3, bob.Replica.Field3);
-        Assert.Equal(10, bob.Replica.Field64);
+        Assert.Equal(11, bob.Replica.Field64);
         Assert.Equal(2, carol.Replica.Field3);
 
         game.BeginPublication();
         var correction = Assert.Single(alice.Publish().Deltas);
         Assert.Equal(new byte[] { 6, 3 }, correction.Fields.ToArray());
-        Assert.Equal(new byte[] { 0x80, 1, 11 }, Assert.Single(bob.Publish().Deltas).Fields.ToArray());
+        Assert.Empty(bob.Publish().Deltas);
         Assert.True(correction.Fields.Equals(Assert.Single(carol.Publish().Deltas).Fields));
         game.FinishPublication();
         Assert.Equal(3, alice.Replica.Field3);
@@ -426,8 +472,8 @@ public sealed class EntityDeltaTests
     public void SharedDeltasKeepCorrectionsSeparateAcrossEntities()
     {
         var game = new ServerGame();
-        var first = game.World.Entities.Spawn(TestEntities.WideType.Create());
-        var second = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var first = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
+        var second = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var alice = Observe(game, "Alice", first);
         var bob = Observe(game, "Bob", second);
         first.Field3 = 3;
@@ -453,7 +499,7 @@ public sealed class EntityDeltaTests
     public void ExactDeltaAndFullFallbackBothCancelOlderCorrections()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Field3 = 1;
         source.Field64 = 1;
@@ -474,8 +520,8 @@ public sealed class EntityDeltaTests
     public void TeleportPreservesCorrectionsForOtherFieldsAndEntities()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
-        var other = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
+        var other = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         source.Field64 = 3;
@@ -502,7 +548,7 @@ public sealed class EntityDeltaTests
     public void TeleportToTheCurrentPositionImmediatelyResolvesAPendingCorrection()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         viewer.Publish();
@@ -521,17 +567,17 @@ public sealed class EntityDeltaTests
     }
 
     [Fact]
-    public void LastTeleportReplacesBothSharedAndJoiningPositionStartsOnly()
+    public void LastTeleportReplacesPositionStartsForBothEstablishedObservers()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var alice = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         alice.Publish();
         game.FinishPublication();
+        var bob = Observe(game, "Bob", source);
         source.Position = new(10, 0, 0);
         source.Yaw = 350;
-        var bob = Observe(game, "Bob", source);
         source.Teleport(new(25, 0, 0));
         source.Teleport(new(40, 0, 0));
         source.Position = new(41, 0, 0);
@@ -555,10 +601,10 @@ public sealed class EntityDeltaTests
     }
 
     [Fact]
-    public void TeleportWithLookRebasesSharedAndJoiningObserversWithoutLosingLaterChanges()
+    public void TeleportWithLookRebasesBothObserversWithoutLosingLaterChanges()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(BuiltinEntityTypes.Player.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(BuiltinEntityTypes.Player.Create());
         var alice = Observe(game, "Alice", source);
         source.Yaw = 30;
         source.Pitch = 10;
@@ -590,7 +636,7 @@ public sealed class EntityDeltaTests
     public void RemovingAnImpreciseReplicaClearsItsCorrectionBeforeReentry()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(TestEntities.WideType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(TestEntities.WideType.Create());
         var viewer = Observe(game, "Alice", source);
         source.Position = new(0.4, 0, 0);
         source.Field64 = 3;
@@ -622,7 +668,7 @@ public sealed class EntityDeltaTests
     public void CustomFieldUsesFirstStartAndRebasesOnFullFallback()
     {
         var game = new ServerGame();
-        var source = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var viewer = Observe(game, "Alice", source);
         viewer.Replica.Number = 100;
         source.Number = 45;
@@ -647,20 +693,32 @@ public sealed class EntityDeltaTests
     }
 
     private static Observer<TEntity> Observe<TEntity>(ServerGame game, string name, TEntity source)
-        where TEntity : Entity => new(game, name, source.NetworkId);
+        where TEntity : Entity => new(game, name, source);
 
     private sealed class Observer<TEntity> where TEntity : Entity
     {
         private readonly Player _player;
         private readonly InMemoryConnection _connection;
 
-        internal Observer(ServerGame game, string name, uint id)
+        internal Observer(ServerGame game, string name, TEntity source)
         {
             var (player, connection) = MultiplayerGameTests.CreatePlayer(game, name, out var initial);
             _player = player;
             _connection = connection;
-            World = TestEntities.Open(initial);
-            Assert.True(World.Entities.TryGetEntity(id, out var entity));
+            if (source.World != player.World)
+            {
+                game.RequestPlayerTransfer(player, (ServerWorld)source.World, player.Entity.Position, 0, 0);
+                game.AdvanceTick();
+                World = MultiplayerGameTests.PublishTransfer(player, connection).World;
+                game.FinishPublication();
+            }
+            else
+            {
+                World = TestEntities.Open(initial);
+                Publish();
+            }
+
+            Assert.True(World.Entities.TryGetEntity(source.NetworkId, out var entity));
             Replica = Assert.IsType<TEntity>(entity);
         }
 

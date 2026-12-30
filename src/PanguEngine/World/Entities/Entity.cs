@@ -7,7 +7,7 @@ using Silk.NET.Maths;
 
 namespace PanguEngine.World.Entities;
 
-/// <summary>Represents an object that can enter a single world once.</summary>
+/// <summary>Represents an object that can change worlds between its spawn and final destruction.</summary>
 /// <remarks>
 /// Access an attached entity only on its world's owner thread. The server supplies the pose and
 /// synchronized fields. Local replica writes are not sent back and persist until overwritten.
@@ -23,6 +23,7 @@ public abstract partial class Entity : SyncedObject
         static e => e.Rotation, static (e, value) => e.Rotation = value, RotationCodec.Instance);
 
     private World? _world;
+    private Vector3D<double> _position;
     private bool _destroyStarted;
 
     /// <summary>Creates an entity outside any world.</summary>
@@ -75,13 +76,13 @@ public abstract partial class Entity : SyncedObject
         get
         {
             EnsureThread();
-            return field;
+            return _position;
         }
         set
         {
             if (!VectorMath.IsFinite(value))
                 throw new ArgumentOutOfRangeException(nameof(value), "Position components must be finite.");
-            SetSynced(PositionField, ref field, value);
+            SetSynced(PositionField, ref _position, value);
         }
     }
 
@@ -174,7 +175,14 @@ public abstract partial class Entity : SyncedObject
     {
     }
 
-    /// <summary>Called before leaving the world, including during world shutdown.</summary>
+    /// <summary>Called after a server-side transfer has established the entity in its new world.</summary>
+    /// <param name="previousWorld">The world the entity left.</param>
+    /// <param name="currentWorld">The world that now contains the entity.</param>
+    protected virtual void OnWorldChanged(World previousWorld, World currentWorld)
+    {
+    }
+
+    /// <summary>Called before final removal, including during world shutdown.</summary>
     protected virtual void OnDestroy()
     {
     }
@@ -195,6 +203,23 @@ public abstract partial class Entity : SyncedObject
         _world = world;
         OnSpawn();
     }
+
+    internal void EnsureCanTransfer(World source)
+    {
+        if (_world != source || _destroyStarted)
+            throw new InvalidOperationException("Only a live member of the source world can be transferred.");
+    }
+
+    internal void ChangeWorld(ServerWorld target, uint networkId, Vector3D<double> position)
+    {
+        _world = target;
+        NetworkId = networkId;
+        _position = position;
+        PreviousPosition = position;
+        ClearSyncChanges();
+    }
+
+    internal void NotifyWorldChanged(World previousWorld) => OnWorldChanged(previousWorld, World);
 
     internal void LeaveWorld()
     {

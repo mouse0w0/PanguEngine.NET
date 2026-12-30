@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PanguEngine.Client.Rendering.World;
 using PanguEngine.Client.Resources.Models;
 using PanguEngine.Client.World;
+using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Registries;
 using PanguEngine.Resources;
 using PanguEngine.World.Blocks;
@@ -17,9 +18,111 @@ public sealed class ChunkMeshBuilderTests
     private static readonly BlockProperty<bool> Powered = BlockProperty.CreateBoolean("powered");
 
     [Fact]
+    public void RepeatedWritesAndNeighborMaterialChangesDoNotStarveTheEntryMesh()
+    {
+        var world = new ClientWorld(0);
+        var meshes = new WorldChunkMeshes(new TestGraphicsDevice(16), world, CreateModels(), []);
+        var target = new BlockPos(8, 8, 24);
+        var neighbor = new BlockPos(24, 8, 24);
+        var stone = BuiltinBlocks.Stone.DefaultState;
+        long tick = 0;
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                var glass = ++tick % 2 == 0 ? BuiltinBlocks.RedGlass : BuiltinBlocks.GreenGlass;
+                world.Apply(new WorldUpdatePacket(tick, [], [], [],
+                    [new(target, stone), new(neighbor, glass.DefaultState)]));
+                meshes.Update(new(8, 22, 24));
+                return meshes.IsReady(target.ToChunkPos());
+            }, TimeSpan.FromSeconds(5)));
+
+            world.SetBlock(neighbor, stone);
+            meshes.Update(new(8, 22, 24));
+            Assert.False(meshes.IsReady(target.ToChunkPos()));
+        }
+        finally
+        {
+            meshes.Destroy();
+            world.Destroy();
+        }
+    }
+
+    [Fact]
+    public void UploadPreparationFailureDoesNotCountAsAnEmptyEntryMesh()
+    {
+        var failure = new InvalidOperationException("Vertex upload failed.");
+        var device = new TestGraphicsDevice(16) { BufferUploadException = failure };
+        var world = new ClientWorld(0);
+        world.SetBlock(default, BuiltinBlocks.Stone.DefaultState);
+        var meshes = new WorldChunkMeshes(device, world, CreateModels(), []);
+        try
+        {
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
+            {
+                SpinWait.SpinUntil(() =>
+                {
+                    meshes.Update(default);
+                    return meshes.IsReady(default);
+                }, TimeSpan.FromSeconds(5));
+            });
+            Assert.Same(failure, thrown);
+            Assert.False(meshes.IsReady(default));
+        }
+        finally
+        {
+            meshes.Destroy();
+            world.Destroy();
+        }
+    }
+
+    [Fact]
+    public void EntryMeshNeedsItsOwnUploadsButNotTheRestOfTheWorldOrHostCompletion()
+    {
+        var world = new ClientWorld(0);
+        var device = new TestGraphicsDevice(16);
+        var meshes = new WorldChunkMeshes(device, world, CreateModels(), []);
+        try
+        {
+            var first = new BlockPos(8, 8, 8);
+            var distant = new BlockPos(72, 8, 8);
+            var pending = new Tests.UI.TestUploadHandle();
+            device.BufferUpload = pending;
+            world.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
+            WaitForMesh(first);
+            Assert.False(meshes.IsReady(first.ToChunkPos()));
+
+            device.BufferUpload = new Tests.UI.TestUploadHandle();
+            world.SetBlock(distant, BuiltinBlocks.Stone.DefaultState);
+            WaitForMesh(distant);
+            pending.SetReady();
+            Assert.False(pending.IsCompleted);
+            Assert.True(meshes.AreUploadsReady(true, out _));
+            Assert.True(meshes.IsReady(first.ToChunkPos()));
+            Assert.False(meshes.IsReady(distant.ToChunkPos()));
+            var error = new InvalidOperationException();
+            pending.SetFaulted(error);
+            Assert.False(meshes.AreUploadsReady(true, out var failure));
+            Assert.Same(error, failure!.InnerException);
+            Assert.False(meshes.IsReady(first.ToChunkPos()));
+        }
+        finally
+        {
+            meshes.Destroy();
+            world.Destroy();
+        }
+
+        void WaitForMesh(BlockPos block) => Assert.True(SpinWait.SpinUntil(() =>
+        {
+            meshes.Update(default);
+            return meshes.Meshes.ContainsKey(block.ToChunkPos());
+        }, TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public void BuildSingleSolidBlockEmitsIndexedSixFaces()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 32, 32);
         world.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         var models = CreateModels();
@@ -53,7 +156,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildAdjacentBlocksCullsTouchingFaces()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var first = new BlockPos(32, 32, 32);
         var second = new BlockPos(33, 32, 32);
         world.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
@@ -69,7 +172,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildUsesOutwardNormalsAndChunkLocalPosition()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 32, 32);
         world.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         var models = CreateModels();
@@ -94,7 +197,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildUsesWorldNeighborsAcrossChunkBoundaries()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var boundary = new BlockPos(47, 32, 32);
         var neighbor = new BlockPos(48, 32, 32);
         world.SetBlock(boundary, BuiltinBlocks.Stone.DefaultState);
@@ -110,7 +213,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildUsesWorldNeighborsAcrossNegativeChunkBoundaries()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var boundary = new BlockPos(32, 32, 32);
         var neighbor = new BlockPos(31, 32, 32);
         world.SetBlock(boundary, BuiltinBlocks.Stone.DefaultState);
@@ -126,7 +229,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildUsesCapturedStateAfterWorldChanges()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 32, 32);
         world.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         using var batch = new ChunkMeshSnapshotBatch();
@@ -167,7 +270,7 @@ public sealed class ChunkMeshBuilderTests
         registry.Register(ResourceKey.Create("pangu", "stone"), BuiltinBlocks.Stone);
         var models = new BlockModelManager(resources, registry, 4096u, NullLogger.Instance);
         models.Load();
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var firstPosition = new BlockPos(32, 0, 32);
         var secondPosition = new BlockPos(48, 0, 32);
         world.SetBlock(firstPosition, BuiltinBlocks.Stone.DefaultState);
@@ -211,7 +314,7 @@ public sealed class ChunkMeshBuilderTests
         registry.Register(ResourceKey.Create("pangu", "machine"), block);
         var models = new BlockModelManager(resources, registry, 4096u, NullLogger.Instance);
         models.Load();
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var offPosition = new BlockPos(32, 0, 32);
         var onPosition = new BlockPos(48, 0, 32);
         world.SetBlock(offPosition, block.DefaultState);
@@ -227,7 +330,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildingAnotherMeshPreservesUnconsumedMeshData()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var position = new BlockPos(32, 32, 32);
         world.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         var builder = new ChunkMeshBuilder(CreateModels());
@@ -251,7 +354,7 @@ public sealed class ChunkMeshBuilderTests
     [InlineData(false, false, 66)]
     public void BuildGlassNeighborsPreservesRequiredSurfaces(bool differentColor, bool glassNeighbor, int indexCount)
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         var first = new BlockPos(32, 32, 32);
         world.SetBlock(first, BuiltinBlocks.RedGlass.DefaultState);
         var neighbor = glassNeighbor
@@ -269,7 +372,7 @@ public sealed class ChunkMeshBuilderTests
     [Fact]
     public void BuildInterleavedLayersPutsOpaqueIndicesBeforeTranslucentIndices()
     {
-        var world = new ClientWorld();
+        var world = new ClientWorld(0);
         world.SetBlock(new BlockPos(32, 32, 32), BuiltinBlocks.RedGlass.DefaultState);
         world.SetBlock(new BlockPos(34, 32, 32), BuiltinBlocks.Stone.DefaultState);
         world.SetBlock(new BlockPos(36, 32, 32), BuiltinBlocks.GreenGlass.DefaultState);

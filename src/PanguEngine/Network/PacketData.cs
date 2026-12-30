@@ -22,7 +22,7 @@ internal static class PacketData
     {
         long size = VarUIntBytes((uint)BuiltinIdTables.ClientboundPacket.GetId(packet.Type)) + sizeof(long);
         if (packet is InitialWorldStatePacket initial)
-            return size + VarUIntBytes(initial.PlayerNetworkId) + sizeof(double) + SpawnBytes(initial.Entities);
+            return size + sizeof(int) + sizeof(double) + VarUIntBytes(initial.TeleportId) + SpawnBytes(initial.Player);
 
         var update = (WorldUpdatePacket)packet;
         size += VarUIntBytes((uint)update.Removed.Count);
@@ -47,14 +47,14 @@ internal static class PacketData
     {
         long size = VarUIntBytes((uint)spawns.Count);
         foreach (var spawn in spawns)
-        {
-            size += VarUIntBytes(spawn.NetworkId) + VarUIntBytes((uint)BuiltinIdTables.EntityType.GetId(spawn.Type));
-            size += VarUIntBytes((uint)spawn.Fields.Length);
-            size += spawn.Fields.Length;
-        }
+            size += SpawnBytes(spawn);
 
         return size;
     }
+
+    private static long SpawnBytes(EntitySpawn spawn) =>
+        (long)VarUIntBytes(spawn.NetworkId) + VarUIntBytes((uint)BuiltinIdTables.EntityType.GetId(spawn.Type)) +
+        VarUIntBytes((uint)spawn.Fields.Length) + spawn.Fields.Length;
 
     internal static string ReadString(ref Reader reader) => reader.ReadString(reader.RemainingLength);
 
@@ -68,11 +68,14 @@ internal static class PacketData
     {
         writer.WriteCount(spawns.Count);
         foreach (var spawn in spawns)
-        {
-            writer.WriteVarUInt32(spawn.NetworkId);
-            EntityType.NetworkCodec.Encode(ref writer, spawn.Type);
-            writer.WriteBytes(spawn.Fields.Span);
-        }
+            WriteSpawn(ref writer, spawn);
+    }
+
+    internal static void WriteSpawn(ref Writer writer, EntitySpawn spawn)
+    {
+        writer.WriteVarUInt32(spawn.NetworkId);
+        EntityType.NetworkCodec.Encode(ref writer, spawn.Type);
+        writer.WriteBytes(spawn.Fields.Span);
     }
 
     internal static uint ReadEntityId(ref Reader reader, HashSet<uint> ids)
@@ -87,14 +90,17 @@ internal static class PacketData
     {
         var spawns = new EntitySpawn[reader.ReadCount(reader.RemainingLength / MinimumSpawnBytes)];
         for (var i = 0; i < spawns.Length; i++)
-        {
-            var id = ReadEntityId(ref reader, ids);
-            var type = EntityType.NetworkCodec.Decode(ref reader);
-            var size = reader.ReadCount(reader.RemainingLength);
-            spawns[i] = new EntitySpawn(id, type, reader.ReadRawMemory(size));
-        }
+            spawns[i] = ReadSpawn(ref reader, ids);
 
         return spawns;
+    }
+
+    internal static EntitySpawn ReadSpawn(ref Reader reader, HashSet<uint>? ids = null)
+    {
+        var id = ids is null ? reader.ReadVarUInt32() : ReadEntityId(ref reader, ids);
+        var type = EntityType.NetworkCodec.Decode(ref reader);
+        var size = reader.ReadCount(reader.RemainingLength);
+        return new EntitySpawn(id, type, reader.ReadRawMemory(size));
     }
 
     internal static void WritePosition(ref Writer writer, BlockPos position)

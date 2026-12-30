@@ -1,4 +1,5 @@
 using PanguEngine.Serialization;
+using Silk.NET.Maths;
 
 namespace PanguEngine.World.Chunking;
 
@@ -16,6 +17,24 @@ public readonly record struct ChunkPos(int X, int Y, int Z)
         .RequiredField("y", Codecs.Int32, static position => position.Y)
         .RequiredField("z", Codecs.Int32, static position => position.Z)
         .Build(static (x, y, z) => new ChunkPos(x, y, z));
+
+    internal double CenterDistanceSquared(Vector3D<double> point)
+    {
+        var x = (X + 0.5) * Chunk.SizeX - point.X;
+        var y = (Y + 0.5) * Chunk.SizeY - point.Y;
+        var z = (Z + 0.5) * Chunk.SizeZ - point.Z;
+        return x * x + y * y + z * z;
+    }
+
+    internal static int CompareDistance(ChunkPos left, ChunkPos right, Vector3D<double> point)
+    {
+        var order = left.CenterDistanceSquared(point).CompareTo(right.CenterDistanceSquared(point));
+        return order != 0 ? order : right.Contains(point).CompareTo(left.Contains(point));
+    }
+
+    private bool Contains(Vector3D<double> point) =>
+        X == Math.Floor(point.X / Chunk.SizeX) && Y == Math.Floor(point.Y / Chunk.SizeY) &&
+        Z == Math.Floor(point.Z / Chunk.SizeZ);
 
     /// <summary>
     /// Offsets this chunk position by the specified component values.

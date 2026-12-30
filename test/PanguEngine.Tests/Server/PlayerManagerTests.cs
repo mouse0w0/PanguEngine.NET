@@ -19,7 +19,8 @@ public sealed class PlayerManagerTests
             var alice = manager.Add("Alice", game.SpawnPlayerEntity(), CreateSession(names, "Alice"));
             Assert.Same(alice, Assert.Single(online));
             Assert.Equal("Alice", alice.Username);
-            Assert.True(game.World.Entities.TryGetEntity(alice.Entity.NetworkId, out var entity));
+            Assert.Same(alice, Assert.Single(game.WorldManager.DefaultWorld.OnlinePlayers));
+            Assert.True(alice.World.Entities.TryGetEntity(alice.Entity.NetworkId, out var entity));
             Assert.Same(alice.Entity, entity);
             Assert.Throws<InvalidOperationException>(alice.Entity.Destroy);
             Assert.True(alice.Entity.IsInWorld);
@@ -52,6 +53,7 @@ public sealed class PlayerManagerTests
             Assert.Same(bob, retainedBob);
             manager.Remove(bob);
             Assert.Empty(online);
+            Assert.Empty(game.WorldManager.DefaultWorld.OnlinePlayers);
         }
         finally
         {

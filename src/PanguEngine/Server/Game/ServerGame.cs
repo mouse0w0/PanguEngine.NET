@@ -1,4 +1,5 @@
 using PanguEngine.Audio;
+using PanguEngine.Maths;
 using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
@@ -14,26 +15,24 @@ using Silk.NET.Maths;
 
 namespace PanguEngine.Server.Game;
 
+internal sealed class PlayerTransferRejectedException(string message) : InvalidOperationException(message);
+
 /// <summary>Owns the authoritative game state and player request processing.</summary>
 public sealed class ServerGame
 {
     internal const double StepSeconds = 1d / 20;
     private const int HorizontalInterestRadius = 4;
     private const int VerticalInterestRadius = 4;
-    private readonly EntityDeltaCache _sharedDeltas = new();
-    private bool _shareDeltas;
-    private WorldUpdatePacket.BlockChange[] _tickChanges = [];
 
     internal ServerGame(ServerEngine? server = null)
     {
         Server = server;
         PlayerManager = new PlayerManager(this);
-        World = new ServerWorld(PlayerManager.OnlinePlayers);
-        FlatWorldGenerator.Generate(World);
+        WorldManager = new ServerWorldManager();
     }
 
-    /// <summary>The authoritative world, accessed only from the server thread.</summary>
-    public ServerWorld World { get; }
+    /// <summary>The resident worlds, accessed only from the server game thread.</summary>
+    public ServerWorldManager WorldManager { get; }
 
     /// <summary>The play-phase players belonging to this game, accessed from the server game thread.</summary>
     public PlayerManager PlayerManager { get; }
@@ -44,30 +43,31 @@ public sealed class ServerGame
     /// <summary>Whether this round is paused, independent of requests made during the round.</summary>
     internal bool IsRoundPaused { get; private set; }
 
-    /// <summary>Creates a player entity in the authoritative world.</summary>
+    /// <summary>Creates a player entity in the default world.</summary>
     internal PlayerEntity SpawnPlayerEntity()
     {
         var entity = BuiltinEntityTypes.Player.Create();
         entity.Position = new(8, 22, 24);
         entity.Yaw = -90;
         entity.Pitch = -20;
-        return World.Entities.Spawn(entity);
+        return WorldManager.DefaultWorld.Entities.Spawn(entity);
     }
 
-    internal InitialWorldStatePacket CreateInitial(Player player, Dictionary<uint, FieldSnapshot?[]>? joining = null)
-    {
-        var remaining = NetworkLimits.MaxFrameBytes;
-        return new(Tick, player.Entity.NetworkId, StepSeconds, CaptureSpawns(player, true, ref remaining, joining));
-    }
+    internal InitialWorldStatePacket CreateInitial(Player player,
+        Dictionary<uint, FieldSnapshot?[]>? joining = null) =>
+        new(player.World.Id, Tick, StepSeconds, player.IsEnteringWorld ? player.NextTeleportId : 0,
+            EntitySpawn.Capture(player.Entity, joining));
 
     internal IEnumerable<ChunkDataPacket> CaptureChunks(Player player)
     {
+        var chunks = player.World.Chunks;
         var positions = new ChunkPos[player.InterestChunks.Count];
         player.InterestChunks.CopyTo(positions);
-        Array.Sort(positions, CompareChunkPositions);
+        var origin = player.Entity.Position;
+        Array.Sort(positions, (left, right) => ChunkPos.CompareDistance(left, right, origin));
         foreach (var position in positions)
         {
-            if (World.Chunks.TryGetChunk(position, out var chunk))
+            if (chunks.TryGetChunk(position, out var chunk))
                 yield return ChunkDataPacket.Capture(chunk);
         }
     }
@@ -76,7 +76,7 @@ public sealed class ServerGame
     {
         player.InterestCenter = GetChunkPosition(player.Entity);
         player.InterestChunks.Clear();
-        player.InterestChunks.UnionWith(GetInterestChunks(player.InterestCenter));
+        player.InterestChunks.UnionWith(GetInterestChunks(player.World, player.InterestCenter));
     }
 
     internal (IReadOnlyList<ChunkPos> Unloaded, IReadOnlyList<ChunkDataPacket> Loaded) RefreshInterest(Player player)
@@ -86,7 +86,8 @@ public sealed class ServerGame
             return ([], []);
 
         var old = player.InterestChunks;
-        var next = GetInterestChunks(center);
+        var world = player.World;
+        var next = GetInterestChunks(world, center);
         var unloaded = new List<ChunkPos>();
         foreach (var position in old)
         {
@@ -97,8 +98,14 @@ public sealed class ServerGame
         var loaded = new List<ChunkDataPacket>();
         foreach (var position in next)
         {
-            if (!old.Contains(position) && World.Chunks.TryGetChunk(position, out var chunk))
+            if (!old.Contains(position) && world.Chunks.TryGetChunk(position, out var chunk))
                 loaded.Add(ChunkDataPacket.Capture(chunk));
+        }
+
+        if (loaded.Count > 1)
+        {
+            var origin = player.Entity.Position;
+            loaded.Sort((left, right) => ChunkPos.CompareDistance(left.Position, right.Position, origin));
         }
 
         player.InterestCenter = center;
@@ -107,10 +114,16 @@ public sealed class ServerGame
         return (unloaded, loaded);
     }
 
-    internal void BeginPublication() => _shareDeltas = PlayerManager.OnlinePlayers.Count > 1;
-
-    internal WorldUpdatePacket CreateUpdate(Player viewer, FieldCorrections? nextCorrections = null)
+    internal void BeginPublication()
     {
+        foreach (var world in WorldManager.Worlds)
+            world.BeginPublication();
+    }
+
+    internal WorldUpdatePacket CreateUpdate(Player viewer, FieldCorrections? nextCorrections = null,
+        bool enteredThisPublication = false)
+    {
+        var world = viewer.World;
         var remaining = NetworkLimits.MaxFrameBytes;
         List<uint>? removed = null;
         List<EntityDelta>? deltas = null;
@@ -118,7 +131,9 @@ public sealed class ServerGame
         var hasCorrections = !viewer.PendingCorrections.IsEmpty;
         foreach (var id in viewer.KnownEntities)
         {
-            if (!World.Entities.TryGetEntity(id, out var entity) || !IsVisible(viewer, entity))
+            if (enteredThisPublication && id == viewer.Entity.NetworkId)
+                continue;
+            if (!world.Entities.TryGetEntity(id, out var entity) || !IsVisible(viewer, entity))
             {
                 ReserveMinimumBytes(ref remaining, 1);
                 (removed ??= []).Add(id);
@@ -131,8 +146,8 @@ public sealed class ServerGame
 
             FieldSnapshot?[]? starts = null;
             viewer.JoiningStarts?.TryGetValue(id, out starts);
-            var delta = _shareDeltas && starts is null && nextCorrections is not null
-                ? _sharedDeltas.Capture(entity, pending, nextCorrections, ref buffer)
+            var delta = world.SharedDeltas is { } shared && starts is null && nextCorrections is not null
+                ? shared.Capture(entity, pending, nextCorrections, ref buffer)
                 : EntityFieldData.CaptureDelta(entity, buffer ??= new(64), starts, pending, nextCorrections);
             if (delta is not { } change)
                 continue;
@@ -140,13 +155,14 @@ public sealed class ServerGame
             (deltas ??= []).Add(change);
         }
 
-        IReadOnlyList<EntitySpawn> spawned = removed is null && viewer.KnownEntities.Count == World.Entities.Count
+        IReadOnlyList<EntitySpawn> spawned = removed is null && viewer.KnownEntities.Count == world.Entities.Count
             ? []
-            : CaptureSpawns(viewer, false, ref remaining, buffer: buffer);
+            : CaptureSpawns(viewer, ref remaining, buffer);
         List<WorldUpdatePacket.BlockChange>? changes = null;
-        foreach (var change in _tickChanges)
+        foreach (var change in world.TickChanges)
         {
-            if (!IsInInterestArea(viewer, change.Position.ToChunkPos()))
+            var chunk = change.Position.ToChunkPos();
+            if (!IsInInterestArea(viewer, chunk) || enteredThisPublication && viewer.InterestChunks.Contains(chunk))
                 continue;
             ReserveMinimumBytes(ref remaining, PacketData.MinimumBlockChangeBytes);
             (changes ??= []).Add(change);
@@ -157,19 +173,13 @@ public sealed class ServerGame
 
     internal void FinishPublication()
     {
-        if (_shareDeltas)
-        {
-            _sharedDeltas.Clear();
-            _shareDeltas = false;
-        }
-
-        foreach (var entity in World.Entities)
-            entity.ClearSyncChanges();
+        foreach (var world in WorldManager.Worlds)
+            world.FinishPublication();
     }
 
     internal void RegisterIncrementalChunks(Player player, WorldUpdatePacket update)
     {
-        var addedChunks = World.ChunksAddedByBlockChange;
+        var addedChunks = player.World.ChunksAddedByBlockChange;
         if (addedChunks.Count == 0)
             return;
 
@@ -184,11 +194,14 @@ public sealed class ServerGame
     internal void BeginTick(bool paused = false)
     {
         IsRoundPaused = paused;
-        World.BeginTick();
+        foreach (var world in WorldManager.Worlds)
+            world.BeginTick();
     }
 
     internal void Apply(Player player, IReadOnlyList<ServerboundPacket> packets, bool shutdown = false)
     {
+        if (shutdown)
+            player.PendingTransfer = null;
         if (IsRoundPaused)
         {
             player.Entity.MoveForward = 0;
@@ -207,15 +220,74 @@ public sealed class ServerGame
         }
     }
 
+    internal void RequestPlayerTransfer(Player player, ServerWorld targetWorld, Vector3D<double> position,
+        double yaw, double pitch)
+    {
+        if (player.Game != this || !PlayerManager.TryGetPlayer(player.Id, out var online) || online != player)
+            throw new InvalidOperationException("The player is not online in this game.");
+        if (!WorldManager.TryGet(targetWorld.Id, out var registered) || registered != targetWorld)
+            throw new InvalidOperationException("The target world does not belong to this game.");
+        if (player.World == targetWorld)
+            throw new PlayerTransferRejectedException($"You are already in world {targetWorld.Key}.");
+        if (player.PendingTransfer is not null)
+            throw new PlayerTransferRejectedException("You already have a pending world transfer.");
+        if (!VectorMath.IsFinite(position))
+            throw new ArgumentOutOfRangeException(nameof(position), "Position components must be finite.");
+        if (!double.IsFinite(yaw))
+            throw new ArgumentOutOfRangeException(nameof(yaw), yaw, "Yaw must be finite.");
+        if (!PlayerEntity.IsValidPitch(pitch))
+            throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Invalid player pitch.");
+
+        player.PendingTransfer = new(targetWorld, position, EntityPoseMath.NormalizeYaw(yaw), pitch);
+    }
+
+    internal void CommitPendingTransfers()
+    {
+        foreach (var player in PlayerManager.OnlinePlayers)
+        {
+            if (player.PendingTransfer is not { } transfer)
+                continue;
+            if (player.Session.IsClosing)
+            {
+                player.PendingTransfer = null;
+                continue;
+            }
+
+            var source = player.World;
+            var target = transfer.Target;
+            if (!WorldManager.TryGet(target.Id, out var registered) || registered != target)
+                throw new InvalidOperationException("The transfer target is no longer registered.");
+            var entity = player.Entity;
+            source.Entities.Transfer(entity, target.Entities, transfer.Position);
+            entity.SetTeleportLook(transfer.Yaw, transfer.Pitch);
+            source.RemovePlayer(player);
+            target.AddPlayer(player);
+            player.BeginWorldEntry();
+            entity.NotifyWorldChanged(source);
+        }
+    }
+
     internal void AdvanceTick(bool advance = true)
     {
         if (advance)
         {
-            World.Entities.TickServer();
+            CommitPendingTransfers();
+            WorldManager.BeginSimulation();
+            try
+            {
+                foreach (var world in WorldManager.Worlds)
+                    world.Entities.TickServer();
+            }
+            finally
+            {
+                WorldManager.EndSimulation();
+            }
+
             Tick++;
         }
 
-        _tickChanges = World.CaptureBlockChanges();
+        foreach (var world in WorldManager.Worlds)
+            world.CaptureBlockChanges();
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>
@@ -247,7 +319,8 @@ public sealed class ServerGame
     {
         var entity = player.Entity;
         var ray = new Ray3D<double>(entity.Position, EntityPoseMath.GetForward(entity.Yaw, entity.Pitch));
-        var hasHit = BlockRaycaster.TryRaycast(World, ray, 5, out var hit);
+        var world = player.World;
+        var hasHit = BlockRaycaster.TryRaycast(world, ray, 5, out var hit);
         if (action == InteractionAction.Use)
         {
             var context = new ItemUseContext(player, ray, hasHit ? hit : null);
@@ -266,15 +339,20 @@ public sealed class ServerGame
             return new InteractionResult(InteractionStatus.Success, hit.BlockPosition);
         }
 
-        World.SetBlock(hit.BlockPosition, BuiltinBlocks.Air.DefaultState);
+        world.SetBlock(hit.BlockPosition, BuiltinBlocks.Air.DefaultState);
         var position = hit.BlockPosition;
-        World.PlaySoundAt(BuiltinSoundEvents.BlockBreak, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
+        world.PlaySoundAt(BuiltinSoundEvents.BlockBreak, new(position.X + 0.5, position.Y + 0.5, position.Z + 0.5));
         return new InteractionResult(InteractionStatus.Success, position);
     }
 
-    internal void Destroy() => World.Destroy();
+    internal void Destroy()
+    {
+        foreach (var player in PlayerManager.OnlinePlayers.ToArray())
+            PlayerManager.Remove(player);
+        WorldManager.Destroy();
+    }
 
-    private HashSet<ChunkPos> GetInterestChunks(ChunkPos? interestCenter)
+    private static HashSet<ChunkPos> GetInterestChunks(ServerWorld world, ChunkPos? interestCenter)
     {
         if (interestCenter is not { } center)
             return [];
@@ -296,7 +374,7 @@ public sealed class ServerGame
                 continue;
 
             var position = new ChunkPos((int)x, (int)y, (int)z);
-            if (World.Chunks.TryGetChunk(position, out _))
+            if (world.Chunks.TryGetChunk(position, out _))
                 chunks.Add(position);
         }
 
@@ -315,29 +393,19 @@ public sealed class ServerGame
             throw new FrameTooLargeException();
     }
 
-    private IReadOnlyList<EntitySpawn> CaptureSpawns(Player viewer, bool initial, ref int remaining,
-        Dictionary<uint, FieldSnapshot?[]>? joining = null, PacketBuffer? buffer = null)
+    private static IReadOnlyList<EntitySpawn> CaptureSpawns(Player viewer, ref int remaining, PacketBuffer? buffer)
     {
         List<EntitySpawn>? spawned = null;
-        foreach (var entity in World.Entities)
+        foreach (var entity in viewer.World.Entities)
         {
-            if ((!initial && viewer.KnownEntities.Contains(entity.NetworkId)) || !IsVisible(viewer, entity))
+            if (viewer.KnownEntities.Contains(entity.NetworkId) || !IsVisible(viewer, entity))
                 continue;
-            var spawn = EntitySpawn.Capture(entity, joining, buffer ??= new());
+            var spawn = EntitySpawn.Capture(entity, buffer: buffer ??= new());
             ReserveMinimumBytes(ref remaining, PacketData.MinimumSpawnHeaderBytes + spawn.Fields.Length);
             (spawned ??= []).Add(spawn);
         }
 
         return OrEmpty(spawned);
-    }
-
-    private static int CompareChunkPositions(ChunkPos left, ChunkPos right)
-    {
-        var result = left.X.CompareTo(right.X);
-        if (result != 0)
-            return result;
-        result = left.Y.CompareTo(right.Y);
-        return result != 0 ? result : left.Z.CompareTo(right.Z);
     }
 
     private static ChunkPos? GetChunkPosition(Entity entity)

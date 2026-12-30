@@ -3,8 +3,10 @@ using PanguEngine.Network;
 using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Registries;
 using PanguEngine.Server;
 using PanguEngine.Server.Game;
+using PanguEngine.Tests.World.Entities;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Interaction;
@@ -15,6 +17,117 @@ namespace PanguEngine.Tests.Server;
 public sealed class ServerGameTests
 {
     [Fact]
+    public void TransferValidatesGameAndPoseBeforeCommittingTheOriginalRequestOnce()
+    {
+        var (game, player, _, _) = CreateGame();
+        var (other, foreign, _, _) = CreateGame();
+        var source = player.World;
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var entity = player.Entity;
+        var previousId = entity.NetworkId;
+        var center = player.InterestCenter;
+        var chunks = player.InterestChunks.ToArray();
+        var destination = new Vector3D<double>(12, 28, 31);
+        entity.Rotation = new(1, 0, 0, 0);
+        var rotation = entity.Rotation;
+        Assert.Throws<PlayerTransferRejectedException>(() => game.RequestPlayerTransfer(player, source, default, 0, 0));
+        Assert.Throws<InvalidOperationException>(() => game.RequestPlayerTransfer(foreign, moon, default, 0, 0));
+        Assert.Throws<InvalidOperationException>(() =>
+            game.RequestPlayerTransfer(player, foreign.World, default, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            game.RequestPlayerTransfer(player, moon, new(0, double.NaN, 0), 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            game.RequestPlayerTransfer(player, moon, default, double.PositiveInfinity, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => game.RequestPlayerTransfer(player, moon, default, 0, -90));
+        game.RequestPlayerTransfer(player, moon, destination, 397, -15);
+        Assert.Throws<PlayerTransferRejectedException>(() => game.RequestPlayerTransfer(player, moon, default, 0, 0));
+        Assert.Equal(center, player.InterestCenter);
+        Assert.True(player.InterestChunks.SetEquals(chunks));
+        Assert.Equal(previousId, Assert.Single(player.KnownEntities));
+        Assert.Same(player, Assert.Single(source.OnlinePlayers));
+
+        var witness = moon.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        witness.ServerTick = () =>
+        {
+            Assert.Same(moon, player.World);
+            Assert.Same(player, Assert.Single(moon.OnlinePlayers));
+            Assert.Empty(source.OnlinePlayers);
+            Assert.False(source.Entities.TryGetEntity(previousId, out _));
+            Assert.True(moon.Entities.TryGetEntity(entity.NetworkId, out var transferred));
+            Assert.Same(entity, transferred);
+            Assert.Equal((destination, destination), (entity.Position, entity.PreviousPosition));
+            Assert.Equal((37d, -15d, rotation), (entity.Yaw, entity.Pitch, entity.Rotation));
+            Assert.Equal((0d, 0d), (entity.MoveForward, entity.MoveRight));
+            Assert.Null(player.InterestCenter);
+            Assert.Empty(player.InterestChunks);
+            Assert.Empty(player.KnownEntities);
+            Assert.False(entity.HasFieldChanges);
+            Assert.True(player.IsEnteringWorld);
+        };
+        game.Apply(player, [new PlayerInputPacket(PlayerMove.FromAxes(1, 1))]);
+        game.AdvanceTick();
+        Assert.NotEqual(previousId, player.Entity.NetworkId);
+        Assert.Same(player, Assert.Single(game.PlayerManager.OnlinePlayers));
+        Assert.Same(entity, player.Entity);
+        Assert.Equal(destination, entity.Position);
+        Assert.Throws<InvalidOperationException>(entity.Destroy);
+        game.PlayerManager.Remove(player);
+        Assert.False(entity.IsInWorld);
+        Assert.Empty(moon.OnlinePlayers);
+        Assert.Throws<InvalidOperationException>(() => game.RequestPlayerTransfer(player, source, default, 0, 0));
+        game.Destroy();
+        other.Destroy();
+    }
+
+    [Fact]
+    public void ServerTickRequestWaitsForTheNextAdvancingRoundAndDisconnectCancelsIt()
+    {
+        var (game, player, _, connection) = CreateGame();
+        var source = player.World;
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var probe = source.Entities.Spawn(EntityManagerTests.ProbeType.Create());
+        probe.ServerTick = () => game.RequestPlayerTransfer(player, moon, default, 0, 0);
+        game.BeginTick();
+        game.AdvanceTick();
+        probe.ServerTick = null;
+        Assert.Same(source, player.World);
+        game.BeginTick(paused: true);
+        game.AdvanceTick(advance: false);
+        Assert.Same(source, player.World);
+        game.BeginTick();
+        game.AdvanceTick();
+        Assert.Same(moon, player.World);
+        Assert.Equal(2L, game.Tick);
+        game.RequestPlayerTransfer(player, source, default, 0, 0);
+        connection.Close();
+        game.AdvanceTick();
+        Assert.Same(moon, player.World);
+        Assert.Null(player.PendingTransfer);
+        game.PlayerManager.Remove(player);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void FailedTargetPreflightLeavesSourceMembershipAndObserverStateIntact()
+    {
+        var (game, player, _, _) = CreateGame();
+        var source = player.World;
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var id = player.Entity.NetworkId;
+        var chunks = player.InterestChunks.ToArray();
+        game.RequestPlayerTransfer(player, moon, default, 0, 0);
+        moon.Destroy();
+        Assert.Throws<InvalidOperationException>(() => game.AdvanceTick());
+        Assert.Same(source, player.World);
+        Assert.Same(player, Assert.Single(source.OnlinePlayers));
+        Assert.Same(player.Entity, Assert.Single(source.Entities));
+        Assert.Equal(id, Assert.Single(player.KnownEntities));
+        Assert.True(player.InterestChunks.SetEquals(chunks));
+        Assert.False(player.IsEnteringWorld);
+        game.Destroy();
+    }
+
+    [Fact]
     public void DirectWorldEditsAreIncludedInTheCurrentTickOnly()
     {
         var (game, player, _, _) = CreateGame();
@@ -22,8 +135,8 @@ public sealed class ServerGameTests
         Assert.Empty(game.CreateUpdate(player).Changes);
 
         game.BeginTick();
-        game.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
-        game.World.SetBlock(position, BuiltinBlocks.Air.DefaultState);
+        player.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(position, BuiltinBlocks.Air.DefaultState);
 
         game.AdvanceTick(advance: false);
         var changes = game.CreateUpdate(player).Changes;
@@ -33,7 +146,7 @@ public sealed class ServerGameTests
         Assert.Equal(position, changes[1].Position);
         Assert.Same(BuiltinBlocks.Air.DefaultState, changes[1].State);
 
-        game.World.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
+        player.World.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         game.AdvanceTick(advance: false);
         var laterChanges = game.CreateUpdate(player).Changes;
         Assert.Equal(3, laterChanges.Count);
@@ -126,7 +239,7 @@ public sealed class ServerGameTests
     public void RepeatedClicksUseCapturedDirectionAndSeePriorEdits()
     {
         var (game, player, _, connection) = CreateGame();
-        var world = game.World;
+        var world = player.World;
         var first = new BlockPos(8, 22, 22);
         var second = new BlockPos(8, 22, 21);
         world.SetBlock(first, BuiltinBlocks.Stone.DefaultState);
@@ -161,7 +274,7 @@ public sealed class ServerGameTests
     public void MixedInteractionsPreserveOrderAndIntermediateChanges()
     {
         var (game, player, _, connection) = CreateGame();
-        var world = game.World;
+        var world = player.World;
         world.SetBlock(new BlockPos(8, 22, 22), BuiltinBlocks.Stone.DefaultState);
 
         var update = Update(game, player, [
@@ -192,7 +305,7 @@ public sealed class ServerGameTests
     public void InteractionUsesPositionBeforeThisRoundsMovement()
     {
         var (game, player, _, connection) = CreateGame();
-        var world = game.World;
+        var world = player.World;
         var target = new BlockPos(8, 22, 18);
         world.SetBlock(target, BuiltinBlocks.Stone.DefaultState);
 
@@ -210,7 +323,7 @@ public sealed class ServerGameTests
     public void InitialSnapshotMatchesCurrentWorldWhenPlayerJoinsLater()
     {
         var game = new ServerGame();
-        Assert.Empty(game.World.Entities);
+        Assert.Empty(game.WorldManager.DefaultWorld.Entities);
         game.BeginTick();
         game.AdvanceTick();
         var names = new PlayerNames();
@@ -233,15 +346,16 @@ public sealed class ServerGameTests
     public void InitialInterestIncludesExistingVerticalChunksAndExcludesOutsideChunks()
     {
         var game = new ServerGame();
-        game.World.SetBlock(new BlockPos(0, 32, 16), BuiltinBlocks.Stone.DefaultState);
-        game.World.SetBlock(new BlockPos(0, 96, 16), BuiltinBlocks.Stone.DefaultState);
-        game.World.SetBlock(new BlockPos(80, 0, 0), BuiltinBlocks.Stone.DefaultState);
+        var world = game.WorldManager.DefaultWorld;
+        world.SetBlock(new BlockPos(0, 32, 16), BuiltinBlocks.Stone.DefaultState);
+        world.SetBlock(new BlockPos(0, 96, 16), BuiltinBlocks.Stone.DefaultState);
+        world.SetBlock(new BlockPos(80, 0, 0), BuiltinBlocks.Stone.DefaultState);
         var names = new PlayerNames();
         names.Reserve("Player");
         var connection = new InMemoryConnection();
         var session = new RemoteSession(connection, "Player", names);
         var player = game.PlayerManager.Add("Player", game.SpawnPlayerEntity(), session);
-        var chunkCount = game.World.Chunks.Count;
+        var chunkCount = world.Chunks.Count;
 
         game.InitializeInterest(player);
         var chunks = game.CaptureChunks(player).Select(chunk => chunk.Position).ToArray();
@@ -249,7 +363,22 @@ public sealed class ServerGameTests
         Assert.Contains(new ChunkPos(0, 2, 1), chunks);
         Assert.DoesNotContain(new ChunkPos(0, 6, 1), chunks);
         Assert.DoesNotContain(new ChunkPos(5, 0, 0), chunks);
-        Assert.Equal(chunkCount, game.World.Chunks.Count);
+        Assert.Equal(chunkCount, world.Chunks.Count);
+        game.Destroy();
+    }
+
+    [Fact]
+    public void ChunkPriorityUsesThePlayerPositionWithinTheChunkAndBreaksTiesInItsFavor()
+    {
+        var (game, player, _, _) = CreateGame();
+        player.Entity.Position = new(0, 8, 8);
+        game.InitializeInterest(player);
+        var first = game.CaptureChunks(player).Take(2).Select(chunk => chunk.Position);
+        Assert.Equal([new ChunkPos(0, 0, 0), new ChunkPos(-1, 0, 0)], first);
+
+        player.Entity.Position = new(15.5, 8, 8);
+        var shifted = game.CaptureChunks(player).Take(2).Select(chunk => chunk.Position);
+        Assert.Equal([new ChunkPos(0, 0, 0), new ChunkPos(1, 0, 0)], shifted);
         game.Destroy();
     }
 
@@ -257,7 +386,7 @@ public sealed class ServerGameTests
     public void RefreshInterestReturnsOnlyChunksCrossingTheBoundary()
     {
         var (game, player, _, _) = CreateGame();
-        game.World.SetBlock(new BlockPos(0, 0, 96), BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(new BlockPos(0, 0, 96), BuiltinBlocks.Stone.DefaultState);
         player.Entity.Position = new(8, 22, 96);
 
         var interest = game.RefreshInterest(player);
@@ -286,8 +415,8 @@ public sealed class ServerGameTests
         var outside = new BlockPos(0, 0, -64);
 
         game.BeginTick();
-        game.World.SetBlock(inside, BuiltinBlocks.Stone.DefaultState);
-        game.World.SetBlock(outside, BuiltinBlocks.Dirt.DefaultState);
+        player.World.SetBlock(inside, BuiltinBlocks.Stone.DefaultState);
+        player.World.SetBlock(outside, BuiltinBlocks.Dirt.DefaultState);
         game.AdvanceTick();
         var update = game.CreateUpdate(player);
 

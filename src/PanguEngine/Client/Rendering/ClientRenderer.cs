@@ -195,6 +195,14 @@ internal sealed class ClientRenderer
 
     internal void AttachWorld(ClientWorld world)
     {
+        if (_worldRenderer is not null)
+        {
+            _device.WaitIdle();
+            _worldRenderer.ChangeWorld(world);
+            _drawWorld = false;
+            return;
+        }
+
         _worldRenderer = new WorldRenderer(
             _device,
             _presenter.ColorFormat,
@@ -234,13 +242,13 @@ internal sealed class ClientRenderer
     internal void DrawFrame(ClientGame? game)
     {
         _uiCommands.Clear();
-        _uiManager.AppendDrawCommands(_uiCommands);
         if (!_presenter.TryBeginFrame(out var frame))
             return;
 
         var canDraw = frame.Width != 0 && frame.Height != 0
                                        && frame.Width == _preparedWidth && frame.Height == _preparedHeight;
         InvalidOperationException? uploadFailure = null;
+        IStatusDisplay? entry = null;
         try
         {
             RenderServices.PrepareFrame(frame.FrameSlot);
@@ -251,10 +259,13 @@ internal sealed class ClientRenderer
                 if (game is not null)
                 {
                     var selection = _uiManager.Hud.IsVisible ? game.SelectedBlock : null;
-                    uploadFailure = _worldRenderer!.PrepareDraw(frame, game.Camera, selection, out _worldRenderState);
-                    _drawWorld = uploadFailure is null;
+                    _drawWorld = _worldRenderer!.TryPrepareDraw(frame, game, selection, out _worldRenderState,
+                        out uploadFailure);
+                    if (_drawWorld)
+                        entry = game.EntryStatus;
                 }
 
+                _uiManager.AppendDrawCommands(_uiCommands);
                 _uiRenderer.PrepareDraw(frame, _uiCommands);
                 if (_itemRenderer.PrepareDraw())
                     _uiRenderer.PrepareDraw(frame, _uiCommands);
@@ -280,10 +291,11 @@ internal sealed class ClientRenderer
         _uiRenderer.DrawShadows(frame);
         _renderGraph.Execute(frame);
         commandList.EndRecording();
-        PresentFrame(frame);
-
+        var presented = PresentFrame(frame);
         if (uploadFailure is not null)
             throw uploadFailure;
+        if (entry is not null)
+            game!.OnEntryFrameEnded(entry, presented);
     }
 
     private void PresentWithoutDrawing(Frame frame)

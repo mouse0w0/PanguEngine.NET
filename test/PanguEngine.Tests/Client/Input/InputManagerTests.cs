@@ -1282,20 +1282,31 @@ public sealed class InputManagerTests
         Assert.Single(ReceiveRequests(connection));
         window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
 
-        game.DeactivateWorldInput();
+        var next = new InitialWorldStatePacket(1, 1, 0.05, 13, TestEntities.Player(2, yaw: 90));
+        game.InitializeWorld(next);
         Assert.False(input.IsPointerCaptured);
-        game.InitializeWorld(new InitialWorldStatePacket(1, 2, 0.05, [TestEntities.Player(2, yaw: 90)]));
-        game.ActivateWorldInput();
+        game.ActivateWorldInput(next.TeleportId);
+        var status = Assert.IsType<StatusMenu>(ui.CurrentMenu);
+        window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Right, 0, 0));
+        window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Right, 0, 0));
+        Assert.False(game.TrySubmitFullInput());
         game.Update();
+        Assert.Equal(new TeleportConfirmPacket(13), Assert.Single(ReceiveRequests(connection)));
+        game.ApplyWorldUpdate(new WorldUpdatePacket(1, [], [], [], []), 0);
+        game.OnEntryFrameEnded(status, presented: false);
+        Assert.Same(status, ui.CurrentMenu);
+        Assert.True(game.HasEntryData);
+        Assert.False(game.TrySubmitFullInput());
+        game.OnEntryFrameEnded(status, presented: true);
+        Assert.Null(ui.CurrentMenu);
         Assert.Empty(ReceiveRequests(connection));
-        Assert.Equal(sharedContext ? 1d : 0d, input.GetValue(BuiltinInputActions.Move).Axis2D.Y);
         window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Right, 0, 0));
         window.RaiseMouseUp(new MouseClickEventArgs(MouseButton.Right, 0, 0));
         var look = PlayerLook.FromAngles(90, 0);
         Assert.Equal(new PlayerInputPacket(Look: look, Action: InteractionAction.Use),
             Assert.Single(ReceiveRequests(connection)));
         window.RaiseKeyDown(new KeyEventArgs(Key.D, KeyAction.Press, KeyModifiers.None));
-        Assert.Equal(new PlayerInputPacket(PlayerMove.FromAxes(sharedContext ? 1 : 0, 1), look),
+        Assert.Equal(new PlayerInputPacket(PlayerMove.FromAxes(0, 1), look),
             Assert.Single(ReceiveRequests(connection)));
 
         window.RaiseMouseDown(new MouseClickEventArgs(MouseButton.Left, 10, 20));
@@ -1481,8 +1492,9 @@ public sealed class InputManagerTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         var game = new ClientGame(engine);
         ClientGameTests.AttachConnection(game, connection);
-        game.InitializeWorld(new InitialWorldStatePacket(0, 1, 0.05, [TestEntities.Player(1, yaw: yaw, pitch: pitch)]));
-        game.ActivateWorldInput();
+        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0,
+            TestEntities.Player(1, yaw: yaw, pitch: pitch)));
+        game.ActivateWorldInput(0);
         return game;
     }
 
@@ -1839,7 +1851,7 @@ public sealed class InputManagerTests
         var debugInfo = ui.Hud.Get(debugKey);
         var engine = ClientGameTests.CreateEngine();
         var game = CreatePlayingGame(input, ui, new InMemoryConnection(), engine: engine);
-        engine.PublishGame(game, null);
+        engine.PublishGame(game);
         input.RegisterHandler(BuiltinInputActions.ToggleHud, Handler("HandleToggleHud"));
         input.RegisterHandler(BuiltinInputActions.ToggleDebugInfo, Handler("HandleToggleDebugInfo"));
         input.Start();
