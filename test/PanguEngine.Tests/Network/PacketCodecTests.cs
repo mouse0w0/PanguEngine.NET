@@ -698,6 +698,7 @@ public sealed class PacketCodecTests
         source.Field64 = 12;
         source.Field63 = 34;
         var update = game.CreateUpdate(viewer);
+        Assert.NotNull(update);
         Assert.Equal(new byte[] { 0x7e, 34, 0x80, 1, 12 }, Assert.Single(update.Deltas).Fields.ToArray());
         world.Apply(update);
         Assert.True(world.Entities.TryGetEntity(source.NetworkId, out var entity));
@@ -907,7 +908,7 @@ public sealed class PacketCodecTests
         world.Apply(MultiplayerGameTests.Publish(viewer, connection));
         const int sampleLength = 1 << 14;
         source.Label = new string('x', sampleLength);
-        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).BodyLength - sampleLength;
+        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)!).BodyLength - sampleLength;
         source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
         ServerEngine.PublishPlayUpdate(game, viewer);
         game.FinishPublication();
@@ -921,6 +922,7 @@ public sealed class PacketCodecTests
 
         source.Label += "x";
         var oversized = game.CreateUpdate(viewer);
+        Assert.NotNull(oversized);
         Assert.Equal(NetworkLimits.MaxFrameBytes + 1, PacketData.GetWorldFrameSize(oversized));
         Assert.Throws<FrameTooLargeException>(() => TcpFraming.Encode(ConnectionPhase.Play, oversized));
         ServerEngine.PublishPlayUpdate(game, viewer);

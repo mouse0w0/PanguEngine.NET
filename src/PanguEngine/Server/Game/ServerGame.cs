@@ -120,7 +120,7 @@ public sealed class ServerGame
             world.BeginPublication();
     }
 
-    internal WorldUpdatePacket CreateUpdate(Player viewer, FieldCorrections? nextCorrections = null,
+    internal WorldUpdatePacket? CreateUpdate(Player viewer, FieldCorrections? nextCorrections = null,
         bool enteredThisPublication = false)
     {
         var world = viewer.World;
@@ -155,8 +155,8 @@ public sealed class ServerGame
             (deltas ??= []).Add(change);
         }
 
-        IReadOnlyList<EntitySpawn> spawned = removed is null && viewer.KnownEntities.Count == world.Entities.Count
-            ? []
+        var spawned = removed is null && viewer.KnownEntities.Count == world.Entities.Count
+            ? null
             : CaptureSpawns(viewer, ref remaining, buffer);
         List<WorldUpdatePacket.BlockChange>? changes = null;
         foreach (var change in world.TickChanges)
@@ -168,7 +168,9 @@ public sealed class ServerGame
             (changes ??= []).Add(change);
         }
 
-        return new WorldUpdatePacket(Tick, OrEmpty(removed), spawned, OrEmpty(deltas), OrEmpty(changes));
+        if (removed is null && spawned is null && deltas is null && changes is null)
+            return null;
+        return new WorldUpdatePacket(Tick, OrEmpty(removed), OrEmpty(spawned), OrEmpty(deltas), OrEmpty(changes));
     }
 
     internal void FinishPublication()
@@ -393,7 +395,7 @@ public sealed class ServerGame
             throw new FrameTooLargeException();
     }
 
-    private static IReadOnlyList<EntitySpawn> CaptureSpawns(Player viewer, ref int remaining, PacketBuffer? buffer)
+    private static List<EntitySpawn>? CaptureSpawns(Player viewer, ref int remaining, PacketBuffer? buffer)
     {
         List<EntitySpawn>? spawned = null;
         foreach (var entity in viewer.World.Entities)
@@ -405,7 +407,7 @@ public sealed class ServerGame
             (spawned ??= []).Add(spawn);
         }
 
-        return OrEmpty(spawned);
+        return spawned;
     }
 
     private static ChunkPos? GetChunkPosition(Entity entity)

@@ -28,6 +28,7 @@ public sealed class ClientWorld : PanguEngine.World.World
     }
 
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
+    /// <remarks>This value can skip ticks when there are no updates for this client.</remarks>
     public long Tick { get; private set; }
 
     /// <summary>The controlled player entity in the client world.</summary>

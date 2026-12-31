@@ -95,7 +95,8 @@ public sealed class MultiplayerGameTests
         Assert.Equal(stale.NetworkId, Assert.Single(arrival.Removed));
         Assert.Equal(player.Entity.NetworkId, Assert.Single(arrival.Spawned).NetworkId);
         Assert.Equal(changed, Assert.Single(arrival.Changes).Position);
-        Assert.Empty(Publish(far, farConnection).Spawned);
+        ServerEngine.PublishPlayUpdate(game, far);
+        Assert.False(farConnection.TryReceive(out _));
         game.FinishPublication();
 
         Assert.True(player.IsAwaitingTeleport);
@@ -224,6 +225,7 @@ public sealed class MultiplayerGameTests
         Assert.Equal((45d, 10d), (alice.Entity.Yaw, alice.Entity.Pitch));
         Assert.Equal((0d, 0d), (alice.Entity.MoveForward, alice.Entity.MoveRight));
         Assert.Same(heldItem, alice.Entity.HeldItem);
+        Assert.NotNull(update);
         Assert.Equal(5, Assert.Single(update.Deltas).Fields.Span[0]);
         Assert.Equal(bobPosition, bob.Entity.Position);
         var teleport = Assert.IsType<EntityTeleportPacket>(aliceConnection.WaitForPacket(TimeSpan.Zero));
@@ -273,7 +275,7 @@ public sealed class MultiplayerGameTests
         Assert.Equal((expected.Position, expected.Position), (entity.PreviousPosition, entity.Position));
         Assert.Equal((look.Yaw, look.Pitch), (entity.Yaw, entity.Pitch));
         Assert.Equal((0d, 0d), (entity.MoveForward, entity.MoveRight));
-        Assert.Empty(game.CreateUpdate(player).Deltas);
+        Assert.Empty(game.CreateUpdate(player)!.Deltas);
 
         var confirmation = new TeleportConfirmPacket(teleport.TeleportId);
         game.Apply(other, [confirmation, input]);
@@ -382,7 +384,7 @@ public sealed class MultiplayerGameTests
         var position = (entity.PreviousPosition, entity.Position);
         var rotation = (entity.Rotation, entity.Yaw, entity.Pitch);
         var intent = (entity.MoveForward, entity.MoveRight);
-        var pending = Assert.Single(game.CreateUpdate(alice).Deltas).Fields.ToArray();
+        var pending = Assert.Single(game.CreateUpdate(alice)!.Deltas).Fields.ToArray();
 
         game.Apply(alice, [new ChatInputPacket(input)]);
         game.AdvanceTick(advance: false);
@@ -390,7 +392,7 @@ public sealed class MultiplayerGameTests
         Assert.Equal(position, (entity.PreviousPosition, entity.Position));
         Assert.Equal(rotation, (entity.Rotation, entity.Yaw, entity.Pitch));
         Assert.Equal(intent, (entity.MoveForward, entity.MoveRight));
-        Assert.Equal(pending, Assert.Single(game.CreateUpdate(alice).Deltas).Fields.ToArray());
+        Assert.Equal(pending, Assert.Single(game.CreateUpdate(alice)!.Deltas).Fields.ToArray());
         Assert.False(alice.IsAwaitingTeleport);
         var reply = Assert.IsType<ChatMessagePacket>(aliceConnection.WaitForPacket(TimeSpan.Zero)).Message;
         Assert.Equal(BuiltinMessageCategories.Command, reply.Category);
@@ -416,6 +418,7 @@ public sealed class MultiplayerGameTests
         game.Apply(second, [new PlayerInputPacket(PlayerMove.FromAxes(-1, 0), PlayerLook.FromAngles(-90, 0))]);
         game.AdvanceTick();
         var update = game.CreateUpdate(second);
+        Assert.NotNull(update);
         Assert.Equal(1L, update.Tick);
         world.Apply(update);
         Assert.True(world.Entities.TryGetEntity(first.Entity.NetworkId, out var remote));
@@ -424,7 +427,7 @@ public sealed class MultiplayerGameTests
         world.Destroy();
         game.PlayerManager.Remove(first);
         Assert.False(first.Entity.IsInWorld);
-        Assert.Equal(first.Entity.NetworkId, Assert.Single(game.CreateUpdate(second).Removed));
+        Assert.Equal(first.Entity.NetworkId, Assert.Single(game.CreateUpdate(second)!.Removed));
         game.Destroy();
     }
 
@@ -465,7 +468,7 @@ public sealed class MultiplayerGameTests
         game.Apply(player, [new PlayerInputPacket(PlayerMove.FromAxes(1, 0), Action: InteractionAction.Attack)]);
         game.AdvanceTick();
         var world = TestEntities.Open(initial);
-        world.Apply(game.CreateUpdate(player));
+        world.Apply(game.CreateUpdate(player)!);
         var position = world.Player.Position;
         Assert.True(double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z));
         Assert.Equal(EntityPoseMath.NormalizeYaw(1e308), world.Player.Yaw);
@@ -595,6 +598,7 @@ public sealed class MultiplayerGameTests
         Assert.False(secondConnection.TryReceive(out _));
         game.AdvanceTick();
         var update = game.CreateUpdate(first);
+        Assert.NotNull(update);
         Assert.Equal(target, Assert.Single(update.Changes).Position);
         CreatePlayer(game, "Carol");
         var chunk = game.CaptureChunks(first).Single(c => c.Position == new ChunkPos(0, 1, 1));
@@ -724,7 +728,7 @@ public sealed class MultiplayerGameTests
         Assert.Throws<ArgumentOutOfRangeException>(() => entity.Teleport(new(1, double.NaN, 3), 90, 0));
 
         Assert.Equal(before, (entity.Position, entity.PreviousPosition, entity.Yaw, entity.Pitch));
-        Assert.Empty(game.CreateUpdate(player).Deltas);
+        Assert.Null(game.CreateUpdate(player));
         Assert.False(connection.TryReceive(out _));
         game.Destroy();
     }
@@ -795,7 +799,7 @@ public sealed class MultiplayerGameTests
         Assert.Empty(update.Changes);
         Assert.Equal(observer.Entity.NetworkId, Assert.Single(update.Removed));
         Assert.Empty(update.Deltas);
-        Assert.Equal(traveler.Entity.NetworkId, Assert.Single(game.CreateUpdate(observer).Removed));
+        Assert.Equal(traveler.Entity.NetworkId, Assert.Single(game.CreateUpdate(observer)!.Removed));
 
         game.InitializeInterest(traveler);
         Assert.Empty(game.CaptureChunks(traveler));
@@ -807,7 +811,7 @@ public sealed class MultiplayerGameTests
         Assert.Empty(arrival.Unloaded);
         Assert.Equal(originalChunks.Length, arrival.Loaded.Count);
         Assert.True(traveler.InterestChunks.SetEquals(originalChunks));
-        Assert.Equal(observer.Entity.NetworkId, Assert.Single(game.CreateUpdate(traveler).Spawned).NetworkId);
+        Assert.Equal(observer.Entity.NetworkId, Assert.Single(game.CreateUpdate(traveler)!.Spawned).NetworkId);
         game.Destroy();
     }
 
@@ -839,7 +843,7 @@ public sealed class MultiplayerGameTests
         var source = viewer.World.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         const int sampleLength = 1 << 14;
         source.Label = new string('x', sampleLength);
-        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)).BodyLength - sampleLength;
+        var overhead = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(viewer)!).BodyLength - sampleLength;
         source.Label = new string('x', NetworkLimits.MaxFrameBytes - overhead);
 
         game.BeginTick();
@@ -847,6 +851,7 @@ public sealed class MultiplayerGameTests
         viewer.World.SetBlock(new(160, 16, 41), BuiltinBlocks.Dirt.DefaultState);
         game.AdvanceTick(advance: false);
         var full = game.CreateUpdate(viewer);
+        Assert.NotNull(full);
         Assert.Empty(full.Changes);
         Assert.Equal(NetworkLimits.MaxFrameBytes, TcpFraming.Encode(ConnectionPhase.Play, full).BodyLength);
 
@@ -934,6 +939,9 @@ public sealed class MultiplayerGameTests
 
         world.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(connection.WaitForPacket(TimeSpan.Zero)));
         world.ApplyChunkUnload(Assert.IsType<ChunkUnloadPacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        var boundary = Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(game.Tick, boundary.Tick);
+        Assert.False(connection.TryReceive(out _));
         foreach (var target in targets)
             Assert.False(world.Chunks.TryGetChunk(target.ToChunkPos(), out _));
         world.Destroy();
@@ -960,6 +968,8 @@ public sealed class MultiplayerGameTests
 
         var firstUpdate = game.CreateUpdate(first);
         var secondUpdate = game.CreateUpdate(second);
+        Assert.NotNull(firstUpdate);
+        Assert.NotNull(secondUpdate);
         Assert.Equal([firstChange], firstUpdate.Changes.Select(change => change.Position));
         Assert.Equal([secondChange], secondUpdate.Changes.Select(change => change.Position));
         Assert.Empty(firstUpdate.Spawned);

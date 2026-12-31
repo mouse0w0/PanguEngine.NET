@@ -545,10 +545,16 @@ public sealed class ClientGameTests
         Assert.Equal(0, game.GetInterpolationAlpha(9));
         Assert.Equal(0.5, game.GetInterpolationAlpha(10.025), 8);
         Assert.Equal(1, game.GetInterpolationAlpha(11));
-        game.ApplyWorldUpdate(new WorldUpdatePacket(2, [], [], [], []), 12);
+        var destination = new Vector3D<double>(2, 0, 0);
+        var next = TestEntities.ChangePlayer(id, p => p.Position = destination, position);
+        game.ApplyWorldUpdate(new WorldUpdatePacket(201, [], [], [next], []), 20);
+        Assert.Equal(201, world.Tick);
         Assert.Equal(position, world.Player.PreviousPosition);
+        Assert.Equal(0.5, game.GetInterpolationAlpha(20.025), 8);
+        game.ApplyWorldUpdate(new WorldUpdatePacket(202, [], [], [], []), 20.05);
+        Assert.Equal(destination, world.Player.PreviousPosition);
         Assert.Throws<ConnectionClosedException>(() =>
-            game.ApplyWorldUpdate(new WorldUpdatePacket(3, [id], [], [], []), 13));
+            game.ApplyWorldUpdate(new WorldUpdatePacket(203, [id], [], [], []), 21));
         Assert.True(world.Player.IsInWorld);
         world.Destroy();
     }

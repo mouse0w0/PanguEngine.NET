@@ -125,13 +125,16 @@ public sealed class Player : ICommandSender
             IsAwaitingTeleport = false;
     }
 
-    internal void CommitUpdate(WorldUpdatePacket update)
+    internal void CommitUpdate(WorldUpdatePacket? update)
     {
+        JoiningStarts = null;
+        if (update is null)
+            return;
+
         foreach (var id in update.Removed)
             KnownEntities.Remove(id);
         foreach (var spawn in update.Spawned)
             KnownEntities.Add(spawn.NetworkId);
-        JoiningStarts = null;
         (PendingCorrections, NextCorrections) = (NextCorrections, PendingCorrections);
         NextCorrections.Clear();
     }

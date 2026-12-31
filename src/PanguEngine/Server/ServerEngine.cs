@@ -513,6 +513,7 @@ public sealed class ServerEngine
             return;
 
         var entering = player.IsEnteringWorld;
+        var chunksChanged = false;
         if (entering)
         {
             if (!PublishWorldEntry(game, player))
@@ -521,7 +522,9 @@ public sealed class ServerEngine
         else
         {
             var interest = game.RefreshInterest(player);
-            if (interest.Unloaded.Count != 0 && !player.Session.TryPublish(new ChunkUnloadPacket(interest.Unloaded)))
+            var hasUnloads = interest.Unloaded.Count != 0;
+            chunksChanged = hasUnloads || interest.Loaded.Count != 0;
+            if (hasUnloads && !player.Session.TryPublish(new ChunkUnloadPacket(interest.Unloaded)))
                 return;
             foreach (var chunk in interest.Loaded)
             {
@@ -530,11 +533,13 @@ public sealed class ServerEngine
             }
         }
 
-        WorldUpdatePacket update;
+        WorldUpdatePacket? update;
         try
         {
             update = game.CreateUpdate(player, player.NextCorrections, entering);
-            if (!player.Session.TryPublish(update))
+            if (update is null && (entering || chunksChanged))
+                update = new WorldUpdatePacket(game.Tick, [], [], [], []);
+            if (update is not null && !player.Session.TryPublish(update))
                 return;
         }
         catch (FrameTooLargeException error)
@@ -544,7 +549,8 @@ public sealed class ServerEngine
         }
 
         player.CommitUpdate(update);
-        game.RegisterIncrementalChunks(player, update);
+        if (update is not null)
+            game.RegisterIncrementalChunks(player, update);
     }
 
     /// <summary>Tracks the accepted connection separately from its current Play player.</summary>

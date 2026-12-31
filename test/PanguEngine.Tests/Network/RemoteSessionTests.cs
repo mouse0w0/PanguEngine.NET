@@ -254,8 +254,10 @@ public sealed class RemoteSessionTests
         }
     }
 
-    [Fact]
-    public void TcpTransferUsesTheLatestConfirmationInPausedAndFinalBatches()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TcpTransferUsesTheLatestConfirmationInPausedAndFinalBatches(bool changeLook)
     {
         TestRegistryBootstrap.Manager.AllocateIdTables();
         BlockStateIds.Build();
@@ -272,7 +274,8 @@ public sealed class RemoteSessionTests
                 ServerEngine.RunDedicatedPlayRound(game, [session], paused, shutdown, ref tick);
 
             Round();
-            peer.ReadUpdate();
+            Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
+            Assert.IsType<PlayerListAddPacket>(peer.ReadPlayPacket());
             var player = session.Player!;
             var home = player.World;
             var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
@@ -295,7 +298,6 @@ public sealed class RemoteSessionTests
             Round();
             Assert.True(player.IsAwaitingTeleport);
             Assert.Equal((10d, 20d, 0d), (player.Entity.Yaw, player.Entity.Pitch, player.Entity.MoveForward));
-            Assert.Equal(tick, peer.ReadUpdate().Tick);
 
             peer.Send(ConnectionPhase.Play, new TeleportConfirmPacket(entry.TeleportId));
             peer.Send(ConnectionPhase.Play, input);
@@ -312,14 +314,21 @@ public sealed class RemoteSessionTests
             game.RequestPlayerTransfer(player, moon, default, 0, 0);
             peer.Send(ConnectionPhase.Play, input);
             peer.Send(ConnectionPhase.Play, new TeleportConfirmPacket(returned.TeleportId));
-            peer.Send(ConnectionPhase.Play, input);
+            peer.Send(ConnectionPhase.Play, changeLook ? input : input with { Look = null });
             Assert.True(SpinWait.SpinUntil(() => peer.Connection.IncomingCount == 3, TimeSpan.FromSeconds(5)));
             Round(shutdown: true);
             Assert.Same(home, player.World);
             Assert.Null(player.PendingTransfer);
             Assert.False(player.IsAwaitingTeleport);
+            Assert.Equal(returned.Tick, tick);
             Assert.IsType<InteractionResultPacket>(peer.Read(ConnectionPhase.Play));
-            Assert.Equal(returned.Tick, peer.ReadUpdate().Tick);
+            if (changeLook)
+            {
+                var final = Assert.IsType<WorldUpdatePacket>(peer.Read(ConnectionPhase.Play));
+                Assert.Equal(returned.Tick, final.Tick);
+                Assert.Equal(player.Entity.NetworkId, Assert.Single(final.Deltas).NetworkId);
+            }
+
             Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Play));
         }
         finally
@@ -451,7 +460,7 @@ public sealed class RemoteSessionTests
         Assert.True(session.IsClosing);
         var rejected = Assert.IsType<WorldUpdatePacket>(connection.LastSendAttempt);
         Assert.Equal(new byte[] { 7, 4, 0x80, 1, 3 }, Assert.Single(rejected.Deltas).Fields.ToArray());
-        Assert.Equal(new byte[] { 0x80, 1, 3 }, Assert.Single(game.CreateUpdate(player).Deltas).Fields.ToArray());
+        Assert.Equal(new byte[] { 0x80, 1, 3 }, Assert.Single(game.CreateUpdate(player)!.Deltas).Fields.ToArray());
         var accepted = Assert.IsType<WorldUpdatePacket>(peer.WaitForPacket(TimeSpan.Zero));
         Assert.True(Assert.Single(rejected.Deltas).Fields.Equals(Assert.Single(accepted.Deltas).Fields));
         world.Apply(accepted);
@@ -861,7 +870,9 @@ public sealed class RemoteSessionTests
             Assert.Null(alice.Player);
             Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
             Assert.IsType<DisconnectPacket>(peer.ReadPlayPacket());
-            Assert.IsType<WorldUpdatePacket>(observer.ReadPlayPacket());
+            var end = new TestPlayPackets.EchoReply("Bob", 42);
+            Assert.True(observer.Session.TryPublish(end));
+            Assert.Equal(end, observer.ReadPlayPacket());
         }
         finally
         {
@@ -1083,7 +1094,6 @@ public sealed class RemoteSessionTests
             Assert.IsType<InitialWorldStatePacket>(alice.Read(ConnectionPhase.Play));
             var initial = Assert.Single(Assert.IsType<PlayerListAddPacket>(alice.ReadPlayPacket()).Players);
             Assert.Equal(uint.MaxValue, initial.NetworkId);
-            Assert.IsType<WorldUpdatePacket>(alice.ReadPlayPacket());
             var player = sessions[0].Player!;
             var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
             game.RequestPlayerTransfer(player, moon, player.Entity.Position, 10, 20);
@@ -1236,8 +1246,6 @@ public sealed class RemoteSessionTests
             RunRound();
             Assert.True(server.IsPaused);
             Assert.IsType<ChatMessagePacket>(alice.Read(ConnectionPhase.Play));
-            alice.ReadUpdate();
-            observer.Apply(bob.ReadUpdate());
             var pausedTick = tick;
 
             alice.Send(ConnectionPhase.Play, new PlayerInputPacket(PlayerMove.FromAxes(0, 1),
@@ -1303,7 +1311,6 @@ public sealed class RemoteSessionTests
             long tick = 0;
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
             var first = TestEntities.Open(Assert.IsType<InitialWorldStatePacket>(alice.Read(ConnectionPhase.Play)));
-            first.Apply(alice.ReadUpdate());
             var source = game.WorldManager.DefaultWorld.Entities.Spawn(EntityManagerTests.ProbeType.Create());
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
             var created = alice.ReadUpdate();
@@ -1341,9 +1348,6 @@ public sealed class RemoteSessionTests
             }
 
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
-            Assert.Empty(alice.ReadUpdate().Deltas);
-            Assert.Empty(bob.ReadUpdate().Deltas);
-
             source.Destroy();
             ServerEngine.RunDedicatedPlayRound(game, sessions, paused: false, shutdown: false, ref tick);
             Assert.Equal(source.NetworkId, Assert.Single(alice.ReadUpdate().Removed));
@@ -1451,13 +1455,14 @@ public sealed class RemoteSessionTests
             var firstGame = ClientGameTests.CreateGame("Alice");
             var initial = ClientGameTests.LoadInitialWorld(firstGame, first);
             firstWorld = firstGame.World;
-            ReceiveChunksUntilUpdate(first, firstGame);
+            ReceiveInitialChunksAndList(first, firstGame);
             var alice = Assert.Single(firstGame.OnlinePlayers);
             second = ConnectPlayPeer(endpoint, "Bob", stop.Token);
             var secondGame = ClientGameTests.CreateGame("Bob");
             var other = ClientGameTests.LoadInitialWorld(secondGame, second);
             secondWorld = secondGame.World;
-            ReceiveChunksUntilUpdate(second, secondGame);
+            ReceiveInitialChunksAndList(second, secondGame);
+            secondWorld.Apply(Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5))));
             Assert.Contains(secondGame.OnlinePlayers, player => player.NetworkId == alice.NetworkId);
             Assert.NotEqual(initial.Player.NetworkId, other.Player.NetworkId);
             Assert.Equal(2, secondWorld.Entities.Count);
@@ -1484,47 +1489,23 @@ public sealed class RemoteSessionTests
 
             Assert.True(first.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0),
                 Action: InteractionAction.Attack)));
-            ClientboundPacket response;
-            do
-            {
-                response = first.WaitForPacket(TimeSpan.FromSeconds(5));
-                if (response is WorldUpdatePacket queued)
-                    firstWorld.Apply(queued);
-            } while (response is WorldUpdatePacket);
-
-            var sound = Assert.IsType<PlaySoundAtPacket>(response);
+            var sound = Assert.IsType<PlaySoundAtPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
             Assert.Same(BuiltinSoundEvents.BlockBreak, sound.Sound);
             Assert.True(Assert.IsType<InteractionResultPacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)))
                 .Result.IsSuccess);
             var update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
             firstWorld.Apply(update);
-            ClientboundPacket otherResponse;
-            do
-            {
-                otherResponse = second.WaitForPacket(TimeSpan.FromSeconds(5));
-                if (otherResponse is WorldUpdatePacket queued)
-                    secondWorld.Apply(queued);
-            } while (otherResponse is WorldUpdatePacket);
-
-            Assert.Equal(sound, Assert.IsType<PlaySoundAtPacket>(otherResponse));
-            WorldUpdatePacket otherUpdate;
-            do
-            {
-                otherUpdate = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
-                secondWorld.Apply(otherUpdate);
-            } while (otherUpdate.Tick < update.Tick);
+            Assert.Equal(sound, Assert.IsType<PlaySoundAtPacket>(second.WaitForPacket(TimeSpan.FromSeconds(5))));
+            var otherUpdate = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
+            secondWorld.Apply(otherUpdate);
 
             Assert.Equal(update.Tick, otherUpdate.Tick);
             Assert.Equal(Assert.Single(update.Changes), Assert.Single(otherUpdate.Changes));
-            firstWorld.Apply(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))));
 
             var start = firstWorld.Player.Position;
-            first.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0)));
-            do
-            {
-                update = Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5)));
-                firstWorld.Apply(update);
-            } while (firstWorld.Player.Position == start);
+            Assert.True(first.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0))));
+            firstWorld.Apply(Assert.IsType<WorldUpdatePacket>(first.WaitForPacket(TimeSpan.FromSeconds(5))));
+            Assert.NotEqual(start, firstWorld.Player.Position);
 
             Assert.True(firstWorld.Entities.TryGetEntity(other.Player.NetworkId, out var remote));
             Assert.Equal(secondWorld.Player.Position, remote!.Position);
@@ -1695,21 +1676,13 @@ public sealed class RemoteSessionTests
         public void Dispose() => Close();
     }
 
-    private static void ReceiveChunksUntilUpdate(IClientConnection connection, ClientGame game)
+    private static void ReceiveInitialChunksAndList(IClientConnection connection, ClientGame game)
     {
-        while (true)
-        {
-            var packet = connection.WaitForPacket(TimeSpan.FromSeconds(5));
-            if (packet is PlayerListAddPacket)
-                packet.Type.Handle(game, packet);
-            else if (packet is ChunkDataPacket chunk)
-                game.World.ApplyChunk(chunk);
-            else
-            {
-                game.World.Apply(Assert.IsType<WorldUpdatePacket>(packet));
-                return;
-            }
-        }
+        ClientboundPacket packet;
+        while ((packet = connection.WaitForPacket(TimeSpan.FromSeconds(5))) is ChunkDataPacket chunk)
+            game.World.ApplyChunk(chunk);
+        Assert.IsType<PlayerListAddPacket>(packet);
+        packet.Type.Handle(game, packet);
     }
 
     private sealed class RejectingWorldConnection(Type rejectedType) : IServerConnection

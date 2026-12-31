@@ -133,6 +133,40 @@ public sealed class ServerEngineTests
     }
 
     [Fact]
+    public void IdleRoundsSkipWorldUpdatesUntilMovementAndAfterTheStopCorrection()
+    {
+        var game = new ServerGame();
+        var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice", out var initial);
+        var world = TestEntities.Open(initial);
+
+        void Round(params ServerboundPacket[] input)
+        {
+            game.BeginTick();
+            game.Apply(player, input);
+            game.AdvanceTick();
+            ServerEngine.PublishPlayUpdate(game, player);
+            game.FinishPublication();
+        }
+
+        Round();
+        Round();
+        Assert.False(connection.TryReceive(out _));
+
+        Round(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), PlayerLook.FromAngles(0, 0)));
+        world.Apply(Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        Assert.Equal(initial.Tick + 3, world.Tick);
+        Assert.NotEqual(player.Entity.Position, world.Player.Position);
+
+        Round(new PlayerInputPacket(default(PlayerMove)));
+        world.Apply(Assert.IsType<WorldUpdatePacket>(connection.WaitForPacket(TimeSpan.Zero)));
+        Assert.Equal(player.Entity.Position, world.Player.Position);
+        Round();
+        Assert.False(connection.TryReceive(out _));
+        world.Destroy();
+        game.Destroy();
+    }
+
+    [Fact]
     public async Task PausedRoundKeepsLookAndMovementRequiresNewInputOnResume()
     {
         var server = new ServerEngine(false);
@@ -174,21 +208,14 @@ public sealed class ServerEngineTests
 
             Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(90, 0),
                 Action: InteractionAction.Pick)));
-            ClientboundPacket response;
-            while ((response = await connection.WaitForPacketAsync(cancellationToken: deadline.Token))
-                   is WorldUpdatePacket idle)
-                updates.Add(idle);
+            var response = await connection.WaitForPacketAsync(cancellationToken: deadline.Token);
             Assert.Equal(InteractionAction.Pick, Assert.IsType<InteractionResultPacket>(response).Action);
             var looking = Assert.IsType<WorldUpdatePacket>(
                 await connection.WaitForPacketAsync(cancellationToken: deadline.Token));
 
             Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), new PlayerLook())));
-            var started = Stopwatch.GetTimestamp();
-            do
-            {
-                update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
-                    .WaitAsync(Timeout));
-            } while (update.Deltas.Count == 0 && Stopwatch.GetElapsedTime(started) < Timeout);
+            update = Assert.IsType<WorldUpdatePacket>(await Task.Run(() => ReceiveNonChunkPacket(connection))
+                .WaitAsync(Timeout));
 
             var world = TestEntities.Open(initial);
             var start = world.Player.Position;
@@ -231,8 +258,6 @@ public sealed class ServerEngineTests
             var beforePause = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection)).Message.Text;
             Assert.Contains("running", beforePause);
             Assert.Contains($"Tick: {initial.Tick}", beforePause);
-            var last = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
-            Assert.Equal(initial.Tick + 1, last.Tick);
             Assert.True(server.IsPaused);
             server.IsPaused = true;
             server.IsPaused = false;
@@ -241,20 +266,22 @@ public sealed class ServerEngineTests
             Assert.True(connection.TrySend(new ChatInputPacket("/pause invalid")));
             var usage = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection));
             Assert.Contains("/pause", usage.Message.Text);
+            var pausedTick = initial.Tick + 1;
+            Assert.Equal(pausedTick, server.Tick);
             Assert.True(connection.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(45, -12))));
             Assert.True(connection.TrySend(new ChatInputPacket("/pangu:pause status")));
             var status = Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection)).Message.Text;
             Assert.Contains("paused", status);
-            Assert.Contains($"Tick: {last.Tick}", status);
+            Assert.Contains($"Tick: {pausedTick}", status);
             Assert.Contains("Yaw: 45", status);
             Assert.Contains("Pitch: -12", status);
-            Assert.Equal(last.Tick, server.Tick);
+            Assert.Equal(pausedTick, server.Tick);
 
             Assert.True(connection.TrySend(new ChatInputPacket("/pause")));
             Assert.IsType<ChatMessagePacket>(ReceiveNonChunkPacket(connection));
             var resumed = Assert.IsType<WorldUpdatePacket>(ReceiveNonChunkPacket(connection));
             Assert.False(server.IsPaused);
-            Assert.Equal(last.Tick + 1, resumed.Tick);
+            Assert.Equal(pausedTick + 1, resumed.Tick);
         }
         finally
         {
@@ -328,9 +355,9 @@ public sealed class ServerEngineTests
                 packet = await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout);
                 if (packet is ChunkDataPacket chunk)
                     chunks.Add(chunk);
-            } while (packet is ChunkDataPacket or PlayerListAddPacket);
+            } while (packet is ChunkDataPacket);
 
-            Assert.IsType<WorldUpdatePacket>(packet);
+            Assert.IsType<PlayerListAddPacket>(packet);
             Assert.Equal(new ChunkPos(0, 0, 1), chunks[0].Position);
             Assert.Contains(chunks, chunk => chunk.Position == new ChunkPos(0, 0, -3));
             Assert.DoesNotContain(chunks, chunk => chunk.Position.Z == -4);
@@ -407,7 +434,8 @@ public sealed class ServerEngineTests
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
-        Assert.True(connection.TrySend(new PlayerInputPacket(Look: new PlayerLook(), Action: InteractionAction.Use)));
+        Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0), new PlayerLook(),
+            InteractionAction.Use)));
         Assert.True(connection.TrySend(new PlayerInputPacket(Action: InteractionAction.Attack)));
         server.Start();
         try
@@ -431,13 +459,17 @@ public sealed class ServerEngineTests
         }
     }
 
-    [Fact]
-    public void ShutdownWithCustomInputAndTeleportConfirmationDoesNotPublishAFinalUpdate()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShutdownSkipsWorldUpdateWithoutVisibleChanges(bool move)
     {
         var server = new ServerEngine(false);
         var connection = server.ConnectInMemory();
         Assert.True(connection.TrySend(new TestPlayPackets.EchoRequest(42)));
         Assert.True(connection.TrySend(new TeleportConfirmPacket(1)));
+        if (move)
+            Assert.True(connection.TrySend(new PlayerInputPacket(PlayerMove.FromAxes(1, 0))));
         server.RequestShutdown();
         server.Start();
         try
@@ -463,15 +495,7 @@ public sealed class ServerEngineTests
             ReceiveInitial(connection);
             Assert.True(connection.TrySend(new TestPlayPackets.EchoRequest(42)));
 
-            var started = Stopwatch.GetTimestamp();
-            ClientboundPacket packet;
-            do
-            {
-                var remaining = Timeout - Stopwatch.GetElapsedTime(started);
-                Assert.True(remaining > TimeSpan.Zero);
-                packet = connection.WaitForPacket(remaining);
-            } while (packet is WorldUpdatePacket or ChunkDataPacket or PlayerListAddPacket);
-
+            var packet = ReceiveNonChunkPacket(connection);
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(packet));
         }
         finally

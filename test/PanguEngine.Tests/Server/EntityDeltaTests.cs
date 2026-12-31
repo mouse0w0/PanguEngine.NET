@@ -40,8 +40,8 @@ public sealed class EntityDeltaTests
         Assert.Equal(6, dan.Replica.Field64);
 
         game.BeginPublication();
-        Assert.Empty(carol.Publish().Deltas);
-        Assert.Empty(dan.Publish().Deltas);
+        carol.AssertNoUpdate();
+        dan.AssertNoUpdate();
         alice.Publish();
         bob.Publish();
         game.FinishPublication();
@@ -127,8 +127,8 @@ public sealed class EntityDeltaTests
         Assert.Equal(x, bob.Replica.Position.X);
         Assert.Equal(20d / 256, alice.Replica.Yaw);
         Assert.Equal(-20d / 256, alice.Replica.Pitch);
-        Assert.Empty(alice.Publish().Deltas);
-        Assert.Empty(bob.Publish().Deltas);
+        alice.AssertNoUpdate();
+        bob.AssertNoUpdate();
         alice.World.Destroy();
         bob.World.Destroy();
         game.Destroy();
@@ -173,8 +173,8 @@ public sealed class EntityDeltaTests
         Assert.True(sharedJump.ResetPosition);
         Assert.True(jump.Fields.Equals(sharedJump.Fields));
         Assert.Equal(source.Position, bob.Replica.PreviousPosition);
-        Assert.Empty(alice.Publish().Deltas);
-        Assert.Empty(bob.Publish().Deltas);
+        alice.AssertNoUpdate();
+        bob.AssertNoUpdate();
         alice.World.Destroy();
         bob.World.Destroy();
         game.Destroy();
@@ -242,7 +242,7 @@ public sealed class EntityDeltaTests
         Assert.Equal(25, Assert.Single(viewer.Publish().Deltas).Fields.Length);
         game.FinishPublication();
         Assert.Equal(source.Position, viewer.Replica.Position);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         game.FinishPublication();
         source.Position = new(0.8, 0, 0);
         viewer.Publish();
@@ -251,7 +251,7 @@ public sealed class EntityDeltaTests
         viewer.Publish();
         game.FinishPublication();
         Assert.Equal(source.Position, viewer.Replica.Position);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -276,7 +276,7 @@ public sealed class EntityDeltaTests
             Assert.InRange(Math.Min(error, 360 - error), 0d, 1d / 512);
         }
 
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -327,7 +327,7 @@ public sealed class EntityDeltaTests
         game.WorldManager.DefaultWorld.Entities.Spawn(source);
         var viewer = Observe(game, "Alice", source);
         source.Yaw = 539;
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         source.Yaw = 179.999;
         viewer.Publish();
         game.FinishPublication();
@@ -336,7 +336,7 @@ public sealed class EntityDeltaTests
         viewer.Publish();
         game.FinishPublication();
         Assert.Equal(-179 + 20d / 256, viewer.Replica.Yaw);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -377,7 +377,7 @@ public sealed class EntityDeltaTests
         game.FinishPublication();
         source.Rotation = -source.Rotation;
         source.Rotation = -rotation;
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         source.Rotation = -Quaternion<double>.Identity;
         Assert.Equal(new byte[] { 2, 0 }, Assert.Single(viewer.Publish().Deltas).Fields.ToArray());
         Assert.Equal(Quaternion<double>.Identity, viewer.Replica.Rotation);
@@ -417,7 +417,7 @@ public sealed class EntityDeltaTests
         Assert.Equal(25 + 3, settled.Fields.Length);
         Assert.Equal(source.Position, viewer.Replica.Position);
         Assert.Equal(3, viewer.Replica.Field64);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -447,7 +447,7 @@ public sealed class EntityDeltaTests
         game.BeginPublication();
         var correction = Assert.Single(alice.Publish().Deltas);
         Assert.Equal(new byte[] { 6, 3 }, correction.Fields.ToArray());
-        Assert.Empty(bob.Publish().Deltas);
+        bob.AssertNoUpdate();
         Assert.True(correction.Fields.Equals(Assert.Single(carol.Publish().Deltas).Fields));
         game.FinishPublication();
         Assert.Equal(3, alice.Replica.Field3);
@@ -458,9 +458,9 @@ public sealed class EntityDeltaTests
         source.Field3 = 4;
         source.Field3 = 3;
         game.BeginPublication();
-        Assert.Empty(alice.Publish().Deltas);
-        Assert.Empty(bob.Publish().Deltas);
-        Assert.Empty(carol.Publish().Deltas);
+        alice.AssertNoUpdate();
+        bob.AssertNoUpdate();
+        carol.AssertNoUpdate();
         game.FinishPublication();
         alice.World.Destroy();
         bob.World.Destroy();
@@ -511,7 +511,7 @@ public sealed class EntityDeltaTests
         game.FinishPublication();
         Assert.Equal(4, viewer.Replica.Field3);
         Assert.Equal(13, viewer.Replica.Field64);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -539,7 +539,7 @@ public sealed class EntityDeltaTests
         Assert.Equal(new byte[] { 6, 5 }, changes.Single(d => d.NetworkId == other.NetworkId).Fields.ToArray());
         Assert.Equal(3, viewer.Replica.Field64);
         Assert.Equal(source.Position, viewer.Replica.Position);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -561,7 +561,7 @@ public sealed class EntityDeltaTests
         Assert.True(player.PendingCorrections.IsEmpty);
         Assert.Equal(source.Position, viewer.Replica.Position);
         Assert.Equal(source.Position, viewer.Replica.PreviousPosition);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -593,8 +593,8 @@ public sealed class EntityDeltaTests
         }
 
         game.FinishPublication();
-        Assert.Empty(alice.Publish().Deltas);
-        Assert.Empty(bob.Publish().Deltas);
+        alice.AssertNoUpdate();
+        bob.AssertNoUpdate();
         alice.World.Destroy();
         bob.World.Destroy();
         game.Destroy();
@@ -659,7 +659,7 @@ public sealed class EntityDeltaTests
         Assert.NotSame(viewer.Replica, replacement);
         Assert.Equal(source.Position, replacement!.Position);
         Assert.Equal(3, Assert.IsType<TestEntities.WideEntity>(replacement).Field64);
-        Assert.Empty(viewer.Publish().Deltas);
+        viewer.AssertNoUpdate();
         viewer.World.Destroy();
         game.Destroy();
     }
@@ -725,7 +725,12 @@ public sealed class EntityDeltaTests
         internal ClientWorld World { get; }
         internal TEntity Replica { get; }
 
-        internal WorldUpdatePacket Preview() => _player.Game.CreateUpdate(_player);
+        internal WorldUpdatePacket Preview()
+        {
+            var update = _player.Game.CreateUpdate(_player);
+            Assert.NotNull(update);
+            return update;
+        }
 
         internal void ReceiveTeleport() =>
             World.ApplyTeleport(Assert.IsType<EntityTeleportPacket>(_connection.WaitForPacket(TimeSpan.Zero)));
@@ -736,6 +741,12 @@ public sealed class EntityDeltaTests
             var packet = Assert.IsType<WorldUpdatePacket>(_connection.WaitForPacket(TimeSpan.Zero));
             World.Apply(packet);
             return packet;
+        }
+
+        internal void AssertNoUpdate()
+        {
+            ServerEngine.PublishPlayUpdate(_player.Game, _player);
+            Assert.False(_connection.TryReceive(out _));
         }
     }
 }

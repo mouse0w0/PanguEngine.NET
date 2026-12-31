@@ -132,14 +132,14 @@ public sealed class ServerGameTests
     {
         var (game, player, _, _) = CreateGame();
         var position = new BlockPos(8, 22, 22);
-        Assert.Empty(game.CreateUpdate(player).Changes);
+        Assert.Null(game.CreateUpdate(player));
 
         game.BeginTick();
         player.World.SetBlock(position, BuiltinBlocks.Stone.DefaultState);
         player.World.SetBlock(position, BuiltinBlocks.Air.DefaultState);
 
         game.AdvanceTick(advance: false);
-        var changes = game.CreateUpdate(player).Changes;
+        var changes = game.CreateUpdate(player)!.Changes;
         Assert.Equal(2, changes.Count);
         Assert.Equal(position, changes[0].Position);
         Assert.Same(BuiltinBlocks.Stone.DefaultState, changes[0].State);
@@ -148,14 +148,14 @@ public sealed class ServerGameTests
 
         player.World.SetBlock(position, BuiltinBlocks.Dirt.DefaultState);
         game.AdvanceTick(advance: false);
-        var laterChanges = game.CreateUpdate(player).Changes;
+        var laterChanges = game.CreateUpdate(player)!.Changes;
         Assert.Equal(3, laterChanges.Count);
         Assert.Same(BuiltinBlocks.Dirt.DefaultState, laterChanges[2].State);
         Assert.Equal(2, changes.Count);
 
         game.BeginTick();
         game.AdvanceTick(advance: false);
-        Assert.Empty(game.CreateUpdate(player).Changes);
+        Assert.Null(game.CreateUpdate(player));
         Assert.Equal(2, changes.Count);
         Assert.Equal(3, laterChanges.Count);
         game.Destroy();
@@ -197,7 +197,7 @@ public sealed class ServerGameTests
         Assert.Throws<ArgumentOutOfRangeException>(() => entity.Yaw = double.PositiveInfinity);
         Assert.Throws<ArgumentOutOfRangeException>(() => entity.Position = new(double.NaN, 30, 24));
 
-        var bytes = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(player)).Body;
+        var bytes = TcpFraming.Encode(ConnectionPhase.Play, game.CreateUpdate(player)!).Body;
         var update = Assert.IsType<WorldUpdatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
         var client = TestEntities.Open(initial);
         client.Apply(update);
@@ -420,6 +420,7 @@ public sealed class ServerGameTests
         game.AdvanceTick();
         var update = game.CreateUpdate(player);
 
+        Assert.NotNull(update);
         Assert.Equal([inside], update.Changes.Select(change => change.Position));
         Assert.Equal(remote.NetworkId, Assert.Single(update.Removed));
         game.Destroy();
@@ -438,7 +439,9 @@ public sealed class ServerGameTests
         game.BeginTick();
         game.Apply(player, packets);
         game.AdvanceTick();
-        return game.CreateUpdate(player);
+        var update = game.CreateUpdate(player);
+        Assert.NotNull(update);
+        return update;
     }
 
     private static InteractionResultPacket ReadResult(InMemoryConnection connection, SoundEvent sound)
