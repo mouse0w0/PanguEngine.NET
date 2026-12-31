@@ -100,45 +100,28 @@ internal sealed unsafe class VulkanCommandList : CommandList
             var colorViews = _colorAttachmentViews.AsSpan(0, colorAttachmentCount);
             GetColorAttachments(colorDescriptions, description.Width, description.Height, colorViews);
             var renderingColorFormats = _renderingColorFormats.AsSpan(0, colorAttachmentCount);
+            var colorAttachments = stackalloc RenderingAttachmentInfo[colorViews.Length];
             for (var i = 0; i < colorViews.Length; i++)
+            {
                 renderingColorFormats[i] = colorViews[i].Format;
+                colorAttachments[i] =
+                    VulkanMapping.ToVulkanColorAttachment(colorDescriptions[i], colorViews[i].ImageView);
+            }
 
             var depthStencilDescription = description.DepthStencilAttachment;
             var depthStencilView = depthStencilDescription.HasValue
                 ? GetDepthStencilAttachment(depthStencilDescription.Value.Attachment, description.Width,
                     description.Height)
                 : null;
-            var hasDepthAttachment = depthStencilView is not null &&
-                                     VulkanMapping.HasDepthAspect(depthStencilView.Format);
-            var hasStencilAttachment = depthStencilView is not null &&
-                                       VulkanMapping.HasStencilAspect(depthStencilView.Format);
             var renderingDepthStencilFormat = depthStencilView?.Format ?? TextureFormat.Undefined;
-            var colorAttachments = stackalloc RenderingAttachmentInfo[colorViews.Length];
+            var depthStencilInfo = TextureFormatInfo.Get(renderingDepthStencilFormat);
+            var hasDepthAttachment = depthStencilInfo.HasDepth;
+            var hasStencilAttachment = depthStencilInfo.HasStencil;
             for (var i = 0; i < colorViews.Length; i++)
             {
                 TransitionTextureLayout(colorViews[i], ImageLayout.ColorAttachmentOptimal,
                     PipelineStageFlags2.ColorAttachmentOutputBit,
                     AccessFlags2.ColorAttachmentReadBit | AccessFlags2.ColorAttachmentWriteBit);
-
-                var clearColor = colorDescriptions[i].ClearColor;
-                colorAttachments[i] = new RenderingAttachmentInfo
-                {
-                    SType = StructureType.RenderingAttachmentInfo,
-                    ImageView = colorViews[i].ImageView,
-                    ImageLayout = ImageLayout.ColorAttachmentOptimal,
-                    LoadOp = VulkanMapping.ToVulkanLoadOperation(colorDescriptions[i].LoadOperation),
-                    StoreOp = VulkanMapping.ToVulkanStoreOperation(colorDescriptions[i].StoreOperation),
-                    ClearValue = new ClearValue
-                    {
-                        Color = new ClearColorValue
-                        {
-                            Float32_0 = clearColor.R,
-                            Float32_1 = clearColor.G,
-                            Float32_2 = clearColor.B,
-                            Float32_3 = clearColor.A
-                        }
-                    }
-                };
             }
 
             RenderingAttachmentInfo depthAttachment = default;
@@ -227,7 +210,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
     }
 
     /// <inheritdoc/>
-    public override void ClearColorAttachment(uint attachmentIndex, Color color,
+    public override void ClearColorAttachment(uint attachmentIndex, ColorClearValue color,
         int x, int y, uint width, uint height)
     {
         var rectangle = GetClearRectangle(x, y, width, height);
@@ -239,11 +222,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
             ColorAttachment = attachmentIndex,
             ClearValue = new ClearValue
             {
-                Color = new ClearColorValue
-                {
-                    Float32_0 = color.R, Float32_1 = color.G,
-                    Float32_2 = color.B, Float32_3 = color.A
-                }
+                Color = VulkanMapping.ToVulkanClearColor(_renderingColorFormats[attachmentIndex], color)
             }
         };
         VulkanContext.Vk.CmdClearAttachments(_commandBuffer, 1, &attachment, 1, &rectangle);
@@ -257,11 +236,9 @@ internal sealed unsafe class VulkanCommandList : CommandList
         if (_renderingDepthStencilFormat == TextureFormat.Undefined || _depthStencilReadOnly)
             throw new InvalidOperationException("Clearing requires a writable depth/stencil attachment.");
         ValidateDepthClearValue(depth);
-        var aspects = (VulkanMapping.HasDepthAspect(_renderingDepthStencilFormat) ? ImageAspectFlags.DepthBit : 0) |
-                      (VulkanMapping.HasStencilAspect(_renderingDepthStencilFormat) ? ImageAspectFlags.StencilBit : 0);
         ClearAttachment attachment = new()
         {
-            AspectMask = aspects,
+            AspectMask = VulkanMapping.ToVulkanImageAspect(_renderingDepthStencilFormat),
             ClearValue = new ClearValue
                 { DepthStencil = new ClearDepthStencilValue { Depth = depth, Stencil = stencil } }
         };
@@ -721,7 +698,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
             throw new InvalidOperationException("Color attachment size must match the rendering size.");
         if (!texture.Usage.HasFlag(TextureUsage.ColorAttachment))
             throw new InvalidOperationException("Texture was not created with ColorAttachment usage.");
-        if (view.Format == TextureFormat.Undefined || VulkanMapping.IsDepthStencilFormat(view.Format))
+        if (TextureFormatInfo.Get(view.Format).Aspects != TextureAspect.Color)
             throw new InvalidOperationException("Color attachment must use a color format.");
         return view;
     }
@@ -744,7 +721,7 @@ internal sealed unsafe class VulkanCommandList : CommandList
             throw new InvalidOperationException("Depth/stencil attachment size must match the rendering size.");
         if (!texture.Usage.HasFlag(TextureUsage.DepthStencilAttachment))
             throw new InvalidOperationException("Texture was not created with DepthStencilAttachment usage.");
-        if (!VulkanMapping.IsDepthStencilFormat(view.Format))
+        if (!TextureFormatInfo.Get(view.Format).HasDepth)
             throw new InvalidOperationException("Depth/stencil attachment must use a depth/stencil format.");
 
         return view;

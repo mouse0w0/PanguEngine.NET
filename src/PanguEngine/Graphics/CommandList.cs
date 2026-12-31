@@ -19,12 +19,12 @@ public abstract class CommandList
 
     /// <summary>Clears a rectangle of a color attachment within the active rendering operation.</summary>
     /// <param name="attachmentIndex">The color attachment index.</param>
-    /// <param name="color">The clear color.</param>
+    /// <param name="color">The clear value matching the attachment's numeric type and integer channel ranges.</param>
     /// <param name="x">The rectangle x coordinate.</param>
     /// <param name="y">The rectangle y coordinate.</param>
     /// <param name="width">The rectangle width.</param>
     /// <param name="height">The rectangle height.</param>
-    public abstract void ClearColorAttachment(uint attachmentIndex, Color color,
+    public abstract void ClearColorAttachment(uint attachmentIndex, ColorClearValue color,
         int x, int y, uint width, uint height);
 
     /// <summary>Clears a rectangle of the writable depth/stencil attachment within the active rendering operation.</summary>

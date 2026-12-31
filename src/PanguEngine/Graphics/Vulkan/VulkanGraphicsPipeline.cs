@@ -279,9 +279,10 @@ internal sealed unsafe class VulkanGraphicsPipeline : GraphicsPipeline
             {
                 var depthStencilFormat = description.DepthStencilAttachmentFormat;
                 var vkDepthStencilFormat = VulkanMapping.ToVulkanFormat(depthStencilFormat);
-                if (VulkanMapping.HasDepthAspect(depthStencilFormat))
+                var info = TextureFormatInfo.Get(depthStencilFormat);
+                if (info.HasDepth)
                     depthFormat = vkDepthStencilFormat;
-                if (VulkanMapping.HasStencilAspect(depthStencilFormat))
+                if (info.HasStencil)
                     stencilFormat = vkDepthStencilFormat;
             }
 

@@ -26,6 +26,9 @@ internal sealed class GraphicsTestDevice : GraphicsDevice
         ReadOnlySpan<T> data,
         ulong destinationOffset = 0) => throw new NotSupportedException();
 
+    public override TextureFormatSupport GetTextureFormatSupport(TextureFormat format) =>
+        throw new NotSupportedException();
+
     public override Texture CreateTexture(in TextureDescription description)
     {
         var texture = new TestTexture(description);
@@ -93,12 +96,13 @@ internal sealed class GraphicsTestDevice : GraphicsDevice
     {
     }
 
-    internal TestTextureView CreateSampledView(uint width = 1, uint height = 1)
+    internal TestTextureView CreateSampledView(uint width = 1, uint height = 1,
+        TextureFormat format = TextureFormat.R8G8B8A8Srgb)
     {
         var texture = CreateTexture(new TextureDescription
         {
             Dimension = TextureDimension.Type2D,
-            Format = TextureFormat.R8G8B8A8Srgb,
+            Format = format,
             Width = width,
             Height = height,
             Depth = 1,

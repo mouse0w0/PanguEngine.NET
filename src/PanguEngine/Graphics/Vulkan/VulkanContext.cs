@@ -600,8 +600,8 @@ public static unsafe class VulkanContext
                features2.Features.MultiDrawIndirect &&
                features2.Features.DrawIndirectFirstInstance &&
                features2.Features.IndependentBlend &&
-               SupportsBlendableSampledColorFormat(device, Format.R16Sfloat) &&
-               SupportsBlendableSampledColorFormat(device, Format.R16G16B16A16Sfloat) &&
+               SupportsBlendableSampledColorFormat(device, TextureFormat.R16Float) &&
+               SupportsBlendableSampledColorFormat(device, TextureFormat.R16G16B16A16Float) &&
                vulkan12Features.ShaderSampledImageArrayNonUniformIndexing &&
                properties.Limits.MaxPerStageDescriptorSampledImages >= 256 &&
                properties.Limits.MaxDescriptorSetSampledImages >= 256 &&
@@ -609,14 +609,11 @@ public static unsafe class VulkanContext
                properties.Limits.MaxDescriptorSetSamplers >= 3;
     }
 
-    private static bool SupportsBlendableSampledColorFormat(PhysicalDevice device, Format format)
+    private static bool SupportsBlendableSampledColorFormat(PhysicalDevice device, TextureFormat format)
     {
-        FormatProperties2 properties = new() { SType = StructureType.FormatProperties2 };
-        Vk.GetPhysicalDeviceFormatProperties2(device, format, &properties);
-        const FormatFeatureFlags required = FormatFeatureFlags.ColorAttachmentBit |
-                                            FormatFeatureFlags.ColorAttachmentBlendBit |
-                                            FormatFeatureFlags.SampledImageBit;
-        return (properties.FormatProperties.OptimalTilingFeatures & required) == required;
+        var support = VulkanTextureFormats.QuerySupport(device, format);
+        return (support.SupportedUsages & TextureUsage.Sampled) != 0 &&
+               (support.Features & TextureFormatFeatures.Blending) != 0;
     }
 
     private static bool CheckDeviceExtensionsSupport(PhysicalDevice device)

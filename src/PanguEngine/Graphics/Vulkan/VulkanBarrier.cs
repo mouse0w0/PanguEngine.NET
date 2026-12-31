@@ -26,12 +26,11 @@ internal static unsafe class VulkanBarrier
         return oldLayout != newLayout || (GetAccessForLayout(oldLayout) & writes) != 0;
     }
 
-    internal static ImageLayout GetSampledLayout(TextureFormat format) => format switch
+    internal static ImageLayout GetSampledLayout(TextureFormat format) => TextureFormatInfo.Get(format).Aspects switch
     {
-        TextureFormat.Depth32Float => ImageLayout.DepthStencilReadOnlyOptimal,
-        TextureFormat.Depth24UnormStencil8 => throw new NotSupportedException(
-            "Sampling combined depth/stencil views is not supported."),
-        _ => ImageLayout.ShaderReadOnlyOptimal
+        TextureAspect.Color => ImageLayout.ShaderReadOnlyOptimal,
+        TextureAspect.Depth => ImageLayout.DepthStencilReadOnlyOptimal,
+        _ => throw new NotSupportedException($"Sampling views of format '{format}' is not supported.")
     };
 
     internal static VulkanAccessScope GetBufferUploadDestination(BufferUsageFlags usage)
@@ -88,7 +87,7 @@ internal static unsafe class VulkanBarrier
 
     internal static ulong GetTextureUploadAlignment(TextureFormat format)
     {
-        return VulkanMapping.GetTextureBytesPerPixel(format);
+        return TextureFormatInfo.Get(format).BytesPerPixel;
     }
 
     internal static BufferMemoryBarrier2 CreateBufferUploadBarrier(

@@ -15,9 +15,9 @@ public readonly record struct ColorAttachmentDescription
     /// Creates a color attachment description.
     /// </summary>
     /// <param name="attachment">The color attachment texture view.</param>
-    /// <param name="clearColor">The clear color.</param>
+    /// <param name="clearColor">The clear value matching the attachment's numeric type.</param>
     [SetsRequiredMembers]
-    public ColorAttachmentDescription(TextureView attachment, Color clearColor)
+    public ColorAttachmentDescription(TextureView attachment, ColorClearValue clearColor)
     {
         Attachment = attachment;
         ClearColor = clearColor;
@@ -29,9 +29,9 @@ public readonly record struct ColorAttachmentDescription
     public required TextureView Attachment { get; init; }
 
     /// <summary>
-    /// The clear color.
+    /// The typed clear value used only when the load operation is <see cref="LoadOperation.Clear"/>.
     /// </summary>
-    public required Color ClearColor { get; init; }
+    public required ColorClearValue ClearColor { get; init; }
 
     /// <summary>
     /// The color attachment load operation.

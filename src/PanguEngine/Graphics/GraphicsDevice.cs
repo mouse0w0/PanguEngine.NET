@@ -36,6 +36,16 @@ public abstract class GraphicsDevice
         ulong destinationOffset = 0) where T : unmanaged;
 
     /// <summary>
+    /// Queries format capabilities on the graphics thread. Texture creation additionally checks the
+    /// requested combination of usages, dimensions, size and creation flags.
+    /// </summary>
+    /// <param name="format">The texture format to query.</param>
+    /// <returns>No capabilities for <see cref="TextureFormat.Undefined"/> or a format unsupported by this device;
+    /// otherwise, the capabilities available for the format.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a member of <see cref="TextureFormat"/>.</exception>
+    public abstract TextureFormatSupport GetTextureFormatSupport(TextureFormat format);
+
+    /// <summary>
     /// Creates a texture with the given description.
     /// </summary>
     /// <param name="description">The texture description.</param>
@@ -53,7 +63,7 @@ public abstract class GraphicsDevice
         in TextureViewDescription description);
 
     /// <summary>
-    /// Queues data for upload into a texture.
+    /// Queues tightly packed color texels for upload into the first mip level.
     /// </summary>
     /// <param name="destination">The destination texture.</param>
     /// <param name="data">The texture data to upload.</param>
@@ -63,7 +73,7 @@ public abstract class GraphicsDevice
         ReadOnlySpan<byte> data);
 
     /// <summary>
-    /// Queues data for upload into a texture region.
+    /// Queues tightly packed color texels in the destination format for upload into a specific mip region.
     /// </summary>
     /// <param name="destination">The destination texture.</param>
     /// <param name="data">The texture data to upload.</param>
@@ -75,7 +85,7 @@ public abstract class GraphicsDevice
         in TextureUploadRegion region);
 
     /// <summary>
-    /// Queues GPU mipmap generation for a texture.
+    /// Queues linear mipmap generation for a color texture. Integer mip levels must be uploaded individually.
     /// </summary>
     /// <param name="texture">The texture whose mip levels will be generated.</param>
     /// <returns>A handle that represents the queued generation completion state.</returns>

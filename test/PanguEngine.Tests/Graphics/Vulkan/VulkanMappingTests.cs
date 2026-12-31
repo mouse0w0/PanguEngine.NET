@@ -1,5 +1,6 @@
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Tests.UI;
 using VkShaderStageFlags = Silk.NET.Vulkan.ShaderStageFlags;
 using VkDescriptorType = Silk.NET.Vulkan.DescriptorType;
 using VkBlendFactor = Silk.NET.Vulkan.BlendFactor;
@@ -45,6 +46,68 @@ public sealed class VulkanMappingTests
     public void VertexAttributesPreserveNumericInterpretation(VertexAttributeFormat format, Format expected)
     {
         Assert.Equal(expected, VulkanMapping.ToVulkanVertexAttributeFormat(format));
+    }
+
+    [Theory]
+    [InlineData(TextureFormat.R16G16Snorm, Format.R16G16SNorm)]
+    [InlineData(TextureFormat.R16G16Int, Format.R16G16Sint)]
+    [InlineData(TextureFormat.R32UInt, Format.R32Uint)]
+    [InlineData(TextureFormat.Depth32FloatStencil8, Format.D32SfloatS8Uint)]
+    public void TextureFormatsPreserveChannelTypesInBothDirections(TextureFormat format, Format native)
+    {
+        Assert.Equal(native, VulkanMapping.ToVulkanFormat(format));
+        Assert.Equal(format, VulkanMapping.FromVulkanFormat(native));
+    }
+
+    [Fact]
+    public void ClearValuesPreserveIntegerBitsAndLinearColorChannels()
+    {
+        var ids = VulkanMapping.ToVulkanClearColor(TextureFormat.R32G32UInt,
+            ColorClearValue.FromUInt(uint.MaxValue, 0x80000001));
+        Assert.Equal(uint.MaxValue, ids.Uint32_0);
+        Assert.Equal(0x80000001u, ids.Uint32_1);
+
+        var signed = VulkanMapping.ToVulkanClearColor(TextureFormat.R32G32B32A32Int,
+            ColorClearValue.FromInt(int.MinValue, -1, int.MaxValue));
+        Assert.Equal(int.MinValue, signed.Int32_0);
+        Assert.Equal(-1, signed.Int32_1);
+        Assert.Equal(int.MaxValue, signed.Int32_2);
+        Assert.Equal(0, signed.Int32_3);
+
+        var color = VulkanMapping.ToVulkanClearColor(TextureFormat.B8G8R8A8Srgb, Color.FromLinear(0.25f, 0, 0.75f));
+        Assert.Equal(0.25f, color.Float32_0);
+        Assert.Equal(0.75f, color.Float32_2);
+        Assert.Equal(1f, color.Float32_3);
+    }
+
+    [Fact]
+    public void IntegerClearChecksOnlyChannelsPresentInTheAttachment()
+    {
+        var signed = ColorClearValue.FromInt(-128, 127, -129);
+        VulkanMapping.ToVulkanClearColor(TextureFormat.R8G8Int, signed);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            VulkanMapping.ToVulkanClearColor(TextureFormat.R8G8B8A8Int, signed));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            VulkanMapping.ToVulkanClearColor(TextureFormat.R16Int, ColorClearValue.FromInt(32768)));
+
+        var unsigned = ColorClearValue.FromUInt(65535, 65536);
+        VulkanMapping.ToVulkanClearColor(TextureFormat.R16UInt, unsigned);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            VulkanMapping.ToVulkanClearColor(TextureFormat.R16G16UInt, unsigned));
+    }
+
+    [Fact]
+    public void OnlyClearLoadsConsumeTheTypedClearValue()
+    {
+        var device = new GraphicsTestDevice();
+        var view = device.CreateSampledView(format: TextureFormat.R32UInt);
+        var attachment = new ColorAttachmentDescription(view, Color.Black);
+
+        VulkanMapping.ToVulkanColorAttachment(attachment with { LoadOperation = LoadOperation.Load }, default);
+        VulkanMapping.ToVulkanColorAttachment(attachment with { LoadOperation = LoadOperation.DontCare }, default);
+        Assert.Throws<ArgumentException>(() => VulkanMapping.ToVulkanColorAttachment(attachment, default));
+        Assert.Throws<ArgumentException>(() => VulkanMapping.ToVulkanClearColor(TextureFormat.R32UInt,
+            ColorClearValue.FromInt(0)));
     }
 
     [Fact]

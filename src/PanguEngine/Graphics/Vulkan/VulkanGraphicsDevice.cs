@@ -126,10 +126,23 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         return VulkanUploader.EnqueueBufferUpload(vulkanBuffer, data, destinationOffset);
     }
 
+    /// <inheritdoc/>
+    public override TextureFormatSupport GetTextureFormatSupport(TextureFormat format)
+    {
+        VulkanContext.EnsureRenderThread();
+        return VulkanTextureFormats.QuerySupport(VulkanContext.PhysicalDevice, format);
+    }
+
+    /// <inheritdoc/>
     public override Texture CreateTexture(in TextureDescription description)
     {
         VulkanContext.EnsureRenderThread();
         ValidateTextureDescription(description);
+        var support = VulkanTextureFormats.QuerySupport(VulkanContext.PhysicalDevice, description.Format);
+        var unsupportedUsages = description.Usage & ~support.SupportedUsages;
+        if (unsupportedUsages != TextureUsage.None)
+            throw new InvalidOperationException(
+                $"Texture format '{description.Format}' does not support usage '{unsupportedUsages}'.");
 
         var imageType = VulkanMapping.ToVulkanImageType(description.Dimension);
         var imageArrayLayers = GetImageArrayLayers(description);
@@ -157,6 +170,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             SharingMode = SharingMode.Exclusive,
             InitialLayout = ImageLayout.Undefined
         };
+        VulkanTextureFormats.ValidateImage(imageInfo);
 
         AllocationCreateInfo allocInfo = new()
         {
@@ -164,7 +178,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         };
 
         VulkanAllocator.CreateImage(in imageInfo, in allocInfo, out var image, out var allocation);
-        return new VulkanTexture(image, allocation, description.Dimension, description.Format,
+        return new VulkanTexture(image, allocation, description.Dimension, description.Format, support.Features,
             description.Width, description.Height, description.Depth, description.MipLevels, imageArrayLayers,
             description.Usage, description.Flags);
     }
@@ -223,15 +237,15 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         var texture = RequireVulkanTexture(destination);
         texture.ThrowIfDestroyed();
 
-        if (VulkanMapping.IsDepthStencilFormat(texture.Format))
+        var info = TextureFormatInfo.Get(texture.Format);
+        if (info.HasDepth)
             throw new InvalidOperationException("Depth/stencil textures do not support texture uploads.");
 
         if (!texture.Usage.HasFlag(TextureUsage.TransferDestination))
             throw new InvalidOperationException("Texture was not created with TransferDestination usage.");
 
         ValidateTextureUploadRegion(texture, region);
-        var requiredSize = CalculateTextureDataSize(region.Width, region.Height, region.Depth, region.LayerCount,
-            texture.Format);
+        var requiredSize = info.GetUploadSize(region);
         if ((ulong)data.Length != requiredSize)
             throw new ArgumentException("Texture upload data size does not match the region size.", nameof(data));
 
@@ -246,7 +260,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         var vulkanTexture = RequireVulkanTexture(texture);
         vulkanTexture.ThrowIfDestroyed();
 
-        if (VulkanMapping.IsDepthStencilFormat(vulkanTexture.Format))
+        if (TextureFormatInfo.Get(vulkanTexture.Format).HasDepth)
             throw new InvalidOperationException("Depth/stencil textures do not support mipmap generation.");
 
         if (vulkanTexture.MipLevels == 1)
@@ -260,7 +274,9 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         if (!vulkanTexture.Usage.HasFlag(TextureUsage.TransferDestination))
             throw new InvalidOperationException("Texture was not created with TransferDestination usage.");
 
-        ValidateMipmapGenerationFormat(vulkanTexture.Format);
+        if ((vulkanTexture.FormatFeatures & TextureFormatFeatures.MipmapGeneration) == 0)
+            throw new InvalidOperationException(
+                $"Texture format '{vulkanTexture.Format}' does not support linear blit mipmap generation.");
         return VulkanUploader.EnqueueMipmapGeneration(vulkanTexture);
     }
 
@@ -417,13 +433,12 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             description.ColorAttachmentBlends.Length != colorFormats.Length)
             throw new ArgumentException("Color blend states must match the color attachment count.",
                 nameof(description));
-        foreach (var colorFormat in colorFormats)
+        for (var i = 0; i < colorFormats.Length; i++)
         {
-            if (colorFormat == TextureFormat.Undefined)
-                throw new InvalidOperationException("Color attachment format must be specified.");
-            if (VulkanMapping.IsDepthStencilFormat(colorFormat))
-                throw new InvalidOperationException("Color attachment format must not be a depth/stencil format.");
-            _ = VulkanMapping.ToVulkanFormat(colorFormat);
+            var format = colorFormats[i];
+            var support = VulkanTextureFormats.QuerySupport(VulkanContext.PhysicalDevice, format);
+            var blend = description.ColorAttachmentBlends.Length != 0 && description.ColorAttachmentBlends[i].Enabled;
+            VulkanTextureFormats.ValidateColorAttachment(format, support, blend);
         }
 
         ValidateDepthStencilPipelineDescription(description);
@@ -470,12 +485,11 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             return;
         }
 
-        if (!VulkanMapping.IsDepthStencilFormat(format))
-            throw new InvalidOperationException("Depth/stencil attachment format must be a depth/stencil format.");
-        if ((description.DepthStencil.DepthTestEnabled || description.DepthStencil.DepthWriteEnabled) &&
-            !VulkanMapping.HasDepthAspect(format))
-            throw new InvalidOperationException("Depth testing requires an attachment format with a depth aspect.");
-        if (description.DepthStencil.StencilTestEnabled && !VulkanMapping.HasStencilAspect(format))
+        var support = VulkanTextureFormats.QuerySupport(VulkanContext.PhysicalDevice, format);
+        if ((support.SupportedUsages & TextureUsage.DepthStencilAttachment) == 0)
+            throw new InvalidOperationException(
+                $"Texture format '{format}' does not support depth/stencil attachments.");
+        if (description.DepthStencil.StencilTestEnabled && !TextureFormatInfo.Get(format).HasStencil)
             throw new InvalidOperationException("Stencil testing requires an attachment format with a stencil aspect.");
     }
 
@@ -579,23 +593,13 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             throw new InvalidOperationException(
                 "Texture cannot be both a color attachment and a depth/stencil attachment.");
         ValidateAttachmentExtent(description, VulkanContext.MaxFramebufferWidth, VulkanContext.MaxFramebufferHeight);
-        if (description.Usage.HasFlag(TextureUsage.ColorAttachment))
-            ValidateColorAttachmentFormat(description.Format);
-        if (description.Usage.HasFlag(TextureUsage.DepthStencilAttachment))
-            ValidateDepthStencilAttachmentFormat(description.Format);
-        else if (VulkanMapping.IsDepthStencilFormat(description.Format))
+        if (TextureFormatInfo.Get(description.Format).HasDepth &&
+            (description.Usage & TextureUsage.DepthStencilAttachment) == 0)
             throw new InvalidOperationException("Depth/stencil texture formats require DepthStencilAttachment usage.");
-        ValidateSampledAndTransferFormat(description);
-        if (description.ArrayLayers > VulkanContext.MaxImageArrayLayers)
-            throw new ArgumentOutOfRangeException(nameof(description),
-                "Texture array layers exceed the device limit.");
 
         switch (description.Dimension)
         {
             case TextureDimension.Type1D:
-                if (description.Width > VulkanContext.MaxImageDimension1D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture width exceeds the device limit.");
                 if (description.Height != 1)
                     throw new ArgumentOutOfRangeException(nameof(description),
                         "1D textures must have a height of one.");
@@ -604,26 +608,11 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
                         "1D textures must have a depth of one.");
                 break;
             case TextureDimension.Type2D:
-                if (description.Width > VulkanContext.MaxImageDimension2D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture width exceeds the device limit.");
-                if (description.Height > VulkanContext.MaxImageDimension2D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture height exceeds the device limit.");
                 if (description.Depth != 1)
                     throw new ArgumentOutOfRangeException(nameof(description),
                         "2D textures must have a depth of one.");
                 break;
             case TextureDimension.Type3D:
-                if (description.Width > VulkanContext.MaxImageDimension3D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture width exceeds the device limit.");
-                if (description.Height > VulkanContext.MaxImageDimension3D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture height exceeds the device limit.");
-                if (description.Depth > VulkanContext.MaxImageDimension3D)
-                    throw new ArgumentOutOfRangeException(nameof(description),
-                        "Texture depth exceeds the device limit.");
                 if (description.ArrayLayers != 1)
                     throw new ArgumentOutOfRangeException(nameof(description),
                         "3D textures must have exactly one array layer.");
@@ -653,35 +642,6 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         if (description.Width > maxWidth || description.Height > maxHeight)
             throw new ArgumentOutOfRangeException(nameof(description),
                 "Texture attachment dimensions exceed the device framebuffer limits.");
-    }
-
-    private static void ValidateSampledAndTransferFormat(in TextureDescription description)
-    {
-        var required = FormatFeatureFlags.None;
-        if (description.Usage.HasFlag(TextureUsage.Sampled))
-            required |= FormatFeatureFlags.SampledImageBit;
-        if (description.Usage.HasFlag(TextureUsage.TransferSource))
-            required |= FormatFeatureFlags.TransferSrcBit;
-        if (description.Usage.HasFlag(TextureUsage.TransferDestination))
-            required |= FormatFeatureFlags.TransferDstBit;
-        if (required == FormatFeatureFlags.None)
-            return;
-
-        var format = VulkanMapping.ToVulkanFormat(description.Format);
-        FormatProperties2 properties2 = new()
-        {
-            SType = StructureType.FormatProperties2
-        };
-        VulkanContext.Vk.GetPhysicalDeviceFormatProperties2(
-            VulkanContext.PhysicalDevice,
-            format,
-            &properties2);
-        var properties = properties2.FormatProperties;
-        if ((properties.OptimalTilingFeatures & required) != required)
-        {
-            throw new InvalidOperationException(
-                $"Texture format '{description.Format}' does not support the requested sampled/transfer usage.");
-        }
     }
 
     private static void ValidateTextureViewDescription(
@@ -819,59 +779,6 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
                 "Texture upload layer range exceeds the texture bounds.");
     }
 
-    private static void ValidateMipmapGenerationFormat(TextureFormat format)
-    {
-        var vkFormat = VulkanMapping.ToVulkanFormat(format);
-        FormatProperties2 properties2 = new()
-        {
-            SType = StructureType.FormatProperties2
-        };
-        VulkanContext.Vk.GetPhysicalDeviceFormatProperties2(VulkanContext.PhysicalDevice, vkFormat,
-            &properties2);
-        var properties = properties2.FormatProperties;
-        const FormatFeatureFlags required = FormatFeatureFlags.BlitSrcBit
-                                            | FormatFeatureFlags.BlitDstBit
-                                            | FormatFeatureFlags.SampledImageFilterLinearBit;
-        if ((properties.OptimalTilingFeatures & required) != required)
-            throw new InvalidOperationException("Texture format does not support linear blit mipmap generation.");
-    }
-
-    private static void ValidateDepthStencilAttachmentFormat(TextureFormat format)
-    {
-        if (!VulkanMapping.IsDepthStencilFormat(format))
-            throw new InvalidOperationException(
-                "Depth/stencil attachment usage requires a depth/stencil texture format.");
-
-        var vkFormat = VulkanMapping.ToVulkanFormat(format);
-        FormatProperties2 properties2 = new()
-        {
-            SType = StructureType.FormatProperties2
-        };
-        VulkanContext.Vk.GetPhysicalDeviceFormatProperties2(VulkanContext.PhysicalDevice, vkFormat,
-            &properties2);
-        var properties = properties2.FormatProperties;
-        if ((properties.OptimalTilingFeatures & FormatFeatureFlags.DepthStencilAttachmentBit) == 0)
-            throw new InvalidOperationException(
-                $"Texture format '{format}' does not support depth/stencil attachments.");
-    }
-
-    private static void ValidateColorAttachmentFormat(TextureFormat format)
-    {
-        if (VulkanMapping.IsDepthStencilFormat(format))
-            throw new InvalidOperationException("Color attachment usage requires a color texture format.");
-
-        var vkFormat = VulkanMapping.ToVulkanFormat(format);
-        FormatProperties2 properties2 = new()
-        {
-            SType = StructureType.FormatProperties2
-        };
-        VulkanContext.Vk.GetPhysicalDeviceFormatProperties2(VulkanContext.PhysicalDevice, vkFormat,
-            &properties2);
-        var properties = properties2.FormatProperties;
-        if ((properties.OptimalTilingFeatures & FormatFeatureFlags.ColorAttachmentBit) == 0)
-            throw new InvalidOperationException($"Texture format '{format}' does not support color attachments.");
-    }
-
     private static uint GetImageArrayLayers(in TextureDescription description)
     {
         return description.Dimension == TextureDimension.Type3D ? 1 : description.ArrayLayers;
@@ -888,11 +795,5 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         }
 
         return levels;
-    }
-
-    private static ulong CalculateTextureDataSize(uint width, uint height, uint depth, uint arrayLayers,
-        TextureFormat format)
-    {
-        return checked((ulong)width * height * depth * arrayLayers * VulkanMapping.GetTextureBytesPerPixel(format));
     }
 }

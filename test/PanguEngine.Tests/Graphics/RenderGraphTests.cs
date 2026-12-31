@@ -99,6 +99,16 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
+    public void RejectsFinalReadOfATextureWithoutAFormat()
+    {
+        var graph = new RenderGraph(new GraphicsTestDevice(), 1);
+        var texture = graph.CreateTexture(ColorDescription() with { Format = TextureFormat.Undefined });
+        graph.SetFinalUsage(texture, RenderGraphOutputUsage.Sampled);
+
+        Assert.Throws<InvalidOperationException>(graph.Compile);
+    }
+
+    [Fact]
     public void RejectsSamplingAnAttachmentBeingWrittenByTheSamePass()
     {
         var graph = new RenderGraph(new GraphicsTestDevice(), 1);
@@ -141,6 +151,41 @@ public sealed class RenderGraphTests
     }
 
     [Fact]
+    public void MixedAttachmentsResolveTypedDefaultsAndPreserveExplicitIntegerClears()
+    {
+        var device = new GraphicsTestDevice();
+        var graph = new RenderGraph(device, 1);
+        var color = graph.CreateTexture(ColorDescription());
+        var signed = graph.CreateTexture(ColorDescription() with { Format = TextureFormat.R16Int });
+        var ids = graph.CreateTexture(ColorDescription() with { Format = TextureFormat.R32UInt });
+        var commands = new RenderGraphTestCommands();
+        graph.AddPass(new RenderGraphPassDescription
+        {
+            Name = "Mixed targets",
+            ColorAttachments =
+            [
+                new RenderGraphColorAttachment(color),
+                new RenderGraphColorAttachment(signed),
+                new RenderGraphColorAttachment(ids)
+            ]
+        }, _ => { });
+        graph.AddPass(new RenderGraphPassDescription
+        {
+            Name = "Clear IDs",
+            ColorAttachments =
+                [new RenderGraphColorAttachment(ids) { ClearColor = ColorClearValue.FromUInt(uint.MaxValue) }]
+        }, _ => { });
+
+        graph.Execute(new RenderGraphTestFrame(0, CreateOutputView(device), commands));
+
+        var attachments = commands.Renderings[0].ColorAttachments;
+        Assert.Equal(ColorClearValue.FromColor(Color.Black), attachments[0].ClearColor);
+        Assert.Equal(ColorClearValue.FromInt(0), attachments[1].ClearColor);
+        Assert.Equal(ColorClearValue.FromUInt(0), attachments[2].ClearColor);
+        Assert.Equal(ColorClearValue.FromUInt(uint.MaxValue), commands.Renderings[1].ColorAttachments[0].ClearColor);
+    }
+
+    [Fact]
     public void RejectsDuplicateColorAttachmentsInsteadOfTreatingSlotsAsSequentialPasses()
     {
         var graph = new RenderGraph(new GraphicsTestDevice(), 1);
@@ -158,13 +203,15 @@ public sealed class RenderGraphTests
         Assert.Throws<InvalidOperationException>(graph.Compile);
     }
 
-    [Fact]
-    public void TracksDepthAndStencilContentSeparately()
+    [Theory]
+    [InlineData(TextureFormat.Depth24UnormStencil8)]
+    [InlineData(TextureFormat.Depth32FloatStencil8)]
+    public void TracksDepthAndStencilContentSeparately(TextureFormat format)
     {
         var graph = new RenderGraph(new GraphicsTestDevice(), 1);
         var depth = graph.CreateTexture(new RenderGraphTextureDescription
         {
-            Format = TextureFormat.Depth24UnormStencil8,
+            Format = format,
             Usage = TextureUsage.DepthStencilAttachment
         });
         graph.AddPass(new RenderGraphPassDescription

@@ -158,10 +158,55 @@ public sealed class VulkanUploadSynchronizationTests
 
     [Theory]
     [InlineData(TextureFormat.R8Unorm, 1ul)]
+    [InlineData(TextureFormat.R8G8Int, 2ul)]
     [InlineData(TextureFormat.R8G8B8A8Unorm, 4ul)]
     [InlineData(TextureFormat.B8G8R8A8Srgb, 4ul)]
+    [InlineData(TextureFormat.R32G32Float, 8ul)]
+    [InlineData(TextureFormat.R32G32B32A32UInt, 16ul)]
     public void TextureStagingAlignmentUsesTexelBlockSize(TextureFormat format, ulong expected)
     {
         Assert.Equal(expected, VulkanBarrier.GetTextureUploadAlignment(format));
+    }
+
+    [Fact]
+    public void LinearMipGenerationRequiresLinearBlitsButNotShaderSampling()
+    {
+        const FormatFeatureFlags features = FormatFeatureFlags.SampledImageBit |
+                                            FormatFeatureFlags.SampledImageFilterLinearBit |
+                                            FormatFeatureFlags.TransferSrcBit | FormatFeatureFlags.TransferDstBit |
+                                            FormatFeatureFlags.BlitSrcBit | FormatFeatureFlags.BlitDstBit;
+        var filterable = VulkanTextureFormats.GetSupport(TextureFormat.R16Snorm, features);
+        var transferOnly = VulkanTextureFormats.GetSupport(TextureFormat.R16Snorm,
+            features & ~FormatFeatureFlags.SampledImageBit);
+        var integer = VulkanTextureFormats.GetSupport(TextureFormat.R32Int, features);
+        var missingBlit = VulkanTextureFormats.GetSupport(TextureFormat.R16Snorm,
+            features & ~FormatFeatureFlags.BlitDstBit);
+        var nearest = VulkanTextureFormats.GetSupport(TextureFormat.R16Snorm,
+            features & ~FormatFeatureFlags.SampledImageFilterLinearBit);
+
+        Assert.Equal(TextureFormatFeatures.LinearFiltering | TextureFormatFeatures.MipmapGeneration,
+            filterable.Features);
+        Assert.Equal(TextureFormatFeatures.MipmapGeneration, transferOnly.Features);
+        Assert.Equal(TextureUsage.Sampled | TextureUsage.TransferSource | TextureUsage.TransferDestination,
+            integer.SupportedUsages);
+        Assert.Equal(TextureFormatFeatures.None, integer.Features);
+        Assert.Equal(TextureFormatFeatures.LinearFiltering, missingBlit.Features);
+        Assert.Equal(TextureFormatFeatures.None, nearest.Features);
+    }
+
+    [Fact]
+    public void UploadSizeIncludesAllLayersAndRejectsOverflow()
+    {
+        var info = TextureFormatInfo.Get(TextureFormat.R16G16B16A16Int);
+        Assert.Equal(240ul, info.GetUploadSize(TextureUploadRegion.Full2DArray(2, 3, 5)));
+        Assert.Throws<OverflowException>(() => info.GetUploadSize(TextureUploadRegion.Full3D(1u << 30, 1u << 30, 2)));
+    }
+
+    [Fact]
+    public void OnlyPureDepthViewsCanUseTheSampledDepthLayout()
+    {
+        Assert.Equal(ImageLayout.DepthStencilReadOnlyOptimal,
+            VulkanBarrier.GetSampledLayout(TextureFormat.Depth16Unorm));
+        Assert.Throws<NotSupportedException>(() => VulkanBarrier.GetSampledLayout(TextureFormat.Depth32FloatStencil8));
     }
 }

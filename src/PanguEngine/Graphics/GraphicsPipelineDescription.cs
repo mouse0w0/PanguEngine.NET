@@ -20,7 +20,7 @@ public readonly record struct GraphicsPipelineDescription
     public required VertexInputDescription VertexInput { get; init; }
 
     /// <summary>
-    /// The color attachment formats.
+    /// The color attachment formats. Each fragment output must match the numeric type of its attachment.
     /// </summary>
     public required TextureFormat[] ColorAttachmentFormats { get; init; }
 
@@ -46,7 +46,7 @@ public readonly record struct GraphicsPipelineDescription
 
     /// <summary>
     /// Gets blend states in color attachment order. An empty array disables blending on all attachments;
-    /// otherwise, the array must have one state per color attachment.
+    /// otherwise, the array must have one state per color attachment. Integer attachments require blending disabled.
     /// The supplied array must remain unchanged after pipeline creation.
     /// </summary>
     public ColorBlendDescription[] ColorAttachmentBlends { get; init; } = [];

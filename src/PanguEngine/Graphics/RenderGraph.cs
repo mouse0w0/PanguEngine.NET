@@ -87,10 +87,10 @@ public sealed class RenderGraph : GraphicsResource
     public void Compile()
     {
         ThrowIfDestroyed();
-        var contents = new Content[_textures.Count];
+        var contents = new TextureAspect[_textures.Count];
         foreach (var texture in _textures)
             if (texture.IsImported)
-                contents[texture.Index] = GetContent(texture.Format);
+                contents[texture.Index] = TextureFormatInfo.Get(texture.Format).Aspects;
 
         foreach (var pass in _passes)
         {
@@ -107,7 +107,8 @@ public sealed class RenderGraph : GraphicsResource
                 if (description.DepthStencilAttachment is { } depthAttachment &&
                     ReferenceEquals(sampled, depthAttachment.Texture))
                     throw new InvalidOperationException($"Pass '{description.Name}' samples its depth attachment.");
-                RequireContent(contents[sampled.Index], GetContent(sampled.Format), description.Name);
+                RequireContent(contents[sampled.Index], TextureFormatInfo.Get(sampled.Format).Aspects,
+                    description.Name);
             }
 
             for (var index = 0; index < description.ColorAttachments.Count; index++)
@@ -116,26 +117,26 @@ public sealed class RenderGraph : GraphicsResource
                 for (var previous = 0; previous < index; previous++)
                     if (ReferenceEquals(color.Texture, description.ColorAttachments[previous].Texture))
                         throw new InvalidOperationException($"Pass '{description.Name}' repeats a color attachment.");
-                contents[color.Texture.Index] = ApplyAttachment(contents[color.Texture.Index], Content.Color,
+                contents[color.Texture.Index] = ApplyAttachment(contents[color.Texture.Index], TextureAspect.Color,
                     color.LoadOperation, color.StoreOperation, false, description.Name);
             }
 
             if (description.DepthStencilAttachment is { } depth)
             {
-                var aspects = GetContent(depth.Texture.Format);
+                var info = TextureFormatInfo.Get(depth.Texture.Format);
                 ref var content = ref contents[depth.Texture.Index];
-                if ((aspects & Content.Depth) != 0)
-                    content = ApplyAttachment(content, Content.Depth, depth.DepthLoadOperation,
+                if (info.HasDepth)
+                    content = ApplyAttachment(content, TextureAspect.Depth, depth.DepthLoadOperation,
                         depth.DepthStoreOperation, depth.ReadOnly, description.Name);
-                if ((aspects & Content.Stencil) != 0)
-                    content = ApplyAttachment(content, Content.Stencil, depth.StencilLoadOperation,
+                if (info.HasStencil)
+                    content = ApplyAttachment(content, TextureAspect.Stencil, depth.StencilLoadOperation,
                         depth.StencilStoreOperation, depth.ReadOnly, description.Name);
             }
         }
 
         foreach (var texture in _textures)
             if (texture.FinalUsage.HasValue)
-                RequireContent(contents[texture.Index], GetContent(texture.Format), "Final output");
+                RequireContent(contents[texture.Index], TextureFormatInfo.Get(texture.Format).Aspects, "Final output");
         _compiled = true;
     }
 
@@ -271,7 +272,7 @@ public sealed class RenderGraph : GraphicsResource
         };
     }
 
-    private static Content ApplyAttachment(Content actual, Content aspect, LoadOperation load,
+    private static TextureAspect ApplyAttachment(TextureAspect actual, TextureAspect aspect, LoadOperation load,
         StoreOperation store, bool readOnly, string passName)
     {
         if (readOnly && load != LoadOperation.Load)
@@ -281,26 +282,10 @@ public sealed class RenderGraph : GraphicsResource
         return store == StoreOperation.Store ? actual | aspect : actual & ~aspect;
     }
 
-    private static Content GetContent(TextureFormat format) => format switch
+    private static void RequireContent(TextureAspect actual, TextureAspect required, string passName)
     {
-        TextureFormat.Depth32Float => Content.Depth,
-        TextureFormat.Depth24UnormStencil8 => Content.Depth | Content.Stencil,
-        _ => Content.Color
-    };
-
-    private static void RequireContent(Content actual, Content required, string passName)
-    {
-        if ((actual & required) != required)
+        if (required == TextureAspect.None || (actual & required) != required)
             throw new InvalidOperationException($"Pass '{passName}' reads undefined texture contents.");
-    }
-
-    [Flags]
-    private enum Content : byte
-    {
-        None = 0,
-        Color = 1,
-        Depth = 2,
-        Stencil = 4
     }
 
     private sealed class Pass(

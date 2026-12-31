@@ -23,6 +23,8 @@ internal sealed unsafe class VulkanTexture : Texture, IVulkanTexture
     /// </summary>
     public override TextureFormat Format { get; }
 
+    internal TextureFormatFeatures FormatFeatures { get; }
+
     /// <summary>
     /// Gets the texture dimensional shape.
     /// </summary>
@@ -64,12 +66,13 @@ internal sealed unsafe class VulkanTexture : Texture, IVulkanTexture
     public override TextureCreateFlags CreateFlags { get; }
 
     internal VulkanTexture(VkImage image, Allocation* allocation, TextureDimension dimension,
-        TextureFormat format, uint width, uint height, uint depth, uint mipLevels, uint arrayLayers, TextureUsage usage,
-        TextureCreateFlags createFlags)
+        TextureFormat format, TextureFormatFeatures formatFeatures, uint width, uint height, uint depth,
+        uint mipLevels, uint arrayLayers, TextureUsage usage, TextureCreateFlags createFlags)
     {
         Image = image;
         Dimension = dimension;
         Format = format;
+        FormatFeatures = formatFeatures;
         Width = width;
         Height = height;
         Depth = depth;

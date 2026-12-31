@@ -187,6 +187,9 @@ internal sealed class TestGraphicsDevice(uint maxDrawIndirectCount) : GraphicsDe
         return BufferUpload;
     }
 
+    public override TextureFormatSupport GetTextureFormatSupport(TextureFormat format) =>
+        throw new NotSupportedException();
+
     public override Texture CreateTexture(in TextureDescription description) => throw new NotSupportedException();
 
     public override TextureView CreateTextureView(

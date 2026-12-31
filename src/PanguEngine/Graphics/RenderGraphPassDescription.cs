@@ -6,10 +6,22 @@ namespace PanguEngine.Graphics;
 /// <param name="Texture">The logical attachment texture.</param>
 public readonly record struct RenderGraphColorAttachment(RenderGraphTexture Texture)
 {
+    private readonly ColorClearValue? _clearColor;
+
     /// <summary>
-    /// Gets the color used when clearing the attachment.
+    /// Gets the clear value, defaulting to opaque black for floating-point and normalized attachments
+    /// and to zero of the matching type for integer attachments.
     /// </summary>
-    public Color ClearColor { get; init; } = Color.Black;
+    public ColorClearValue ClearColor
+    {
+        get => _clearColor ?? (TextureFormatInfo.Get(Texture.Format).ValueType switch
+        {
+            TextureValueType.Int => ColorClearValue.FromInt(0),
+            TextureValueType.UInt => ColorClearValue.FromUInt(0),
+            _ => ColorClearValue.FromColor(Color.Black)
+        });
+        init => _clearColor = value;
+    }
 
     /// <summary>
     /// Gets how existing attachment contents are treated.

@@ -14,15 +14,49 @@ internal static class VulkanMapping
         return format switch
         {
             TextureFormat.Undefined => Format.Undefined,
+            TextureFormat.R8Unorm => Format.R8Unorm,
+            TextureFormat.R8Snorm => Format.R8SNorm,
+            TextureFormat.R8UInt => Format.R8Uint,
+            TextureFormat.R8Int => Format.R8Sint,
+            TextureFormat.R8G8Unorm => Format.R8G8Unorm,
+            TextureFormat.R8G8Snorm => Format.R8G8SNorm,
+            TextureFormat.R8G8UInt => Format.R8G8Uint,
+            TextureFormat.R8G8Int => Format.R8G8Sint,
             TextureFormat.R8G8B8A8Unorm => Format.R8G8B8A8Unorm,
+            TextureFormat.R8G8B8A8Snorm => Format.R8G8B8A8SNorm,
+            TextureFormat.R8G8B8A8UInt => Format.R8G8B8A8Uint,
+            TextureFormat.R8G8B8A8Int => Format.R8G8B8A8Sint,
             TextureFormat.R8G8B8A8Srgb => Format.R8G8B8A8Srgb,
             TextureFormat.B8G8R8A8Unorm => Format.B8G8R8A8Unorm,
             TextureFormat.B8G8R8A8Srgb => Format.B8G8R8A8Srgb,
-            TextureFormat.R8Unorm => Format.R8Unorm,
+            TextureFormat.R16Unorm => Format.R16Unorm,
+            TextureFormat.R16Snorm => Format.R16SNorm,
+            TextureFormat.R16UInt => Format.R16Uint,
+            TextureFormat.R16Int => Format.R16Sint,
             TextureFormat.R16Float => Format.R16Sfloat,
+            TextureFormat.R16G16Unorm => Format.R16G16Unorm,
+            TextureFormat.R16G16Snorm => Format.R16G16SNorm,
+            TextureFormat.R16G16UInt => Format.R16G16Uint,
+            TextureFormat.R16G16Int => Format.R16G16Sint,
+            TextureFormat.R16G16Float => Format.R16G16Sfloat,
+            TextureFormat.R16G16B16A16Unorm => Format.R16G16B16A16Unorm,
+            TextureFormat.R16G16B16A16Snorm => Format.R16G16B16A16SNorm,
+            TextureFormat.R16G16B16A16UInt => Format.R16G16B16A16Uint,
+            TextureFormat.R16G16B16A16Int => Format.R16G16B16A16Sint,
             TextureFormat.R16G16B16A16Float => Format.R16G16B16A16Sfloat,
+            TextureFormat.R32UInt => Format.R32Uint,
+            TextureFormat.R32Int => Format.R32Sint,
+            TextureFormat.R32Float => Format.R32Sfloat,
+            TextureFormat.R32G32UInt => Format.R32G32Uint,
+            TextureFormat.R32G32Int => Format.R32G32Sint,
+            TextureFormat.R32G32Float => Format.R32G32Sfloat,
+            TextureFormat.R32G32B32A32UInt => Format.R32G32B32A32Uint,
+            TextureFormat.R32G32B32A32Int => Format.R32G32B32A32Sint,
+            TextureFormat.R32G32B32A32Float => Format.R32G32B32A32Sfloat,
+            TextureFormat.Depth16Unorm => Format.D16Unorm,
             TextureFormat.Depth32Float => Format.D32Sfloat,
             TextureFormat.Depth24UnormStencil8 => Format.D24UnormS8Uint,
+            TextureFormat.Depth32FloatStencil8 => Format.D32SfloatS8Uint,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
         };
     }
@@ -32,63 +66,61 @@ internal static class VulkanMapping
         return format switch
         {
             Format.Undefined => TextureFormat.Undefined,
+            Format.R8Unorm => TextureFormat.R8Unorm,
+            Format.R8SNorm => TextureFormat.R8Snorm,
+            Format.R8Uint => TextureFormat.R8UInt,
+            Format.R8Sint => TextureFormat.R8Int,
+            Format.R8G8Unorm => TextureFormat.R8G8Unorm,
+            Format.R8G8SNorm => TextureFormat.R8G8Snorm,
+            Format.R8G8Uint => TextureFormat.R8G8UInt,
+            Format.R8G8Sint => TextureFormat.R8G8Int,
             Format.R8G8B8A8Unorm => TextureFormat.R8G8B8A8Unorm,
+            Format.R8G8B8A8SNorm => TextureFormat.R8G8B8A8Snorm,
+            Format.R8G8B8A8Uint => TextureFormat.R8G8B8A8UInt,
+            Format.R8G8B8A8Sint => TextureFormat.R8G8B8A8Int,
             Format.R8G8B8A8Srgb => TextureFormat.R8G8B8A8Srgb,
             Format.B8G8R8A8Unorm => TextureFormat.B8G8R8A8Unorm,
             Format.B8G8R8A8Srgb => TextureFormat.B8G8R8A8Srgb,
-            Format.R8Unorm => TextureFormat.R8Unorm,
+            Format.R16Unorm => TextureFormat.R16Unorm,
+            Format.R16SNorm => TextureFormat.R16Snorm,
+            Format.R16Uint => TextureFormat.R16UInt,
+            Format.R16Sint => TextureFormat.R16Int,
             Format.R16Sfloat => TextureFormat.R16Float,
+            Format.R16G16Unorm => TextureFormat.R16G16Unorm,
+            Format.R16G16SNorm => TextureFormat.R16G16Snorm,
+            Format.R16G16Uint => TextureFormat.R16G16UInt,
+            Format.R16G16Sint => TextureFormat.R16G16Int,
+            Format.R16G16Sfloat => TextureFormat.R16G16Float,
+            Format.R16G16B16A16Unorm => TextureFormat.R16G16B16A16Unorm,
+            Format.R16G16B16A16SNorm => TextureFormat.R16G16B16A16Snorm,
+            Format.R16G16B16A16Uint => TextureFormat.R16G16B16A16UInt,
+            Format.R16G16B16A16Sint => TextureFormat.R16G16B16A16Int,
             Format.R16G16B16A16Sfloat => TextureFormat.R16G16B16A16Float,
+            Format.R32Uint => TextureFormat.R32UInt,
+            Format.R32Sint => TextureFormat.R32Int,
+            Format.R32Sfloat => TextureFormat.R32Float,
+            Format.R32G32Uint => TextureFormat.R32G32UInt,
+            Format.R32G32Sint => TextureFormat.R32G32Int,
+            Format.R32G32Sfloat => TextureFormat.R32G32Float,
+            Format.R32G32B32A32Uint => TextureFormat.R32G32B32A32UInt,
+            Format.R32G32B32A32Sint => TextureFormat.R32G32B32A32Int,
+            Format.R32G32B32A32Sfloat => TextureFormat.R32G32B32A32Float,
+            Format.D16Unorm => TextureFormat.Depth16Unorm,
             Format.D32Sfloat => TextureFormat.Depth32Float,
             Format.D24UnormS8Uint => TextureFormat.Depth24UnormStencil8,
+            Format.D32SfloatS8Uint => TextureFormat.Depth32FloatStencil8,
             _ => throw new NotSupportedException($"Vulkan texture format '{format}' is not supported.")
         };
     }
 
-    internal static uint GetTextureBytesPerPixel(TextureFormat format)
-    {
-        return format switch
-        {
-            TextureFormat.R8G8B8A8Unorm => 4,
-            TextureFormat.R8G8B8A8Srgb => 4,
-            TextureFormat.B8G8R8A8Unorm => 4,
-            TextureFormat.B8G8R8A8Srgb => 4,
-            TextureFormat.R8Unorm => 1,
-            TextureFormat.R16Float => 2,
-            TextureFormat.R16G16B16A16Float => 8,
-            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
-        };
-    }
-
-    internal static bool HasDepthAspect(TextureFormat format)
-    {
-        return format is TextureFormat.Depth32Float or TextureFormat.Depth24UnormStencil8;
-    }
-
-    internal static bool HasStencilAspect(TextureFormat format)
-    {
-        return format is TextureFormat.Depth24UnormStencil8;
-    }
-
-    internal static bool IsDepthStencilFormat(TextureFormat format)
-    {
-        return HasDepthAspect(format) || HasStencilAspect(format);
-    }
-
     internal static ImageAspectFlags ToVulkanImageAspect(TextureFormat format)
     {
-        return format switch
+        return TextureFormatInfo.Get(format).Aspects switch
         {
-            TextureFormat.Undefined => ImageAspectFlags.None,
-            TextureFormat.R8G8B8A8Unorm => ImageAspectFlags.ColorBit,
-            TextureFormat.R8G8B8A8Srgb => ImageAspectFlags.ColorBit,
-            TextureFormat.B8G8R8A8Unorm => ImageAspectFlags.ColorBit,
-            TextureFormat.B8G8R8A8Srgb => ImageAspectFlags.ColorBit,
-            TextureFormat.R8Unorm => ImageAspectFlags.ColorBit,
-            TextureFormat.R16Float => ImageAspectFlags.ColorBit,
-            TextureFormat.R16G16B16A16Float => ImageAspectFlags.ColorBit,
-            TextureFormat.Depth32Float => ImageAspectFlags.DepthBit,
-            TextureFormat.Depth24UnormStencil8 => ImageAspectFlags.DepthBit | ImageAspectFlags.StencilBit,
+            TextureAspect.None => ImageAspectFlags.None,
+            TextureAspect.Color => ImageAspectFlags.ColorBit,
+            TextureAspect.Depth => ImageAspectFlags.DepthBit,
+            TextureAspect.Depth | TextureAspect.Stencil => ImageAspectFlags.DepthBit | ImageAspectFlags.StencilBit,
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported texture format.")
         };
     }
@@ -329,6 +361,35 @@ internal static class VulkanMapping
             CompareMask = description.CompareMask,
             WriteMask = description.WriteMask,
             Reference = description.Reference
+        };
+    }
+
+    internal static RenderingAttachmentInfo ToVulkanColorAttachment(
+        in ColorAttachmentDescription description, ImageView imageView)
+    {
+        return new RenderingAttachmentInfo
+        {
+            SType = StructureType.RenderingAttachmentInfo,
+            ImageView = imageView,
+            ImageLayout = ImageLayout.ColorAttachmentOptimal,
+            LoadOp = ToVulkanLoadOperation(description.LoadOperation),
+            StoreOp = ToVulkanStoreOperation(description.StoreOperation),
+            ClearValue = description.LoadOperation == LoadOperation.Clear
+                ? new ClearValue { Color = ToVulkanClearColor(description.Attachment.Format, description.ClearColor) }
+                : default
+        };
+    }
+
+    internal static ClearColorValue ToVulkanClearColor(TextureFormat format, in ColorClearValue color)
+    {
+        color.Validate(format);
+        // VkClearColorValue is a union. Copy the channel bits without converting between numeric types.
+        return new ClearColorValue
+        {
+            Uint32_0 = color.RBits,
+            Uint32_1 = color.GBits,
+            Uint32_2 = color.BBits,
+            Uint32_3 = color.ABits
         };
     }
 
