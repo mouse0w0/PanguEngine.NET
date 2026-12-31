@@ -173,6 +173,7 @@ public readonly record struct DescriptorSetBinding
     /// <summary>
     /// Creates a combined image sampler descriptor binding.
     /// </summary>
+    /// <remarks>The descriptor set checks the sampler value type and filtering against the texture format.</remarks>
     /// <param name="binding">The shader binding index.</param>
     /// <param name="textureView">The texture view to bind.</param>
     /// <param name="sampler">The sampler to bind.</param>
@@ -190,6 +191,7 @@ public readonly record struct DescriptorSetBinding
     /// <summary>
     /// Creates a sampled image descriptor binding for a fixed descriptor array element.
     /// </summary>
+    /// <remarks>Shader code must pair this view with a compatible sampler and use the correct numeric type.</remarks>
     /// <param name="binding">The shader binding index.</param>
     /// <param name="arrayElement">The descriptor array element.</param>
     /// <param name="textureView">The texture view to bind.</param>
@@ -202,6 +204,7 @@ public readonly record struct DescriptorSetBinding
     /// <summary>
     /// Creates a sampler descriptor binding for a fixed descriptor array element.
     /// </summary>
+    /// <remarks>Each image sampled with this sampler must support its value type and filtering modes.</remarks>
     /// <param name="binding">The shader binding index.</param>
     /// <param name="sampler">The sampler to bind.</param>
     /// <param name="arrayElement">The descriptor array element.</param>

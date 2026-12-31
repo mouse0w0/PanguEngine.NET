@@ -20,6 +20,7 @@ public readonly record struct SamplerDescription
     /// <param name="minLod">The minimum mipmap level of detail.</param>
     /// <param name="maxLod">The maximum mipmap level of detail.</param>
     /// <param name="mipLodBias">The mipmap level of detail bias.</param>
+    /// <param name="valueType">The category of values read from a texture.</param>
     [SetsRequiredMembers]
     public SamplerDescription(
         FilterMode minFilter,
@@ -31,7 +32,8 @@ public readonly record struct SamplerDescription
         float maxAnisotropy,
         float minLod,
         float maxLod,
-        float mipLodBias)
+        float mipLodBias,
+        SamplerValueType valueType = SamplerValueType.Float)
     {
         MinFilter = minFilter;
         MagFilter = magFilter;
@@ -43,6 +45,7 @@ public readonly record struct SamplerDescription
         MinLod = minLod;
         MaxLod = maxLod;
         MipLodBias = mipLodBias;
+        ValueType = valueType;
     }
 
     /// <summary>
@@ -94,4 +97,10 @@ public readonly record struct SamplerDescription
     /// The mipmap level of detail bias.
     /// </summary>
     public required float MipLodBias { get; init; }
+
+    /// <summary>The category of sampled values, defaulting to floating point.</summary>
+    public SamplerValueType ValueType { get; init; }
+
+    internal bool RequiresLinearFiltering => MinFilter == FilterMode.Linear || MagFilter == FilterMode.Linear ||
+                                             MipmapMode == MipmapMode.Linear;
 }

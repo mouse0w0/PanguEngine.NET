@@ -22,6 +22,19 @@ public sealed class TextureTableTests
     }
 
     [Fact]
+    public void IntegerViewsCannotOccupyFloatSamplerSlots()
+    {
+        var device = new GraphicsTestDevice();
+        var table = new TextureTable(device, 1);
+        var ids = device.CreateSampledView(format: TextureFormat.R32UInt);
+
+        Assert.Throws<ArgumentException>(() => table.TryRegister(ids, out _));
+        Assert.True(table.TryRegister(device.CreateSampledView(), out var slot));
+        Assert.Equal(0u, slot.Index);
+        table.Destroy();
+    }
+
+    [Fact]
     public void IdleSynchronizationReclaimsAFullTablesRetiredSlotBeforeAnotherFrame()
     {
         var device = new GraphicsTestDevice();
@@ -168,6 +181,7 @@ public sealed class TextureTableTests
             table.SynchronizeFrame(frameSlot);
             Assert.Equal(0, releaseCount);
         }
+
         Assert.Equal(0, releaseCount);
         Assert.True(table.TryRegister(device.CreateSampledView(), out var whileRetiring));
         Assert.Equal(1u, whileRetiring.Index);

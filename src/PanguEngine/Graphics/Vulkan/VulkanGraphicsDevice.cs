@@ -300,7 +300,9 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             MaxAnisotropy = anisotropyEnable ? description.MaxAnisotropy : 1,
             MinLod = description.MinLod,
             MaxLod = description.MaxLod,
-            BorderColor = BorderColor.FloatTransparentBlack,
+            BorderColor = description.ValueType == SamplerValueType.Integer
+                ? BorderColor.IntTransparentBlack
+                : BorderColor.FloatTransparentBlack,
             CompareEnable = false,
             CompareOp = CompareOp.Always,
             UnnormalizedCoordinates = false
@@ -310,7 +312,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             Result.Success)
             throw new InvalidOperationException("Failed to create Vulkan sampler.");
 
-        return new VulkanSampler(sampler);
+        return new VulkanSampler(sampler, description);
     }
 
     /// <inheritdoc/>
@@ -529,7 +531,7 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
         }
     }
 
-    private static void ValidateSamplerDescription(in SamplerDescription description)
+    internal static void ValidateSamplerDescription(in SamplerDescription description)
     {
         if (!float.IsFinite(description.MaxAnisotropy) || description.MaxAnisotropy < 0)
             throw new ArgumentOutOfRangeException(nameof(description),
@@ -547,6 +549,10 @@ internal sealed unsafe class VulkanGraphicsDevice : GraphicsDevice
             throw new ArgumentOutOfRangeException(nameof(description), "MaxLod must be non-negative.");
         if (description.MinLod > description.MaxLod)
             throw new ArgumentOutOfRangeException(nameof(description), "MinLod must not exceed MaxLod.");
+
+        if (description.ValueType == SamplerValueType.Integer &&
+            (description.RequiresLinearFiltering || description.MaxAnisotropy > 1))
+            throw new InvalidOperationException("Integer samplers require nearest filtering without anisotropy.");
 
         if (MathF.Abs(description.MipLodBias) > VulkanContext.MaxSamplerLodBias)
             throw new ArgumentOutOfRangeException(nameof(description),

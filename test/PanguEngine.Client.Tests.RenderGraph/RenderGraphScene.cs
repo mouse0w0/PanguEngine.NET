@@ -17,9 +17,10 @@ internal sealed class RenderGraphScene : IClientTestScene
     private Graph _graph = null!;
     private RenderGraphTexture _window = null!;
     private RenderGraphTexture _depth = null!;
-    private RenderGraphTexture _first = null!;
-    private RenderGraphTexture _second = null!;
+    private RenderGraphTexture _color = null!;
+    private RenderGraphTexture _objectIds = null!;
     private Sampler _sampler = null!;
+    private Sampler _integerSampler = null!;
     private DescriptorSetLayout _depthLayout = null!;
     private DescriptorSetLayout _colorLayout = null!;
     private Shader _vertex = null!;
@@ -37,9 +38,11 @@ internal sealed class RenderGraphScene : IClientTestScene
     {
         _presenter = window.Presenter;
         var device = ClientTestApp.Current.Device;
-        _sampler = device.CreateSampler(new SamplerDescription(
+        var nearest = new SamplerDescription(
             FilterMode.Nearest, FilterMode.Nearest, MipmapMode.Nearest,
-            WrapMode.ClampToEdge, WrapMode.ClampToEdge, WrapMode.ClampToEdge, 1, 0, 0, 0));
+            WrapMode.ClampToEdge, WrapMode.ClampToEdge, WrapMode.ClampToEdge, 1, 0, 0, 0);
+        _sampler = device.CreateSampler(nearest);
+        _integerSampler = device.CreateSampler(nearest with { ValueType = SamplerValueType.Integer });
         _depthLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
             [new DescriptorSetLayoutBinding(0, DescriptorType.CombinedImageSampler, ShaderStageFlags.Fragment)]));
         _colorLayout = device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
@@ -65,9 +68,10 @@ internal sealed class RenderGraphScene : IClientTestScene
         {
             Shaders = [_vertex, _offscreenFragment],
             VertexInput = VertexInputDescription.Empty,
-            ColorAttachmentFormats = [TextureFormat.R8G8B8A8Unorm, TextureFormat.R8G8B8A8Unorm],
+            ColorAttachmentFormats = [TextureFormat.R8G8B8A8Unorm, TextureFormat.R32UInt],
             DescriptorSetLayouts = [_depthLayout],
-            Rasterizer = new RasterizerDescription { CullMode = CullMode.None }
+            Rasterizer = new RasterizerDescription { CullMode = CullMode.None },
+            ColorAttachmentBlends = [ColorBlendDescription.Alpha, default]
         });
         _compositePipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
         {
@@ -89,14 +93,14 @@ internal sealed class RenderGraphScene : IClientTestScene
             Usage = TextureUsage.DepthStencilAttachment | TextureUsage.Sampled,
             Size = new RenderGraphTextureSize(256, 256)
         });
-        _first = _graph.CreateTexture(new RenderGraphTextureDescription
+        _color = _graph.CreateTexture(new RenderGraphTextureDescription
         {
             Format = TextureFormat.R8G8B8A8Unorm,
             Usage = TextureUsage.ColorAttachment | TextureUsage.Sampled
         });
-        _second = _graph.CreateTexture(new RenderGraphTextureDescription
+        _objectIds = _graph.CreateTexture(new RenderGraphTextureDescription
         {
-            Format = TextureFormat.R8G8B8A8Unorm,
+            Format = TextureFormat.R32UInt,
             Usage = TextureUsage.ColorAttachment | TextureUsage.Sampled
         });
         _graph.AddPass(new RenderGraphPassDescription
@@ -106,20 +110,24 @@ internal sealed class RenderGraphScene : IClientTestScene
         }, DrawDepth);
         _graph.AddPass(new RenderGraphPassDescription
         {
-            Name = "Two offscreen colors",
+            Name = "Offscreen color and object IDs",
             SampledTextures = [_depth],
-            ColorAttachments = [new RenderGraphColorAttachment(_first), new RenderGraphColorAttachment(_second)]
+            ColorAttachments =
+            [
+                new RenderGraphColorAttachment(_color),
+                new RenderGraphColorAttachment(_objectIds) { ClearColor = ColorClearValue.FromUInt(uint.MaxValue) }
+            ]
         }, DrawOffscreen);
         _graph.AddPass(new RenderGraphPassDescription
         {
             Name = "Composite",
-            SampledTextures = [_first, _second],
+            SampledTextures = [_color, _objectIds],
             ColorAttachments = [new RenderGraphColorAttachment(_window)]
         }, DrawComposite);
         _graph.AddPass(new RenderGraphPassDescription
         {
             Name = "Load and overlay",
-            SampledTextures = [_first, _second],
+            SampledTextures = [_color, _objectIds],
             ColorAttachments =
                 [new RenderGraphColorAttachment(_window) { LoadOperation = LoadOperation.Load }]
         }, DrawOverlay);
@@ -175,8 +183,12 @@ internal sealed class RenderGraphScene : IClientTestScene
         commands.SetGraphicsPipeline(_offscreenPipeline);
         commands.SetDescriptorSet(0, state.Offscreen!);
         commands.SetViewport(0, 0, context.Width, context.Height);
-        commands.SetScissor(0, 0, context.Width, context.Height);
+        var strip = context.Width / 16;
+        commands.SetScissor((int)strip, 0, context.Width - strip, context.Height);
         commands.Draw(3);
+        if (strip != 0)
+            commands.ClearColorAttachment(1, ColorClearValue.FromUInt(uint.MaxValue - 1),
+                (int)(context.Width - strip), 0, strip, context.Height);
     }
 
     private void DrawComposite(RenderGraphContext context)
@@ -184,8 +196,8 @@ internal sealed class RenderGraphScene : IClientTestScene
         var state = _bindings[context.Frame.FrameSlot];
         DescriptorSetBinding[] bindings =
         [
-            DescriptorSetBinding.CombinedImageSampler(0, context.GetTexture(_first), _sampler),
-            DescriptorSetBinding.CombinedImageSampler(1, context.GetTexture(_second), _sampler)
+            DescriptorSetBinding.CombinedImageSampler(0, context.GetTexture(_color), _sampler),
+            DescriptorSetBinding.CombinedImageSampler(1, context.GetTexture(_objectIds), _integerSampler)
         ];
         if (state.Composite is null)
             state.Composite =
@@ -236,6 +248,7 @@ internal sealed class RenderGraphScene : IClientTestScene
         _depthPipeline.Destroy();
         _colorLayout.Destroy();
         _depthLayout.Destroy();
+        _integerSampler.Destroy();
         _sampler.Destroy();
         _compositeFragment.Destroy();
         _offscreenFragment.Destroy();

@@ -328,6 +328,7 @@ internal sealed unsafe class VulkanDescriptorSet : DescriptorSet
         sampler.ThrowIfDestroyed();
         if (!texture.Usage.HasFlag(TextureUsage.Sampled))
             throw new InvalidOperationException("Descriptor set texture was not created with Sampled usage.");
+        sampler.ValidateTexture(texture.Format, texture.FormatFeatures);
 
         imageInfos[index] = new DescriptorImageInfo
         {

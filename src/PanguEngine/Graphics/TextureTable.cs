@@ -7,7 +7,7 @@ public readonly record struct TextureSlot(uint Index);
 /// <summary>Maintains indexed texture bindings shared by graphics renderers.</summary>
 /// <remarks>
 /// All operations must remain on the creating render thread. Binding 0 contains
-/// sampled images; bindings 1 and 2 provide base-level linear and nearest sampling.
+/// images sampled as floating-point values; bindings 1 and 2 provide base-level linear and nearest sampling.
 /// Binding 3 provides nearest texture filtering with linear mip filtering.
 /// </remarks>
 public sealed class TextureTable
@@ -95,12 +95,14 @@ public sealed class TextureTable
     internal byte AllFramesMask { get; }
 
     /// <summary>Registers a view without publishing it or taking ownership.</summary>
-    /// <param name="view">The view retained until its retirement completes.</param>
+    /// <param name="view">A view compatible with floating-point sampling, retained until retirement completes.</param>
     /// <param name="slot">The allocated slot when registration succeeds.</param>
     /// <returns>Whether a free slot was available.</returns>
     public bool TryRegister(TextureView view, out TextureSlot slot)
     {
         VerifyOwnerThread();
+        if (TextureFormatInfo.Get(view.Format).ValueType != TextureValueType.Float)
+            throw new ArgumentException("Texture table samplers cannot read integer textures.", nameof(view));
         if (_freeSlots.Count == 0)
         {
             slot = default;

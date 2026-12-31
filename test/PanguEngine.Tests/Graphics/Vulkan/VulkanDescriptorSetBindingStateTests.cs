@@ -1,6 +1,5 @@
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Vulkan;
-using Xunit;
 using VkDescriptorType = Silk.NET.Vulkan.DescriptorType;
 
 namespace PanguEngine.Tests.Graphics.Vulkan;
@@ -52,6 +51,42 @@ public sealed class VulkanDescriptorSetBindingStateTests
 
     private static DescriptorSetBinding SamplerBinding(Sampler sampler) =>
         DescriptorSetBinding.SamplerDescriptor(1, sampler);
+
+    [Theory]
+    [InlineData(FilterMode.Linear, FilterMode.Nearest, MipmapMode.Nearest)]
+    [InlineData(FilterMode.Nearest, FilterMode.Linear, MipmapMode.Nearest)]
+    [InlineData(FilterMode.Nearest, FilterMode.Nearest, MipmapMode.Linear)]
+    public void IntegerSamplersRejectLinearFiltering(FilterMode min, FilterMode mag, MipmapMode mip)
+    {
+        var description = new SamplerDescription(min, mag, mip,
+            WrapMode.ClampToEdge, WrapMode.ClampToEdge, WrapMode.ClampToEdge, 1, 0, 1, 0, SamplerValueType.Integer);
+
+        Assert.Throws<InvalidOperationException>(() => VulkanGraphicsDevice.ValidateSamplerDescription(description));
+    }
+
+    [Fact]
+    public void CombinedSamplingChecksNumericTypeAndLinearFilteringSupport()
+    {
+        var nearest = new SamplerDescription(FilterMode.Nearest, FilterMode.Nearest, MipmapMode.Nearest,
+            WrapMode.ClampToBorder, WrapMode.ClampToBorder, WrapMode.ClampToBorder, 1, 0, 1, 0);
+        var integer = nearest with { ValueType = SamplerValueType.Integer };
+        VulkanGraphicsDevice.ValidateSamplerDescription(integer);
+        var integerSampler = new VulkanSampler(default, integer);
+        var floatSampler = new VulkanSampler(default, nearest);
+        var linearSampler = new VulkanSampler(default, nearest with { MipmapMode = MipmapMode.Linear });
+
+        integerSampler.ValidateTexture(TextureFormat.R8Int, TextureFormatFeatures.None);
+        integerSampler.ValidateTexture(TextureFormat.R32UInt, TextureFormatFeatures.None);
+        floatSampler.ValidateTexture(TextureFormat.R32Float, TextureFormatFeatures.None);
+        Assert.Throws<InvalidOperationException>(() =>
+            floatSampler.ValidateTexture(TextureFormat.R8Int, TextureFormatFeatures.None));
+        Assert.Throws<InvalidOperationException>(() =>
+            integerSampler.ValidateTexture(TextureFormat.R8Snorm, TextureFormatFeatures.None));
+        Assert.Throws<InvalidOperationException>(() =>
+            linearSampler.ValidateTexture(TextureFormat.R32Float, TextureFormatFeatures.Blending));
+        linearSampler.ValidateTexture(TextureFormat.R32Float,
+            TextureFormatFeatures.LinearFiltering | TextureFormatFeatures.Blending);
+    }
 
     [Fact]
     public void DescriptorPoolSizesSumArrayCountsByType()
