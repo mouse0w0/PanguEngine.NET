@@ -32,6 +32,7 @@ internal sealed class RemoteSession
     internal Task<(string? ReservedUsername, bool IsReady)> Preparation { get; }
 
     internal bool IsClosing => _closing || _connection.IsClosed;
+    internal TimeSpan? Ping => _connection.Ping;
 
     /// <summary>Observes preparation without waiting and returns the username only while ready for Play.</summary>
     internal string? GetReadyUsername()

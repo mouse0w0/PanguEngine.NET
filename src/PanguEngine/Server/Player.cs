@@ -24,10 +24,11 @@ public sealed class Player : ICommandSender
     private static readonly Guid OfflineNamespace = new("4f1384dc-d72c-53df-b82b-4347779fc205");
     private uint _lastTeleportId;
 
-    internal Player(ServerGame game, string username, PlayerEntity entity, RemoteSession session)
+    internal Player(ServerGame game, uint networkId, string username, PlayerEntity entity, RemoteSession session)
     {
         Game = game;
         Id = CreateOfflineId(username);
+        NetworkId = networkId;
         Username = username;
         Entity = entity;
         Session = session;
@@ -36,8 +37,14 @@ public sealed class Player : ICommandSender
     /// <summary>The stable identifier derived from the unauthenticated username.</summary>
     public Guid Id { get; }
 
+    /// <summary>The server-wide identifier for this login, retained across world transfers.</summary>
+    public uint NetworkId { get; }
+
     /// <summary>The accepted username with its original casing.</summary>
     public string Username { get; }
+
+    /// <summary>The latest measured round-trip time, or null before measurement or for local play.</summary>
+    public TimeSpan? Ping => Session.Ping;
 
     /// <summary>The server game this player belongs to.</summary>
     public ServerGame Game { get; }

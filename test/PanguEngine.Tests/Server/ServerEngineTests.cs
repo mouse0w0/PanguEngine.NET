@@ -292,6 +292,9 @@ public sealed class ServerEngineTests
                     }
 
                     Assert.Equal((42d, 12d), (world.Player.Yaw, world.Player.Pitch));
+                    var local = Assert.Single(game.OnlinePlayers);
+                    Assert.Equal(local, game.LocalPlayer);
+                    Assert.Null(local.Ping);
                 }
                 finally
                 {
@@ -325,7 +328,7 @@ public sealed class ServerEngineTests
                 packet = await Task.Run(() => connection.WaitForPacket(Timeout)).WaitAsync(Timeout);
                 if (packet is ChunkDataPacket chunk)
                     chunks.Add(chunk);
-            } while (packet is ChunkDataPacket);
+            } while (packet is ChunkDataPacket or PlayerListAddPacket);
 
             Assert.IsType<WorldUpdatePacket>(packet);
             Assert.Equal(new ChunkPos(0, 0, 1), chunks[0].Position);
@@ -467,7 +470,7 @@ public sealed class ServerEngineTests
                 var remaining = Timeout - Stopwatch.GetElapsedTime(started);
                 Assert.True(remaining > TimeSpan.Zero);
                 packet = connection.WaitForPacket(remaining);
-            } while (packet is WorldUpdatePacket or ChunkDataPacket);
+            } while (packet is WorldUpdatePacket or ChunkDataPacket or PlayerListAddPacket);
 
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(packet));
         }
@@ -487,7 +490,7 @@ public sealed class ServerEngineTests
         do
         {
             packet = connection.WaitForPacket(Timeout);
-        } while (packet is ChunkDataPacket or ChunkUnloadPacket);
+        } while (packet is ChunkDataPacket or ChunkUnloadPacket or PlayerListAddPacket);
 
         return packet;
     }

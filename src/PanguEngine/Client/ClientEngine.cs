@@ -158,11 +158,11 @@ public sealed class ClientEngine
         _isRemoteGame = address is not null;
         var mods = Engine.ModManager.LoadedMods.Select(mod =>
             new ModVersionEntry(mod.Info.Id, mod.Info.Version.ToString())).ToArray();
-        var game = new ClientGame(this);
+        var game = new ClientGame(this, username);
         _runningGame = game;
         var loading = new StatusMenu("加载游戏", "正在连接");
         Ui.Open(loading);
-        _gameTask = game.RunAsync(username, address, mods, loading);
+        _gameTask = game.RunAsync(address, mods, loading);
     }
 
     internal void PublishGame(ClientGame game)

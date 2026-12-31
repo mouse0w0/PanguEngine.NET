@@ -2,6 +2,8 @@ namespace PanguEngine.Server;
 
 internal sealed class PlayerNames
 {
+    internal const int MaxLength = 32;
+
     private readonly Lock _gate = new();
     private readonly HashSet<string> _reservedNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -17,9 +19,11 @@ internal sealed class PlayerNames
 
     internal static void Validate(string username)
     {
-        if (username.Length is < 1 or > 32 ||
-            username.Any(character => character is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')))
-            throw new InvalidDataException("Username must contain 1 to 32 ASCII letters, digits, or underscores.");
+        if (username.Length is < 1 or > MaxLength ||
+            username.Any(character =>
+                character is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')))
+            throw new InvalidDataException(
+                $"Username must contain 1 to {MaxLength} ASCII letters, digits, or underscores.");
     }
 
     internal void Release(string username)

@@ -45,6 +45,8 @@ internal sealed class InMemoryConnection : IClientConnection, IServerConnection
         }
     }
 
+    TimeSpan? IServerConnection.Ping => null;
+
     public ConnectionStatistics Statistics
     {
         get

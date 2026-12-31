@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using PanguEngine.Network.Packets.Clientbound;
+using PanguEngine.Network.Packets.Serverbound;
+using PanguEngine.Network.Serialization;
+using PanguEngine.Registries;
 
 namespace PanguEngine.Network;
 
@@ -22,7 +26,12 @@ internal sealed class TcpConnection
     private bool _closed;
     private bool _draining;
     private ExceptionDispatchInfo? _fault;
-    private TcpFrame _heartbeatFrame;
+    private bool _initialPingRequested;
+    private int? _probePacketId;
+    private Queue<long>? _pendingPings;
+    private long _playStartPacketNumber;
+    private long _lastPingAt;
+    private TimeSpan? _ping;
     private TaskCompletionSource? _incomingAvailable;
     private string? _reason;
 
@@ -53,6 +62,14 @@ internal sealed class TcpConnection
         }
     }
 
+    internal TimeSpan? Ping
+    {
+        get
+        {
+            lock (_gate) return _ping;
+        }
+    }
+
     internal int IncomingCount
     {
         get
@@ -69,11 +86,122 @@ internal sealed class TcpConnection
         }
     }
 
-    /// <summary>Enables idle sends of the heartbeat frame encoded for this connection.</summary>
-    internal void EnableHeartbeat(TcpFrame frame)
+    internal void RequestInitialPing()
     {
         lock (_gate)
-            _heartbeatFrame = frame;
+        {
+            _initialPingRequested = true;
+            _sendSignal.Release();
+        }
+    }
+
+    internal void AcceptInitialPong(long id)
+    {
+        lock (_gate)
+        {
+            if (_initialPingRequested || id != _lastPingAt)
+                throw new InvalidDataException("The initial Pong does not match the server's Ping.");
+            _ping = Stopwatch.GetElapsedTime(_lastPingAt);
+        }
+    }
+
+    /// <summary>Enables connection-level probes at the transition from Configuration to Play.</summary>
+    internal void BeginPlay(bool isServer)
+    {
+        lock (_gate)
+        {
+            if (isServer)
+            {
+                _probePacketId = BuiltinIdTables.ServerboundPacket.GetId(BuiltinPackets.Pong);
+                _pendingPings = [];
+                // The queue still includes any frame being written, including PlayStart itself.
+                _playStartPacketNumber = _sentPackets + _outgoing.Count;
+                _lastPingAt = Stopwatch.GetTimestamp();
+                _sendSignal.Release();
+            }
+            else
+                _probePacketId = BuiltinIdTables.ClientboundPacket.GetId(BuiltinPackets.Ping);
+
+            // The reader may already have queued Play frames behind the configuration boundary.
+            for (var remaining = _incoming.Count; remaining > 0; remaining--)
+            {
+                var frame = _incoming.Dequeue();
+                if (!TryHandleProbe(frame.Body.Span))
+                    _incoming.TryEnqueue(frame);
+            }
+
+            if (_incoming.Count == 0)
+                _incomingAvailable = null;
+        }
+    }
+
+    private bool TryHandleProbe(ReadOnlySpan<byte> body)
+    {
+        var idLength = body.Length - sizeof(long);
+        if (_probePacketId is not { } probeId || idLength is < 1 or > 5)
+            return false;
+
+        long id;
+        try
+        {
+            var reader = new Reader(body);
+            if (reader.ReadVarUInt32() != probeId)
+                return false;
+            id = _pendingPings is null ? PingPacket.Read(ref reader).Id : PongPacket.Read(ref reader).Id;
+            reader.EnsureEnd();
+        }
+        catch (Exception error) when (error is InvalidDataException or EndOfStreamException)
+        {
+            // Leave malformed frames for the regular decoder, after any earlier disconnect notice.
+            return false;
+        }
+
+        if (_pendingPings is null)
+            TrySend(TcpFraming.Encode(ConnectionPhase.Play, new PongPacket(id)));
+        else if (_pendingPings.Contains(id))
+        {
+            var elapsed = Stopwatch.GetElapsedTime(id);
+            if (elapsed < NetworkLimits.FrameTimeout)
+                _ping = elapsed;
+            while (_pendingPings.TryPeek(out var sent) && sent <= id)
+                _pendingPings.Dequeue();
+        }
+
+        return true;
+    }
+
+    private bool TryStartPing(out TcpFrame frame, out TimeSpan wait)
+    {
+        frame = default;
+        wait = Timeout.InfiniteTimeSpan;
+        if (_draining)
+            return false;
+        if (_initialPingRequested && _outgoing.Count == 0)
+        {
+            _initialPingRequested = false;
+            _lastPingAt = Stopwatch.GetTimestamp();
+            frame = TcpFraming.Encode(ConnectionPhase.Configuration, new PingPacket(_lastPingAt));
+            return true;
+        }
+
+        if (_pendingPings is null || _sentPackets < _playStartPacketNumber)
+            return false;
+
+        var now = Stopwatch.GetTimestamp();
+        var remaining = NetworkLimits.PingInterval - Stopwatch.GetElapsedTime(_lastPingAt, now);
+        if (remaining > TimeSpan.Zero)
+        {
+            wait = TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds));
+            return false;
+        }
+
+        // A round trip may span several probe intervals even while traffic keeps the connection alive.
+        while (_pendingPings.TryPeek(out var sent) && Stopwatch.GetElapsedTime(sent, now) >= NetworkLimits.FrameTimeout)
+            _pendingPings.Dequeue();
+        frame = TcpFraming.Encode(ConnectionPhase.Play, new PingPacket(now));
+        _lastPingAt = now;
+        _pendingPings.Enqueue(now);
+        return true;
     }
 
     internal bool TrySend(TcpFrame frame)
@@ -153,7 +281,7 @@ internal sealed class TcpConnection
         }
     }
 
-    internal void WaitForFrame(TimeSpan timeout)
+    internal void WaitForFrame(TimeSpan? timeout)
     {
         var start = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -162,7 +290,7 @@ internal sealed class TcpConnection
             {
                 _fault?.Throw();
                 var remaining = timeout - Stopwatch.GetElapsedTime(start);
-                if (remaining <= TimeSpan.Zero || !Monitor.Wait(_gate, remaining))
+                if (remaining <= TimeSpan.Zero || !Monitor.Wait(_gate, remaining ?? Timeout.InfiniteTimeSpan))
                     throw new ConnectionClosedException("Timed out waiting for server data.");
             }
 
@@ -176,11 +304,11 @@ internal sealed class TcpConnection
             _fault?.Throw();
     }
 
-    internal void CompleteSending(string reason)
+    internal void CompleteSending(TcpFrame notice, string reason)
     {
         lock (_gate)
         {
-            if (_closed || _draining)
+            if (!TrySend(notice))
                 return;
             _draining = true;
             _reason ??= reason;
@@ -236,6 +364,8 @@ internal sealed class TcpConnection
                     _receivedBytes += prefixLength + body.Length;
                     if (_closed)
                         return;
+                    if (TryHandleProbe(body.Span))
+                        continue;
                     if (!_incoming.TryEnqueue(new TcpFrame(body, body.Length)))
                         throw new InvalidDataException("The incoming queue limit was exceeded.");
                     _incomingAvailable?.TrySetResult();
@@ -253,16 +383,16 @@ internal sealed class TcpConnection
     {
         try
         {
+            var signaled = false;
             while (!_stop.IsCancellationRequested)
             {
-                var signaled = await _sendSignal.WaitAsync(NetworkLimits.HeartbeatInterval, _stop.Token)
-                    .ConfigureAwait(false);
                 TcpFrame frame;
-                bool queued;
+                TimeSpan wait;
+                bool sendingPing;
                 lock (_gate)
                 {
-                    queued = _outgoing.TryPeek(out frame);
-                    if (!queued)
+                    sendingPing = TryStartPing(out frame, out wait);
+                    if (!sendingPing && signaled && !_outgoing.TryPeek(out frame))
                     {
                         if (_draining)
                         {
@@ -270,10 +400,14 @@ internal sealed class TcpConnection
                             return;
                         }
 
-                        if (signaled || _heartbeatFrame.Data.IsEmpty)
-                            continue;
-                        frame = _heartbeatFrame;
+                        signaled = false;
                     }
+                }
+
+                if (!sendingPing && !signaled)
+                {
+                    signaled = await _sendSignal.WaitAsync(wait, _stop.Token).ConfigureAwait(false);
+                    continue;
                 }
 
                 await TcpFraming.WriteAsync(_stream, frame, _stop.Token).ConfigureAwait(false);
@@ -281,8 +415,12 @@ internal sealed class TcpConnection
                 {
                     _sentPackets++;
                     _sentBytes += frame.Data.Length;
-                    if (queued)
+                    // A due probe takes priority without consuming the queued frame's signal.
+                    if (!sendingPing)
+                    {
                         _outgoing.Dequeue();
+                        signaled = false;
+                    }
                 }
             }
         }

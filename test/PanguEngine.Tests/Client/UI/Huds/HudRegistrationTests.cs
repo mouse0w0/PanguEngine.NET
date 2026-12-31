@@ -275,14 +275,14 @@ public sealed class HudRegistrationTests
             manager.InitializeHud(definitions);
             ClientGameTests.RunOnClientThread(async () =>
             {
-                var cancelled = new ClientGame(engine);
+                var cancelled = new ClientGame(engine, "Alice");
                 cancelled.RequestClose();
-                await cancelled.RunAsync("Alice", null, []);
+                await cancelled.RunAsync(null, []);
                 Assert.Empty(events);
 
                 var loading = new StatusMenu("加载游戏", string.Empty);
                 manager.Open(loading);
-                var game = new ClientGame(engine);
+                var game = new ClientGame(engine, "Player");
                 var connection = new InMemoryConnection();
                 connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
                 await ClientGameTests.LoadInitialWorldAsync(game, connection);
@@ -688,7 +688,7 @@ public sealed class HudRegistrationTests
 
         protected override void OnGameStarted(ClientGame game)
         {
-            events?.Add($"{Name}:start:{game.World.PlayerNetworkId}");
+            events?.Add($"{Name}:start:{game.World.Player.NetworkId}");
             StartedAction?.Invoke(game);
         }
 
@@ -706,7 +706,7 @@ public sealed class HudRegistrationTests
 
         protected override void OnGameClosing(ClientGame game)
         {
-            events?.Add($"{Name}:closing:{game.World.PlayerNetworkId}");
+            events?.Add($"{Name}:closing:{game.World.Player.NetworkId}");
             ClosingAction?.Invoke(game);
         }
 

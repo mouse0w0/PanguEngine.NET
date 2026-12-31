@@ -64,6 +64,35 @@ internal static class PacketData
         return ResourceKey.TryParse(text, out var key) ? key : throw new InvalidDataException("Invalid resource key.");
     }
 
+    internal static int ReadPlayerCount(ref Reader reader)
+    {
+        var count = reader.ReadCount(NetworkLimits.MaxConnections);
+        if (count == 0)
+            throw new InvalidDataException("Empty player list update.");
+        return count;
+    }
+
+    internal static uint ReadPlayerId(ref Reader reader, HashSet<uint> ids)
+    {
+        var id = reader.ReadVarUInt32();
+        if (!ids.Add(id))
+            throw new InvalidDataException("Duplicate player network identifier.");
+        return id;
+    }
+
+    internal static void WritePing(ref Writer writer, TimeSpan? ping) =>
+        writer.WriteUInt16(ping is { } measured ? (ushort)measured.TotalMilliseconds : ushort.MaxValue);
+
+    internal static TimeSpan? ReadPing(ref Reader reader)
+    {
+        var milliseconds = reader.ReadUInt16();
+        if (milliseconds == ushort.MaxValue)
+            return null;
+        if (milliseconds >= NetworkLimits.FrameTimeout.TotalMilliseconds)
+            throw new InvalidDataException("Invalid player round-trip time.");
+        return TimeSpan.FromMilliseconds(milliseconds);
+    }
+
     internal static void WriteSpawns(ref Writer writer, IReadOnlyList<EntitySpawn> spawns)
     {
         writer.WriteCount(spawns.Count);

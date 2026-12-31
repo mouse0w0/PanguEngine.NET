@@ -17,7 +17,8 @@ internal static class NetworkLimits
     internal const int MaxQueuedBytes = 8 * 1024 * 1024;
     internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
     internal static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(15);
-    internal static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan PlayerListPingInterval = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan InitialTimeout = TimeSpan.FromSeconds(60);
 }

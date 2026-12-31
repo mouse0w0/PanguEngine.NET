@@ -8,7 +8,7 @@ namespace PanguEngine.Network;
 
 internal static class PacketCodec
 {
-    internal const int ProtocolVersion = 21;
+    internal const int ProtocolVersion = 22;
 
     internal static void Write(ConnectionPhase phase, ServerboundPacket packet, PacketBuffer buffer)
     {
@@ -25,6 +25,7 @@ internal static class PacketCodec
             (ConnectionPhase.Login, LoginRequestPacket) => 2,
             (ConnectionPhase.Configuration, ClientModsPacket) => 2,
             (ConnectionPhase.Configuration, ContentReadyPacket) => 3,
+            (ConnectionPhase.Configuration, PongPacket) => 4,
             _ => throw new InvalidOperationException("Serverbound packet is not registered in the current phase.")
         }, Packet.Write, buffer);
     }
@@ -46,6 +47,7 @@ internal static class PacketCodec
             (ConnectionPhase.Login, LoginSuccessPacket) => 2,
             (ConnectionPhase.Configuration, ContentManifestPacket) => 2,
             (ConnectionPhase.Configuration, PlayStartPacket) => 3,
+            (ConnectionPhase.Configuration, PingPacket) => 4,
             _ => throw new InvalidOperationException("Clientbound packet is not registered in the current phase.")
         }, Packet.Write, buffer);
     }
@@ -77,6 +79,7 @@ internal static class PacketCodec
                 (ConnectionPhase.Login, 2) => LoginRequestPacket.Read(ref reader),
                 (ConnectionPhase.Configuration, 2) => ClientModsPacket.Read(ref reader),
                 (ConnectionPhase.Configuration, 3) => ContentReadyPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 4) => PongPacket.Read(ref reader),
                 _ => throw new InvalidDataException("Unknown serverbound message identifier in the current phase.")
             };
         reader.EnsureEnd();
@@ -102,6 +105,7 @@ internal static class PacketCodec
                 (ConnectionPhase.Login, 2) => LoginSuccessPacket.Read(ref reader),
                 (ConnectionPhase.Configuration, 2) => ContentManifestPacket.Read(ref reader),
                 (ConnectionPhase.Configuration, 3) => PlayStartPacket.Read(ref reader),
+                (ConnectionPhase.Configuration, 4) => PingPacket.Read(ref reader),
                 _ => throw new InvalidDataException("Unknown clientbound message identifier in the current phase.")
             };
         reader.EnsureEnd();

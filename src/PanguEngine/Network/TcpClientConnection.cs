@@ -14,6 +14,7 @@ namespace PanguEngine.Network;
 internal sealed class TcpClientConnection(TcpConnection connection) : IClientConnection
 {
     private ConnectionPhase _phase = ConnectionPhase.Handshake;
+    private TimeSpan? DefaultWait => _phase == ConnectionPhase.Play ? null : NetworkLimits.FrameTimeout;
 
     public bool IsClosed => connection.IsClosed;
     public ConnectionStatistics Statistics => connection.Statistics;
@@ -42,7 +43,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
     public ClientboundPacket WaitForPacket(TimeSpan? timeout = null)
     {
         var start = Stopwatch.GetTimestamp();
-        var limit = timeout ?? NetworkLimits.FrameTimeout;
+        var limit = timeout ?? DefaultWait;
         while (true)
         {
             if (TryReceive(out var packet))
@@ -58,7 +59,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         CancellationToken cancellationToken = default)
     {
         var started = Stopwatch.GetTimestamp();
-        var limit = timeout ?? NetworkLimits.FrameTimeout;
+        var limit = timeout ?? DefaultWait;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -67,7 +68,7 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             var remaining = limit - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
                 throw new ConnectionClosedException("Timed out waiting for server data.");
-            await connection.WaitForFrameAsync(remaining, cancellationToken);
+            await connection.WaitForFrameAsync(remaining ?? Timeout.InfiniteTimeSpan, cancellationToken);
         }
     }
 
@@ -108,28 +109,36 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            SendSetup(new ClientHelloPacket(PacketCodec.ProtocolVersion));
-            await WaitExpectedAsync<LoginStartPacket>(started, cancellationToken);
-            _phase = ConnectionPhase.Login;
-            SendSetup(new LoginRequestPacket(username));
-            await WaitExpectedAsync<LoginSuccessPacket>(started, cancellationToken);
-            _phase = ConnectionPhase.Configuration;
-            SendSetup(new ClientModsPacket(mods));
-            var manifest = await WaitExpectedAsync<ContentManifestPacket>(started, cancellationToken);
+            var manifest = await RequestManifestAsync(username, mods, started, cancellationToken);
             registries.BindIdTables(manifest.Mappings);
-            ValidateRequiredClientPackets();
+            ValidateRequiredPlayPackets();
             BlockStateIds.Build();
             if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.HandshakeTimeout)
                 throw new ConnectionClosedException("Connection setup timed out.");
             SendSetup(new ContentReadyPacket());
             await WaitExpectedAsync<PlayStartPacket>(started, cancellationToken);
             _phase = ConnectionPhase.Play;
-            connection.EnableHeartbeat(TcpFraming.Encode(_phase, new ServerboundHeartbeatPacket()));
+            connection.BeginPlay(isServer: false);
         }
         catch (Exception error) when (error is InvalidDataException or EncoderFallbackException)
         {
             throw new ConnectionClosedException(error.Message);
         }
+    }
+
+    private async Task<ContentManifestPacket> RequestManifestAsync(string username, IReadOnlyList<ModVersionEntry> mods,
+        long started, CancellationToken cancellationToken)
+    {
+        SendSetup(new ClientHelloPacket(PacketCodec.ProtocolVersion));
+        await WaitExpectedAsync<LoginStartPacket>(started, cancellationToken).ConfigureAwait(false);
+        _phase = ConnectionPhase.Login;
+        SendSetup(new LoginRequestPacket(username));
+        await WaitExpectedAsync<LoginSuccessPacket>(started, cancellationToken).ConfigureAwait(false);
+        _phase = ConnectionPhase.Configuration;
+        var ping = await WaitExpectedAsync<PingPacket>(started, cancellationToken).ConfigureAwait(false);
+        SendSetup(new PongPacket(ping.Id));
+        SendSetup(new ClientModsPacket(mods));
+        return await WaitExpectedAsync<ContentManifestPacket>(started, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<T> WaitExpectedAsync<T>(long started, CancellationToken cancellationToken)
@@ -138,7 +147,9 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         var remaining = NetworkLimits.HandshakeTimeout - Stopwatch.GetElapsedTime(started);
         if (remaining <= TimeSpan.Zero)
             throw new ConnectionClosedException("Connection setup timed out.");
-        var packet = await WaitForPacketAsync(remaining, cancellationToken);
+        await connection.WaitForFrameAsync(remaining, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        TryReceive(out var packet);
         if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.HandshakeTimeout)
             throw new ConnectionClosedException("Connection setup timed out.");
         if (packet is DisconnectPacket disconnected)
@@ -159,12 +170,17 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
         throw new ConnectionClosedException(connection.CloseReason);
     }
 
-    private static void ValidateRequiredClientPackets()
+    private static void ValidateRequiredPlayPackets()
     {
-        var ids = BuiltinIdTables.ServerboundPacket;
-        if (!ids.TryGetId(BuiltinPackets.PlayerInput, out _) ||
-            !ids.TryGetId(BuiltinPackets.TeleportConfirm, out _) ||
-            !ids.TryGetId(BuiltinPackets.ServerboundHeartbeat, out _))
-            throw new InvalidDataException("The server mapping omits a required client packet.");
+        var serverbound = BuiltinIdTables.ServerboundPacket;
+        var clientbound = BuiltinIdTables.ClientboundPacket;
+        if (!serverbound.TryGetId(BuiltinPackets.PlayerInput, out _) ||
+            !serverbound.TryGetId(BuiltinPackets.TeleportConfirm, out _) ||
+            !serverbound.TryGetId(BuiltinPackets.Pong, out _) ||
+            !clientbound.TryGetId(BuiltinPackets.Ping, out _) ||
+            !clientbound.TryGetId(BuiltinPackets.PlayerListAdd, out _) ||
+            !clientbound.TryGetId(BuiltinPackets.PlayerListRemove, out _) ||
+            !clientbound.TryGetId(BuiltinPackets.PlayerListPing, out _))
+            throw new InvalidDataException("The server mapping omits a required Play packet.");
     }
 }

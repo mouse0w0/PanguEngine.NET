@@ -21,6 +21,7 @@ public sealed class ClientGame
     private const string EnteringWorldMessage = "正在进入目标世界";
 
     private readonly ClientEngine _engine;
+    private readonly string _username;
     private readonly AudioSystem _audio;
     private readonly InputManager _input;
     private readonly PlayerInputController _playerInput;
@@ -40,9 +41,12 @@ public sealed class ClientGame
 
     /// <summary>Creates a client game before its connection has been started.</summary>
     /// <param name="engine">The engine that owns this game.</param>
-    internal ClientGame(ClientEngine engine)
+    /// <param name="username">The player name used for this connection.</param>
+    internal ClientGame(ClientEngine engine, string username)
     {
         _engine = engine;
+        _username = username;
+        PlayerList = new ClientPlayerList(username);
         _input = engine.Input;
         _audio = engine.Audio;
         _playerInput = new PlayerInputController(Camera);
@@ -55,6 +59,12 @@ public sealed class ClientGame
     /// <exception cref="InvalidOperationException">No current world is available.</exception>
     public ClientWorld World => _world ?? throw new InvalidOperationException("The client world is not available.");
 
+    /// <summary>The latest server-wide player list, empty until the first snapshot arrives.</summary>
+    public IReadOnlyList<PlayerInfo> OnlinePlayers => PlayerList.Players;
+
+    /// <summary>The local player's entry in the latest snapshot, or null before it arrives.</summary>
+    public PlayerInfo? LocalPlayer => PlayerList.LocalPlayer;
+
     /// <summary>Gets the local camera shared by all worlds in this game.</summary>
     public Camera Camera { get; } = new();
 
@@ -62,6 +72,7 @@ public sealed class ClientGame
     public BlockHit? SelectedBlock { get; private set; }
 
     internal ChatHistory Chat { get; } = new();
+    internal ClientPlayerList PlayerList { get; }
     internal ConnectionStatistics NetworkStatistics => _connection!.Statistics;
     internal ServerEngine? IntegratedServer { get; private set; }
     internal string? FailureReason { get; private set; }
@@ -75,19 +86,18 @@ public sealed class ClientGame
     private bool CanSubmitInput => IsPlaying && !IsEnteringWorld && _connection is { IsClosed: false };
 
     /// <summary>Runs this game until exit or disconnection and closes its resources after normal completion.</summary>
-    /// <param name="username">The player name used for this connection.</param>
     /// <param name="address">The remote address, or null to start an integrated server.</param>
     /// <param name="mods">The client's loaded mod versions.</param>
     /// <param name="status">Displays connection and initial world loading status.</param>
     /// <returns>A task that completes when the game has closed, or faults with an unexpected error.</returns>
-    internal async Task RunAsync(string username, NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods,
+    internal async Task RunAsync(NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods,
         IStatusDisplay? status = null)
     {
         try
         {
             _stop.Token.ThrowIfCancellationRequested();
             status?.Text = "正在连接";
-            await ConnectAsync(username, address, mods);
+            await ConnectAsync(address, mods);
 
             status?.Text = EnteringWorldMessage;
             await Task.Yield();
@@ -116,21 +126,20 @@ public sealed class ClientGame
     }
 
     /// <summary>Establishes the connection for a local or remote game.</summary>
-    /// <param name="username">The player name used for this connection.</param>
     /// <param name="address">The remote address, or null to start an integrated server.</param>
     /// <param name="mods">The client's loaded mod versions.</param>
-    private async Task ConnectAsync(string username, NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods)
+    private async Task ConnectAsync(NetworkAddress? address, IReadOnlyList<ModVersionEntry> mods)
     {
         if (address is { } remote)
         {
             var connection = await TcpClientConnection.ConnectAsync(remote.Host, remote.Port, _stop.Token);
             _connection = connection;
-            await connection.SetupAsync(username, Engine.RegistryManager, mods, _stop.Token);
+            await connection.SetupAsync(_username, Engine.RegistryManager, mods, _stop.Token);
         }
         else
         {
             IntegratedServer = ServerEngine.StartIntegrated();
-            _connection = IntegratedServer.ConnectInMemory(username);
+            _connection = IntegratedServer.ConnectInMemory(_username);
         }
     }
 
@@ -140,28 +149,14 @@ public sealed class ClientGame
     internal async Task<InitialWorldStatePacket> WaitForWorldAsync(CancellationToken cancellationToken = default)
     {
         var started = Stopwatch.GetTimestamp();
-        var processed = 0;
-        while (true)
-        {
-            var remaining = NetworkLimits.InitialTimeout - Stopwatch.GetElapsedTime(started);
-            if (remaining <= TimeSpan.Zero)
-                throw new ConnectionClosedException("Initial world loading timed out.");
-            var packet = await _connection!.WaitForPacketAsync(remaining, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.InitialTimeout)
-                throw new ConnectionClosedException("Initial world loading timed out.");
-            if (packet is DisconnectPacket disconnected)
-                throw new ConnectionClosedException(disconnected.Reason);
-            if (packet is InitialWorldStatePacket initial)
-                return initial;
-            if (packet is not ClientboundHeartbeatPacket)
-                throw new ConnectionClosedException("Expected initial world metadata.");
-            if (++processed == 16)
-            {
-                processed = 0;
-                await Task.Yield();
-            }
-        }
+        var packet = await _connection!.WaitForPacketAsync(NetworkLimits.InitialTimeout, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Stopwatch.GetElapsedTime(started) >= NetworkLimits.InitialTimeout)
+            throw new ConnectionClosedException("Initial world loading timed out.");
+        if (packet is DisconnectPacket disconnected)
+            throw new ConnectionClosedException(disconnected.Reason);
+        return packet as InitialWorldStatePacket ??
+               throw new ConnectionClosedException("Expected initial world metadata.");
     }
 
     /// <summary>Enters a world and enables its display and player input.</summary>

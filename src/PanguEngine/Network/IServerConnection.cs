@@ -7,6 +7,7 @@ namespace PanguEngine.Network;
 internal interface IServerConnection
 {
     bool IsClosed { get; }
+    TimeSpan? Ping { get; }
     int IncomingCount { get; }
     bool TryReceive([NotNullWhen(true)] out ServerboundPacket? packet);
     bool TrySend(ClientboundPacket packet);

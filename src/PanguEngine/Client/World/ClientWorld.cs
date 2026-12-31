@@ -33,8 +33,6 @@ public sealed class ClientWorld : PanguEngine.World.World
     /// <summary>The controlled player entity in the client world.</summary>
     public PlayerEntity Player { get; } = null!;
 
-    internal uint PlayerNetworkId => Player.NetworkId;
-
     internal Vector3D<float> SkyLightColor { get; set; } = new(0.33f, 0.33f, 0.33f);
     internal float SkyLightIntensity { get; set; } = 1;
 
@@ -110,7 +108,7 @@ public sealed class ClientWorld : PanguEngine.World.World
         Tick = update.Tick;
         foreach (var id in update.Removed)
         {
-            if (id == PlayerNetworkId)
+            if (id == Player.NetworkId)
                 throw new ConnectionClosedException("The server removed the controlled player.");
             if (!Entities.TryGetEntity(id, out var removed))
                 throw new ConnectionClosedException("The server removed an unknown entity.");

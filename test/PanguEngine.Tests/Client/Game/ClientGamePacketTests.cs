@@ -38,7 +38,7 @@ public sealed class ClientGamePacketTests
         audio.MarkReady();
         var engine = ClientGameTests.CreateEngine();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Audio))!.SetValue(engine, audio);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         connection.Publish(initial);
         ClientGameTests.LoadInitialWorld(game, connection);
         var world = game.World;
@@ -121,7 +121,7 @@ public sealed class ClientGamePacketTests
         var connection = new InMemoryConnection();
         var engine = ClientGameTests.CreateEngine();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Audio))!.SetValue(engine, audio);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         const uint id = 1;
         connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(id)));
         ClientGameTests.LoadInitialWorld(game, connection);

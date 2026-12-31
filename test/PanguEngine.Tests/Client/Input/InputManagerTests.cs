@@ -1490,7 +1490,7 @@ public sealed class InputManagerTests
         engine ??= ClientGameTests.CreateEngine();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         ClientGameTests.AttachConnection(game, connection);
         game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0,
             TestEntities.Player(1, yaw: yaw, pitch: pitch)));

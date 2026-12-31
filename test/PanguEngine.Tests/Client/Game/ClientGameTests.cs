@@ -5,6 +5,7 @@ using PanguEngine.Client.Game;
 using PanguEngine.Client.UI;
 using PanguEngine.Client.World;
 using PanguEngine.Network;
+using PanguEngine.Network.Packets;
 using PanguEngine.Network.Packets.Clientbound;
 using PanguEngine.Network.Packets.Serverbound;
 using PanguEngine.Tests.Network;
@@ -140,8 +141,8 @@ public sealed class ClientGameTests
 
     /// <summary>Creates a game for initial packet loading without starting the client engine.</summary>
     /// <remarks>Use only for packet loading and session processing without client resources.</remarks>
-    internal static ClientGame CreateGame()
-        => new(CreateEngine());
+    internal static ClientGame CreateGame(string username = "Player")
+        => new(CreateEngine(), username);
 
     internal static ClientEngine CreateEngine(LaunchOptions? options = null)
     {
@@ -181,7 +182,7 @@ public sealed class ClientGameTests
         Assert.Throws<InvalidOperationException>(() => game.World);
         game.RequestClose();
 
-        await game.RunAsync("Alice", null, []);
+        await game.RunAsync(null, []);
 
         Assert.Null(GetConnection(game));
         Assert.Throws<InvalidOperationException>(() => game.World);
@@ -285,23 +286,6 @@ public sealed class ClientGameTests
         game.World.Destroy();
     }
 
-    [Fact]
-    public void InitialWorldLoadingYieldsBetweenQueuedBatches()
-    {
-        RunOnClientThread(async () =>
-        {
-            var connection = new InMemoryConnection();
-            var game = CreateGame();
-            for (var index = 0; index < 32; index++)
-                connection.Publish(new ClientboundHeartbeatPacket());
-            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
-            var loading = LoadInitialWorldAsync(game, connection);
-            Assert.False(loading.IsCompleted);
-            Assert.NotNull(await loading);
-            game.World.Destroy();
-        });
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -375,23 +359,129 @@ public sealed class ClientGameTests
         game.World.Destroy();
     }
 
+    [Theory]
+    [InlineData(0u, 128u)]
+    [InlineData(128u, 0u)]
+    public void PlayerListTracksOnlineIdsAcrossWorldChangesAndReconnections(uint localId, uint otherId)
+    {
+        RunOnClientThread(async () =>
+        {
+            var game = CreateGame("Alice");
+            var connection = new InMemoryConnection();
+            connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+            await LoadInitialWorldAsync(game, connection);
+            Assert.Null(game.LocalPlayer);
+            Assert.Empty(game.OnlinePlayers);
+
+            var local = new PlayerInfo(localId, "Alice", null);
+            var other = new PlayerInfo(otherId, "Bob", TimeSpan.Zero);
+            connection.Publish(new PlayerListAddPacket([other, local]));
+            connection.Publish(new InitialWorldStatePacket(1, 0, 0.05, 1, TestEntities.Player(2)));
+            game.InitializeWorld(await game.ReceivePlayPacketsAsync(default));
+            Assert.Equal(local, game.LocalPlayer);
+            var initial = game.OnlinePlayers;
+
+            var measured = local with { Ping = TimeSpan.FromMilliseconds(28) };
+            var reconnected = new PlayerInfo(2, "BOB", null);
+            connection.Publish(new PlayerListRemovePacket([other.NetworkId]));
+            connection.Publish(new PlayerListAddPacket([reconnected]));
+            connection.Publish(new PlayerListPingPacket([
+                new(localId, measured.Ping), new(reconnected.NetworkId, null)
+            ]));
+            connection.Publish(new DisconnectPacket("finished"));
+            var error = await Assert.ThrowsAsync<ConnectionClosedException>(() =>
+                game.ReceivePlayPacketsAsync(default));
+            Assert.Equal("finished", error.Message);
+            Assert.Equal(measured, game.LocalPlayer);
+            Assert.Equal(2, game.OnlinePlayers.Count);
+            Assert.Contains(measured, game.OnlinePlayers);
+            Assert.Contains(reconnected, game.OnlinePlayers);
+            Assert.Contains(local, initial);
+            Assert.Contains(other, initial);
+            game.World.Destroy();
+        });
+    }
+
+    [Fact]
+    public void PlayerListReusesSnapshotsForUnchangedPingsRegardlessOfPacketOrder()
+    {
+        var game = CreateGame("Alice");
+        game.PlayerList.Add([new(0, "Alice", null), new(1, "Bob", TimeSpan.Zero)]);
+        var original = game.OnlinePlayers;
+        game.PlayerList.UpdatePings([new(1, TimeSpan.Zero), new(0, null)]);
+        Assert.Same(original, game.OnlinePlayers);
+
+        var measured = TimeSpan.FromMilliseconds(28);
+        game.PlayerList.UpdatePings([new(1, TimeSpan.Zero), new(0, measured)]);
+        var updated = game.OnlinePlayers;
+        Assert.NotSame(original, updated);
+        Assert.Null(Assert.Single(original, player => player.NetworkId == 0).Ping);
+        Assert.Equal(measured, game.LocalPlayer?.Ping);
+        Assert.Equal(TimeSpan.Zero, Assert.Single(updated, player => player.NetworkId == 1).Ping);
+
+        game.PlayerList.UpdatePings([new(0, measured), new(1, TimeSpan.Zero)]);
+        Assert.Same(updated, game.OnlinePlayers);
+    }
+
+    [Fact]
+    public void InvalidPlayerListChangesNeverPublishPartialResults()
+    {
+        RunOnClientThread(async () =>
+        {
+            var local = new PlayerInfo(0, "Alice", null);
+            var other = new PlayerInfo(2, "Bob", null);
+
+            async Task Reject(ClientboundPacket invalid, bool first = false)
+            {
+                var game = CreateGame("Alice");
+                var connection = new InMemoryConnection();
+                connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+                await LoadInitialWorldAsync(game, connection);
+                if (!first)
+                    connection.Publish(new PlayerListAddPacket([local, other]));
+                connection.Publish(invalid);
+                connection.Publish(new InitialWorldStatePacket(1, 0, 0.05, 1, TestEntities.Player(2)));
+                await Assert.ThrowsAsync<ConnectionClosedException>(() => game.ReceivePlayPacketsAsync(default));
+                if (first)
+                {
+                    Assert.Null(game.LocalPlayer);
+                    Assert.Empty(game.OnlinePlayers);
+                }
+                else
+                {
+                    Assert.Equal(local, game.LocalPlayer);
+                    Assert.Equal(2, game.OnlinePlayers.Count);
+                    Assert.Contains(local, game.OnlinePlayers);
+                    Assert.Contains(other, game.OnlinePlayers);
+                }
+
+                game.World.Destroy();
+            }
+
+            await Reject(new PlayerListAddPacket([new(0, "Bob", null)]), first: true);
+            await Reject(new PlayerListAddPacket([new(3, "Carol", null), new(2, "Dave", null)]));
+            await Reject(new PlayerListAddPacket([new(3, "BOB", null)]));
+            await Reject(new PlayerListAddPacket(Enumerable.Range(3, NetworkLimits.MaxConnections - 1)
+                .Select(id => new PlayerInfo((uint)id, $"P{id}", null)).ToArray()));
+            await Reject(new PlayerListRemovePacket([2, local.NetworkId]));
+            await Reject(new PlayerListRemovePacket([2, 3]));
+            await Reject(new PlayerListPingPacket([new(local.NetworkId, TimeSpan.Zero)]));
+            await Reject(new PlayerListPingPacket([new(local.NetworkId, TimeSpan.Zero), new(3, null)]));
+        });
+    }
+
     [Fact]
     public void InitialWorldLoadingLeavesLaterPlayPacketsQueued()
     {
         var connection = new InMemoryConnection();
         var game = CreateGame();
         var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1));
-        connection.Publish(new ClientboundHeartbeatPacket());
         connection.Publish(initial);
-        var heartbeat = new ClientboundHeartbeatPacket();
-        connection.Publish(heartbeat);
         var update = new WorldUpdatePacket(1, [], [], [], []);
         connection.Publish(update);
 
         Assert.Same(initial, LoadInitialWorld(game, connection));
         Assert.True(connection.TryReceive(out var pending));
-        Assert.Same(heartbeat, pending);
-        Assert.True(connection.TryReceive(out pending));
         Assert.Same(update, pending);
         game.World.Destroy();
     }

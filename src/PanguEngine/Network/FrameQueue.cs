@@ -18,5 +18,10 @@ internal sealed class FrameQueue
 
     internal bool TryPeek(out TcpFrame frame) => _frames.TryPeek(out frame);
 
-    internal void Dequeue() => _bytes -= _frames.Dequeue().BodyLength;
+    internal TcpFrame Dequeue()
+    {
+        var frame = _frames.Dequeue();
+        _bytes -= frame.BodyLength;
+        return frame;
+    }
 }

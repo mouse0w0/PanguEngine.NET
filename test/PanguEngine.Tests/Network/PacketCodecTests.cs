@@ -27,6 +27,70 @@ namespace PanguEngine.Tests.Network;
 public sealed class PacketCodecTests
 {
     [Fact]
+    public void PlayerListPacketsUseSessionIdsAndOnlyAddIncludesNames()
+    {
+        var add = new PlayerListAddPacket([new(128, "A", null), new(0, "B", TimeSpan.Zero)]);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, add).Body;
+        Assert.Equal(new byte[] { (byte)PlayId("player_list_add"), 2, 128, 1, 1, 65, 255, 255, 0, 1, 66, 0, 0 },
+            frame.ToArray());
+        var added = Assert.IsType<PlayerListAddPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
+        Assert.Equal(add.Players, added.Players);
+        Assert.Throws<EndOfStreamException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span[..^1]));
+        byte[] trailing = [.. frame.Span, 0];
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, trailing));
+
+        var remove = new PlayerListRemovePacket([0, 128]);
+        frame = TcpFraming.Encode(ConnectionPhase.Play, remove).Body;
+        Assert.Equal(new byte[] { (byte)PlayId("player_list_remove"), 2, 0, 128, 1 }, frame.ToArray());
+        var removed =
+            Assert.IsType<PlayerListRemovePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
+        Assert.Equal(remove.NetworkIds, removed.NetworkIds);
+
+        var ping = new PlayerListPingPacket([new(128, TimeSpan.FromMilliseconds(29999.9)), new(0, null)]);
+        frame = TcpFraming.Encode(ConnectionPhase.Play, ping).Body;
+        Assert.Equal(new byte[] { (byte)PlayId("player_list_ping"), 2, 128, 1, 0x2f, 0x75, 0, 255, 255 },
+            frame.ToArray());
+        var updated =
+            Assert.IsType<PlayerListPingPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play, frame.Span));
+        Assert.Equal(new PlayerPing(128, TimeSpan.FromMilliseconds(29999)), updated.Pings[0]);
+        Assert.Equal(ping.Pings[1], updated.Pings[1]);
+    }
+
+    [Fact]
+    public void PlayerListRejectsInvalidAndDuplicateEntries()
+    {
+        static void Reject(ClientboundPacket packet)
+        {
+            var encoded = TcpFraming.Encode(ConnectionPhase.Play, packet).Body;
+            Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, encoded.Span));
+        }
+
+        var alice = new PlayerInfo(1, "Alice", null);
+        Reject(new PlayerListAddPacket([alice, new(1, "Bob", null)]));
+        Reject(new PlayerListAddPacket([alice, new(2, "ALICE", null)]));
+        Reject(new PlayerListAddPacket([new(2, "invalid name", null)]));
+        Reject(new PlayerListAddPacket([new(2, new string('x', PlayerNames.MaxLength + 1), null)]));
+        Reject(new PlayerListAddPacket([alice with { Ping = NetworkLimits.FrameTimeout }]));
+        Reject(new PlayerListRemovePacket([0, 0]));
+        Reject(new PlayerListRemovePacket([uint.MaxValue, uint.MaxValue]));
+        Reject(new PlayerListPingPacket([new(1, null), new(1, TimeSpan.Zero)]));
+        Reject(new PlayerListPingPacket([new(1, TimeSpan.FromMilliseconds(65534))]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(NetworkLimits.MaxConnections + 1)]
+    public void InvalidPlayerCountIsRejectedBeforeReadingEntries(int count)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new Writer(buffer);
+        writer.WriteVarUInt32(PlayId("player_list_add"));
+        writer.WriteCount(count);
+        Assert.Throws<InvalidDataException>(() =>
+            PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
+    }
+
+    [Fact]
     public void ChatInputAndMessageRoundTripThroughPlayRegistrations()
     {
         var input = new ChatInputPacket(new string('你', 340) + "abcd");
@@ -281,9 +345,9 @@ public sealed class PacketCodecTests
             var endpoint = (IPEndPoint)listener.LocalEndpoint;
             var connecting = Task.Run(() =>
             {
-                var game = ClientGameTests.CreateGame();
+                var game = ClientGameTests.CreateGame("\uD800");
                 ClientGameTests.RunOnClientThread(() =>
-                    game.RunAsync("\uD800", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), []));
+                    game.RunAsync(new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), []));
                 return game;
             });
             using var server = await listener.AcceptTcpClientAsync(stop.Token);
@@ -308,10 +372,74 @@ public sealed class PacketCodecTests
         }
     }
 
+    [Fact]
+    public async Task QueuedPlayProbeIsHandledWithoutLosingPacketsBeforeAMalformedProbe()
+    {
+        var manager = TestRegistryBootstrap.Manager;
+        manager.AllocateIdTables();
+        var timeout = TimeSpan.FromSeconds(5);
+        using var stop = new CancellationTokenSource(timeout);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var socket = new TcpClient();
+        await socket.ConnectAsync((IPEndPoint)listener.LocalEndpoint, stop.Token);
+        using var server = await listener.AcceptTcpClientAsync(stop.Token);
+        var transport = new TcpConnection(socket);
+        var client = new TcpClientConnection(transport);
+        try
+        {
+            var reply = new TestPlayPackets.EchoReply("Alice", 42);
+            var notice = new DisconnectPacket("Server maintenance.");
+            byte[] widePing = [13, (byte)(PlayId("ping") | 0x80), 0x80, 0x80, 0x80, 0, 124, 0, 0, 0, 0, 0, 0, 0];
+            TcpFrame[] frames =
+            [
+                TcpFraming.Encode(ConnectionPhase.Handshake, new LoginStartPacket()),
+                TcpFraming.Encode(ConnectionPhase.Login, new LoginSuccessPacket()),
+                TcpFraming.Encode(ConnectionPhase.Configuration, new PingPacket(42)),
+                TcpFraming.Encode(ConnectionPhase.Configuration, new ContentManifestPacket(manager.ExportIdMappings())),
+                TcpFraming.Encode(ConnectionPhase.Configuration, new PlayStartPacket()),
+                TcpFraming.Encode(ConnectionPhase.Play, reply),
+                TcpFraming.Encode(ConnectionPhase.Play, new PingPacket(123)),
+                new TcpFrame(widePing, widePing.Length - 1),
+                TcpFraming.Encode(ConnectionPhase.Play, notice),
+                new TcpFrame(new byte[] { 1, (byte)PlayId("ping") }, 1)
+            ];
+            foreach (var frame in frames)
+                await TcpFraming.WriteAsync(server.GetStream(), frame, stop.Token);
+            Assert.True(SpinWait.SpinUntil(() => transport.IncomingCount == frames.Length, timeout));
+
+            await client.SetupAsync("Alice", manager, [], stop.Token);
+            var prefix = new byte[NetworkLimits.MaxPrefixBytes];
+
+            async Task<ServerboundPacket> ReadAsync(ConnectionPhase phase)
+            {
+                var frame = await TcpFraming.ReadAsync(server.GetStream(), prefix, stop.Token);
+                return PacketCodec.ReadServerbound(phase, frame!.Value.Body.Span);
+            }
+
+            Assert.IsType<ClientHelloPacket>(await ReadAsync(ConnectionPhase.Handshake));
+            Assert.IsType<LoginRequestPacket>(await ReadAsync(ConnectionPhase.Login));
+            Assert.Equal(new PongPacket(42), await ReadAsync(ConnectionPhase.Configuration));
+            Assert.IsType<ClientModsPacket>(await ReadAsync(ConnectionPhase.Configuration));
+            Assert.IsType<ContentReadyPacket>(await ReadAsync(ConnectionPhase.Configuration));
+            Assert.Equal(new PongPacket(123), await ReadAsync(ConnectionPhase.Play));
+            Assert.Equal(new PongPacket(124), await ReadAsync(ConnectionPhase.Play));
+            Assert.Equal(reply, client.WaitForPacket(timeout));
+            Assert.Equal(notice, client.WaitForPacket(timeout));
+            Assert.Throws<ConnectionClosedException>(() => client.TryReceive(out _));
+            Assert.True(client.IsClosed);
+        }
+        finally
+        {
+            await client.CloseAsync();
+        }
+    }
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ClientStaysInConfigurationUntilServerConfirmsPlay(bool rejectAfterReady)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ClientStaysInConfigurationUntilServerConfirmsPlay(bool ready, bool accepted)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -334,11 +462,16 @@ public sealed class PacketCodecTests
                 frame!.Value.Body.Span));
             await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Login, new LoginSuccessPacket()),
                 stop.Token);
+            await TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Configuration, new PingPacket(42)),
+                stop.Token);
+            frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
+            Assert.Equal(new PongPacket(42), PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
+                frame!.Value.Body.Span));
             frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
             Assert.IsType<ClientModsPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
                 frame!.Value.Body.Span));
             const string rejected = "Configuration was not accepted.";
-            if (rejectAfterReady)
+            if (ready)
             {
                 var manager = TestRegistryBootstrap.Manager;
                 manager.AllocateIdTables();
@@ -347,17 +480,38 @@ public sealed class PacketCodecTests
                 frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
                 Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration,
                     frame!.Value.Body.Span));
+                if (accepted)
+                {
+                    var start = TcpFraming.Encode(ConnectionPhase.Configuration, new PlayStartPacket());
+                    var ping = TcpFraming.Encode(ConnectionPhase.Play, new PingPacket(123));
+                    await stream.WriteAsync(start.Data.ToArray().Concat(ping.Data.ToArray()).ToArray(), stop.Token);
+                    var client = await connecting.WaitAsync(stop.Token);
+                    try
+                    {
+                        frame = await TcpFraming.ReadAsync(stream, prefix, stop.Token);
+                        Assert.Equal(new PongPacket(123), PacketCodec.ReadServerbound(ConnectionPhase.Play,
+                            frame!.Value.Body.Span));
+                        Assert.False(client.TryReceive(out _));
+                    }
+                    finally
+                    {
+                        await client.CloseAsync();
+                    }
+
+                    return;
+                }
+
                 await TcpFraming.WriteAsync(stream,
                     TcpFraming.Encode(ConnectionPhase.Configuration, new DisconnectPacket(rejected)), stop.Token);
             }
             else
             {
                 await TcpFraming.WriteAsync(stream,
-                    TcpFraming.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()), stop.Token);
+                    TcpFraming.Encode(ConnectionPhase.Play, new PingPacket(42)), stop.Token);
             }
 
             var error = await Assert.ThrowsAsync<ConnectionClosedException>(() => connecting.WaitAsync(stop.Token));
-            if (rejectAfterReady)
+            if (ready)
                 Assert.Equal(rejected, error.Message);
             Assert.Null(await TcpFraming.ReadAsync(stream, prefix, stop.Token));
         }
@@ -381,6 +535,17 @@ public sealed class PacketCodecTests
         Assert.Equal(new byte[] { 3 }, ready.ToArray());
         Assert.IsType<ContentReadyPacket>(PacketCodec.ReadServerbound(ConnectionPhase.Configuration, ready.Span));
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadServerbound(ConnectionPhase.Login, ready.Span));
+
+        var ping = TcpFraming.Encode(ConnectionPhase.Configuration, new PingPacket(42)).Body;
+        var pong = TcpFraming.Encode(ConnectionPhase.Configuration, new PongPacket(42)).Body;
+        Assert.Equal(new byte[] { 4, 42, 0, 0, 0, 0, 0, 0, 0 }, ping.ToArray());
+        Assert.Equal(ping.ToArray(), pong.ToArray());
+        Assert.Equal(new PingPacket(42), PacketCodec.ReadClientbound(ConnectionPhase.Configuration, ping.Span));
+        Assert.Equal(new PongPacket(42), PacketCodec.ReadServerbound(ConnectionPhase.Configuration, pong.Span));
+        Assert.Throws<EndOfStreamException>(() =>
+            PacketCodec.ReadServerbound(ConnectionPhase.Configuration, pong.Span[..^1]));
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Login, ping.Span));
+
         var input = new PlayerInputPacket(new PlayerMove());
         Assert.Throws<InvalidOperationException>(() => TcpFraming.Encode(ConnectionPhase.Configuration, input));
         Assert.Throws<InvalidOperationException>(() =>
@@ -1078,21 +1243,30 @@ public sealed class PacketCodecTests
                 Assert.True(connection.TrySend(encoded));
                 Assert.Equal(reply, Assert.IsType<TestPlayPackets.EchoReply>(client.WaitForPacket()));
 
-                var beforeHeartbeat = client.Statistics;
-                var heartbeatWait = 2 * NetworkLimits.HeartbeatInterval;
-                connection.WaitForFrameAsync(heartbeatWait).WaitAsync(deadline.Token).GetAwaiter().GetResult();
-                Assert.True(serverConnection.TryReceive(out var serverboundHeartbeat));
-                Assert.IsType<ServerboundHeartbeatPacket>(serverboundHeartbeat);
-                Assert.IsType<ClientboundHeartbeatPacket>(client.WaitForPacket(heartbeatWait));
-                var afterHeartbeat = beforeHeartbeat;
-                Assert.True(SpinWait.SpinUntil(() =>
+                var before = client.Statistics;
+                Assert.NotNull(serverConnection.Ping);
+                var receivedBeforeProbe = connection.Statistics.ReceivedPackets;
+                var replies = 0;
+                while (connection.Statistics.ReceivedPackets == receivedBeforeProbe)
                 {
-                    afterHeartbeat = client.Statistics;
-                    return afterHeartbeat.SentPackets > beforeHeartbeat.SentPackets &&
-                           afterHeartbeat.ReceivedPackets > beforeHeartbeat.ReceivedPackets;
-                }, heartbeatWait));
-                Assert.True(afterHeartbeat.SentBytes > beforeHeartbeat.SentBytes);
-                Assert.True(afterHeartbeat.ReceivedBytes > beforeHeartbeat.ReceivedBytes);
+                    deadline.Token.ThrowIfCancellationRequested();
+                    Assert.True(serverConnection.TrySend(reply));
+                    replies++;
+                    Thread.Sleep(100);
+                }
+
+                Assert.Equal(0, serverConnection.IncomingCount);
+                for (var i = 0; i < replies; i++)
+                    Assert.Equal(reply, client.WaitForPacket(TimeSpan.FromSeconds(2)));
+                Assert.False(client.TryReceive(out _));
+                Assert.True(SpinWait.SpinUntil(() => client.Statistics.SentPackets > before.SentPackets,
+                    TimeSpan.FromSeconds(2)));
+                var after = client.Statistics;
+                Assert.True(after.SentBytes > before.SentBytes);
+                Assert.True(after.ReceivedPackets > before.ReceivedPackets + replies);
+                Assert.True(after.ReceivedBytes > before.ReceivedBytes + replies * encoded.Data.Length);
+                Assert.Throws<ConnectionClosedException>(() => client.WaitForPacket(TimeSpan.FromMilliseconds(20)));
+                Assert.False(client.IsClosed);
             }
             finally
             {
@@ -1156,22 +1330,27 @@ public sealed class PacketCodecTests
     }
 
     [Theory]
-    [InlineData("pangu:heartbeat")]
+    [InlineData("pangu:ping")]
+    [InlineData("pangu:pong")]
+    [InlineData("pangu:player_list_add")]
+    [InlineData("pangu:player_list_remove")]
+    [InlineData("pangu:player_list_ping")]
     [InlineData("pangu:player_input")]
     [InlineData("pangu:teleport_confirm")]
-    public async Task RemoteHandshakeRejectsOmittedMandatoryClientPacketBeforeReady(string name)
+    public async Task RemoteHandshakeRejectsOmittedMandatoryPlayPacketBeforeReady(string name)
     {
         var manager = TestRegistryBootstrap.Manager;
         manager.AllocateIdTables();
         var omitted = ResourceKey.Parse(name);
         var tables = manager.ExportIdMappings().Tables.Select(mapping =>
-            mapping.RegistryKey == RegistryKeys.ServerboundPacket
+            mapping.RegistryKey == RegistryKeys.ServerboundPacket ||
+            mapping.RegistryKey == RegistryKeys.ClientboundPacket
                 ? new RegistryIdMapping(mapping.RegistryKey, [.. mapping.Keys.Where(key => key != omitted)])
                 : mapping).ToArray();
         try
         {
             await AssertRemoteMappingFailure(manager, new RegistryIdMappings(tables), localFailure: false,
-                "required client packet");
+                "required Play packet");
         }
         finally
         {

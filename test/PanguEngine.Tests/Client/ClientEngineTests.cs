@@ -84,7 +84,7 @@ public sealed class ClientEngineTests
         var update = typeof(ClientEngine).GetMethod("OnUpdate", flags)!;
         var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
         ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         var loading = new StatusMenu("加载游戏", string.Empty);
         ui.Open(loading);
         game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)), loading);
@@ -167,7 +167,7 @@ public sealed class ClientEngineTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Input))!.SetValue(engine, input);
         var menuChanged = typeof(ClientEngine).GetMethod("OnCurrentMenuChanged", flags)!;
         ui.CurrentMenuChanged += (previous, current) => menuChanged.Invoke(engine, [previous, current]);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         var server = new ServerEngine(false);
         typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
@@ -226,7 +226,7 @@ public sealed class ClientEngineTests
         var engine = ClientGameTests.CreateEngine();
         var ui = new UIManager();
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
-        var game = new ClientGame(engine);
+        var game = new ClientGame(engine, "Player");
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
         if (published)
         {

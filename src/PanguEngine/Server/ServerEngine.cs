@@ -196,6 +196,9 @@ public sealed class ServerEngine
             batches[i] = (entry.Player, packets);
         }
 
+        if (!shutdown)
+            game.PlayerManager.PublishPlayerListIfDue(Stopwatch.GetTimestamp());
+
         for (var i = 0; i < batches.Length; i++)
         {
             ref var batch = ref batches[i];
@@ -309,7 +312,10 @@ public sealed class ServerEngine
                 if (pendingSession is not null)
                 {
                     if (TryEnterPlay(Game, pendingSession, ref player))
+                    {
                         session = pendingSession;
+                        Game.PlayerManager.PublishPlayerListIfDue(Stopwatch.GetTimestamp());
+                    }
                     else
                     {
                         LeavePlay(Game, ref player);

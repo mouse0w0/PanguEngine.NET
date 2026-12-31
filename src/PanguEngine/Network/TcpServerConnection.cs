@@ -18,6 +18,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
     private ConnectionPhase _phase = ConnectionPhase.Handshake;
 
     public bool IsClosed => connection.IsClosed;
+    public TimeSpan? Ping => connection.Ping;
     public int IncomingCount => connection.IncomingCount;
 
     public bool TryReceive([NotNullWhen(true)] out ServerboundPacket? packet)
@@ -46,9 +47,8 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             if (_closing)
                 return;
             var notice = DisconnectPacket.FromReason(reason);
-            connection.TrySend(TcpFraming.Encode(_phase, notice));
             _closing = true;
-            connection.CompleteSending(notice.Reason);
+            connection.CompleteSending(TcpFraming.Encode(_phase, notice), notice.Reason);
         }
     }
 
@@ -74,6 +74,10 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             if (!SendTransition(new LoginSuccessPacket(), ConnectionPhase.Configuration))
                 return (username, false);
 
+            connection.RequestInitialPing();
+            var pong = await ReadExpectedAsync<PongPacket>().ConfigureAwait(false);
+            connection.AcceptInitialPong(pong.Id);
+
             var clientMods = await ReadExpectedAsync<ClientModsPacket>().ConfigureAwait(false);
             var rejection = CheckMods(mods, clientMods.Mods);
             if (rejection is not null)
@@ -92,7 +96,7 @@ internal sealed class TcpServerConnection(TcpConnection connection) : IServerCon
             RemainingPreparationTime();
             if (!SendTransition(new PlayStartPacket(), ConnectionPhase.Play))
                 return (username, false);
-            connection.EnableHeartbeat(TcpFraming.Encode(ConnectionPhase.Play, new ClientboundHeartbeatPacket()));
+            connection.BeginPlay(isServer: true);
             return (username, true);
         }
         catch (Exception error) when (error is InvalidDataException or EndOfStreamException or DecoderFallbackException

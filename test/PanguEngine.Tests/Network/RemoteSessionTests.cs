@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
@@ -38,8 +39,8 @@ public sealed class RemoteSessionTests
             try
             {
                 var endpoint = (IPEndPoint)listener.LocalEndpoint;
-                var game = ClientGameTests.CreateGame();
-                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port),
+                var game = ClientGameTests.CreateGame("Alice");
+                var running = game.RunAsync(new NetworkAddress(endpoint.Address.ToString(), endpoint.Port),
                     []);
                 using var accepted = await listener.AcceptTcpClientAsync(stop.Token);
                 var prefix = new byte[NetworkLimits.MaxPrefixBytes];
@@ -77,9 +78,9 @@ public sealed class RemoteSessionTests
             {
                 var endpoint = (IPEndPoint)listener.LocalEndpoint;
                 var engine = ClientGameTests.CreateEngine();
-                var game = new ClientGame(engine);
+                var game = new ClientGame(engine, "Alice");
                 var loading = new ClientGameTests.TestStatusDisplay();
-                var running = game.RunAsync("Alice", new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), [],
+                var running = game.RunAsync(new NetworkAddress(endpoint.Address.ToString(), endpoint.Port), [],
                     loading);
                 var connecting = loading.Text;
                 var transport = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
@@ -589,6 +590,9 @@ public sealed class RemoteSessionTests
             using var first = new SessionPeer(listener, names);
             Player? connectedPlayer = null;
             Assert.IsType<LoginSuccessPacket>(Login(first.Client, "Alice", first.Token));
+            var ping = Assert.IsType<PingPacket>(first.Read(ConnectionPhase.Configuration));
+            var receivedAt = Stopwatch.GetTimestamp();
+            Assert.Null(first.Session.Ping);
             Assert.False(first.Session.Preparation.IsCompleted);
             Assert.Empty(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer));
             Assert.Empty(players.OnlinePlayers);
@@ -602,6 +606,12 @@ public sealed class RemoteSessionTests
 
             Assert.Throws<InvalidDataException>(() => names.Reserve("alice"));
 
+            var delay = Stopwatch.GetElapsedTime(receivedAt);
+            first.Send(ConnectionPhase.Configuration, new PongPacket(ping.Id));
+            Assert.True(SpinWait.SpinUntil(() => first.Session.Ping.HasValue, TimeSpan.FromSeconds(2)));
+            var initialPing = Assert.IsType<TimeSpan>(first.Session.Ping);
+            Assert.True(initialPing >= delay);
+            Assert.False(first.Session.Preparation.IsCompleted);
             first.Send(ConnectionPhase.Configuration, new ClientModsPacket([]));
             Assert.IsType<ContentManifestPacket>(first.Read(ConnectionPhase.Configuration));
             first.Send(ConnectionPhase.Configuration, new ContentReadyPacket());
@@ -617,6 +627,7 @@ public sealed class RemoteSessionTests
                 Assert.Single(ServerEngine.CollectPlayPackets(game, first.Session, ref connectedPlayer)));
             var player = Assert.Single(players.OnlinePlayers);
             Assert.Same(connectedPlayer, player);
+            Assert.Equal(initialPing, player.Ping);
             Assert.True(players.TryGetPlayer("alice", out var found));
             Assert.Same(player, found);
             Assert.Same(first.Session, player.Session);
@@ -649,6 +660,42 @@ public sealed class RemoteSessionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfigurationRejectsEarlyModsOrMismatchedPong(bool sendMods)
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var peer = new SessionPeer(listener, new PlayerNames());
+        Assert.IsType<LoginSuccessPacket>(Login(peer.Client, "Alice", peer.Token));
+        var ping = Assert.IsType<PingPacket>(peer.Read(ConnectionPhase.Configuration));
+        peer.Send(ConnectionPhase.Configuration, sendMods ? new ClientModsPacket([]) : new PongPacket(ping.Id + 1));
+
+        Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Configuration));
+        Assert.False((await peer.Session.Preparation.WaitAsync(peer.Token)).IsReady);
+        Assert.Null(peer.Session.Ping);
+    }
+
+    [Fact]
+    public async Task MissingInitialPongTimesOutDuringTheHandshake()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var timeout = NetworkLimits.HandshakeTimeout + TimeSpan.FromSeconds(5);
+        using var peer = new SessionPeer(listener, new PlayerNames(), timeout);
+        Assert.IsType<LoginSuccessPacket>(Login(peer.Client, "Alice", peer.Token));
+        Assert.IsType<PingPacket>(peer.Read(ConnectionPhase.Configuration));
+
+        Assert.False((await peer.Session.Preparation.WaitAsync(peer.Token)).IsReady);
+        Assert.True(Stopwatch.GetElapsedTime(peer.Connection.ConnectedAt) >=
+                    NetworkLimits.HandshakeTimeout - TimeSpan.FromMilliseconds(100));
+        Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Configuration));
+        Assert.Null(peer.Session.Ping);
+    }
+
     [Fact]
     public void ClosingAfterConfigurationFailureReleasesTheUsername()
     {
@@ -660,7 +707,7 @@ public sealed class RemoteSessionTests
         {
             using (var peer = new SessionPeer(listener, names))
             {
-                Assert.IsType<LoginSuccessPacket>(Login(peer.Client, "Alice", peer.Token));
+                LoginAndReplyToPing(peer.Client, "Alice", peer.Token);
                 peer.Send(ConnectionPhase.Configuration, new ContentReadyPacket());
                 Assert.IsType<DisconnectPacket>(peer.Read(ConnectionPhase.Configuration));
                 var (username, isReady) = peer.Session.Preparation.WaitAsync(peer.Token).GetAwaiter().GetResult();
@@ -714,7 +761,7 @@ public sealed class RemoteSessionTests
                         clientMods.Add(new ModVersionEntry("required", requiredVersion));
                 }
 
-                Assert.IsType<LoginSuccessPacket>(Login(client, "Alice", deadline.Token));
+                LoginAndReplyToPing(client, "Alice", deadline.Token);
                 TcpFraming.WriteAsync(client.GetStream(),
                         TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket(clientMods)),
                         deadline.Token)
@@ -784,6 +831,310 @@ public sealed class RemoteSessionTests
         finally
         {
             listener.Stop();
+        }
+    }
+
+    [Fact]
+    public void TruncatedPlayIdentifierDisconnectsBeforeTheNewPlayerIsAnnounced()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var names = new PlayerNames();
+        using var observer = new SessionPeer(listener, names);
+        using var peer = new SessionPeer(listener, names);
+        var game = new ServerGame();
+        try
+        {
+            long tick = 0;
+            var bob = observer.PreparePlay("Bob");
+            ServerEngine.RunDedicatedPlayRound(game, [bob], true, false, ref tick);
+            Assert.IsType<InitialWorldStatePacket>(observer.Read(ConnectionPhase.Play));
+            Assert.Single(Assert.IsType<PlayerListAddPacket>(observer.ReadPlayPacket()).Players);
+
+            var alice = peer.PreparePlay("Alice");
+            peer.Client.GetStream().Write([1, 0x80]);
+            peer.Connection.WaitForFrame(TimeSpan.FromSeconds(2));
+            ServerEngine.RunDedicatedPlayRound(game, [bob, alice], false, false, ref tick);
+
+            Assert.Null(alice.Player);
+            Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
+            Assert.IsType<DisconnectPacket>(peer.ReadPlayPacket());
+            Assert.IsType<WorldUpdatePacket>(observer.ReadPlayPacket());
+        }
+        finally
+        {
+            game.Destroy();
+        }
+    }
+
+    [Fact]
+    public async Task DuePingPrecedesQueuedWorldUpdatesOnASlowConnection()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var peer = new SessionPeer(listener, new PlayerNames(), TimeSpan.FromSeconds(20));
+        peer.Client.ReceiveBufferSize = 64 * 1024;
+        peer.PreparePlay("Alice");
+        var update = TcpFraming.Encode(ConnectionPhase.Play,
+            new WorldUpdatePacket(1, [], [], [new EntityDelta(1, false, new byte[256 * 1024])], []));
+        const int count = 24;
+        for (var i = 0; i < count; i++)
+            Assert.True(peer.Connection.TrySend(update));
+        var end = new TestPlayPackets.EchoReply("Alice", 42);
+        Assert.True(peer.Session.TryPublish(end));
+
+        await Task.Delay(NetworkLimits.PingInterval + TimeSpan.FromMilliseconds(100), peer.Token);
+        var received = 0;
+        ClientboundPacket packet;
+        while ((packet = peer.Read(ConnectionPhase.Play)) is WorldUpdatePacket)
+            received++;
+
+        var ping = Assert.IsType<PingPacket>(packet);
+        Assert.InRange(received, 1, count - 1);
+        var before = peer.Connection.Statistics.ReceivedPackets;
+        peer.Send(ConnectionPhase.Play, new PongPacket(ping.Id));
+        Assert.True(SpinWait.SpinUntil(() => peer.Connection.Statistics.ReceivedPackets > before,
+            TimeSpan.FromSeconds(2)));
+        Assert.Equal(0, peer.Connection.IncomingCount);
+        while ((packet = peer.Read(ConnectionPhase.Play)) is not TestPlayPackets.EchoReply)
+        {
+            if (packet is PingPacket next)
+                peer.Send(ConnectionPhase.Play, new PongPacket(next.Id));
+            else
+            {
+                Assert.IsType<WorldUpdatePacket>(packet);
+                received++;
+            }
+        }
+
+        Assert.Equal(count, received);
+        Assert.Equal(end, packet);
+    }
+
+    [Fact]
+    public async Task ProbeTrafficKeepsPlayAliveWithoutExtendingThePongDeadline()
+    {
+        var manager = TestRegistryBootstrap.Manager;
+        manager.AllocateIdTables();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = (IPEndPoint)listener.LocalEndpoint;
+        var client = await TcpClientConnection.ConnectAsync(endpoint.Address.ToString(), endpoint.Port, stop.Token);
+        var transport = new TcpConnection(await listener.AcceptTcpClientAsync(stop.Token));
+        try
+        {
+            var server = new TcpServerConnection(transport);
+            var preparing = server.PrepareAsync(new ContentManifestPacket(manager.ExportIdMappings()), [],
+                new PlayerNames());
+            await client.SetupAsync("Alice", manager, [], stop.Token);
+            Assert.True((await preparing.WaitAsync(stop.Token)).IsReady);
+            var before = transport.Statistics.ReceivedPackets;
+
+            using var cancel = new CancellationTokenSource();
+            var cancelled = client.WaitForPacketAsync(cancellationToken: cancel.Token).AsTask();
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+
+            var waiting = client.WaitForPacketAsync(cancellationToken: stop.Token).AsTask();
+            using var delayed = new SessionPeer(listener, new PlayerNames(), TimeSpan.FromSeconds(45));
+            delayed.PreparePlay("Bob");
+            var initialPing = Assert.IsType<TimeSpan>(delayed.Session.Ping);
+            var expired = Assert.IsType<PingPacket>(delayed.Read(ConnectionPhase.Play));
+            var halfTimeout = NetworkLimits.FrameTimeout / 2;
+            await Task.Delay(halfTimeout, stop.Token);
+            delayed.Send(ConnectionPhase.Play, new PongPacket(long.MaxValue));
+            await Task.Delay(halfTimeout + TimeSpan.FromSeconds(1), stop.Token);
+            delayed.Send(ConnectionPhase.Play, new PongPacket(expired.Id));
+            delayed.Send(ConnectionPhase.Play, new TeleportConfirmPacket(1));
+            await delayed.Connection.WaitForFrameAsync(TimeSpan.FromSeconds(2), stop.Token);
+            Assert.True(delayed.Session.TryReceiveBatch(out var batch));
+            Assert.IsType<TeleportConfirmPacket>(Assert.Single(batch));
+            Assert.Equal(initialPing, delayed.Session.Ping);
+
+            Assert.True(transport.Statistics.ReceivedPackets > before);
+            var reply = new TestPlayPackets.EchoReply("Alice", 42);
+            Assert.True(server.TrySend(reply));
+            Assert.Equal(reply, await waiting);
+        }
+        finally
+        {
+            await client.CloseAsync();
+            await transport.DestroyAsync();
+        }
+    }
+
+    [Fact]
+    public void PausedPlayerListReportsTheLatestMatchedRoundTripTime()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var names = new PlayerNames();
+        using var peer = new SessionPeer(listener, names, TimeSpan.FromSeconds(25));
+        var session = peer.PreparePlay("Alice");
+        var game = new ServerGame();
+        try
+        {
+            long tick = 0;
+            var sessions = new List<ServerEngine.DedicatedSession> { session };
+            void Round() => ServerEngine.RunDedicatedPlayRound(game, sessions, true, false, ref tick);
+            Round();
+            var player = session.Player!;
+            Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
+            var initialPing = Assert.IsType<TimeSpan>(player.Ping);
+            var local = Assert.Single(Assert.IsType<PlayerListAddPacket>(peer.ReadPlayPacket()).Players);
+            Assert.Equal(TimeSpan.FromMilliseconds((int)initialPing.TotalMilliseconds), local.Ping);
+            var started = Stopwatch.GetTimestamp();
+            var first = Assert.IsType<PingPacket>(peer.Read(ConnectionPhase.Play));
+            var second = Assert.IsType<PingPacket>(peer.Read(ConnectionPhase.Play));
+
+            void Reply(long id)
+            {
+                peer.Send(ConnectionPhase.Play, new PongPacket(id));
+                peer.Send(ConnectionPhase.Play, new TeleportConfirmPacket(1));
+                peer.Connection.WaitForFrame(TimeSpan.FromSeconds(2));
+                Assert.True(session.Session.TryReceiveBatch(out var packets));
+                Assert.IsType<TeleportConfirmPacket>(Assert.Single(packets));
+            }
+
+            Reply(first.Id + 1);
+            Assert.Equal(initialPing, player.Ping);
+            Reply(first.Id);
+            Assert.True(player.Ping >= NetworkLimits.PingInterval - TimeSpan.FromMilliseconds(100));
+            Reply(second.Id);
+            var measured = Assert.IsType<TimeSpan>(player.Ping);
+            Assert.True(measured < NetworkLimits.PingInterval);
+            Reply(second.Id);
+            Assert.Equal(measured, player.Ping);
+
+            using var bob = new SessionPeer(listener, names, TimeSpan.FromSeconds(15));
+            var bobSession = bob.PreparePlay("Bob");
+            sessions.Add(bobSession);
+            Round();
+            var bobId = bobSession.Player!.NetworkId;
+            Assert.Equal(bobId,
+                Assert.Single(Assert.IsType<PlayerListAddPacket>(peer.ReadPlayPacket()).Players).NetworkId);
+            Assert.IsType<InitialWorldStatePacket>(bob.Read(ConnectionPhase.Play));
+            Assert.Equal(2, Assert.IsType<PlayerListAddPacket>(bob.ReadPlayPacket()).Players.Count);
+
+            var remaining = NetworkLimits.PlayerListPingInterval - Stopwatch.GetElapsedTime(started);
+            if (remaining > TimeSpan.Zero)
+                Thread.Sleep(remaining + TimeSpan.FromMilliseconds(20));
+            bob.Connection.Close("Bob left.");
+            using var carol = new SessionPeer(listener, names);
+            var carolSession = carol.PreparePlay("Carol");
+            sessions.Add(carolSession);
+            Round();
+            var end = new TestPlayPackets.EchoReply("end", 42);
+            Assert.True(peer.Session.TryPublish(end));
+            Assert.True(carol.Session.TryPublish(end));
+
+            Assert.Equal(bobId, Assert.Single(Assert.IsType<PlayerListRemovePacket>(peer.ReadPlayPacket()).NetworkIds));
+            var joined = Assert.Single(Assert.IsType<PlayerListAddPacket>(peer.ReadPlayPacket()).Players);
+            Assert.Equal(carolSession.Player!.NetworkId, joined.NetworkId);
+            var carolPing = Assert.IsType<TimeSpan>(carolSession.Player.Ping);
+            Assert.Equal(TimeSpan.FromMilliseconds((int)carolPing.TotalMilliseconds), joined.Ping);
+            var pings = Assert.IsType<PlayerListPingPacket>(peer.ReadPlayPacket()).Pings.ToDictionary(p => p.NetworkId);
+            Assert.Equal(2, pings.Count);
+            Assert.Equal(TimeSpan.FromMilliseconds((int)measured.TotalMilliseconds), pings[player.NetworkId].Ping);
+            Assert.Equal(joined.Ping, pings[joined.NetworkId].Ping);
+            Assert.Equal(end, peer.ReadPlayPacket());
+
+            Assert.IsType<InitialWorldStatePacket>(carol.Read(ConnectionPhase.Play));
+            var initial = Assert.IsType<PlayerListAddPacket>(carol.ReadPlayPacket()).Players;
+            Assert.Equal(2, initial.Count);
+            Assert.Contains(joined, initial);
+            Assert.Contains(new PlayerInfo(player.NetworkId, "Alice", pings[player.NetworkId].Ping), initial);
+            Assert.Equal(end, carol.ReadPlayPacket());
+        }
+        finally
+        {
+            game.Destroy();
+        }
+    }
+
+    [Fact]
+    public void PausedMembershipBatchesChangesAcrossWorldsAndRemovesBeforeSameNameRejoin()
+    {
+        TestRegistryBootstrap.Manager.AllocateIdTables();
+        BlockStateIds.Build();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var game = new ServerGame();
+        var names = new PlayerNames();
+        try
+        {
+            using var alice = new SessionPeer(listener, names);
+            using var bob = new SessionPeer(listener, names);
+            using var carol = new SessionPeer(listener, names);
+            var nextId = typeof(PlayerManager).GetField("_nextNetworkId",
+                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            nextId.SetValue(game.PlayerManager, uint.MaxValue);
+            var sessions = new List<ServerEngine.DedicatedSession> { alice.PreparePlay("Alice") };
+            long tick = 0;
+            void Round(bool paused) => ServerEngine.RunDedicatedPlayRound(game, sessions, paused, false, ref tick);
+
+            Round(false);
+            Assert.IsType<InitialWorldStatePacket>(alice.Read(ConnectionPhase.Play));
+            var initial = Assert.Single(Assert.IsType<PlayerListAddPacket>(alice.ReadPlayPacket()).Players);
+            Assert.Equal(uint.MaxValue, initial.NetworkId);
+            Assert.IsType<WorldUpdatePacket>(alice.ReadPlayPacket());
+            var player = sessions[0].Player!;
+            var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+            game.RequestPlayerTransfer(player, moon, player.Entity.Position, 10, 20);
+            Round(false);
+            Assert.IsType<InitialWorldStatePacket>(alice.Read(ConnectionPhase.Play));
+            Assert.IsType<WorldUpdatePacket>(alice.ReadPlayPacket());
+            Assert.Same(moon, player.World);
+            Assert.Equal(initial.NetworkId, player.NetworkId);
+            Assert.True(game.PlayerManager.TryGetPlayer(initial.NetworkId, out var transferred));
+            Assert.Same(player, transferred);
+
+            var bobSession = bob.PreparePlay("Bob");
+            sessions.Add(bobSession);
+            sessions.Add(carol.PreparePlay("Carol"));
+            Round(true);
+            Assert.Equal(0u, bobSession.Player!.NetworkId);
+            var expected = game.PlayerManager.OnlinePlayers.ToDictionary(p => p.NetworkId, p => p.Username);
+            Assert.Equal(3, expected.Count);
+            foreach (var peer in new[] { bob, carol })
+            {
+                Assert.IsType<InitialWorldStatePacket>(peer.Read(ConnectionPhase.Play));
+                var players = Assert.IsType<PlayerListAddPacket>(peer.ReadPlayPacket()).Players;
+                Assert.Equal(expected, players.ToDictionary(p => p.NetworkId, p => p.Username));
+            }
+
+            expected.Remove(player.NetworkId);
+            var added = Assert.IsType<PlayerListAddPacket>(alice.ReadPlayPacket()).Players;
+            Assert.Equal(expected, added.ToDictionary(p => p.NetworkId, p => p.Username));
+
+            bob.Connection.Close("Bob left.");
+            ServerEngine.CollectPlayPackets(game, bob.Session, ref bobSession.Player);
+            Assert.False(game.PlayerManager.TryGetPlayer(0u, out _));
+            carol.Connection.Close("Carol left.");
+            nextId.SetValue(game.PlayerManager, uint.MaxValue);
+            using var returning = new SessionPeer(listener, names);
+            sessions.Add(returning.PreparePlay("BOB"));
+            Round(true);
+            var removed = Assert.IsType<PlayerListRemovePacket>(alice.ReadPlayPacket()).NetworkIds;
+            Assert.True(expected.Keys.ToHashSet().SetEquals(removed));
+            var rejoined = Assert.Single(Assert.IsType<PlayerListAddPacket>(alice.ReadPlayPacket()).Players);
+            Assert.Equal("BOB", rejoined.Username);
+            Assert.Equal(2u, rejoined.NetworkId);
+            Assert.IsType<InitialWorldStatePacket>(returning.Read(ConnectionPhase.Play));
+            var roster = Assert.IsType<PlayerListAddPacket>(returning.ReadPlayPacket()).Players;
+            Assert.Equal(2, roster.Count);
+            Assert.Contains(rejoined, roster);
+            Assert.Contains(initial, roster);
+        }
+        finally
+        {
+            game.Destroy();
         }
     }
 
@@ -1032,7 +1383,7 @@ public sealed class RemoteSessionTests
             do
             {
                 packet = alice.Read(ConnectionPhase.Play);
-            } while (packet is ChunkDataPacket or ChunkUnloadPacket or ClientboundHeartbeatPacket);
+            } while (packet is ChunkDataPacket or ChunkUnloadPacket or PingPacket);
 
             Assert.IsType<DisconnectPacket>(packet);
             Assert.Empty(bob.ReadUpdate().Spawned);
@@ -1097,15 +1448,17 @@ public sealed class RemoteSessionTests
         try
         {
             first = ConnectPlayPeer(endpoint, "Alice", stop.Token);
-            var firstGame = ClientGameTests.CreateGame();
+            var firstGame = ClientGameTests.CreateGame("Alice");
             var initial = ClientGameTests.LoadInitialWorld(firstGame, first);
             firstWorld = firstGame.World;
-            ReceiveChunksUntilUpdate(first, firstWorld);
+            ReceiveChunksUntilUpdate(first, firstGame);
+            var alice = Assert.Single(firstGame.OnlinePlayers);
             second = ConnectPlayPeer(endpoint, "Bob", stop.Token);
-            var secondGame = ClientGameTests.CreateGame();
+            var secondGame = ClientGameTests.CreateGame("Bob");
             var other = ClientGameTests.LoadInitialWorld(secondGame, second);
             secondWorld = secondGame.World;
-            ReceiveChunksUntilUpdate(second, secondWorld);
+            ReceiveChunksUntilUpdate(second, secondGame);
+            Assert.Contains(secondGame.OnlinePlayers, player => player.NetworkId == alice.NetworkId);
             Assert.NotEqual(initial.Player.NetworkId, other.Player.NetworkId);
             Assert.Equal(2, secondWorld.Entities.Count);
             Assert.True(secondWorld.Entities.TryGetEntity(initial.Player.NetworkId, out _));
@@ -1122,8 +1475,11 @@ public sealed class RemoteSessionTests
                 reply = first.WaitForPacket(TimeSpan.FromSeconds(5));
                 if (reply is WorldUpdatePacket queued)
                     firstWorld.Apply(queued);
-            } while (reply is WorldUpdatePacket);
+                else if (reply is PlayerListAddPacket)
+                    reply.Type.Handle(firstGame, reply);
+            } while (reply is WorldUpdatePacket or PlayerListAddPacket);
 
+            Assert.Contains(firstGame.OnlinePlayers, player => player == secondGame.LocalPlayer);
             Assert.Equal(new TestPlayPackets.EchoReply("Alice", 42), Assert.IsType<TestPlayPackets.EchoReply>(reply));
 
             Assert.True(first.TrySend(new PlayerInputPacket(Look: PlayerLook.FromAngles(-90, 0),
@@ -1176,10 +1532,14 @@ public sealed class RemoteSessionTests
             first = null;
             do
             {
-                update = Assert.IsType<WorldUpdatePacket>(second.WaitForPacket(TimeSpan.FromSeconds(5)));
-                secondWorld.Apply(update);
-            } while (secondWorld.Entities.Count != 1);
+                var packet = second.WaitForPacket(TimeSpan.FromSeconds(5));
+                if (packet is PlayerListRemovePacket)
+                    packet.Type.Handle(secondGame, packet);
+                else
+                    secondWorld.Apply(Assert.IsType<WorldUpdatePacket>(packet));
+            } while (secondWorld.Entities.Count != 1 || secondGame.OnlinePlayers.Count != 1);
 
+            Assert.Equal(secondGame.LocalPlayer, Assert.Single(secondGame.OnlinePlayers));
             Assert.Same(secondWorld.Player, Assert.Single(secondWorld.Entities));
             using var invalid = new TcpClient();
             invalid.Connect(endpoint);
@@ -1193,7 +1553,7 @@ public sealed class RemoteSessionTests
                 frame!.Value.Body.Span));
             using var mismatched = new TcpClient();
             mismatched.Connect(endpoint);
-            Assert.IsType<LoginSuccessPacket>(Login(mismatched, "Charlie", stop.Token));
+            LoginAndReplyToPing(mismatched, "Charlie", stop.Token);
             var version = "1.0.0+" + new string('a', NetworkLimits.MaxFrameBytes - 13);
             var clientMods =
                 TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", version)]));
@@ -1235,7 +1595,7 @@ public sealed class RemoteSessionTests
         try
         {
             client.ConnectAsync(endpoint, cancellationToken).AsTask().GetAwaiter().GetResult();
-            Assert.IsType<LoginSuccessPacket>(Login(client, username, cancellationToken));
+            LoginAndReplyToPing(client, username, cancellationToken);
             var stream = client.GetStream();
             TcpFraming.WriteAsync(stream,
                     TcpFraming.Encode(ConnectionPhase.Configuration, new ClientModsPacket([new("a", "1.0.0")])),
@@ -1251,13 +1611,27 @@ public sealed class RemoteSessionTests
             frame = TcpFraming.ReadAsync(stream, prefix, cancellationToken).GetAwaiter().GetResult();
             Assert.IsType<PlayStartPacket>(
                 PacketCodec.ReadClientbound(ConnectionPhase.Configuration, frame!.Value.Body.Span));
-            return new PlayPeer(new TcpConnection(client));
+            var connection = new TcpConnection(client);
+            connection.BeginPlay(isServer: false);
+            return new PlayPeer(connection);
         }
         catch
         {
             client.Dispose();
             throw;
         }
+    }
+
+    private static void LoginAndReplyToPing(TcpClient client, string username, CancellationToken cancellationToken)
+    {
+        Assert.IsType<LoginSuccessPacket>(Login(client, username, cancellationToken));
+        var stream = client.GetStream();
+        var frame = TcpFraming.ReadAsync(stream, new byte[NetworkLimits.MaxPrefixBytes], cancellationToken)
+            .GetAwaiter().GetResult();
+        var ping = Assert.IsType<PingPacket>(PacketCodec.ReadClientbound(ConnectionPhase.Configuration,
+            frame!.Value.Body.Span));
+        TcpFraming.WriteAsync(stream, TcpFraming.Encode(ConnectionPhase.Configuration, new PongPacket(ping.Id)),
+            cancellationToken).GetAwaiter().GetResult();
     }
 
     private static ClientboundPacket Login(TcpClient client, string username, CancellationToken cancellationToken)
@@ -1321,18 +1695,18 @@ public sealed class RemoteSessionTests
         public void Dispose() => Close();
     }
 
-    private static void ReceiveChunksUntilUpdate(IClientConnection connection, ClientWorld world)
+    private static void ReceiveChunksUntilUpdate(IClientConnection connection, ClientGame game)
     {
         while (true)
         {
             var packet = connection.WaitForPacket(TimeSpan.FromSeconds(5));
-            if (packet is ClientboundHeartbeatPacket)
-                continue;
-            if (packet is ChunkDataPacket chunk)
-                world.ApplyChunk(chunk);
+            if (packet is PlayerListAddPacket)
+                packet.Type.Handle(game, packet);
+            else if (packet is ChunkDataPacket chunk)
+                game.World.ApplyChunk(chunk);
             else
             {
-                world.Apply(Assert.IsType<WorldUpdatePacket>(packet));
+                game.World.Apply(Assert.IsType<WorldUpdatePacket>(packet));
                 return;
             }
         }
@@ -1346,6 +1720,7 @@ public sealed class RemoteSessionTests
         internal ClientboundPacket? LastSendAttempt { get; private set; }
 
         public bool IsClosed { get; set; }
+        public TimeSpan? Ping => null;
         public int IncomingCount => 1;
 
         public bool TryReceive([NotNullWhen(true)] out ServerboundPacket? packet)
@@ -1373,10 +1748,11 @@ public sealed class RemoteSessionTests
     private sealed class SessionPeer : IDisposable
     {
         private readonly byte[] _prefix = new byte[NetworkLimits.MaxPrefixBytes];
-        private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(5));
+        private readonly CancellationTokenSource _stop;
 
-        internal SessionPeer(TcpListener listener, PlayerNames playerNames)
+        internal SessionPeer(TcpListener listener, PlayerNames playerNames, TimeSpan? timeout = null)
         {
+            _stop = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(5));
             Client = new TcpClient();
             Client.Connect((IPEndPoint)listener.LocalEndpoint);
             Connection = new TcpConnection(listener.AcceptTcpClient());
@@ -1392,7 +1768,7 @@ public sealed class RemoteSessionTests
 
         internal ServerEngine.DedicatedSession PreparePlay(string username)
         {
-            Assert.IsType<LoginSuccessPacket>(Login(Client, username, Token));
+            LoginAndReplyToPing(Client, username, Token);
             Send(ConnectionPhase.Configuration, new ClientModsPacket([]));
             Assert.IsType<ContentManifestPacket>(Read(ConnectionPhase.Configuration));
             Send(ConnectionPhase.Configuration, new ContentReadyPacket());
@@ -1401,13 +1777,25 @@ public sealed class RemoteSessionTests
             return new ServerEngine.DedicatedSession(Connection, Session);
         }
 
-        internal WorldUpdatePacket ReadUpdate()
+        internal ClientboundPacket ReadPlayPacket()
         {
             ClientboundPacket packet;
             do
             {
                 packet = Read(ConnectionPhase.Play);
-            } while (packet is InitialWorldStatePacket or ChunkDataPacket or ClientboundHeartbeatPacket);
+            } while (packet is ChunkDataPacket or PingPacket);
+
+            return packet;
+        }
+
+        internal WorldUpdatePacket ReadUpdate()
+        {
+            ClientboundPacket packet;
+            do
+            {
+                packet = ReadPlayPacket();
+            } while (packet is InitialWorldStatePacket or PlayerListAddPacket or PlayerListRemovePacket
+                     or PlayerListPingPacket);
 
             return Assert.IsType<WorldUpdatePacket>(packet);
         }

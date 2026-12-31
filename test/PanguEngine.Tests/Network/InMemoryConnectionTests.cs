@@ -14,7 +14,7 @@ public sealed class InMemoryConnectionTests
         var connection = new InMemoryConnection();
         IServerConnection server = connection;
         var request = new PlayerInputPacket(new PlayerMove());
-        var reply = new ClientboundHeartbeatPacket();
+        var reply = new ChunkUnloadPacket([]);
         Assert.True(connection.TrySend(request));
         Assert.True(server.TrySend(reply));
         server.Disconnect("Done.");
@@ -36,9 +36,9 @@ public sealed class InMemoryConnectionTests
         var connection = new InMemoryConnection();
         var waiting = connection.WaitForPacketAsync().AsTask();
         Assert.False(waiting.IsCompleted);
-        var heartbeat = new ClientboundHeartbeatPacket();
-        connection.Publish(heartbeat);
-        Assert.Same(heartbeat, await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+        var reply = new ChunkUnloadPacket([]);
+        connection.Publish(reply);
+        Assert.Same(reply, await waiting.WaitAsync(TimeSpan.FromSeconds(5)));
 
         using var stop = new CancellationTokenSource();
         waiting = connection.WaitForPacketAsync(cancellationToken: stop.Token).AsTask();
