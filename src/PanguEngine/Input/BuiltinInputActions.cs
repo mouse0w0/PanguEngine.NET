@@ -57,6 +57,10 @@ public static class BuiltinInputActions
         InputBinding.Button("keypad", BuiltinInputContexts.Game, Key.KeypadDivide)
     ]);
 
+    /// <summary>The action held to display online players.</summary>
+    public static InputAction ShowPlayerList { get; } = new(InputValueType.Button,
+        [InputBinding.Button("default", BuiltinInputContexts.Game, Key.Tab)]);
+
     /// <summary>The pause toggle action.</summary>
     public static InputAction TogglePause { get; } = new(InputValueType.Button,
     [
@@ -82,6 +86,7 @@ public static class BuiltinInputActions
         registry.Register(ResourceKey.Create("pangu", "capture_pointer"), CapturePointer);
         registry.Register(ResourceKey.Create("pangu", "open_chat"), OpenChat);
         registry.Register(ResourceKey.Create("pangu", "open_command"), OpenCommand);
+        registry.Register(ResourceKey.Create("pangu", "show_player_list"), ShowPlayerList);
         registry.Register(ResourceKey.Create("pangu", "toggle_pause"), TogglePause);
         registry.Register(ResourceKey.Create("pangu", "toggle_hud"), ToggleHud);
         registry.Register(ResourceKey.Create("pangu", "toggle_debug_info"), ToggleDebugInfo);

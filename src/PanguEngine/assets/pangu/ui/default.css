@@ -689,6 +689,42 @@ StackPanel.debug-info {
     text-shadow: 2px 2px #000000;
 }
 
+StackPanel.player-list {
+    orientation: vertical;
+    horizontal-alignment: center;
+    vertical-alignment: top;
+    min-width: 280px;
+    margin: 16px;
+    padding: 10px 16px;
+    spacing: 4px;
+    background-color: #10141bcc;
+    color: #ffffff;
+}
+
+DockPanel.player-list-header {
+    padding-bottom: 6px;
+    border-thickness: 0px 0px 1px;
+    border-color: #ffffff40;
+    color: #9dccff;
+}
+
+Text.player-ping {
+    margin-left: 24px;
+}
+
+StackPanel.player-list-compact {
+    min-width: 180px;
+    margin: 6px;
+    padding: 5px 6px;
+    spacing: 1px;
+    font-size: 10px;
+    line-height: 0.95;
+}
+
+StackPanel.player-list-compact Text.player-ping {
+    margin-left: 8px;
+}
+
 Panel.chat, DockPanel.chat {
     --chat-controls-height: 62px;
     vertical-alignment: bottom;

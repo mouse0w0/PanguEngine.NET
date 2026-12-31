@@ -73,6 +73,11 @@ public sealed class ClientGame
 
     internal ChatHistory Chat { get; } = new();
     internal ClientPlayerList PlayerList { get; }
+
+    internal bool IsPlayerListRequested => IsPlaying && IntegratedServer is null &&
+                                           _input.GetValue(BuiltinInputActions.ShowPlayerList).Button &&
+                                           _engine.Ui.CurrentMenu is null;
+
     internal ConnectionStatistics NetworkStatistics => _connection!.Statistics;
     internal ServerEngine? IntegratedServer { get; private set; }
     internal string? FailureReason { get; private set; }

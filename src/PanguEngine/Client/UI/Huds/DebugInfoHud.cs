@@ -117,6 +117,8 @@ public sealed class DebugInfoHud : Hud
         var allocatedBytes = GC.GetTotalAllocatedBytes(false);
         var network = game.NetworkStatistics;
         var allocationRate = "--";
+        var up = "--";
+        var down = "--";
         if (_sampleTimestamp.HasValue)
         {
             var cpuPercent = (processorTime - _sampleProcessorTime).TotalSeconds
@@ -125,22 +127,19 @@ public sealed class DebugInfoHud : Hud
             SetText(1, string.Create(FormatCulture, $"CPU: {cpuPercent:F1}%"));
             allocationRate = string.Create(FormatCulture, $"{allocatedMiBPerSecond:F1} MiB/s");
 
-            var up = FormatNetworkRate(network.SentPackets - _sampleNetwork.SentPackets,
+            up = FormatNetworkRate(network.SentPackets - _sampleNetwork.SentPackets,
                 network.SentBytes - _sampleNetwork.SentBytes, elapsedSeconds);
-            var down = FormatNetworkRate(network.ReceivedPackets - _sampleNetwork.ReceivedPackets,
+            down = FormatNetworkRate(network.ReceivedPackets - _sampleNetwork.ReceivedPackets,
                 network.ReceivedBytes - _sampleNetwork.ReceivedBytes, elapsedSeconds);
-            SetText(4, $"Network: up {up} | down {down}");
         }
         else
-        {
             SetText(1, "CPU: --");
-            SetText(4, "Network: up -- | down --");
-        }
 
         SetText(2, string.Create(FormatCulture,
             $"Memory: managed {GC.GetTotalMemory(false) / BytesPerMiB:F1} MiB | working set {_process.WorkingSet64 / BytesPerMiB:F1} MiB"));
         SetText(3, string.Create(FormatCulture,
             $"GC: Gen0 {GC.CollectionCount(0)} | Gen1 {GC.CollectionCount(1)} | Gen2 {GC.CollectionCount(2)} | alloc {allocationRate}"));
+        SetText(4, $"Network: ping {PlayerListHud.FormatPing(game.LocalPlayer?.Ping)} | up {up} | down {down}");
 
         _sampleTimestamp = timestamp;
         _sampleProcessorTime = processorTime;

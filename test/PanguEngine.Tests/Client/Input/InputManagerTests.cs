@@ -1838,6 +1838,145 @@ public sealed class InputManagerTests
         ui.Destroy();
     }
 
+    private static Hud InitializePlayerListHud(UIManager ui)
+    {
+        var definitions = new Registry<HudDefinition>(RegistryKeys.Hud);
+        var key = ResourceKey.Parse("pangu:player_list");
+        definitions.Register(key, BuiltinHuds.PlayerList);
+        definitions.Freeze();
+        ui.InitializeHud(definitions);
+        return ui.Hud.Get(key);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayerListTracksHeldTabOnlyInMultiplayer(bool singleplayer)
+    {
+        var (input, window, ui) = CreateManager(("pangu:show_player_list", BuiltinInputActions.ShowPlayerList),
+            ("pangu:move", BuiltinInputActions.Move));
+        var hud = InitializePlayerListHud(ui);
+        var engine = ClientGameTests.CreateEngine();
+        var connection = new InMemoryConnection();
+        var game = CreatePlayingGame(input, ui, connection, engine: engine);
+        if (singleplayer)
+            typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer),
+                BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(game, new ServerEngine(false));
+        game.PlayerList.Add([new(1, "Player", null)]);
+        engine.PublishGame(game);
+        input.RegisterHandler(BuiltinInputActions.Move, game.HandleMove);
+        input.Start();
+
+        bool IsVisible()
+        {
+            ui.UpdateFrame(new Size(800, 600), 0);
+            return hud.Root.IsEffectivelyVisible;
+        }
+
+        void PressTab() => window.RaiseKeyDown(new KeyEventArgs(Key.Tab, KeyAction.Press, KeyModifiers.None));
+        void ReleaseTab() => window.RaiseKeyUp(new KeyEventArgs(Key.Tab, KeyAction.Release, KeyModifiers.None));
+
+        try
+        {
+            Assert.True(input.TryCapturePointer());
+            PressTab();
+            Assert.Equal(!singleplayer, IsVisible());
+            Assert.Equal(Assert.Single(game.OnlinePlayers), game.LocalPlayer);
+            Assert.True(input.IsPointerCaptured);
+            Assert.Empty(ReceiveRequests(connection));
+            window.RaiseKeyDown(new KeyEventArgs(Key.W, KeyAction.Press, KeyModifiers.None));
+            Assert.IsType<PlayerInputPacket>(Assert.Single(ReceiveRequests(connection)));
+            Assert.Equal(!singleplayer, IsVisible());
+            ui.Hud.IsVisible = false;
+            Assert.False(IsVisible());
+            ReleaseTab();
+            ui.Hud.IsVisible = true;
+            Assert.False(IsVisible());
+
+            PressTab();
+            Assert.Equal(!singleplayer, IsVisible());
+            ui.Open(new ChatMenu(game, string.Empty));
+            Assert.False(IsVisible());
+            ui.Close();
+            Assert.False(IsVisible());
+            ReleaseTab();
+
+            PressTab();
+            Assert.Equal(!singleplayer, IsVisible());
+            window.RaiseFocusChanged(false);
+            Assert.False(IsVisible());
+            window.RaiseFocusChanged(true);
+            Assert.False(IsVisible());
+            ReleaseTab();
+            PressTab();
+            Assert.Equal(!singleplayer, IsVisible());
+
+            for (var i = 0; i < 100; i++)
+                hud.UpdateFrame(0);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+                hud.UpdateFrame(0);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(0, allocated);
+
+            engine.OnGameClosing(game);
+            Assert.False(IsVisible());
+        }
+        finally
+        {
+            DestroyPlayingGame(game, input, ui);
+        }
+    }
+
+    [Fact]
+    public void PlayerListReusesSortedRowsForPingChangesAndRefreshesMembersWhenReopened()
+    {
+        var (input, window, ui) = CreateManager(("pangu:show_player_list", BuiltinInputActions.ShowPlayerList));
+        var hud = InitializePlayerListHud(ui);
+        var engine = ClientGameTests.CreateEngine();
+        var game = CreatePlayingGame(input, ui, new InMemoryConnection(), engine: engine);
+        game.PlayerList.Add([new(0, "Player", null), new(1, "Alice", TimeSpan.Zero)]);
+        engine.PublishGame(game);
+        input.Start();
+
+        (Panel Row, Text Ping) PlayerAt(int index, string username)
+        {
+            var row = (Panel)((Panel)hud.Root).Children[index + 1];
+            var labels = row.Children.OfType<Text>();
+            Assert.Contains(labels, label => label.Content == username);
+            return (row, Assert.Single(labels, label => label.Content != username));
+        }
+
+        try
+        {
+            window.RaiseKeyDown(new KeyEventArgs(Key.Tab, KeyAction.Press, KeyModifiers.None));
+            ui.UpdateFrame(new Size(800, 600), 0);
+            var alice = PlayerAt(0, "Alice");
+            var local = PlayerAt(1, "Player");
+            var measured = TimeSpan.FromMilliseconds(28);
+            game.PlayerList.UpdatePings([new(1, TimeSpan.Zero), new(0, measured)]);
+            ui.UpdateFrame(new Size(800, 600), 0);
+            Assert.Same(alice.Row, PlayerAt(0, "Alice").Row);
+            Assert.Same(local.Ping, PlayerAt(1, "Player").Ping);
+            Assert.Equal(PlayerListHud.FormatPing(measured), local.Ping.Content);
+            Assert.Equal(PlayerListHud.FormatPing(TimeSpan.Zero), alice.Ping.Content);
+
+            window.RaiseKeyUp(new KeyEventArgs(Key.Tab, KeyAction.Release, KeyModifiers.None));
+            ui.UpdateFrame(new Size(800, 600), 0);
+            game.PlayerList.Remove([1]);
+            game.PlayerList.Add([new(2, "Zoe", null)]);
+            window.RaiseKeyDown(new KeyEventArgs(Key.Tab, KeyAction.Press, KeyModifiers.None));
+            ui.UpdateFrame(new Size(800, 600), 0);
+            Assert.Equal(PlayerListHud.FormatPing(measured), PlayerAt(0, "Player").Ping.Content);
+            Assert.Equal(PlayerListHud.FormatPing(null), PlayerAt(1, "Zoe").Ping.Content);
+        }
+        finally
+        {
+            engine.OnGameClosing(game);
+            DestroyPlayingGame(game, input, ui);
+        }
+    }
+
     [Fact]
     public void HudAndDebugInfoToggleIndependentlyAndIgnoreRepeatAndMenus()
     {
