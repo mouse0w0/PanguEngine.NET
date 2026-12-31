@@ -35,10 +35,16 @@ public sealed class VulkanMappingTests
         Assert.Equal(expected, VulkanMapping.ToVulkanDescriptorType(type));
     }
 
-    [Fact]
-    public void MapsUInt32VertexAttributeToR32Uint()
+    [Theory]
+    [InlineData(VertexAttributeFormat.UInt32, Format.R32Uint)]
+    [InlineData(VertexAttributeFormat.Int32x3, Format.R32G32B32Sint)]
+    [InlineData(VertexAttributeFormat.Float16x2, Format.R16G16Sfloat)]
+    [InlineData(VertexAttributeFormat.Snorm8x4, Format.R8G8B8A8SNorm)]
+    [InlineData(VertexAttributeFormat.Int8x4, Format.R8G8B8A8Sint)]
+    [InlineData(VertexAttributeFormat.Unorm16, Format.R16Unorm)]
+    public void VertexAttributesPreserveNumericInterpretation(VertexAttributeFormat format, Format expected)
     {
-        Assert.Equal(Format.R32Uint, VulkanMapping.ToVulkanVertexAttributeFormat(VertexAttributeFormat.UInt32));
+        Assert.Equal(expected, VulkanMapping.ToVulkanVertexAttributeFormat(format));
     }
 
     [Fact]
