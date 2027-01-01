@@ -8,7 +8,6 @@ layout(set = 0, binding = 0, std140) uniform WorldUniform
     vec4 lightColor;
     vec4 ambientColor;
     vec4 skyColor;
-    vec4 skySettings;
 } world;
 
 layout(set = 1, binding = 1) uniform sampler2D blockAtlas;
@@ -91,11 +90,11 @@ float sunVisibility(vec3 normal, float diffuse)
 vec3 worldLighting(float ambientVisibility)
 {
     vec3 normal = normalize(fragNormal);
-    float diffuse = max(dot(normal, world.lightDirection.xyz), 0.0);
+    float diffuse = world.lightDirection.y > 0.0 ? max(dot(normal, world.lightDirection.xyz), 0.0) : 0.0;
     float visibility = diffuse > 0.0 ? sunVisibility(normal, diffuse) : 0.0;
     vec3 ambient = world.ambientColor.rgb * ambientVisibility;
     vec3 sky = pow(fragLight.x, 1.8) * world.skyColor.rgb * ambientVisibility;
     vec3 blockLight = pow(fragLight.yzw, vec3(1.8)) * (0.65 + 0.35 * ambientVisibility);
     vec3 sun = diffuse * visibility * world.lightColor.rgb;
-    return clamp(ambient + blockLight + (sky + sun) * world.skySettings.x, 0.0, 1.0);
+    return clamp(ambient + blockLight + sky + sun, 0.0, 1.0);
 }

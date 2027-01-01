@@ -16,19 +16,17 @@ namespace PanguEngine.Client.Rendering.World;
 /// </summary>
 internal sealed class WorldRenderer
 {
-    private static readonly Vector3D<double> LightDirection =
-        Vector3D.Normalize(new Vector3D<double>(1, 2, 1));
-
-    private static readonly Vector3D<float> LightColor = new(0.8f, 0.8f, 0.8f);
     private static readonly Vector3D<float> AmbientColor = new(0.01f, 0.01f, 0.01f);
 
     private readonly DescriptorSetLayout _worldDescriptorLayout;
     private readonly GraphicsBuffer _worldBuffer;
     private readonly ulong _worldUniformStride;
     private readonly DescriptorSet[] _worldDescriptorSets;
+    private readonly SkyRenderer _skyRenderer;
     private readonly ChunkRenderer _chunkRenderer;
     private readonly SelectionRenderer _selectionRenderer;
     private readonly PlayerRenderer _playerRenderer;
+    private Daylight _daylight;
     private double _worldAlpha;
 
     /// <summary>
@@ -84,6 +82,7 @@ internal sealed class WorldRenderer
         }
 
         Gtao = new GtaoRenderer(device, frameSlotCount);
+        _skyRenderer = new SkyRenderer(device, colorFormat, depthStencilFormat);
         _chunkRenderer = new ChunkRenderer(
             device,
             colorFormat,
@@ -132,6 +131,9 @@ internal sealed class WorldRenderer
 
     internal void DrawShadow(RenderGraphContext context, int cascade)
     {
+        if (_daylight.LightDirection.Y <= 0)
+            return;
+
         SetViewport(context);
         _chunkRenderer.DrawShadow(context.CommandList, context.Frame.FrameSlot, cascade);
     }
@@ -174,17 +176,17 @@ internal sealed class WorldRenderer
         var camera = game.Camera;
         camera.AspectRatio = (double)frame.Width / frame.Height;
         worldRenderState = camera.CreateWorldRenderState();
+        _daylight = Daylight.Calculate(world.TimeOfDay);
         var worldUniform = new WorldUniform(
             worldRenderState.ViewProjection,
-            (Vector3D<float>)LightDirection,
-            LightColor,
+            (Vector3D<float>)_daylight.LightDirection,
+            _daylight.DirectLight,
             AmbientColor,
-            world.SkyLightColor,
-            world.SkyLightIntensity);
+            _daylight.SkyLight);
         _worldBuffer.Write(
             worldUniform,
             checked(frame.FrameSlot * _worldUniformStride));
-        _chunkRenderer.PrepareDraw(frame.FrameSlot, camera, worldRenderState, LightDirection);
+        _chunkRenderer.PrepareDraw(frame.FrameSlot, camera, worldRenderState, _daylight.LightDirection);
         _selectionRenderer.Prepare(frame.FrameSlot, world, selection);
         _playerRenderer.Prepare(frame.FrameSlot, world, worldRenderState, _worldAlpha);
         return true;
@@ -196,6 +198,7 @@ internal sealed class WorldRenderer
         var commandList = context.CommandList;
         var frameSlot = context.Frame.FrameSlot;
         var descriptorSet = _worldDescriptorSets[frameSlot];
+        _skyRenderer.Draw(context, worldRenderState, _daylight);
         _chunkRenderer.Draw(commandList, descriptorSet, frameSlot, Gtao.GetVisibilitySet(frameSlot, visibility));
         _selectionRenderer.Draw(commandList, descriptorSet, frameSlot, worldRenderState);
         _playerRenderer.Draw(commandList, descriptorSet, frameSlot);
@@ -209,6 +212,7 @@ internal sealed class WorldRenderer
         _playerRenderer.Destroy();
         _selectionRenderer.Destroy();
         _chunkRenderer.Destroy();
+        _skyRenderer.Destroy();
         Gtao.Destroy();
         foreach (var descriptorSet in _worldDescriptorSets)
             descriptorSet.Destroy();
@@ -223,8 +227,7 @@ internal readonly struct WorldUniform(
     Vector3D<float> lightDirection,
     Vector3D<float> lightColor,
     Vector3D<float> ambientColor,
-    Vector3D<float> skyColor,
-    float skyIntensity)
+    Vector3D<float> skyColor)
 {
     internal readonly Matrix4X4<float> ViewProjection = viewProjection;
 
@@ -237,5 +240,4 @@ internal readonly struct WorldUniform(
     internal readonly Vector4D<float> LightColor = new(lightColor.X, lightColor.Y, lightColor.Z, 0);
     internal readonly Vector4D<float> AmbientColor = new(ambientColor.X, ambientColor.Y, ambientColor.Z, 0);
     internal readonly Vector4D<float> SkyColor = new(skyColor.X, skyColor.Y, skyColor.Z, 0);
-    internal readonly Vector4D<float> SkySettings = new(skyIntensity, 0, 0, 0);
 }

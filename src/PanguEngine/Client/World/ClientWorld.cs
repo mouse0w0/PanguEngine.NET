@@ -5,7 +5,6 @@ using PanguEngine.Network.Synchronization;
 using PanguEngine.World.Blocks;
 using PanguEngine.World.Chunking;
 using PanguEngine.World.Entities;
-using Silk.NET.Maths;
 
 namespace PanguEngine.Client.World;
 
@@ -45,9 +44,6 @@ public sealed class ClientWorld : PanguEngine.World.World
 
     /// <summary>The controlled player entity in the client world.</summary>
     public PlayerEntity Player { get; } = null!;
-
-    internal Vector3D<float> SkyLightColor { get; set; } = new(0.33f, 0.33f, 0.33f);
-    internal float SkyLightIntensity { get; set; } = 1;
 
     /// <summary>Raised after a block state is stored.</summary>
     internal event Action<BlockPos, BlockState?>? BlockChanged;

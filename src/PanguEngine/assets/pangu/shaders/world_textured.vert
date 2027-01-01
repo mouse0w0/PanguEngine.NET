@@ -12,7 +12,6 @@ layout(set = 0, binding = 0, std140) uniform WorldUniform
     vec4 lightColor;
     vec4 ambientColor;
     vec4 skyColor;
-    vec4 skySettings;
 } world;
 
 layout(set = 1, binding = 0, std430) readonly buffer ChunkData
