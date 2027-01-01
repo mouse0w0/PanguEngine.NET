@@ -284,12 +284,12 @@ public sealed class HudRegistrationTests
                 manager.Open(loading);
                 var game = new ClientGame(engine, "Player");
                 var connection = new InMemoryConnection();
-                connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+                connection.Publish(TestEntities.Initial(TestEntities.Player(1)));
                 await ClientGameTests.LoadInitialWorldAsync(game, connection);
                 engine.PublishGame(game);
                 Assert.Same(replacement, manager.CurrentMenu);
 
-                connection.Publish(new InitialWorldStatePacket(1, 0, 0.05, 1, TestEntities.Player(2)));
+                connection.Publish(TestEntities.Initial(TestEntities.Player(2), 1, teleportId: 1));
                 game.InitializeWorld(await game.ReceivePlayPacketsAsync(default));
                 Assert.True(manager.IsGameActive);
                 Assert.Equal(["first:start:1", "second:start:1"], events);
@@ -298,7 +298,7 @@ public sealed class HudRegistrationTests
                 if (corruptTransfer)
                 {
                     var broken = TestEntities.Player(3) with { Fields = default };
-                    connection.Publish(new InitialWorldStatePacket(2, 0, 0.05, 2, broken));
+                    connection.Publish(TestEntities.Initial(broken, 2, teleportId: 2));
                     var entry = await game.ReceivePlayPacketsAsync(default);
                     Assert.Throws<ConnectionClosedException>(() => game.EnterWorld(entry));
                     Assert.Same(lastPlayer, game.World.Player);
@@ -348,7 +348,7 @@ public sealed class HudRegistrationTests
         try
         {
             manager.Initialize(definitions);
-            game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+            game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1)));
             if (closing)
             {
                 manager.GameStarted(game);

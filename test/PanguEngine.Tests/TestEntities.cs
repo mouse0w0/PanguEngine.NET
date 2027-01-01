@@ -116,7 +116,8 @@ internal static partial class TestEntities
         [Synced(nameof(Upper))] internal partial byte Field64 { get; set; }
     }
 
-    internal static ServerWorld CreateWorld(int id = 0) => new(id, ResourceKey.Create("test", $"world_{id}"));
+    internal static ServerWorld CreateWorld(int id = 0) =>
+        new(id, ResourceKey.Create("test", $"world_{id}"), 28_800, new TimeOnly(8, 0));
 
     internal static EntitySpawn Player(uint id, Vector3D<double> position = default, double yaw = 0,
         double pitch = 0, Item? heldItem = null)
@@ -142,6 +143,10 @@ internal static partial class TestEntities
         return (delta ?? throw new InvalidOperationException("Expected a player change.")) with { NetworkId = id };
     }
 
+    internal static InitialWorldStatePacket Initial(EntitySpawn player, int worldId = 0, long tick = 0,
+        uint teleportId = 0) =>
+        new(worldId, tick, 0.05, 28_800, new TimeOnly(8, 0), false, teleportId, player);
+
     internal static ClientWorld Open(InitialWorldStatePacket initial) =>
-        new(initial, ClientWorld.DecodeInitialPlayer(initial));
+        new(initial, ClientWorld.DecodeInitialPlayer(initial), 0);
 }

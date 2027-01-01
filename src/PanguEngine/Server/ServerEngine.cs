@@ -185,7 +185,7 @@ public sealed class ServerEngine
     internal static void RunDedicatedPlayRound(ServerGame game,
         IReadOnlyList<DedicatedSession> sessions, bool paused, bool shutdown, ref long tick)
     {
-        game.BeginTick(paused);
+        game.BeginTick(paused, shutdown);
         var batches = new (Player? Player, IReadOnlyList<ServerboundPacket> Packets)[sessions.Count];
         for (var i = 0; i < sessions.Count; i++)
         {
@@ -275,10 +275,11 @@ public sealed class ServerEngine
                 IReadOnlyList<ServerboundPacket> packets = [];
                 RemoteSession? pendingSession;
                 var clientClosed = false;
-                var paused = false;
+                bool paused;
                 var shutdownRequested = false;
                 lock (_gate)
                 {
+                    paused = PauseRequested;
                     pendingSession = _pendingLocalSession;
                     if (pendingSession is not null)
                         _pendingLocalSession = null;
@@ -286,7 +287,6 @@ public sealed class ServerEngine
                         clientClosed = true;
                     else
                     {
-                        paused = PauseRequested;
                         shutdownRequested = _shutdownRequested;
                         if (!shutdownRequested)
                         {
@@ -311,6 +311,7 @@ public sealed class ServerEngine
 
                 if (pendingSession is not null)
                 {
+                    Game.SetRoundPaused(paused);
                     if (TryEnterPlay(Game, pendingSession, ref player))
                     {
                         session = pendingSession;
@@ -337,7 +338,7 @@ public sealed class ServerEngine
                 {
                     if (player is { } finalPlayer && packets.Any(ServerGame.IsFinalInput))
                     {
-                        Game.BeginTick();
+                        Game.BeginTick(shutdown: true);
                         Game.Apply(finalPlayer, packets, shutdown: true);
                         Game.AdvanceTick(advance: false);
                         PublishPlayUpdate(Game, finalPlayer);

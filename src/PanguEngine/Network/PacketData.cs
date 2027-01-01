@@ -22,7 +22,8 @@ internal static class PacketData
     {
         long size = VarUIntBytes((uint)BuiltinIdTables.ClientboundPacket.GetId(packet.Type)) + sizeof(long);
         if (packet is InitialWorldStatePacket initial)
-            return size + sizeof(int) + sizeof(double) + VarUIntBytes(initial.TeleportId) + SpawnBytes(initial.Player);
+            return size + sizeof(int) + sizeof(double) + sizeof(int) + sizeof(long) + sizeof(byte) +
+                   VarUIntBytes(initial.TeleportId) + SpawnBytes(initial.Player);
 
         var update = (WorldUpdatePacket)packet;
         size += VarUIntBytes((uint)update.Removed.Count);
@@ -57,6 +58,14 @@ internal static class PacketData
         VarUIntBytes((uint)spawn.Fields.Length) + spawn.Fields.Length;
 
     internal static string ReadString(ref Reader reader) => reader.ReadString(reader.RemainingLength);
+
+    internal static TimeOnly ReadTimeOfDay(ref Reader reader)
+    {
+        var ticks = reader.ReadInt64();
+        if (ticks is < 0 or >= TimeSpan.TicksPerDay)
+            throw new InvalidDataException("Invalid time of day.");
+        return new TimeOnly(ticks);
+    }
 
     internal static ResourceKey ReadKey(ref Reader reader)
     {

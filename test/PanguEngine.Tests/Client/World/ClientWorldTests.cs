@@ -94,7 +94,7 @@ public sealed class ClientWorldTests
             chunkPosition.X * Chunk.SizeX + localPosition.X,
             chunkPosition.Y * Chunk.SizeY + localPosition.Y,
             chunkPosition.Z * Chunk.SizeZ + localPosition.Z);
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 7, 0.05, 0, TestEntities.Player(1)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(1), tick: 7));
         var notifications = 0;
         var snapshots = new List<ChunkPos>();
         world.BlockChanged += (_, _) => notifications++;
@@ -155,8 +155,7 @@ public sealed class ClientWorldTests
         source.Yaw = -90;
         source.Pitch = -20;
         server.Entities.Spawn(source);
-        var initial = new InitialWorldStatePacket(server.Id, 7, 0.05, 0,
-            EntitySpawn.Capture(source) with { NetworkId = id });
+        var initial = TestEntities.Initial(EntitySpawn.Capture(source) with { NetworkId = id }, server.Id, 7);
         var world = TestEntities.Open(initial);
 
         Assert.Equal(id, world.Player.NetworkId);
@@ -188,7 +187,7 @@ public sealed class ClientWorldTests
     {
         var self = 1u;
         var remote = 2u;
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(self)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(self)));
         var controlled = world.Player;
         var position = new Vector3D<double>(3, 4, 5);
         world.Apply(new WorldUpdatePacket(1, [], [TestEntities.Player(remote, position, 40, 10)], [], []));
@@ -221,7 +220,7 @@ public sealed class ClientWorldTests
     public void LocalWritesAndTeleportNeverChangeTheNetworkBaseline()
     {
         var start = new Vector3D<double>(5, 4, 3);
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0, start)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0, start)));
         var local = new Vector3D<double>(100, 100, 100);
         world.Player.Teleport(local, 120, 32);
         world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(0, p => p.Yaw = 721)], []));
@@ -240,7 +239,7 @@ public sealed class ClientWorldTests
     public void TeleportWithLookRejectsANonPlayerBeforeMovingIt()
     {
         var spawn = EntitySpawn.Capture(TestEntities.EmptyType.Create()) with { NetworkId = 2 };
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(1)));
         world.Apply(new WorldUpdatePacket(1, [], [spawn], [], []));
         var packet = new EntityTeleportPacket(2, new(1, 2, 3), PlayerLook.FromAngles(45, 0));
 
@@ -253,7 +252,7 @@ public sealed class ClientWorldTests
     [Fact]
     public void WorldUpdatesMustRespectReplicaMembershipAndType()
     {
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0)));
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [1], [], [], [])));
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [], [TestEntities.ChangePlayer(1, p => p.Yaw = 1)], [])));
@@ -273,7 +272,7 @@ public sealed class ClientWorldTests
         var fields = player.Fields.ToArray();
         player = player with { Fields = truncate ? fields[..^1] : fields.Append((byte)0).ToArray() };
         Assert.Throws<ConnectionClosedException>(() =>
-            ClientWorld.DecodeInitialPlayer(new InitialWorldStatePacket(0, 0, 0.05, 0, player)));
+            ClientWorld.DecodeInitialPlayer(TestEntities.Initial(player)));
     }
 
     [Theory]
@@ -293,7 +292,7 @@ public sealed class ClientWorldTests
     [InlineData(true, new byte[] { 5, 0 })]
     public void FieldDeltasRejectInvalidModesOrderingAndData(bool reset, byte[] fields)
     {
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0)));
         Assert.Throws<ConnectionClosedException>(() =>
             world.Apply(new WorldUpdatePacket(1, [], [], [new(0, reset, fields)], [])));
         world.Destroy();
@@ -304,8 +303,7 @@ public sealed class ClientWorldTests
     [InlineData(549755813887.99994d)]
     public void DeltasCannotStartOrEndOutsideQuantizedRange(double x)
     {
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0,
-            TestEntities.Player(0, new(x, 0, 0))));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0, new(x, 0, 0))));
         var delta = new EntityDelta(0, false, new byte[] { 1, 2, 0, 0 });
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));
         world.Destroy();
@@ -315,7 +313,7 @@ public sealed class ClientWorldTests
     public void FullFallbackPreservesInterpolationAndRestoresTheBaselineForLaterMovement()
     {
         var start = new Vector3D<double>(549755813888d, 0, 0);
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0, start)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0, start)));
         var inside = new Vector3D<double>(start.X - 1, 0.4, 0);
         var fallback = TestEntities.ChangePlayer(0, p => p.Position = inside, start);
         Assert.False(fallback.ResetPosition);
@@ -337,7 +335,7 @@ public sealed class ClientWorldTests
     {
         var probe = EntityManagerTests.ProbeType.Create();
         probe.Number = int.MaxValue;
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(1)));
         world.Apply(new WorldUpdatePacket(1, [], [EntitySpawn.Capture(probe)], [], []));
         var delta = new EntityDelta(0, false, new byte[] { 5, 2 });
         Assert.Throws<ConnectionClosedException>(() => world.Apply(new WorldUpdatePacket(1, [], [], [delta], [])));

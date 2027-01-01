@@ -46,6 +46,10 @@ internal static class BuiltinPackets
         WorldUpdatePacket.Read, Packet.Write,
         static (game, packet) => game.ApplyWorldUpdate(packet, game.DisplayTimeSeconds));
 
+    internal static readonly ClientboundPacketType WorldTime = ClientboundPacketType.Create(
+        WorldTimePacket.Read, Packet.Write,
+        static (game, packet) => game.World.ApplyTime(packet, game.DisplayTimeSeconds));
+
     internal static readonly ClientboundPacketType EntityTeleport = ClientboundPacketType.Create(
         EntityTeleportPacket.Read, Packet.Write, static (game, packet) => game.ApplyTeleport(packet));
 
@@ -84,6 +88,7 @@ internal static class BuiltinPackets
         clientbound.Register(Key("chunk_data"), ChunkData);
         clientbound.Register(Key("chunk_unload"), ChunkUnload);
         clientbound.Register(Key("world_update"), WorldUpdate);
+        clientbound.Register(Key("world_time"), WorldTime);
         clientbound.Register(Key("entity_teleport"), EntityTeleport);
         clientbound.Register(Key("interaction_result"), InteractionResult);
         clientbound.Register(Key("chat_message"), ChatMessage);

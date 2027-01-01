@@ -20,15 +20,38 @@ public sealed class ServerWorld : PanguEngine.World.World
     private readonly List<BlockChange> _changes = [];
     private readonly HashSet<ChunkPos> _addedChunks = [];
     private EntityDeltaCache? _deltaCache;
+    private TimeOnly _startTime;
+    private int _elapsedTicks;
 
-    internal ServerWorld(int id, ResourceKey key) : base(id)
+    internal ServerWorld(int id, ResourceKey key, int dayLengthTicks, TimeOnly startTime) : base(id)
     {
         Key = key;
+        DayLengthTicks = dayLengthTicks;
+        _startTime = startTime;
         Chunks.ChunkAddedByBlockChange += position => _addedChunks.Add(position);
     }
 
     /// <summary>The unique logical key of this world within its game.</summary>
     public ResourceKey Key { get; }
+
+    /// <summary>The number of simulation steps in one full day.</summary>
+    public int DayLengthTicks { get; }
+
+    /// <summary>Gets or sets this world's time of day on the server game thread without changing the simulation tick.</summary>
+    public TimeOnly TimeOfDay
+    {
+        get
+        {
+            var elapsed = (long)((Int128)_elapsedTicks * TimeSpan.TicksPerDay / DayLengthTicks);
+            return new TimeOnly((_startTime.Ticks + elapsed) % TimeSpan.TicksPerDay);
+        }
+        set
+        {
+            _startTime = value;
+            _elapsedTicks = 0;
+            PublishTime(WorldTimeAction.Set);
+        }
+    }
 
     /// <summary>The live collection of online players currently in this world.</summary>
     public IReadOnlyCollection<Player> OnlinePlayers => _players;
@@ -50,6 +73,25 @@ public sealed class ServerWorld : PanguEngine.World.World
     {
         _changes.Clear();
         _addedChunks.Clear();
+    }
+
+    internal void AdvanceTime()
+    {
+        if (++_elapsedTicks == DayLengthTicks)
+            _elapsedTicks = 0;
+    }
+
+    internal void PublishTime(WorldTimeAction action)
+    {
+        if (_players.Count == 0)
+            return;
+
+        var packet = new WorldTimePacket(TimeOfDay, action);
+        foreach (var player in _players)
+        {
+            if (!player.IsEnteringWorld && !player.Session.IsClosing)
+                player.Session.TryPublish(packet);
+        }
     }
 
     internal IReadOnlySet<ChunkPos> ChunksAddedByBlockChange => _addedChunks;

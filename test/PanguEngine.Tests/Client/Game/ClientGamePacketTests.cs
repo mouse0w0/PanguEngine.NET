@@ -24,7 +24,7 @@ public sealed class ClientGamePacketTests
     {
         var connection = new InMemoryConnection();
         var id = 1u;
-        var initial = new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(id));
+        var initial = TestEntities.Initial(TestEntities.Player(id));
         var categories = new Registry<SoundCategory>(ResourceKey.Parse("test:sound_category"));
         BuiltinSoundCategories.Register(categories);
         categories.Freeze();
@@ -123,7 +123,7 @@ public sealed class ClientGamePacketTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Audio))!.SetValue(engine, audio);
         var game = new ClientGame(engine, "Player");
         const uint id = 1;
-        connection.Publish(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(id)));
+        connection.Publish(TestEntities.Initial(TestEntities.Player(id)));
         ClientGameTests.LoadInitialWorld(game, connection);
         if (spatial)
             connection.Publish(new PlaySoundAtPacket(sound, Vector3D<double>.Zero, volume, pitch, seed));

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using PanguEngine.Registries;
+using PanguEngine.Server.Game;
 
 namespace PanguEngine.Server.World;
 
@@ -41,10 +42,14 @@ public sealed class ServerWorldManager
 
     /// <summary>Generates a new flat world with a unique key and a game-local identifier.</summary>
     /// <param name="key">The logical key, including the namespace and separator, up to 2030 UTF-8 bytes.</param>
+    /// <param name="dayLengthTicks">The number of simulation steps in one day, by default 24 minutes of simulation.</param>
+    /// <param name="startTime">The initial time of day, or 08:00 when omitted.</param>
     /// <returns>The newly registered world.</returns>
     /// <exception cref="ArgumentException">The key is too long for a world list entry.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The day length is not positive.</exception>
     /// <exception cref="InvalidOperationException">The key is taken, identifiers are exhausted, or creation is not allowed now.</exception>
-    public ServerWorld Create(ResourceKey key)
+    public ServerWorld Create(ResourceKey key, int dayLengthTicks = 24 * 60 * ServerGame.TicksPerSecond,
+        TimeOnly? startTime = null)
     {
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
             throw new InvalidOperationException("World creation requires the server game thread.");
@@ -52,12 +57,13 @@ public sealed class ServerWorldManager
             throw new InvalidOperationException("Cannot create a world during simulation or after shutdown.");
         if (key.Namespace.Length + 1 + key.Path.Length > MaxKeyBytes)
             throw new ArgumentException($"World keys must be at most {MaxKeyBytes} UTF-8 bytes.", nameof(key));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dayLengthTicks);
         if (_byKey.ContainsKey(key))
             throw new InvalidOperationException($"World key already exists: {key}.");
         if (_nextWorldId > int.MaxValue)
             throw new InvalidOperationException("No world identifiers remain.");
 
-        var world = new ServerWorld((int)_nextWorldId, key);
+        var world = new ServerWorld((int)_nextWorldId, key, dayLengthTicks, startTime ?? new TimeOnly(8, 0));
         FlatWorldGenerator.Generate(world);
         _byId.EnsureCapacity(_byId.Count + 1);
         _byKey.EnsureCapacity(_byKey.Count + 1);

@@ -321,8 +321,7 @@ public sealed class PacketCodecTests
             var writer = new Writer(fields);
             writer.WriteRawBytes(new byte[41]);
             writer.WriteCount(ids.Count);
-            var initial = new InitialWorldStatePacket(0, 0, 0.05, 0,
-                new(1, BuiltinEntityTypes.Player, fields.WrittenMemory));
+            var initial = TestEntities.Initial(new(1, BuiltinEntityTypes.Player, fields.WrittenMemory));
             var encoded = TcpFraming.Encode(ConnectionPhase.Play, initial).Body;
             var decoded = Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
                 encoded.Span));
@@ -559,7 +558,7 @@ public sealed class PacketCodecTests
     public void EntityNetworkIdsRoundTripUsingVariableLengthEncoding(uint networkId, int byteCount)
     {
         var state = TestEntities.Player(networkId, new(1, 2, 3), 45, 10, BuiltinItems.Dirt);
-        var initial = new InitialWorldStatePacket(3, 7, 0.05, 128, state);
+        var initial = new InitialWorldStatePacket(3, 7, 0.05, 17_000, new TimeOnly(23, 58, 3), true, 128, state);
         var encodedInitial = TcpFraming.Encode(ConnectionPhase.Play, initial).Body;
         var decodedInitial =
             Assert.IsType<InitialWorldStatePacket>(PacketCodec.ReadClientbound(ConnectionPhase.Play,
@@ -567,12 +566,14 @@ public sealed class PacketCodecTests
 
         Assert.Equal((3, 7L, 0.05, 128u),
             (decodedInitial.WorldId, decodedInitial.Tick, decodedInitial.StepSeconds, decodedInitial.TeleportId));
+        Assert.Equal((17_000, new TimeOnly(23, 58, 3), true),
+            (decodedInitial.DayLengthTicks, decodedInitial.TimeOfDay, decodedInitial.IsPaused));
         Assert.Equal(networkId, decodedInitial.Player.NetworkId);
         var world = TestEntities.Open(decodedInitial);
         Assert.Equal((1d, 2d, 3d), (world.Player.Position.X, world.Player.Position.Y, world.Player.Position.Z));
         Assert.Equal((45d, 10d), (world.Player.Yaw, world.Player.Pitch));
         Assert.Same(BuiltinItems.Dirt, world.Player.HeldItem);
-        Assert.Equal(1 + 4 + 8 + 8 + 2 + byteCount + 1 + 1 + 42, encodedInitial.Length);
+        Assert.Equal(1 + 4 + 8 + 8 + 4 + 8 + 1 + 2 + byteCount + 1 + 1 + 42, encodedInitial.Length);
 
         var delta = TestEntities.ChangePlayer(networkId, p => p.Position = new(2, 2, 3), world.Player.Position);
         var update = new WorldUpdatePacket(8, [], [], [delta], []);
@@ -591,7 +592,7 @@ public sealed class PacketCodecTests
     public void ReceivedEntityFieldsRetainTheirFrameSlicesUntilApplied()
     {
         var player = TestEntities.Player(1, new(8, 0, 0));
-        var initial = TcpFraming.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(0, 7, 0.05, 0, player)).Body;
+        var initial = TcpFraming.Encode(ConnectionPhase.Play, TestEntities.Initial(player, tick: 7)).Body;
         var move = TestEntities.ChangePlayer(1, p => p.Position = new(9, 0, 0), new(8, 0, 0));
         var update = TcpFraming.Encode(ConnectionPhase.Play,
             new WorldUpdatePacket(8, [], [TestEntities.Player(2, yaw: 45)], [move], [])).Body;
@@ -741,14 +742,28 @@ public sealed class PacketCodecTests
     [InlineData(0, -1, 0.05)]
     [InlineData(0, 0, 0)]
     [InlineData(0, 0, double.NaN)]
-    public void InitialWorldRejectsInvalidMetadataBeforeReadingThePlayer(int id, long tick, double step)
+    [InlineData(0, 0, 0.05, 0, 0L)]
+    [InlineData(0, 0, 0.05, 1, -1L)]
+    [InlineData(0, 0, 0.05, 1, TimeSpan.TicksPerDay)]
+    public void InitialWorldRejectsInvalidMetadataBeforeReadingThePlayer(int id, long tick, double step,
+        int dayLength = 28_800, long time = 0)
     {
         var buffer = new ArrayBufferWriter<byte>();
         var writer = new Writer(buffer);
-        WriteInitialWorldHeader(ref writer, id, tick, step);
+        WriteInitialWorldHeader(ref writer, id, tick, step, dayLength, time);
 
         Assert.Throws<InvalidDataException>(() =>
             PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
+    }
+
+    [Fact]
+    public void TimeUpdatesPreserveTheWholeDayRangeAndRejectUnknownActions()
+    {
+        var packet = new WorldTimePacket(TimeOnly.MaxValue, WorldTimeAction.Synchronize);
+        var frame = TcpFraming.Encode(ConnectionPhase.Play, packet).Body.ToArray();
+        Assert.Equal(packet, PacketCodec.ReadClientbound(ConnectionPhase.Play, frame));
+        frame[^1] = byte.MaxValue;
+        Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, frame));
     }
 
     [Fact]
@@ -795,7 +810,7 @@ public sealed class PacketCodecTests
     public void InitialWorldRequiresAPlayerTypeForTheControlledId()
     {
         var spawn = EntitySpawn.Capture(EntityManagerTests.ProbeType.Create());
-        var bytes = TcpFraming.Encode(ConnectionPhase.Play, new InitialWorldStatePacket(0, 0, 0.05, 0, spawn)).Body;
+        var bytes = TcpFraming.Encode(ConnectionPhase.Play, TestEntities.Initial(spawn)).Body;
         Assert.Throws<InvalidDataException>(() => PacketCodec.ReadClientbound(ConnectionPhase.Play, bytes.Span));
     }
 
@@ -808,7 +823,7 @@ public sealed class PacketCodecTests
         var other = EntitySpawn.Capture(entity) with { NetworkId = 128 };
         ClientboundPacket[] packets =
         [
-            new InitialWorldStatePacket(int.MaxValue, 1, 0.05, uint.MaxValue, player),
+            TestEntities.Initial(player, int.MaxValue, 1, uint.MaxValue),
             new WorldUpdatePacket(1, [], [], [], []),
             new WorldUpdatePacket(1, Enumerable.Range(0, 127).Select(i => (uint)i).ToArray(), [other],
                 [new(16384, false, new byte[63]), new(uint.MaxValue, true, new byte[64])],
@@ -861,7 +876,7 @@ public sealed class PacketCodecTests
     [Fact]
     public void PoseOnlyFinalSpawnFitsExactlyAtTheWorldUpdateFrameLimit()
     {
-        var world = TestEntities.Open(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)));
+        var world = TestEntities.Open(TestEntities.Initial(TestEntities.Player(0)));
         var probe = EntityManagerTests.ProbeType.Create();
         var empty = EntitySpawn.Capture(TestEntities.EmptyType.Create()) with { NetworkId = 2 };
         Assert.Equal(25, empty.Fields.Length);
@@ -944,12 +959,16 @@ public sealed class PacketCodecTests
             PacketCodec.ReadClientbound(ConnectionPhase.Play, buffer.WrittenSpan));
     }
 
-    private static void WriteInitialWorldHeader(ref Writer writer, int worldId, long tick, double step)
+    private static void WriteInitialWorldHeader(ref Writer writer, int worldId, long tick, double step,
+        int dayLength = 28_800, long time = 0)
     {
         writer.WriteVarUInt32(PlayId("initial_world_state"));
         writer.WriteInt32(worldId);
         writer.WriteInt64(tick);
         writer.WriteDouble(step);
+        writer.WriteInt32(dayLength);
+        writer.WriteInt64(time);
+        writer.WriteBoolean(false);
         writer.WriteVarUInt32(0);
     }
 
@@ -1337,6 +1356,7 @@ public sealed class PacketCodecTests
     [InlineData("pangu:player_list_add")]
     [InlineData("pangu:player_list_remove")]
     [InlineData("pangu:player_list_ping")]
+    [InlineData("pangu:world_time")]
     [InlineData("pangu:player_input")]
     [InlineData("pangu:teleport_confirm")]
     public async Task RemoteHandshakeRejectsOmittedMandatoryPlayPacketBeforeReady(string name)

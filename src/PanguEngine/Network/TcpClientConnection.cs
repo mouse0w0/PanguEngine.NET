@@ -180,7 +180,8 @@ internal sealed class TcpClientConnection(TcpConnection connection) : IClientCon
             !clientbound.TryGetId(BuiltinPackets.Ping, out _) ||
             !clientbound.TryGetId(BuiltinPackets.PlayerListAdd, out _) ||
             !clientbound.TryGetId(BuiltinPackets.PlayerListRemove, out _) ||
-            !clientbound.TryGetId(BuiltinPackets.PlayerListPing, out _))
+            !clientbound.TryGetId(BuiltinPackets.PlayerListPing, out _) ||
+            !clientbound.TryGetId(BuiltinPackets.WorldTime, out _))
             throw new InvalidDataException("The server mapping omits a required Play packet.");
     }
 }

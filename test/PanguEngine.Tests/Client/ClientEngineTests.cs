@@ -87,7 +87,7 @@ public sealed class ClientEngineTests
         var game = new ClientGame(engine, "Player");
         var loading = new StatusMenu("加载游戏", string.Empty);
         ui.Open(loading);
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(0)), loading);
+        game.InitializeWorld(TestEntities.Initial(TestEntities.Player(0)), loading);
         var ticks = 0;
         var replica = game.World.Entities.Spawn(EntityManagerTests.ProbeType.Create(), 1);
         replica.ClientTick = () => ticks++;
@@ -171,20 +171,20 @@ public sealed class ClientEngineTests
         var server = new ServerEngine(false);
         typeof(ClientGame).GetProperty(nameof(ClientGame.IntegratedServer), flags)!.SetValue(game, server);
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+        game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1)));
         game.ActivateWorldInput(0);
         engine.PublishGame(game);
         try
         {
             ui.Open(new PauseMenu());
             Assert.True(server.IsPaused);
-            game.InitializeWorld(new InitialWorldStatePacket(1, 1, 0.05, 1, TestEntities.Player(1)));
+            game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1), 1, 1, 1));
             game.ActivateWorldInput(1);
             Assert.False(server.IsPaused);
             var prior = Assert.IsType<StatusMenu>(ui.CurrentMenu);
             game.ApplyWorldUpdate(new WorldUpdatePacket(1, [], [], [], []), 0);
             Assert.True(game.HasEntryData);
-            game.InitializeWorld(new InitialWorldStatePacket(0, 2, 0.05, 2, TestEntities.Player(1)));
+            game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1), tick: 2, teleportId: 2));
             game.ActivateWorldInput(2);
             var current = Assert.IsType<StatusMenu>(ui.CurrentMenu);
             game.OnEntryFrameEnded(prior, presented: true);
@@ -230,7 +230,7 @@ public sealed class ClientEngineTests
         ClientGameTests.AttachConnection(game, new InMemoryConnection());
         if (published)
         {
-            game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0, TestEntities.Player(1)));
+            game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1)));
             engine.PublishGame(game);
             engine.OnGameClosing(game);
         }

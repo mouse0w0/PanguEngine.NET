@@ -29,6 +29,7 @@ public sealed class BuiltinCommandsTests
         Assert.False(connection.TryReceive(out _));
         Assert.False(other.TryReceive(out _));
         game.BeginTick(paused: true);
+        Assert.IsType<WorldTimePacket>(connection.WaitForPacket(TimeSpan.Zero));
         ServerChat.Handle(player, "/world list");
         ServerChat.Handle(player, "/world create example:b");
         ServerChat.Handle(player, "/world tp example:a 0 1 2");

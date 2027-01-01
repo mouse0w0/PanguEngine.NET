@@ -20,7 +20,8 @@ internal sealed class PlayerTransferRejectedException(string message) : InvalidO
 /// <summary>Owns the authoritative game state and player request processing.</summary>
 public sealed class ServerGame
 {
-    internal const double StepSeconds = 1d / 20;
+    internal const int TicksPerSecond = 20;
+    internal const double StepSeconds = 1d / TicksPerSecond;
     private const int HorizontalInterestRadius = 4;
     private const int VerticalInterestRadius = 4;
 
@@ -55,8 +56,8 @@ public sealed class ServerGame
 
     internal InitialWorldStatePacket CreateInitial(Player player,
         Dictionary<uint, FieldSnapshot?[]>? joining = null) =>
-        new(player.World.Id, Tick, StepSeconds, player.IsEnteringWorld ? player.NextTeleportId : 0,
-            EntitySpawn.Capture(player.Entity, joining));
+        new(player.World.Id, Tick, StepSeconds, player.World.DayLengthTicks, player.World.TimeOfDay, IsRoundPaused,
+            player.IsEnteringWorld ? player.NextTeleportId : 0, EntitySpawn.Capture(player.Entity, joining));
 
     internal IEnumerable<ChunkDataPacket> CaptureChunks(Player player)
     {
@@ -193,9 +194,23 @@ public sealed class ServerGame
         }
     }
 
-    internal void BeginTick(bool paused = false)
+    internal void SetRoundPaused(bool paused)
     {
+        if (IsRoundPaused == paused)
+            return;
+
         IsRoundPaused = paused;
+        foreach (var world in WorldManager.Worlds)
+            world.PublishTime(paused ? WorldTimeAction.Pause : WorldTimeAction.Resume);
+    }
+
+    internal void BeginTick(bool paused = false, bool shutdown = false)
+    {
+        if (shutdown)
+            IsRoundPaused = paused;
+        else
+            SetRoundPaused(paused);
+
         foreach (var world in WorldManager.Worlds)
             world.BeginTick();
     }
@@ -288,8 +303,15 @@ public sealed class ServerGame
             Tick++;
         }
 
+        var synchronizeTime = advance && Tick % (5 * TicksPerSecond) == 0;
         foreach (var world in WorldManager.Worlds)
+        {
+            if (advance)
+                world.AdvanceTime();
+            if (synchronizeTime)
+                world.PublishTime(WorldTimeAction.Synchronize);
             world.CaptureBlockChanges();
+        }
     }
 
     /// <summary>Identifies gameplay input that is still applied during the final server round.</summary>

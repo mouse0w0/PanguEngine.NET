@@ -49,6 +49,31 @@ public sealed class ServerWorldManagerTests
     }
 
     [Fact]
+    public void UnoccupiedWorldsKeepIndependentTimeAcrossMidnightAndFullCycles()
+    {
+        var game = new ServerGame();
+        var main = game.WorldManager.DefaultWorld;
+        var key = ResourceKey.Parse("example:fast");
+        Assert.Throws<ArgumentOutOfRangeException>(() => game.WorldManager.Create(key, 0));
+        var fast = game.WorldManager.Create(key, 7, new TimeOnly(23, 59));
+        game.AdvanceTick();
+        Assert.Equal(new TimeOnly(8, 0, 3), main.TimeOfDay);
+        Assert.Equal(3, fast.TimeOfDay.Hour);
+
+        main.TimeOfDay = new TimeOnly(23, 59, 57);
+        Assert.Equal(1, game.Tick);
+        game.AdvanceTick(advance: false);
+        Assert.Equal(new TimeOnly(23, 59, 57), main.TimeOfDay);
+        game.AdvanceTick();
+        Assert.Equal(TimeOnly.MinValue, main.TimeOfDay);
+        for (var i = 2; i < 7; i++)
+            game.AdvanceTick();
+        Assert.Equal(new TimeOnly(23, 59), fast.TimeOfDay);
+        Assert.Equal(new TimeOnly(0, 0, 15), main.TimeOfDay);
+        game.Destroy();
+    }
+
+    [Fact]
     public void AllWorldsTickAndRejectCreationUntilSimulationExitsEvenOnFailure()
     {
         var game = new ServerGame();

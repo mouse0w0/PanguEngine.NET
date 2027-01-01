@@ -195,8 +195,9 @@ public sealed class ClientGame
 
         ResetWorldEntry(status);
         _world?.Destroy();
-        _world = new ClientWorld(initial, player);
-        ResetWorldTiming(initial.StepSeconds, DisplayTimeSeconds);
+        var now = DisplayTimeSeconds;
+        _world = new ClientWorld(initial, player, now);
+        ResetWorldTiming(initial.StepSeconds, now);
 
         Camera.Position = player.Position;
         Camera.Yaw = player.Yaw;
@@ -328,7 +329,9 @@ public sealed class ClientGame
     /// <returns>The world interpolation factor used for this frame.</returns>
     internal double PrepareFrame()
     {
-        var alpha = GetInterpolationAlpha(DisplayTimeSeconds);
+        var now = DisplayTimeSeconds;
+        World.UpdateTime(now);
+        var alpha = GetInterpolationAlpha(now);
         var player = World.Player;
         var previous = player.PreviousPosition;
         Camera.Position = previous + (player.Position - previous) * alpha;

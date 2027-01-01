@@ -1282,7 +1282,7 @@ public sealed class InputManagerTests
         Assert.Single(ReceiveRequests(connection));
         window.RaiseMouseMove(new MouseMoveEventArgs(25, 0));
 
-        var next = new InitialWorldStatePacket(1, 1, 0.05, 13, TestEntities.Player(2, yaw: 90));
+        var next = TestEntities.Initial(TestEntities.Player(2, yaw: 90), 1, 1, 13);
         game.InitializeWorld(next);
         Assert.False(input.IsPointerCaptured);
         game.ActivateWorldInput(next.TeleportId);
@@ -1492,8 +1492,7 @@ public sealed class InputManagerTests
         typeof(ClientEngine).GetProperty(nameof(ClientEngine.Ui))!.SetValue(engine, ui);
         var game = new ClientGame(engine, "Player");
         ClientGameTests.AttachConnection(game, connection);
-        game.InitializeWorld(new InitialWorldStatePacket(0, 0, 0.05, 0,
-            TestEntities.Player(1, yaw: yaw, pitch: pitch)));
+        game.InitializeWorld(TestEntities.Initial(TestEntities.Player(1, yaw: yaw, pitch: pitch)));
         game.ActivateWorldInput(0);
         return game;
     }

@@ -15,21 +15,33 @@ namespace PanguEngine.Client.World;
 public sealed class ClientWorld : PanguEngine.World.World
 {
     private readonly Dictionary<BlockPos, BlockState?> _previousBlocks = [];
+    private readonly double _daySeconds;
+    private TimeOnly _serverTime;
+    private double _timeReceivedAt;
+    private double _timeErrorTicks;
+    private bool _timePaused;
 
     /// <summary>Creates a display world with the server's world identifier.</summary>
     public ClientWorld(int id) : base(id)
     {
     }
 
-    internal ClientWorld(InitialWorldStatePacket initial, PlayerEntity player) : this(initial.WorldId)
+    internal ClientWorld(InitialWorldStatePacket initial, PlayerEntity player, double now) : this(initial.WorldId)
     {
         Player = Entities.Spawn(player, initial.Player.NetworkId);
         Tick = initial.Tick;
+        _daySeconds = initial.DayLengthTicks * initial.StepSeconds;
+        _serverTime = TimeOfDay = initial.TimeOfDay;
+        _timeReceivedAt = now;
+        _timePaused = initial.IsPaused;
     }
 
     /// <summary>The latest authoritative simulation tick applied to this display copy.</summary>
     /// <remarks>This value can skip ticks when there are no updates for this client.</remarks>
     public long Tick { get; private set; }
+
+    /// <summary>The time of day displayed in this world, updated each frame between server samples.</summary>
+    public TimeOnly TimeOfDay { get; private set; }
 
     /// <summary>The controlled player entity in the client world.</summary>
     public PlayerEntity Player { get; } = null!;
@@ -102,6 +114,36 @@ public sealed class ClientWorld : PanguEngine.World.World
             if (Chunks.RemoveChunk(position))
                 ChunkRemoved?.Invoke(position);
         }
+    }
+
+    internal void ApplyTime(WorldTimePacket packet, double now)
+    {
+        if (packet.Action == WorldTimeAction.Synchronize)
+        {
+            UpdateTime(now);
+            _timeErrorTicks = Math.IEEERemainder(TimeOfDay.Ticks - packet.TimeOfDay.Ticks, TimeSpan.TicksPerDay);
+        }
+        else
+        {
+            TimeOfDay = packet.TimeOfDay;
+            _timeErrorTicks = 0;
+            if (packet.Action is WorldTimeAction.Pause or WorldTimeAction.Resume)
+                _timePaused = packet.Action == WorldTimeAction.Pause;
+        }
+
+        _serverTime = packet.TimeOfDay;
+        _timeReceivedAt = now;
+    }
+
+    internal void UpdateTime(double now)
+    {
+        if (_timePaused)
+            return;
+
+        var elapsed = now - _timeReceivedAt;
+        var ticks = elapsed % _daySeconds / _daySeconds * TimeSpan.TicksPerDay;
+        var correction = _timeErrorTicks * Math.Max(0, 1 - elapsed);
+        TimeOfDay = _serverTime.Add(TimeSpan.FromTicks((long)Math.Round(ticks + correction)));
     }
 
     internal void Apply(WorldUpdatePacket update)

@@ -24,7 +24,7 @@ public sealed class MultiplayerGameTests
     public void TransferPublishesFinalStateAndFullChunksOnlyToTheRelevantObservers()
     {
         var game = new ServerGame();
-        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"), 14_400);
         var stale = moon.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var witness = moon.Entities.Spawn(EntityManagerTests.ProbeType.Create());
         var (near, nearConnection) = CreatePlayer(game, "Nearby");
@@ -58,6 +58,7 @@ public sealed class MultiplayerGameTests
             player.Entity.HeldItem = BuiltinItems.Dirt;
             player.PlaySoundAt(BuiltinSoundEvents.BlockBreak, final);
             moon.PlaySoundAt(BuiltinSoundEvents.BlockPlace, final);
+            moon.TimeOfDay = new TimeOnly(23, 0);
             witness.Teleport(position);
             moon.SetBlock(changed, BuiltinBlocks.Dirt.DefaultState);
         };
@@ -67,14 +68,19 @@ public sealed class MultiplayerGameTests
         Assert.NotEqual(stale.NetworkId, player.Entity.NetworkId);
         Assert.False(connection.TryReceive(out _));
         Assert.False(observerConnection.TryReceive(out _));
+        var time = new WorldTimePacket(new TimeOnly(23, 0), WorldTimeAction.Set);
+        Assert.Equal(time, farConnection.WaitForPacket(TimeSpan.Zero));
         Assert.False(farConnection.TryReceive(out _));
         Assert.IsType<PlaySoundAtPacket>(nearConnection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(time, nearConnection.WaitForPacket(TimeSpan.Zero));
         Assert.IsType<EntityTeleportPacket>(nearConnection.WaitForPacket(TimeSpan.Zero));
         Assert.Contains(oldId, observer.KnownEntities);
         game.BeginPublication();
         var (entry, replica, update) = PublishTransfer(player, connection);
         Assert.Equal(game.Tick, entry.Tick);
         Assert.Equal(moon.Id, entry.WorldId);
+        Assert.Equal(14_400, entry.DayLengthTicks);
+        Assert.Equal(new TimeOnly(23, 0, 6), replica.TimeOfDay);
         Assert.Equal(player.Entity.NetworkId, entry.Player.NetworkId);
         Assert.Equal(final, replica.Player.Position);
         Assert.Equal(final, replica.Player.PreviousPosition);
