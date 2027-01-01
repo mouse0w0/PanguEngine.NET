@@ -13,8 +13,6 @@ namespace PanguEngine.Client.Rendering;
 
 internal sealed class ClientRenderer
 {
-    private const TextureFormat DepthStencilFormat = TextureFormat.Depth24UnormStencil8;
-
     private readonly GraphicsDevice _device;
     private readonly Presenter _presenter;
     private readonly UIManager _uiManager;
@@ -26,8 +24,7 @@ internal sealed class ClientRenderer
     private RenderGraph _renderGraph;
     private RenderGraphTexture _windowOutput;
     private WorldRenderer? _worldRenderer;
-    private WorldRenderState _worldRenderState;
-    private bool _drawWorld;
+    private WorldRenderPasses? _worldPasses;
     private uint _preparedWidth;
     private uint _preparedHeight;
     private bool _destroyed;
@@ -45,136 +42,40 @@ internal sealed class ClientRenderer
         _uiRenderer = new UiRenderer(
             device,
             presenter.ColorFormat,
-            DepthStencilFormat,
+            WorldRenderPasses.DepthFormat,
             presenter.MaxFramesInFlight,
             RenderServices.TextureTable,
             RenderServices.Images,
             RenderServices.Glyphs);
         _itemRenderer = new ItemRenderer(device, blockModels, ClientRenderServices.ItemIcons,
             RenderServices.TextureTable);
-        (_renderGraph, _windowOutput) = CreateRenderGraph(null);
+        (_renderGraph, _windowOutput) = CreateRenderGraph();
     }
 
-    private (RenderGraph Graph, RenderGraphTexture WindowOutput) CreateRenderGraph(WorldRenderer? worldRenderer)
+    private (RenderGraph Graph, RenderGraphTexture WindowOutput) CreateRenderGraph()
     {
         var graph = new RenderGraph(_device, _presenter.MaxFramesInFlight);
         var windowOutput = graph.ImportTexture(_presenter.ColorFormat);
-        var depthStencil = graph.CreateTexture(new RenderGraphTextureDescription
+        var color = new RenderGraphColorAttachment(windowOutput)
         {
-            Format = DepthStencilFormat,
-            Usage = TextureUsage.DepthStencilAttachment
-        });
-        var shadowMaps = worldRenderer is null ? [] : AddShadowPasses(graph, worldRenderer);
-        graph.AddPass(new RenderGraphPassDescription
-        {
-            Name = "World",
-            SampledTextures = shadowMaps,
-            ColorAttachments =
-            [
-                new RenderGraphColorAttachment(windowOutput)
-                {
-                    ClearColor = Color.FromLinear(0.008f, 0.01f, 0.016f, 1)
-                }
-            ],
-            DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
-        }, DrawWorld, worldRenderer is null
-            ? null
-            : context => worldRenderer.Shadows.PrepareSampling(context, shadowMaps));
-        if (worldRenderer is not null)
-            AddTransparencyPasses(graph, windowOutput, depthStencil, shadowMaps, worldRenderer.Transparency);
+            ClearColor = Color.FromLinear(0.008f, 0.01f, 0.016f, 1)
+        };
+        _worldPasses = _worldRenderer is null ? null : new WorldRenderPasses(graph, color);
+        var uiDepth = _worldPasses?.ReadOnlyDepth ?? new RenderGraphDepthStencilAttachment(
+            graph.CreateTexture(new RenderGraphTextureDescription
+            {
+                Format = WorldRenderPasses.DepthFormat,
+                Usage = TextureUsage.DepthStencilAttachment
+            }));
         graph.AddPass(new RenderGraphPassDescription
         {
             Name = "UI",
-            ColorAttachments =
-            [
-                new RenderGraphColorAttachment(windowOutput) { LoadOperation = LoadOperation.Load }
-            ],
-            DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
-            {
-                DepthLoadOperation = LoadOperation.Load,
-                StencilLoadOperation = LoadOperation.Load,
-                ReadOnly = true
-            }
+            ColorAttachments = [_worldPasses is null ? color : color with { LoadOperation = LoadOperation.Load }],
+            DepthStencilAttachment = uiDepth
         }, DrawUI);
         graph.SetFinalUsage(windowOutput, RenderGraphOutputUsage.Present);
         graph.Compile();
         return (graph, windowOutput);
-    }
-
-    private RenderGraphTexture[] AddShadowPasses(RenderGraph graph, WorldRenderer worldRenderer)
-    {
-        var maps = new RenderGraphTexture[ShadowCascade.Count];
-        for (var index = 0; index < maps.Length; index++)
-        {
-            var cascade = index;
-            var resolution = ShadowCascade.Resolution(cascade);
-            maps[cascade] = graph.CreateTexture(new RenderGraphTextureDescription
-            {
-                Format = TextureFormat.Depth32Float,
-                Usage = TextureUsage.DepthStencilAttachment | TextureUsage.Sampled,
-                Size = new RenderGraphTextureSize(resolution, resolution)
-            });
-            graph.AddPass(new RenderGraphPassDescription
-            {
-                Name = $"ShadowCascade{cascade}",
-                DepthStencilAttachment = new RenderGraphDepthStencilAttachment(maps[cascade])
-            }, context =>
-            {
-                if (_drawWorld)
-                    worldRenderer.DrawShadow(context, cascade);
-            });
-        }
-
-        return maps;
-    }
-
-    private void AddTransparencyPasses(
-        RenderGraph graph,
-        RenderGraphTexture windowOutput,
-        RenderGraphTexture depthStencil,
-        RenderGraphTexture[] shadowMaps,
-        OitRenderer transparency)
-    {
-        var accumulation = graph.CreateTexture(new RenderGraphTextureDescription
-        {
-            Format = OitRenderer.AccumulationFormat,
-            Usage = TextureUsage.ColorAttachment | TextureUsage.Sampled
-        });
-        var revealage = graph.CreateTexture(new RenderGraphTextureDescription
-        {
-            Format = OitRenderer.RevealageFormat,
-            Usage = TextureUsage.ColorAttachment | TextureUsage.Sampled
-        });
-        graph.AddPass(new RenderGraphPassDescription
-        {
-            Name = "TranslucentAccumulate",
-            SampledTextures = shadowMaps,
-            ColorAttachments =
-            [
-                new RenderGraphColorAttachment(accumulation) { ClearColor = Color.FromLinear(0, 0, 0, 0) },
-                new RenderGraphColorAttachment(revealage) { ClearColor = Color.FromLinear(1, 1, 1, 1) }
-            ],
-            DepthStencilAttachment = new RenderGraphDepthStencilAttachment(depthStencil)
-            {
-                DepthLoadOperation = LoadOperation.Load,
-                StencilLoadOperation = LoadOperation.Load,
-                ReadOnly = true
-            }
-        }, DrawTranslucent);
-        graph.AddPass(new RenderGraphPassDescription
-        {
-            Name = "TranslucentResolve",
-            SampledTextures = [accumulation, revealage],
-            ColorAttachments =
-            [
-                new RenderGraphColorAttachment(windowOutput)
-                {
-                    LoadOperation = LoadOperation.Load,
-                    StoreOperation = StoreOperation.Store
-                }
-            ]
-        }, transparency.Resolve, context => transparency.PrepareResolve(context.Frame.FrameSlot,
-            context.GetTexture(accumulation), context.GetTexture(revealage)));
     }
 
     /// <summary>
@@ -199,19 +100,19 @@ internal sealed class ClientRenderer
         {
             _device.WaitIdle();
             _worldRenderer.ChangeWorld(world);
-            _drawWorld = false;
+            _worldPasses!.SetFrame(null, default);
             return;
         }
 
         _worldRenderer = new WorldRenderer(
             _device,
             _presenter.ColorFormat,
-            DepthStencilFormat,
+            WorldRenderPasses.DepthFormat,
             _presenter.MaxFramesInFlight,
             RenderServices.TextureTable,
             world,
             _blockModels);
-        ReplaceRenderGraph(_worldRenderer);
+        ReplaceRenderGraph();
     }
 
     internal void DetachWorld()
@@ -220,14 +121,13 @@ internal sealed class ClientRenderer
         _worldRenderer!.Destroy();
         RenderServices.TextureTable.SynchronizeIdle();
         _worldRenderer = null;
-        _drawWorld = false;
-        ReplaceRenderGraph(null);
+        ReplaceRenderGraph();
     }
 
-    private void ReplaceRenderGraph(WorldRenderer? worldRenderer)
+    private void ReplaceRenderGraph()
     {
         var previous = _renderGraph;
-        (_renderGraph, _windowOutput) = CreateRenderGraph(worldRenderer);
+        (_renderGraph, _windowOutput) = CreateRenderGraph();
         previous.Destroy();
     }
 
@@ -255,16 +155,19 @@ internal sealed class ClientRenderer
             _itemRenderer.PrepareFrame(frame.FrameSlot);
             if (canDraw)
             {
-                _drawWorld = false;
+                WorldRenderer? preparedRenderer = null;
+                WorldRenderState state = default;
                 if (game is not null)
                 {
                     var selection = _uiManager.Hud.IsVisible ? game.SelectedBlock : null;
-                    _drawWorld = _worldRenderer!.TryPrepareDraw(frame, game, selection, out _worldRenderState,
-                        out uploadFailure);
-                    if (_drawWorld)
+                    if (_worldRenderer!.TryPrepareDraw(frame, game, selection, out state, out uploadFailure))
+                    {
+                        preparedRenderer = _worldRenderer;
                         entry = game.EntryStatus;
+                    }
                 }
 
+                _worldPasses?.SetFrame(preparedRenderer, state);
                 _uiManager.AppendDrawCommands(_uiCommands);
                 _uiRenderer.PrepareDraw(frame, _uiCommands);
                 if (_itemRenderer.PrepareDraw())
@@ -328,25 +231,9 @@ internal sealed class ClientRenderer
         _renderGraph.Destroy();
     }
 
-    private void DrawWorld(RenderGraphContext context)
-    {
-        context.CommandList.SetViewport(0, 0, context.Width, context.Height);
-        context.CommandList.SetScissor(0, 0, context.Width, context.Height);
-        if (_drawWorld)
-            _worldRenderer!.Draw(context.CommandList, context.Frame.FrameSlot, _worldRenderState);
-    }
-
     private void DrawUI(RenderGraphContext context)
     {
         if (_uiCommands.Count > 0)
             _uiRenderer.Draw(context.Frame);
-    }
-
-    private void DrawTranslucent(RenderGraphContext context)
-    {
-        context.CommandList.SetViewport(0, 0, context.Width, context.Height);
-        context.CommandList.SetScissor(0, 0, context.Width, context.Height);
-        if (_drawWorld)
-            _worldRenderer!.DrawTranslucent(context.CommandList, context.Frame.FrameSlot);
     }
 }

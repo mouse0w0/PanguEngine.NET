@@ -83,6 +83,7 @@ internal sealed class WorldRenderer
                 ]));
         }
 
+        Gtao = new GtaoRenderer(device, frameSlotCount);
         _chunkRenderer = new ChunkRenderer(
             device,
             colorFormat,
@@ -90,6 +91,7 @@ internal sealed class WorldRenderer
             frameSlotCount,
             textureTable,
             _worldDescriptorLayout,
+            Gtao,
             world,
             models);
         _selectionRenderer = new SelectionRenderer(
@@ -104,14 +106,17 @@ internal sealed class WorldRenderer
 
     internal ShadowRenderer Shadows => _chunkRenderer.Shadows;
 
+    internal GtaoRenderer Gtao { get; }
+
     internal OitRenderer Transparency => _chunkRenderer.Transparency;
 
-    internal static Shader CreateLitFragmentShader(GraphicsDevice device, string name)
+    internal static Shader CreateShader(GraphicsDevice device, ShaderStage stage, string name, string? common = null)
     {
-        var lighting = Engine.ResourceManager.ReadAllText("pangu/shaders/world_lighting.glsl");
-        var material = Engine.ResourceManager.ReadAllText($"pangu/shaders/{name}");
-        var bytecode = ShaderCompiler.CompileGlsl(ShaderStage.Fragment, lighting + "\n" + material, name: name);
-        return device.CreateShader(new ShaderDescription(ShaderStage.Fragment, bytecode, name));
+        var source = Engine.ResourceManager.ReadAllText($"pangu/shaders/{name}");
+        if (common is not null)
+            source = Engine.ResourceManager.ReadAllText($"pangu/shaders/{common}") + "\n" + source;
+        var bytecode = ShaderCompiler.CompileGlsl(stage, source, name: name);
+        return device.CreateShader(new ShaderDescription(stage, bytecode, name));
     }
 
     internal void ChangeWorld(ClientWorld world) => _chunkRenderer.ChangeWorld(world);
@@ -119,17 +124,30 @@ internal sealed class WorldRenderer
     internal bool TryGetLight(BlockPos position, out ushort light) =>
         _chunkRenderer.Chunks.TryGetLight(position, out light);
 
-    internal void DrawShadow(RenderGraphContext context, int cascade)
+    private static void SetViewport(RenderGraphContext context)
     {
         context.CommandList.SetViewport(0, 0, context.Width, context.Height);
         context.CommandList.SetScissor(0, 0, context.Width, context.Height);
+    }
+
+    internal void DrawShadow(RenderGraphContext context, int cascade)
+    {
+        SetViewport(context);
         _chunkRenderer.DrawShadow(context.CommandList, context.Frame.FrameSlot, cascade);
     }
 
-    internal void DrawTranslucent(CommandList commandList, uint frameSlot)
+    internal void DrawDepthNormals(RenderGraphContext context, in Matrix4X4<float> view)
     {
-        var descriptorSet = _worldDescriptorSets[checked((int)frameSlot)];
-        _chunkRenderer.DrawTranslucent(commandList, descriptorSet, frameSlot);
+        SetViewport(context);
+        var frameSlot = context.Frame.FrameSlot;
+        _chunkRenderer.DrawDepthNormals(context.CommandList, _worldDescriptorSets[frameSlot], frameSlot, view);
+    }
+
+    internal void DrawTranslucent(RenderGraphContext context)
+    {
+        SetViewport(context);
+        var frameSlot = context.Frame.FrameSlot;
+        _chunkRenderer.DrawTranslucent(context.CommandList, _worldDescriptorSets[frameSlot], frameSlot);
     }
 
     internal void PrepareFrame(Camera camera, double worldAlpha)
@@ -172,13 +190,13 @@ internal sealed class WorldRenderer
         return true;
     }
 
-    internal void Draw(
-        CommandList commandList,
-        uint frameSlot,
-        WorldRenderState worldRenderState)
+    internal void Draw(RenderGraphContext context, in WorldRenderState worldRenderState, TextureView visibility)
     {
-        var descriptorSet = _worldDescriptorSets[checked((int)frameSlot)];
-        _chunkRenderer.Draw(commandList, descriptorSet, frameSlot);
+        SetViewport(context);
+        var commandList = context.CommandList;
+        var frameSlot = context.Frame.FrameSlot;
+        var descriptorSet = _worldDescriptorSets[frameSlot];
+        _chunkRenderer.Draw(commandList, descriptorSet, frameSlot, Gtao.GetVisibilitySet(frameSlot, visibility));
         _selectionRenderer.Draw(commandList, descriptorSet, frameSlot, worldRenderState);
         _playerRenderer.Draw(commandList, descriptorSet, frameSlot);
     }
@@ -191,6 +209,7 @@ internal sealed class WorldRenderer
         _playerRenderer.Destroy();
         _selectionRenderer.Destroy();
         _chunkRenderer.Destroy();
+        Gtao.Destroy();
         foreach (var descriptorSet in _worldDescriptorSets)
             descriptorSet.Destroy();
         _worldDescriptorLayout.Destroy();

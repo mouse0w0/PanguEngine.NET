@@ -23,16 +23,16 @@ internal sealed class WorldChunkMeshes
     private readonly double[] _lightDispatchDistances;
     private readonly ChunkMeshArena _arena;
     private readonly ChunkInstanceSlotPool _instanceSlots = new();
-    private readonly IReadOnlyList<UploadHandle> _atlasUploads;
+    private readonly IReadOnlyList<UploadHandle> _sharedUploads;
     private readonly List<UploadHandle> _pendingUploads;
     private long _lightRevision;
 
     internal WorldChunkMeshes(GraphicsDevice device, ClientWorld world, BlockModelManager models,
-        IReadOnlyList<UploadHandle> atlasUploads)
+        IReadOnlyList<UploadHandle> sharedUploads)
     {
         World = world;
-        _atlasUploads = atlasUploads;
-        _pendingUploads = [.. atlasUploads];
+        _sharedUploads = sharedUploads;
+        _pendingUploads = [.. sharedUploads];
         _arena = new ChunkMeshArena(device);
         _meshUpdateState = new ChunkMeshUpdateState(CanDispatchMesh);
         _meshBuildQueue = new ChunkMeshBuildQueue(models);
@@ -69,12 +69,12 @@ internal sealed class WorldChunkMeshes
             }
             catch (Exception exception)
             {
-                failure = new InvalidOperationException("World chunk mesh upload is not ready.", exception);
+                failure = new InvalidOperationException("World resource upload is not ready.", exception);
                 return false;
             }
         }
 
-        return !enteringWorld || _atlasUploads.All(static upload => upload.IsReady);
+        return !enteringWorld || _sharedUploads.All(static upload => upload.IsReady);
     }
 
     internal bool TryGetLight(BlockPos position, out ushort light)

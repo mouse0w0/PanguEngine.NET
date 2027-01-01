@@ -1,3 +1,4 @@
+using PanguEngine.Client.Rendering.World;
 using PanguEngine.Graphics;
 using PanguEngine.Tests.UI;
 
@@ -56,6 +57,45 @@ public sealed class RenderGraphTests
         Assert.False(reboundOutput.IsDestroyed);
         Assert.True(produced.IsDestroyed);
         Assert.True(produced.Texture.IsDestroyed);
+    }
+
+    [Fact]
+    public void WorldPassesFilterVisibilityBeforeShadingAndReuseThePrepassDepth()
+    {
+        var device = new GraphicsTestDevice();
+        var graph = new RenderGraph(device, 1);
+        var output = CreateOutputView(device, 83, 57);
+        var color = graph.ImportTexture(output.Format);
+        graph.BindTexture(color, output);
+        _ = new WorldRenderPasses(graph, new RenderGraphColorAttachment(color));
+        var commands = new RenderGraphTestCommands();
+
+        graph.Execute(new RenderGraphTestFrame(0, output, commands));
+
+        const int prepass = ShadowCascade.Count;
+        const int compute = prepass + 1;
+        const int denoise = compute + 1;
+        const int forward = denoise + 1;
+        const int transparent = forward + 1;
+        var depth = commands.Renderings[prepass].DepthStencilAttachment!.Value.Attachment;
+        var normals = commands.Renderings[prepass].ColorAttachments[0].Attachment;
+        var raw = commands.Renderings[compute].ColorAttachments[0].Attachment;
+        var filtered = commands.Renderings[denoise].ColorAttachments[0].Attachment;
+        Assert.True((depth.Texture.Usage & TextureUsage.Sampled) != 0);
+        Assert.True(commands.PassInputs[compute].SetEquals([depth, normals]));
+        Assert.True(commands.PassInputs[denoise].SetEquals([depth, normals, raw]));
+        Assert.Contains(filtered, commands.PassInputs[forward]);
+        Assert.DoesNotContain(raw, commands.PassInputs[forward]);
+        Assert.DoesNotContain(raw, commands.PassInputs[transparent]);
+        Assert.DoesNotContain(filtered, commands.PassInputs[transparent]);
+        foreach (var pass in new[] { forward, transparent })
+        {
+            var attachment = commands.Renderings[pass].DepthStencilAttachment!.Value;
+            Assert.Same(depth, attachment.Attachment);
+            Assert.True(attachment.ReadOnly);
+            Assert.Equal(LoadOperation.Load, attachment.DepthLoadOperation);
+        }
+        graph.Destroy();
     }
 
     [Theory]

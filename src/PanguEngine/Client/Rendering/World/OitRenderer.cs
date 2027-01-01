@@ -25,9 +25,10 @@ internal sealed class OitRenderer
         uint frameSlotCount)
     {
         _device = device;
-        _collectionShader = WorldRenderer.CreateLitFragmentShader(device, "world_translucent.frag");
-        _resolveVertexShader = CreateShader("oit_resolve.vert", ShaderStage.Vertex);
-        _resolveFragmentShader = CreateShader("oit_resolve.frag", ShaderStage.Fragment);
+        _collectionShader = WorldRenderer.CreateShader(device, ShaderStage.Fragment, "world_translucent.frag",
+            "world_lighting.glsl");
+        _resolveVertexShader = WorldRenderer.CreateShader(device, ShaderStage.Vertex, "fullscreen.vert");
+        _resolveFragmentShader = WorldRenderer.CreateShader(device, ShaderStage.Fragment, "oit_resolve.frag");
         CollectionPipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
         {
             Shaders = [vertexShader, _collectionShader],
@@ -124,13 +125,6 @@ internal sealed class OitRenderer
         _resolveFragmentShader.Destroy();
         _resolveVertexShader.Destroy();
         _collectionShader.Destroy();
-    }
-
-    private Shader CreateShader(string name, ShaderStage stage)
-    {
-        var source = Engine.ResourceManager.ReadAllText($"pangu/shaders/{name}");
-        var bytecode = ShaderCompiler.CompileGlsl(stage, source, name: name);
-        return _device.CreateShader(new ShaderDescription(stage, bytecode, name));
     }
 
     private sealed class FrameResources

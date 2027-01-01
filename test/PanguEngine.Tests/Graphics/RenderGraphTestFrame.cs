@@ -21,6 +21,7 @@ internal sealed class RenderGraphTestCommands : CommandList
 {
     internal List<string> Events { get; } = [];
     internal List<TextureView> SampledTextures { get; } = [];
+    internal List<HashSet<TextureView>> PassInputs { get; } = [];
     internal List<RenderingDescription> Renderings { get; } = [];
     internal List<TextureView> PresentedTextures { get; } = [];
     internal List<(int X, int Y, uint Width, uint Height)> ColorClearRectangles { get; } = [];
@@ -28,11 +29,15 @@ internal sealed class RenderGraphTestCommands : CommandList
     internal List<(float X, float Y, float Width, float Height)> Viewports { get; } = [];
     internal List<(int X, int Y, uint Width, uint Height)> Scissors { get; } = [];
 
+    private int _firstInput;
+
     public override void BeginRecording() => Events.Add("record");
 
     public override void BeginRendering(in RenderingDescription description)
     {
         Events.Add("begin");
+        PassInputs.Add([.. SampledTextures.Skip(_firstInput)]);
+        _firstInput = SampledTextures.Count;
         Renderings.Add(description);
     }
 

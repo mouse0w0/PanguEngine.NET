@@ -11,7 +11,7 @@ layout(set = 0, binding = 0, std140) uniform WorldUniform
     vec4 skySettings;
 } world;
 
-layout(set = 1, binding = 0) uniform sampler2D blockAtlas;
+layout(set = 1, binding = 1) uniform sampler2D blockAtlas;
 
 struct ShadowCascade
 {
@@ -22,13 +22,13 @@ struct ShadowCascade
     float depthPerTexel;
 };
 
-layout(set = 3, binding = 0, std140) uniform ShadowUniform
+layout(set = 2, binding = 0, std140) uniform ShadowUniform
 {
     ShadowCascade cascades[4];
 } shadows;
 
-layout(set = 3, binding = 1) uniform texture2D shadowMaps[4];
-layout(set = 3, binding = 2) uniform sampler shadowSampler;
+layout(set = 2, binding = 1) uniform texture2D shadowMaps[4];
+layout(set = 2, binding = 2) uniform sampler shadowSampler;
 
 layout(location = 0) in vec2 fragTexCoord;
 layout(location = 1) in vec3 fragNormal;
@@ -88,13 +88,14 @@ float sunVisibility(vec3 normal, float diffuse)
     return visibility;
 }
 
-vec3 worldLighting()
+vec3 worldLighting(float ambientVisibility)
 {
     vec3 normal = normalize(fragNormal);
     float diffuse = max(dot(normal, world.lightDirection.xyz), 0.0);
     float visibility = diffuse > 0.0 ? sunVisibility(normal, diffuse) : 0.0;
-    vec3 sky = pow(fragLight.x, 1.8) * world.skyColor.rgb;
-    vec3 blockLight = pow(fragLight.yzw, vec3(1.8));
+    vec3 ambient = world.ambientColor.rgb * ambientVisibility;
+    vec3 sky = pow(fragLight.x, 1.8) * world.skyColor.rgb * ambientVisibility;
+    vec3 blockLight = pow(fragLight.yzw, vec3(1.8)) * (0.65 + 0.35 * ambientVisibility);
     vec3 sun = diffuse * visibility * world.lightColor.rgb;
-    return clamp(world.ambientColor.rgb + blockLight + (sky + sun) * world.skySettings.x, 0.0, 1.0);
+    return clamp(ambient + blockLight + (sky + sun) * world.skySettings.x, 0.0, 1.0);
 }

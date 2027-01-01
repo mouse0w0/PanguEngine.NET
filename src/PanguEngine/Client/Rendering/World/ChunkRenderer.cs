@@ -21,16 +21,15 @@ internal sealed class ChunkRenderer
     private ChunkIndirectDrawBuilder _drawBuilder = new();
     private readonly List<IndexedIndirectDrawArguments> _commands = [];
     private readonly ChunkFrameResource[] _frameResources;
+    private readonly GraphicsPipeline _prepassPipeline;
     private readonly GraphicsPipeline _pipeline;
     private readonly TextureTable _textureTable;
-    private readonly DescriptorSetLayout _atlasDescriptorLayout;
-    private readonly DescriptorSetLayout _chunkStorageLayout;
+    private readonly DescriptorSetLayout _chunkLayout;
     private readonly Sampler _atlasSampler;
     private readonly Texture _atlasTexture;
     private readonly TextureView _atlasView;
-    private readonly DescriptorSet _atlasDescriptorSet;
     private readonly TextureSlot _atlasSlot;
-    private readonly IReadOnlyList<UploadHandle> _atlasUploads;
+    private readonly IReadOnlyList<UploadHandle> _sharedUploads;
 
     internal ChunkRenderer(
         GraphicsDevice device,
@@ -39,6 +38,7 @@ internal sealed class ChunkRenderer
         uint maxFramesInFlight,
         TextureTable textureTable,
         DescriptorSetLayout cameraLayout,
+        GtaoRenderer gtao,
         ClientWorld world,
         BlockModelManager models)
     {
@@ -46,10 +46,11 @@ internal sealed class ChunkRenderer
         _models = models;
         _textureTable = textureTable;
 
-        _atlasDescriptorLayout = _device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
-            [new DescriptorSetLayoutBinding(0, DescriptorType.CombinedImageSampler, ShaderStageFlags.Fragment)]));
-        _chunkStorageLayout = _device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
-            [new DescriptorSetLayoutBinding(0, DescriptorType.StorageBuffer, ShaderStageFlags.Vertex)]));
+        _chunkLayout = _device.CreateDescriptorSetLayout(new DescriptorSetLayoutDescription(
+        [
+            new DescriptorSetLayoutBinding(0, DescriptorType.StorageBuffer, ShaderStageFlags.Vertex),
+            new DescriptorSetLayoutBinding(1, DescriptorType.CombinedImageSampler, ShaderStageFlags.Fragment)
+        ]));
         _atlasSampler = _device.CreateSampler(new SamplerDescription(
             FilterMode.Nearest,
             FilterMode.Nearest,
@@ -65,30 +66,26 @@ internal sealed class ChunkRenderer
         _atlasTexture = atlas.Texture;
         _atlasView = atlas.View;
         _atlasSlot = atlas.Slot;
-        _atlasDescriptorSet = _device.CreateDescriptorSet(new DescriptorSetDescription(
-            _atlasDescriptorLayout,
-            [DescriptorSetBinding.CombinedImageSampler(0, _atlasView, _atlasSampler)]));
-        _atlasUploads = atlas.Uploads;
+        _sharedUploads = [.. atlas.Uploads, gtao.BlueNoiseUpload];
 
         _frameResources = new ChunkFrameResource[checked((int)maxFramesInFlight)];
         Shader? vertexShader = null;
+        Shader? normalsShader = null;
         Shader? fragmentShader = null;
         try
         {
-            Shadows = new ShadowRenderer(device, _chunkStorageLayout, maxFramesInFlight);
-            var vertSource = Engine.ResourceManager.ReadAllText("pangu/shaders/world_textured.vert");
-            var vertBytecode = ShaderCompiler.CompileGlsl(ShaderStage.Vertex, vertSource, name: "world_textured.vert");
-            vertexShader =
-                device.CreateShader(new ShaderDescription(ShaderStage.Vertex, vertBytecode, "world_textured.vert"));
-            fragmentShader = WorldRenderer.CreateLitFragmentShader(device, "world_textured.frag");
-            DescriptorSetLayout[] layouts =
-                [cameraLayout, _atlasDescriptorLayout, _chunkStorageLayout, Shadows.SamplingLayout];
-            _pipeline = device.CreateGraphicsPipeline(new GraphicsPipelineDescription
+            Shadows = new ShadowRenderer(device, _chunkLayout, maxFramesInFlight);
+            vertexShader = WorldRenderer.CreateShader(device, ShaderStage.Vertex, "world_textured.vert");
+            normalsShader = WorldRenderer.CreateShader(device, ShaderStage.Fragment, "world_normals.frag");
+            fragmentShader = WorldRenderer.CreateShader(device, ShaderStage.Fragment, "world_textured.frag",
+                "world_lighting.glsl");
+            var geometry = new GraphicsPipelineDescription
             {
-                Shaders = [vertexShader, fragmentShader],
+                Shaders = [vertexShader, normalsShader],
                 VertexInput = WorldVertex.VertexInput,
-                ColorAttachmentFormats = [colorFormat],
-                DescriptorSetLayouts = layouts,
+                ColorAttachmentFormats = [GtaoRenderer.NormalFormat],
+                DescriptorSetLayouts = [cameraLayout, _chunkLayout],
+                PushConstantRanges = [new PushConstantRangeDescription(ShaderStageFlags.Fragment, 0, 64)],
                 Rasterizer = new RasterizerDescription
                 {
                     CullMode = CullMode.Back,
@@ -97,8 +94,19 @@ internal sealed class ChunkRenderer
                 DepthStencil = new DepthStencilDescription(true, true, CompareOperation.LessOrEqual,
                     false, default, default),
                 DepthStencilAttachmentFormat = depthStencilFormat
+            };
+            _prepassPipeline = device.CreateGraphicsPipeline(geometry);
+            DescriptorSetLayout[] litLayouts = [cameraLayout, _chunkLayout, Shadows.SamplingLayout];
+            _pipeline = device.CreateGraphicsPipeline(geometry with
+            {
+                Shaders = [vertexShader, fragmentShader],
+                ColorAttachmentFormats = [colorFormat],
+                DescriptorSetLayouts = [.. litLayouts, gtao.VisibilityLayout],
+                PushConstantRanges = [],
+                DepthStencil = new DepthStencilDescription(true, false, CompareOperation.Equal,
+                    false, default, default)
             });
-            Transparency = new OitRenderer(device, colorFormat, depthStencilFormat, vertexShader, layouts,
+            Transparency = new OitRenderer(device, colorFormat, depthStencilFormat, vertexShader, litLayouts,
                 maxFramesInFlight);
             for (var frameIndex = 0; frameIndex < _frameResources.Length; frameIndex++)
                 _frameResources[frameIndex] = CreateFrameResource();
@@ -111,10 +119,11 @@ internal sealed class ChunkRenderer
         finally
         {
             fragmentShader?.Destroy();
+            normalsShader?.Destroy();
             vertexShader?.Destroy();
         }
 
-        Chunks = new WorldChunkMeshes(_device, world, _models, _atlasUploads);
+        Chunks = new WorldChunkMeshes(_device, world, _models, _sharedUploads);
     }
 
     internal WorldChunkMeshes Chunks { get; private set; }
@@ -136,7 +145,7 @@ internal sealed class ChunkRenderer
             frame.TranslucentDraws.Ranges.Clear();
         }
 
-        Chunks = new WorldChunkMeshes(_device, world, _models, _atlasUploads);
+        Chunks = new WorldChunkMeshes(_device, world, _models, _sharedUploads);
     }
 
     internal void PrepareDraw(uint frameSlot, Camera camera, WorldRenderState worldRenderState,
@@ -204,18 +213,34 @@ internal sealed class ChunkRenderer
     internal void DrawShadow(CommandList commandList, uint frameSlot, int cascade)
     {
         var frame = _frameResources[frameSlot];
-        Shadows.BindDepth(commandList, frameSlot, cascade, frame.StorageDescriptorSet);
+        Shadows.BindDepth(commandList, frameSlot, cascade, frame.ChunkDescriptorSet);
         DrawRanges(commandList, frame.ShadowDraws[cascade]);
+    }
+
+    internal void DrawDepthNormals(
+        CommandList commandList,
+        DescriptorSet cameraDescriptorSet,
+        uint frameSlot,
+        in Matrix4X4<float> view)
+    {
+        var frame = _frameResources[frameSlot];
+        commandList.SetGraphicsPipeline(_prepassPipeline);
+        commandList.SetDescriptorSet(0, cameraDescriptorSet);
+        commandList.SetDescriptorSet(1, frame.ChunkDescriptorSet);
+        commandList.SetPushConstants(ShaderStageFlags.Fragment, 0, view);
+        DrawRanges(commandList, frame.OpaqueDraws);
     }
 
     internal void Draw(
         CommandList commandList,
         DescriptorSet cameraDescriptorSet,
-        uint frameSlot)
+        uint frameSlot,
+        DescriptorSet visibility)
     {
         var frame = _frameResources[checked((int)frameSlot)];
         commandList.SetGraphicsPipeline(_pipeline);
         BindChunkData(commandList, cameraDescriptorSet, frameSlot);
+        commandList.SetDescriptorSet(3, visibility);
         DrawRanges(commandList, frame.OpaqueDraws);
     }
 
@@ -233,9 +258,8 @@ internal sealed class ChunkRenderer
     private void BindChunkData(CommandList commandList, DescriptorSet cameraDescriptorSet, uint frameSlot)
     {
         commandList.SetDescriptorSet(0, cameraDescriptorSet);
-        commandList.SetDescriptorSet(1, _atlasDescriptorSet);
-        commandList.SetDescriptorSet(2, _frameResources[frameSlot].StorageDescriptorSet);
-        commandList.SetDescriptorSet(3, Shadows.GetSamplingSet(frameSlot));
+        commandList.SetDescriptorSet(1, _frameResources[frameSlot].ChunkDescriptorSet);
+        commandList.SetDescriptorSet(2, Shadows.GetSamplingSet(frameSlot));
     }
 
     private static void DrawRanges(CommandList commandList, ChunkFrameDrawList draws)
@@ -260,12 +284,11 @@ internal sealed class ChunkRenderer
             frame?.Destroy();
         Transparency?.Destroy();
         _pipeline?.Destroy();
+        _prepassPipeline?.Destroy();
         Shadows?.Destroy();
-        _chunkStorageLayout.Destroy();
-        _atlasDescriptorSet.Destroy();
+        _chunkLayout.Destroy();
         _textureTable.Retire(_atlasSlot, DestroyAtlasResources);
         _atlasSampler.Destroy();
-        _atlasDescriptorLayout.Destroy();
     }
 
     private AtlasResources CreateAtlasResources(TextureAtlas<ResourceKey> atlas)
@@ -310,6 +333,13 @@ internal sealed class ChunkRenderer
         _atlasTexture.Destroy();
     }
 
+    private DescriptorSet CreateChunkDescriptorSet(GraphicsBuffer storageBuffer) =>
+        _device.CreateDescriptorSet(new DescriptorSetDescription(_chunkLayout,
+        [
+            DescriptorSetBinding.StorageBuffer(0, storageBuffer, 0, storageBuffer.Size),
+            DescriptorSetBinding.CombinedImageSampler(1, _atlasView, _atlasSampler)
+        ]));
+
     private ChunkFrameResource CreateFrameResource()
     {
         var shadowDraws = new ChunkFrameDrawList[ShadowCascade.Count];
@@ -317,17 +347,15 @@ internal sealed class ChunkRenderer
             ChunkPositionSizeInBytes,
             BufferUsage.Storage,
             MemoryUsage.CpuToGpu));
-        DescriptorSet? storageDescriptorSet = null;
+        DescriptorSet? chunkDescriptorSet = null;
         ChunkFrameDrawList? opaqueDraws = null;
         try
         {
-            storageDescriptorSet = _device.CreateDescriptorSet(new DescriptorSetDescription(
-                _chunkStorageLayout,
-                [DescriptorSetBinding.StorageBuffer(0, storageBuffer, 0, storageBuffer.Size)]));
+            chunkDescriptorSet = CreateChunkDescriptorSet(storageBuffer);
             for (var index = 0; index < shadowDraws.Length; index++)
                 shadowDraws[index] = CreateDrawList();
             opaqueDraws = CreateDrawList();
-            return new ChunkFrameResource(storageBuffer, storageDescriptorSet, shadowDraws, opaqueDraws,
+            return new ChunkFrameResource(storageBuffer, chunkDescriptorSet, shadowDraws, opaqueDraws,
                 CreateDrawList());
         }
         catch
@@ -335,7 +363,7 @@ internal sealed class ChunkRenderer
             opaqueDraws?.IndirectBuffer.Destroy();
             foreach (var draws in shadowDraws)
                 draws?.IndirectBuffer.Destroy();
-            storageDescriptorSet?.Destroy();
+            chunkDescriptorSet?.Destroy();
             storageBuffer.Destroy();
             throw;
         }
@@ -357,9 +385,7 @@ internal sealed class ChunkRenderer
         DescriptorSet? newDescriptorSet = null;
         try
         {
-            newDescriptorSet = _device.CreateDescriptorSet(new DescriptorSetDescription(
-                _chunkStorageLayout,
-                [DescriptorSetBinding.StorageBuffer(0, newBuffer, 0, newBuffer.Size)]));
+            newDescriptorSet = CreateChunkDescriptorSet(newBuffer);
         }
         catch
         {
@@ -367,9 +393,9 @@ internal sealed class ChunkRenderer
             throw;
         }
 
-        var oldDescriptorSet = frame.StorageDescriptorSet;
+        var oldDescriptorSet = frame.ChunkDescriptorSet;
         var oldBuffer = frame.StorageBuffer;
-        frame.StorageDescriptorSet = newDescriptorSet!;
+        frame.ChunkDescriptorSet = newDescriptorSet!;
         frame.StorageBuffer = newBuffer;
         frame.StorageCapacity = newCapacity;
         oldDescriptorSet.Destroy();
@@ -404,13 +430,13 @@ internal sealed class ChunkRenderer
     {
         internal ChunkFrameResource(
             GraphicsBuffer storageBuffer,
-            DescriptorSet storageDescriptorSet,
+            DescriptorSet chunkDescriptorSet,
             ChunkFrameDrawList[] shadowDraws,
             ChunkFrameDrawList opaqueDraws,
             ChunkFrameDrawList translucentDraws)
         {
             StorageBuffer = storageBuffer;
-            StorageDescriptorSet = storageDescriptorSet;
+            ChunkDescriptorSet = chunkDescriptorSet;
             ShadowDraws = shadowDraws;
             OpaqueDraws = opaqueDraws;
             TranslucentDraws = translucentDraws;
@@ -418,7 +444,7 @@ internal sealed class ChunkRenderer
 
         internal GraphicsBuffer StorageBuffer { get; set; }
 
-        internal DescriptorSet StorageDescriptorSet { get; set; }
+        internal DescriptorSet ChunkDescriptorSet { get; set; }
 
         internal uint StorageCapacity { get; set; } = 1;
 
@@ -430,7 +456,7 @@ internal sealed class ChunkRenderer
 
         internal void Destroy()
         {
-            StorageDescriptorSet.Destroy();
+            ChunkDescriptorSet.Destroy();
             StorageBuffer.Destroy();
             foreach (var draws in ShadowDraws)
                 draws.IndirectBuffer.Destroy();

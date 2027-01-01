@@ -15,10 +15,12 @@ layout(set = 0, binding = 0, std140) uniform WorldUniform
     vec4 skySettings;
 } world;
 
-layout(set = 2, binding = 0, std430) readonly buffer ChunkData
+layout(set = 1, binding = 0, std430) readonly buffer ChunkData
 {
     vec4 translatedWorldPositions[];
 } chunks;
+
+invariant gl_Position;
 
 layout(location = 0) out vec2 fragTexCoord;
 layout(location = 1) out vec3 fragNormal;
