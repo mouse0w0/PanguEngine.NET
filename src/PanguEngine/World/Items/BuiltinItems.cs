@@ -45,5 +45,6 @@ public static class BuiltinItems
         registry.Register(ResourceKey.Create("pangu", "cyan_light"), new BlockItem(BuiltinBlocks.CyanLight));
         registry.Register(ResourceKey.Create("pangu", "magenta_light"), new BlockItem(BuiltinBlocks.MagentaLight));
         registry.Register(ResourceKey.Create("pangu", "yellow_light"), new BlockItem(BuiltinBlocks.YellowLight));
+        registry.Register(ResourceKey.Create("pangu", "light_gray"), new BlockItem(BuiltinBlocks.LightGray));
     }
 }

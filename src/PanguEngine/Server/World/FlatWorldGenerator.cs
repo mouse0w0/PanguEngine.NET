@@ -39,6 +39,7 @@ internal static class FlatWorldGenerator
 
         GenerateGlassDisplay(world);
         GenerateLightDisplay(world);
+        GenerateAmbientOcclusionDisplay(world);
     }
 
     private static void GenerateGlassDisplay(ServerWorld world)
@@ -99,6 +100,41 @@ internal static class FlatWorldGenerator
         {
             var x = minX + i * spacing + spacing / 2;
             world.Chunks.SetBlock(new BlockPos(x, 16, minZ + 1), lights[i].DefaultState);
+        }
+    }
+
+    private static void GenerateAmbientOcclusionDisplay(ServerWorld world)
+    {
+        const int bayWidth = 8;
+        const int wallHeight = 4;
+        var lightGray = BuiltinBlocks.LightGray.DefaultState;
+        var shaded = new BlockPos(-16, 16, 1);
+        var sunlit = shaded.East(bayWidth);
+
+        BuildBay(shaded);
+        BuildBay(sunlit);
+        Fill(shaded.Up(wallHeight), bayWidth + 1, 1, 11);
+
+        void BuildBay(BlockPos corner)
+        {
+            Fill(corner.Down(), bayWidth, 1, 12);
+            Fill(corner, bayWidth, wallHeight, 1);
+            Fill(corner.South(), 1, wallHeight, 4);
+
+            for (var step = 0; step < 3; step++)
+                Fill(corner.Offset(4, 0, 3 - step), 2, step + 1, 1);
+
+            world.Chunks.SetBlock(corner.Offset(1, 0, 7), lightGray);
+            world.Chunks.SetBlock(corner.Offset(3, 1, 7), lightGray);
+            world.Chunks.SetBlock(corner.Offset(5, 0, 7), BuiltinBlocks.BlueGlass.DefaultState);
+        }
+
+        void Fill(BlockPos origin, int width, int height, int depth)
+        {
+            for (var x = 0; x < width; x++)
+            for (var y = 0; y < height; y++)
+            for (var z = 0; z < depth; z++)
+                world.Chunks.SetBlock(origin.Offset(x, y, z), lightGray);
         }
     }
 }

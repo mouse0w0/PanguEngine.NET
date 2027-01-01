@@ -52,6 +52,9 @@ public static class BuiltinBlocks
     /// <summary>The built-in yellow example light block.</summary>
     public static Block YellowLight { get; } = new LightBlock(15, 15, 0);
 
+    /// <summary>The built-in light gray block.</summary>
+    public static Block LightGray { get; } = new();
+
     /// <summary>
     /// Registers the built-in blocks in the specified registry.
     /// </summary>
@@ -73,5 +76,6 @@ public static class BuiltinBlocks
         registry.Register(ResourceKey.Create("pangu", "cyan_light"), CyanLight);
         registry.Register(ResourceKey.Create("pangu", "magenta_light"), MagentaLight);
         registry.Register(ResourceKey.Create("pangu", "yellow_light"), YellowLight);
+        registry.Register(ResourceKey.Create("pangu", "light_gray"), LightGray);
     }
 }
