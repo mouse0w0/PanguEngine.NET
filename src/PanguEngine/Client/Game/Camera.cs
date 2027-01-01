@@ -89,7 +89,6 @@ public sealed class Camera
     internal WorldRenderState CreateWorldRenderState()
     {
         var view = Matrix4X4.CreateLookAt(Vector3D<double>.Zero, Forward, Vector3D<double>.UnitY);
-        var viewProjection = (Matrix4X4<float>)(view * CreateProjectionMatrix());
-        return new WorldRenderState(Position, viewProjection);
+        return new WorldRenderState(Position, view, CreateProjectionMatrix());
     }
 }
