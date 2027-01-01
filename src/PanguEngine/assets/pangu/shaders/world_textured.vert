@@ -33,8 +33,8 @@ void main()
     fragTexCoord = inTexCoord;
     fragNormal = inNormal;
     fragLight = vec4(
-        float((inLight >> 12u) & 15u),
-        float((inLight >> 8u) & 15u),
-        float((inLight >> 4u) & 15u),
-        float(inLight & 15u)) / 15.0;
+        float((inLight >> 24u) & 255u),
+        float((inLight >> 16u) & 255u),
+        float((inLight >> 8u) & 255u),
+        float(inLight & 255u)) / 255.0;
 }

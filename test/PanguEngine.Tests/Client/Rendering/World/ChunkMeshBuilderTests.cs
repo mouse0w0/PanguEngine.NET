@@ -227,6 +227,62 @@ public sealed class ChunkMeshBuilderTests
     }
 
     [Fact]
+    public void CoplanarFacesShareFractionalLightAtAChunkCorner()
+    {
+        var world = new ClientWorld(0);
+        var corner = new BlockPos(0, Chunk.SizeY, 0);
+        BlockPos[] roof = [corner, corner.West(), corner.North(), corner.West().North()];
+        var lights = new Dictionary<ChunkPos, ChunkLightStorage>();
+        foreach (var block in roof)
+        {
+            world.SetBlock(block, BuiltinBlocks.Stone.DefaultState);
+            var below = block.Down();
+            world.SetBlock(below, BuiltinBlocks.Air.DefaultState);
+            var storage = new ChunkLightStorage();
+            storage.Set(below.ToChunkLocalPos(), block == corner
+                ? ChunkLightStorage.Pack(11, 3, 6, 9)
+                : ChunkLightStorage.Pack(12, 4, 7, 10));
+            lights.Add(below.ToChunkPos(), storage);
+        }
+
+        var builder = new ChunkMeshBuilder(CreateModels());
+        using var batch = new ChunkMeshSnapshotBatch();
+        foreach (var block in roof)
+        {
+            using var mesh = builder.Build(batch.Capture(world, block.ToChunkPos(), lights));
+            var local = block.ToChunkLocalPos() + (corner - block);
+            var vertex = Assert.Single(mesh.Vertices.ToArray(), v => v.NY == -1 && v.X == local.X && v.Z == local.Z);
+            Assert.Equal(0xC8_40_73_A6u, vertex.Light);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 0x77_F7_33_11u)]
+    [InlineData(false, 0x66_EE_44_22u)]
+    public void DiagonalLightRequiresAnOpenSideForEachLightType(bool skyOnly, uint expected)
+    {
+        var world = new ClientWorld(0);
+        var center = new BlockPos(Chunk.SizeX, 7, 7);
+        world.SetBlock(center.West(), BuiltinBlocks.Stone.DefaultState);
+        world.SetBlock(center.Up(), new LightFilterBlock(skyOnly).DefaultState);
+        world.SetBlock(center.South(), BuiltinBlocks.RedLight.DefaultState);
+        var storage = new ChunkLightStorage();
+        storage.Set(center.ToChunkLocalPos(), ChunkLightStorage.Pack(6, 14, 3, 1));
+        storage.Set(center.Up().ToChunkLocalPos(), skyOnly
+            ? ChunkLightStorage.Pack(7, 0, 0, 0)
+            : ChunkLightStorage.Pack(0, 13, 4, 2));
+        storage.Set(center.South().ToChunkLocalPos(), ChunkLightStorage.Pack(0, 15, 0, 0));
+        storage.Set(center.Up().South().ToChunkLocalPos(), ChunkLightStorage.Pack(8, 14, 5, 3));
+        var lights = new Dictionary<ChunkPos, ChunkLightStorage> { [center.ToChunkPos()] = storage };
+        using var batch = new ChunkMeshSnapshotBatch();
+
+        using var mesh = new ChunkMeshBuilder(CreateModels()).Build(batch.Capture(world, default, lights));
+
+        var vertex = Assert.Single(mesh.Vertices.ToArray(), v => v.NX == 1 && v.Y == 8 && v.Z == 8);
+        Assert.Equal(expected, vertex.Light);
+    }
+
+    [Fact]
     public void BuildUsesCapturedStateAfterWorldChanges()
     {
         var world = new ClientWorld(0);
@@ -462,5 +518,10 @@ public sealed class ChunkMeshBuilderTests
                 ]
               }
               """);
+    }
+
+    private sealed class LightFilterBlock(bool skyOnly) : Block
+    {
+        public override BlockLightProperties GetLightProperties(BlockState state) => new(skyOnly, !skyOnly, 0, 0, 0);
     }
 }

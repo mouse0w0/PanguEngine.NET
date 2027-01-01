@@ -124,9 +124,18 @@ internal sealed class ChunkMeshBuilder
             var normalX = MathF.Abs(normal.X);
             var normalY = MathF.Abs(normal.Y);
             var normalZ = MathF.Abs(normal.Z);
-            var localX = position.X - BlockPosition.X;
-            var localY = position.Y - BlockPosition.Y;
-            var localZ = position.Z - BlockPosition.Z;
+            var x = new BlockPos(position.X - BlockPosition.X <= 0.5f ? -1 : 1, 0, 0);
+            var y = new BlockPos(0, position.Y - BlockPosition.Y <= 0.5f ? -1 : 1, 0);
+            var z = new BlockPos(0, 0, position.Z - BlockPosition.Z <= 0.5f ? -1 : 1);
+            if (normalX >= normalY && normalX >= normalZ)
+                return SampleFaceLight(normal.X > 0 ? BlockPosition.East() : BlockPosition.West(), y, z);
+            if (normalY >= normalZ)
+                return SampleFaceLight(normal.Y > 0 ? BlockPosition.Up() : BlockPosition.Down(), x, z);
+            return SampleFaceLight(normal.Z > 0 ? BlockPosition.South() : BlockPosition.North(), x, y);
+        }
+
+        private uint SampleFaceLight(BlockPos center, BlockPos offsetU, BlockPos offsetV)
+        {
             var sky = 0;
             var red = 0;
             var green = 0;
@@ -136,80 +145,50 @@ internal sealed class ChunkMeshBuilder
             var greenSamples = 0;
             var blueSamples = 0;
 
-            if (normalX >= normalY && normalX >= normalZ)
+            Accumulate(center);
+            var sideU = Accumulate(center + offsetU);
+            var sideV = Accumulate(center + offsetV);
+            var skyOpen = sideU.AllowsSkyLight || sideV.AllowsSkyLight;
+            var blockOpen = sideU.AllowsBlockLight || sideV.AllowsBlockLight;
+            if (skyOpen || blockOpen)
+                Accumulate(center + offsetU + offsetV, skyOpen, blockOpen);
+
+            return (Encode(sky, skySamples) << 24) | (Encode(red, redSamples) << 16)
+                   | (Encode(green, greenSamples) << 8) | Encode(blue, blueSamples);
+
+            BlockLightProperties Accumulate(BlockPos position, bool sampleSky = true, bool sampleBlock = true)
             {
-                var sample = BlockPosition.Offset(normal.X > 0 ? Direction.East : Direction.West);
-                AccumulateLight(sample, ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(0, localY <= 0.5f ? -1 : 1, 0), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(0, 0, localZ <= 0.5f ? -1 : 1), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-            }
-            else if (normalY >= normalZ)
-            {
-                var sample = BlockPosition.Offset(normal.Y > 0 ? Direction.Up : Direction.Down);
-                AccumulateLight(sample, ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(localX <= 0.5f ? -1 : 1, 0, 0), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(0, 0, localZ <= 0.5f ? -1 : 1), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-            }
-            else
-            {
-                var sample = BlockPosition.Offset(normal.Z > 0 ? Direction.South : Direction.North);
-                AccumulateLight(sample, ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(localX <= 0.5f ? -1 : 1, 0, 0), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
-                AccumulateLight(sample.Offset(0, localY <= 0.5f ? -1 : 1, 0), ref sky, ref red, ref green, ref blue,
-                    ref skySamples, ref redSamples, ref greenSamples, ref blueSamples);
+                var properties = _snapshot.GetBlock(position).GetLightProperties();
+                var value = _snapshot.GetLight(position);
+                if (sampleSky && properties.AllowsSkyLight)
+                {
+                    sky += ChunkLightStorage.Sky(value);
+                    skySamples++;
+                }
+
+                if (sampleBlock && (properties.AllowsBlockLight || properties.EmissionRed > 0))
+                {
+                    red += ChunkLightStorage.Red(value);
+                    redSamples++;
+                }
+
+                if (sampleBlock && (properties.AllowsBlockLight || properties.EmissionGreen > 0))
+                {
+                    green += ChunkLightStorage.Green(value);
+                    greenSamples++;
+                }
+
+                if (sampleBlock && (properties.AllowsBlockLight || properties.EmissionBlue > 0))
+                {
+                    blue += ChunkLightStorage.Blue(value);
+                    blueSamples++;
+                }
+
+                return properties;
             }
 
-            return ChunkLightStorage.Pack(
-                skySamples == 0 ? (byte)0 : (byte)(sky / skySamples),
-                redSamples == 0 ? (byte)0 : (byte)(red / redSamples),
-                greenSamples == 0 ? (byte)0 : (byte)(green / greenSamples),
-                blueSamples == 0 ? (byte)0 : (byte)(blue / blueSamples));
-        }
-
-        private void AccumulateLight(
-            BlockPos position,
-            ref int sky,
-            ref int red,
-            ref int green,
-            ref int blue,
-            ref int skySamples,
-            ref int redSamples,
-            ref int greenSamples,
-            ref int blueSamples)
-        {
-            var value = _snapshot.GetLight(position);
-            var properties = _snapshot.GetBlock(position).GetLightProperties();
-            if (properties.AllowsSkyLight)
-            {
-                sky += ChunkLightStorage.Sky(value);
-                skySamples++;
-            }
-
-            if (properties.AllowsBlockLight || properties.EmissionRed > 0)
-            {
-                red += ChunkLightStorage.Red(value);
-                redSamples++;
-            }
-
-            if (properties.AllowsBlockLight || properties.EmissionGreen > 0)
-            {
-                green += ChunkLightStorage.Green(value);
-                greenSamples++;
-            }
-
-            if (properties.AllowsBlockLight || properties.EmissionBlue > 0)
-            {
-                blue += ChunkLightStorage.Blue(value);
-                blueSamples++;
-            }
+            static uint Encode(int sum, int count) =>
+                count == 0 ? 0u : (uint)((sum * (byte.MaxValue / 15) + count / 2) / count);
         }
 
         public void WriteIndex(uint index)
