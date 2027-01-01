@@ -243,8 +243,10 @@ public sealed class ChunkRendererStateTests : IDisposable
     {
         var camera = new Camera(default, -90, 0);
         var sun = Vector3D.Normalize(new Vector3D<double>(1, 2, 1));
+        Vector3D<double>? previousPosition = null;
+        var offsets = new Vector2D<double>[ShadowCascade.Count];
         var cascades = new ShadowCascade[ShadowCascade.Count];
-        ShadowCascade.Calculate(camera, sun, 100, cascades);
+        ShadowCascade.Calculate(camera, sun, 100, ref previousPosition, offsets, cascades);
         var viewProjection = camera.CreateWorldRenderState().ViewProjection;
         var arena = new ChunkMeshArena(new TestGraphicsDevice(16), 32, 64);
         var glass = new ChunkMeshRecord(arena.Allocate(CreateMesh(4, 6, 0)), 1);

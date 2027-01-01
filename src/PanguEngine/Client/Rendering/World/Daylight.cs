@@ -17,6 +17,9 @@ internal readonly record struct Daylight(
 {
     private static readonly Vector3D<double> NoonDirection = new(0, Math.Sqrt(0.75), 0.5);
 
+    /// <summary>The upward normal of the plane traced by the sun's center.</summary>
+    internal static readonly Vector3D<double> OrbitNormal = Vector3D.Cross(NoonDirection, Vector3D<double>.UnitX);
+
     /// <summary>Half the side length of the square at unit distance from the viewer.</summary>
     internal static readonly double SunHalfSize = Math.Tan(double.DegreesToRadians(4));
 

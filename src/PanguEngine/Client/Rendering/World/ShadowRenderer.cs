@@ -16,6 +16,8 @@ internal sealed class ShadowRenderer
     private readonly ulong _uniformStride;
     private readonly Sampler _sampler;
     private readonly FrameResources[] _frames;
+    private readonly Vector2D<double>[] _cascadeOffsets = new Vector2D<double>[ShadowCascade.Count];
+    private Vector3D<double>? _previousCameraPosition;
 
     internal ShadowRenderer(GraphicsDevice device, DescriptorSetLayout chunkLayout, uint frameSlotCount)
     {
@@ -76,11 +78,18 @@ internal sealed class ShadowRenderer
 
     internal DescriptorSetLayout SamplingLayout { get; }
 
+    internal void ResetHistory()
+    {
+        _previousCameraPosition = null;
+        Array.Clear(_cascadeOffsets);
+    }
+
     internal ReadOnlySpan<ShadowCascade> Prepare(uint frameSlot, Camera camera, Vector3D<double> lightDirection,
         double casterMax)
     {
         var cascades = _frames[frameSlot].Cascades;
-        ShadowCascade.Calculate(camera, lightDirection, casterMax, cascades);
+        ShadowCascade.Calculate(camera, lightDirection, casterMax,
+            ref _previousCameraPosition, _cascadeOffsets, cascades);
         _uniformBuffer.Write<ShadowCascade>(cascades, checked(frameSlot * _uniformStride));
         return cascades;
     }

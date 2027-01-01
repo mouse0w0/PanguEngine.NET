@@ -135,6 +135,7 @@ internal sealed class ChunkRenderer
     internal void ChangeWorld(ClientWorld world)
     {
         Chunks.Destroy();
+        Shadows.ResetHistory();
         _candidates = new ChunkDrawCandidates();
         _drawBuilder = new ChunkIndirectDrawBuilder();
         foreach (var frame in _frameResources)
