@@ -21,11 +21,52 @@ public static class BuiltinCommands
     /// <summary>Gets the command for listing, creating, and traveling between worlds.</summary>
     public static Command World { get; } = new(ExecuteWorld);
 
+    /// <summary>Gets the command for querying or setting the current world's time of day.</summary>
+    public static Command Time { get; } = new(ExecuteTime);
+
     internal static void Register(IWritableRegistry<Command> registry)
     {
         registry.Register(ResourceKey.Create("pangu", "tp"), Teleport);
         registry.Register(ResourceKey.Create("pangu", "pause"), Pause);
         registry.Register(ResourceKey.Create("pangu", "world"), World);
+        registry.Register(ResourceKey.Create("pangu", "time"), Time);
+    }
+
+    private static void ExecuteTime(ICommandSender sender, string[] arguments)
+    {
+        var category = BuiltinMessageCategories.Command;
+        if (sender is not Player player)
+        {
+            sender.SendMessage(category, "This command can only be executed by a player.");
+            return;
+        }
+
+        if (arguments.Length == 0)
+        {
+            player.SendMessage(category,
+                string.Create(CultureInfo.InvariantCulture, $"Time: {player.World.TimeOfDay:HH:mm}."));
+            return;
+        }
+
+        if (arguments is ["set", var value])
+        {
+            var text = value switch
+            {
+                "sunrise" => "06:00",
+                "noon" => "12:00",
+                "sunset" => "18:00",
+                "midnight" => "00:00",
+                _ => value
+            };
+            if (TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            {
+                player.World.TimeOfDay = time;
+                player.SendMessage(category, $"Time set to {text}.");
+                return;
+            }
+        }
+
+        player.SendMessage(category, "Usage: /time [set <HH:mm|sunrise|noon|sunset|midnight>]");
     }
 
     private static void ExecuteWorld(ICommandSender sender, string[] arguments)

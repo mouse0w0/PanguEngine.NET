@@ -11,6 +11,55 @@ namespace PanguEngine.Tests.Server.Commands;
 public sealed class BuiltinCommandsTests
 {
     [Fact]
+    public void TimeCommandSetsTheCurrentWorldAndReportsItsClockToTheSender()
+    {
+        var game = new ServerGame();
+        var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice");
+        var (_, other) = MultiplayerGameTests.CreatePlayer(game, "Bob");
+        ServerChat.Handle(player, "/time set 23:59");
+        Assert.Equal(new TimeOnly(23, 59), player.World.TimeOfDay);
+        var change = new WorldTimePacket(new TimeOnly(23, 59), WorldTimeAction.Set);
+        Assert.Equal(change, connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal(change, other.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal("Time set to 23:59.", Reply(connection));
+        for (var i = 0; i < 20; i++)
+            game.AdvanceTick();
+        ServerChat.Handle(player, "/pangu:time");
+        Assert.Equal("Time: 00:00.", Reply(connection));
+
+        var moon = game.WorldManager.Create(ResourceKey.Parse("example:moon"));
+        game.RequestPlayerTransfer(player, moon, new(800, 22, 24), 0, 0);
+        game.AdvanceTick();
+        var entry = MultiplayerGameTests.PublishTransfer(player, connection);
+        game.FinishPublication();
+        ServerChat.Handle(player, "/time set sunset");
+        Assert.Equal(new TimeOnly(18, 0), moon.TimeOfDay);
+        Assert.Equal(new WorldTimePacket(moon.TimeOfDay, WorldTimeAction.Set), connection.WaitForPacket(TimeSpan.Zero));
+        Assert.Equal("Time set to 18:00.", Reply(connection));
+        ServerChat.Handle(player, "/time");
+        Assert.Equal("Time: 18:00.", Reply(connection));
+        Assert.Equal(new TimeOnly(0, 0, 3), game.WorldManager.DefaultWorld.TimeOfDay);
+        Assert.False(other.TryReceive(out _));
+        entry.World.Destroy();
+        game.Destroy();
+    }
+
+    [Theory]
+    [InlineData("/time set 8:30")]
+    [InlineData("/time set 24:00")]
+    [InlineData("/time set 12:60")]
+    [InlineData("/time set noon extra")]
+    public void InvalidTimeCommandsLeaveTheClockAlone(string command)
+    {
+        var game = new ServerGame();
+        var (player, connection) = MultiplayerGameTests.CreatePlayer(game, "Alice");
+        ServerChat.Handle(player, command);
+        Assert.Contains("/time", Reply(connection));
+        Assert.Equal(new TimeOnly(8, 0), player.World.TimeOfDay);
+        game.Destroy();
+    }
+
+    [Fact]
     public void WorldCreationAndListingReportStableIdsInSeparatePrivateMessages()
     {
         var game = new ServerGame();
@@ -143,13 +192,14 @@ public sealed class BuiltinCommandsTests
     }
 
     [Fact]
-    public void WorldRequiresAPlayerForEverySubcommand()
+    public void WorldAndTimeCommandsRequireAPlayer()
     {
         var sender = new Sender();
         BuiltinCommands.World.Execute(sender, ["list"]);
         BuiltinCommands.World.Execute(sender, ["create", "example:moon"]);
         BuiltinCommands.World.Execute(sender, ["tp", "example:moon", "0", "0", "0"]);
-        Assert.Equal(3, sender.Messages.Count);
+        BuiltinCommands.Time.Execute(sender, ["set", "noon"]);
+        Assert.Equal(4, sender.Messages.Count);
         Assert.All(sender.Messages, message => Assert.Equal("This command can only be executed by a player.", message));
     }
 
