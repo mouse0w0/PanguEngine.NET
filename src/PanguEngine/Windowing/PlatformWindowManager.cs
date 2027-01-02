@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using PanguEngine.Graphics;
 
 namespace PanguEngine.Windowing;
@@ -11,11 +10,11 @@ public sealed class PlatformWindowManager
 {
     private readonly Func<PlatformWindowOptions, bool, PlatformWindow> _createWindow;
     private readonly Func<PlatformWindow, bool, Presenter> _createPresenter;
-    private readonly Func<double> _getTime;
+    private readonly Action _wake;
 
     private readonly List<WindowEntry> _windows = [];
     private readonly List<PlatformWindow> _visibleWindows = [];
-    private readonly List<PlatformWindow> _dueWindows = [];
+    private readonly List<(PlatformWindow Window, WindowEntry Entry)> _dueWindows = [];
     private double _renderTime;
 
     private readonly List<WeakReference<PlatformWindow>> _lifetimeWindows = [];
@@ -28,15 +27,15 @@ public sealed class PlatformWindowManager
     /// <param name="primaryOptions">The initial settings for the primary window.</param>
     /// <param name="createWindow">Creates a window with the requested settings and primary status.</param>
     /// <param name="createPresenter">Creates the window's presenter with its initial vertical sync setting.</param>
-    /// <param name="getTime">A monotonic clock in seconds, or null to use the system's monotonic clock.</param>
+    /// <param name="wake">Notifies the main thread when a finalizer queues a window for destruction.</param>
     internal PlatformWindowManager(PlatformWindowOptions primaryOptions,
         Func<PlatformWindowOptions, bool, PlatformWindow> createWindow,
         Func<PlatformWindow, bool, Presenter> createPresenter,
-        Func<double>? getTime = null)
+        Action wake)
     {
         _createWindow = createWindow;
         _createPresenter = createPresenter;
-        _getTime = getTime ?? GetCurrentTime;
+        _wake = wake;
         VisibleWindows = _visibleWindows.AsReadOnly();
         PrimaryWindow = CreateWindow(primaryOptions, true);
     }
@@ -70,6 +69,7 @@ public sealed class PlatformWindowManager
 
         _windows.Add(new WindowEntry(window));
         window.VisibilityChanged += OnWindowVisibilityChanged;
+        window.StateChanged += OnWindowStateChanged;
         if (window.IsVisible)
             AddVisibleWindow(window);
         return window;
@@ -85,28 +85,38 @@ public sealed class PlatformWindowManager
         }
     }
 
-    /// <summary>Captures the windows due for a frame and performs their pre-render events.</summary>
-    /// <param name="alpha">The interpolation factor since the last fixed update.</param>
-    /// <remarks>Pair each completed call with <see cref="RenderWindows"/> to release the snapshot.</remarks>
-    internal void PreRenderWindows(double alpha)
+    /// <summary>Gets the earliest frame time in monotonic milliseconds, or positive infinity if none can draw.</summary>
+    internal double GetNextFrameTime()
     {
-        PruneDeadWindows();
-        _renderTime = _getTime();
+        var next = double.PositiveInfinity;
         foreach (var entry in _windows)
         {
-            if (!entry.Reference.TryGetTarget(out var window) ||
-                window.IsDestroyed || !window.IsVisible ||
-                window.WindowState == WindowState.Minimized)
+            if (!entry.Reference.TryGetTarget(out var window))
                 continue;
 
-            var interval = window.FramesPerSecond <= 0 ? 0 : 1d / window.FramesPerSecond;
-            if (interval > 0 && _renderTime - entry.LastRenderTime < interval)
-                continue;
-
-            _dueWindows.Add(window);
+            next = Math.Min(next, entry.GetFrameTime(window));
+            if (next == 0)
+                break;
         }
 
-        foreach (var window in _dueWindows)
+        return next;
+    }
+
+    /// <summary>Captures the windows due for a frame and performs their pre-render events.</summary>
+    /// <param name="alpha">The interpolation factor since the last fixed update.</param>
+    /// <param name="frameTime">The monotonic time in milliseconds shared by this snapshot.</param>
+    /// <remarks>Pair each completed call with <see cref="RenderWindows"/> to release the snapshot.</remarks>
+    internal void PreRenderWindows(double alpha, double frameTime)
+    {
+        PruneDeadWindows();
+        _renderTime = frameTime;
+        foreach (var entry in _windows)
+        {
+            if (entry.Reference.TryGetTarget(out var window) && entry.GetFrameTime(window) <= frameTime)
+                _dueWindows.Add((window, entry));
+        }
+
+        foreach (var (window, _) in _dueWindows)
             window.DoPreRender(alpha);
     }
 
@@ -114,14 +124,13 @@ public sealed class PlatformWindowManager
     /// <param name="alpha">The interpolation factor since the last fixed update.</param>
     internal void RenderWindows(double alpha)
     {
-        foreach (var window in _dueWindows)
+        foreach (var (window, entry) in _dueWindows)
         {
-            if (window.IsDestroyed || !window.IsVisible ||
-                window.WindowState == WindowState.Minimized)
+            if (!CanRender(window))
                 continue;
 
             window.DoRender(alpha);
-            FindEntry(window)!.LastRenderTime = _renderTime;
+            entry.RecordFrame(_renderTime);
         }
 
         _dueWindows.Clear();
@@ -136,6 +145,7 @@ public sealed class PlatformWindowManager
             if (Volatile.Read(ref _acceptingFinalizers) == 0)
                 return;
             _finalizedWindows.Enqueue(window);
+            _wake();
         }
         finally
         {
@@ -164,6 +174,7 @@ public sealed class PlatformWindowManager
         foreach (var window in windows)
         {
             window.VisibilityChanged -= OnWindowVisibilityChanged;
+            window.StateChanged -= OnWindowStateChanged;
             window.Destroy();
         }
 
@@ -190,12 +201,24 @@ public sealed class PlatformWindowManager
         }
     }
 
+    private static bool CanRender(PlatformWindow window) =>
+        !window.IsDestroyed && window.IsVisible && window.WindowState != WindowState.Minimized;
+
     private void OnWindowVisibilityChanged(PlatformWindow window, bool isVisible)
     {
         if (isVisible)
+        {
+            FindEntry(window)!.ResetFrameTime();
             AddVisibleWindow(window);
+        }
         else
             RemoveVisibleWindow(window);
+    }
+
+    private void OnWindowStateChanged(PlatformWindow window, WindowState state)
+    {
+        if (state == WindowState.Minimized)
+            FindEntry(window)!.ResetFrameTime();
     }
 
     private void PruneDeadWindows()
@@ -219,6 +242,7 @@ public sealed class PlatformWindowManager
             {
                 RemoveVisibleWindow(window);
                 window.VisibilityChanged -= OnWindowVisibilityChanged;
+                window.StateChanged -= OnWindowStateChanged;
             }
 
             _windows.Remove(entry);
@@ -275,11 +299,61 @@ public sealed class PlatformWindowManager
             throw new InvalidOperationException("Window manager is destroyed.");
     }
 
-    private static double GetCurrentTime() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-
     private sealed class WindowEntry(PlatformWindow window)
     {
+        private double? _lastRenderTime;
+        private double _scheduledRate;
+        private double _timelineStart;
+        private double _nextFrameTime;
+
         internal WeakReference<PlatformWindow> Reference { get; } = new(window);
-        internal double LastRenderTime { get; set; }
+
+        /// <summary>Allows the next visible frame to establish a fresh timeline.</summary>
+        internal void ResetFrameTime()
+        {
+            _lastRenderTime = null;
+            _nextFrameTime = 0;
+        }
+
+        /// <summary>Gets the next target in monotonic milliseconds, with zero indicating an immediate frame.</summary>
+        internal double GetFrameTime(PlatformWindow target)
+        {
+            if (!CanRender(target))
+            {
+                ResetFrameTime();
+                return double.PositiveInfinity;
+            }
+
+            var rate = target.FramesPerSecond;
+            if (rate != _scheduledRate)
+            {
+                _scheduledRate = rate;
+                if (_lastRenderTime is { } last)
+                    StartTimeline(last);
+            }
+
+            return _nextFrameTime;
+        }
+
+        /// <summary>Advances past missed frames without shifting future targets by the wake-up delay.</summary>
+        internal void RecordFrame(double now)
+        {
+            if (!_lastRenderTime.HasValue)
+                StartTimeline(now);
+            else if (_scheduledRate > 0)
+            {
+                var nextFrame = Math.Floor((now - _timelineStart) * _scheduledRate / 1000d) + 1;
+                var next = _timelineStart + nextFrame * 1000d / _scheduledRate;
+                _nextFrameTime = next > now ? next : now + 1000d / _scheduledRate;
+            }
+
+            _lastRenderTime = now;
+        }
+
+        private void StartTimeline(double start)
+        {
+            _timelineStart = start;
+            _nextFrameTime = _scheduledRate > 0 ? start + 1000d / _scheduledRate : 0;
+        }
     }
 }

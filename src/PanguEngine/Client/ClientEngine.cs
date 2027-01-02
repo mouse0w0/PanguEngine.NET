@@ -27,7 +27,7 @@ namespace PanguEngine.Client;
 /// <summary>
 /// Client engine.
 /// </summary>
-public sealed class ClientEngine
+public sealed partial class ClientEngine
 {
     private readonly LaunchOptions _launchOptions;
     private EngineWorkQueue _workQueue = null!;
@@ -48,11 +48,6 @@ public sealed class ClientEngine
     /// The current client engine.
     /// </summary>
     public static ClientEngine Current { get; private set; } = null!;
-
-    /// <summary>
-    /// The client loop.
-    /// </summary>
-    public ClientLoop Loop { get; private set; } = null!;
 
     /// <summary>
     /// Gets the client main-thread dispatcher.
@@ -245,8 +240,9 @@ public sealed class ClientEngine
                 : WindowBorder.Resizable
         };
         var desktop = new SdlBackend(SdlVulkanWindowSystem.WindowFlags);
+        _workQueue.SetWakeCallback(desktop.Wake);
         var graphics = new VulkanBackend(new SdlVulkanWindowSystem(), _launchOptions.VulkanValidation);
-        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter);
+        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter, desktop.Wake);
         _desktop = desktop;
         Windows = windows;
         _graphics = graphics;
@@ -283,11 +279,6 @@ public sealed class ClientEngine
             BuiltinRegistries.SoundEvent,
             Log.CreateLogger("Audio"));
 
-        Loop = new ClientLoop(
-            ShouldContinue,
-            PumpClientEvents,
-            OnUpdate,
-            alpha => ClientLoop.Render(Windows, _graphics, alpha));
         Input.RegisterHandler(BuiltinInputActions.Move, args => Game?.HandleMove(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.Look, args => Game?.HandleLook(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.Attack, args => Game?.HandleAttack(args) ?? InputHandling.Pass);
@@ -334,14 +325,7 @@ public sealed class ClientEngine
             Renderer.PrepareFrame(Game is { IsPlaying: true } current ? current : null, worldAlpha);
         };
         PrimaryWindow.Render += (_, _) => Renderer.DrawFrame(Game is { IsPlaying: true } game ? game : null);
-        Loop.Run();
-    }
-
-    private void OnUpdate()
-    {
-        Game?.Update();
-        Audio.Update();
-        Ui.Update();
+        RunLoop();
     }
 
     private void OnShutdown()
@@ -363,38 +347,6 @@ public sealed class ClientEngine
         _desktop.Destroy();
 
         Engine.Shutdown();
-    }
-
-    private bool ShouldContinue()
-    {
-        if (Windows.VisibleWindows.Count == 0)
-            RequestShutdown();
-        return (!_shutdownRequested && Windows.VisibleWindows.Count > 0) ||
-               _runningGame is not null || FileDialogs.HasPendingNativeRequests;
-    }
-
-    private void PumpClientEvents()
-    {
-        PumpWindowEvents();
-        if (Windows.VisibleWindows.Count == 0)
-            RequestShutdown();
-        _workQueue.RunPending();
-        if (_gameTask is { IsCompleted: true })
-            CompleteGame();
-    }
-
-    private void PumpWindowEvents()
-    {
-        Input.BeginEventPump();
-        try
-        {
-            if (_desktop.PumpEvents())
-                Windows.HideAll();
-        }
-        finally
-        {
-            Input.EndEventPump();
-        }
     }
 
     private void RequestGameClose(ClientGame game)

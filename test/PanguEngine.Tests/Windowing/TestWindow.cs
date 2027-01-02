@@ -11,6 +11,7 @@ internal sealed class TestWindow(bool isPrimary = false) : PlatformWindow(isPrim
 {
     private bool _isFocused = true;
     private bool _isVisible = true;
+    private WindowState _windowState;
     private Vector2D<int>? _framebufferSize;
     private Vector2D<float> _mousePosition;
     private KeyModifiers _keyModifiers;
@@ -35,7 +36,16 @@ internal sealed class TestWindow(bool isPrimary = false) : PlatformWindow(isPrim
         }
     }
 
-    public override WindowState WindowState { get; set; } = WindowState.Normal;
+    public override WindowState WindowState
+    {
+        get => _windowState;
+        set
+        {
+            _windowState = value;
+            StateChanged?.Invoke(this, value);
+        }
+    }
+
     public override WindowBorder WindowBorder { get; set; } = WindowBorder.Resizable;
     public override bool TopMost { get; set; }
     public override DisplayMonitor? Monitor => null;
@@ -128,9 +138,9 @@ internal sealed class TestWindow(bool isPrimary = false) : PlatformWindow(isPrim
     /// <summary>Creates a window manager using the specified primary window and test presenters.</summary>
     internal static PlatformWindowManager CreateManager(TestWindow primary,
         Func<PlatformWindowOptions, PlatformWindow> createSecondary,
-        Func<double>? getTime = null) =>
+        Action? wake = null) =>
         new(new PlatformWindowOptions(), (options, main) => main ? primary : createSecondary(options),
-            static (_, vSync) => new TestPresenter { VSync = vSync }, getTime ?? (static () => 0));
+            static (_, vSync) => new TestPresenter { VSync = vSync }, wake ?? (static () => { }));
 
     /// <summary>Sets the framebuffer size independently of the window's logical size.</summary>
     internal void SetFramebufferSize(Vector2D<int> size) => _framebufferSize = size;

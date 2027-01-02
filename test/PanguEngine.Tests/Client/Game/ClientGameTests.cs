@@ -143,6 +143,9 @@ public sealed class ClientGameTests
     internal static ClientGame CreateGame(string username = "Player")
         => new(CreateEngine(), username);
 
+    /// <summary>Creates a client without starting its platform services or main loop.</summary>
+    /// <param name="options">The launch options, or null for the default options.</param>
+    /// <returns>The unstarted client.</returns>
     internal static ClientEngine CreateEngine(LaunchOptions? options = null)
     {
         var constructor = typeof(ClientEngine).GetConstructor(

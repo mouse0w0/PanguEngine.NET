@@ -19,7 +19,6 @@ public sealed class ClientTestApp
     private readonly VulkanValidationChecks _validationChecks;
     private DesktopBackend _desktop = null!;
     private GraphicsBackend _graphics = null!;
-    private ClientLoop _loop = null!;
     private AudioSystem? _audio;
 
     private ClientTestApp(IClientTestScene scene, VulkanValidationChecks validationChecks)
@@ -73,7 +72,7 @@ public sealed class ClientTestApp
         Initialize();
         try
         {
-            _loop.Run();
+            RunLoop();
         }
         finally
         {
@@ -93,7 +92,7 @@ public sealed class ClientTestApp
         };
         var desktop = new SdlBackend(SdlVulkanWindowSystem.WindowFlags);
         var graphics = new VulkanBackend(new SdlVulkanWindowSystem(), _validationChecks);
-        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter);
+        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter, desktop.Wake);
         _desktop = desktop;
         Windows = windows;
         _graphics = graphics;
@@ -112,23 +111,25 @@ public sealed class ClientTestApp
             _audio.MarkReady();
         }
 
-        _loop = new ClientLoop(
-            () => Windows.VisibleWindows.Count > 0,
-            PumpWindowEvents,
-            Update,
-            alpha => ClientLoop.Render(Windows, _graphics, alpha));
         _scene.Initialize(Window);
     }
 
-    private void PumpWindowEvents()
+    private void RunLoop()
     {
-        if (_desktop.PumpEvents())
-            Windows.HideAll();
-    }
+        var updates = new ClientEngine.FixedUpdateTiming(ClientEngine.GetTimeMilliseconds());
+        while (Windows.VisibleWindows.Count > 0)
+        {
+            if (_desktop.PumpEvents())
+                Windows.HideAll();
+            if (updates.TryAdvance(ClientEngine.GetTimeMilliseconds()))
+                _audio?.Update();
 
-    private void Update()
-    {
-        _audio?.Update();
+            ClientEngine.RenderFrame(Windows, _graphics, updates);
+            if (Windows.VisibleWindows.Count == 0)
+                break;
+
+            ClientEngine.WaitForEvents(_desktop, Windows, updates.NextTime);
+        }
     }
 
     private void Shutdown()

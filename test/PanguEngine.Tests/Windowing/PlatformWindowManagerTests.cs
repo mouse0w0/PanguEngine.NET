@@ -17,7 +17,7 @@ public sealed class PlatformWindowManagerTests
         primary.Render += (_, _) => calls.Add("primary-render");
         secondary.Render += (_, _) => calls.Add("secondary-render");
 
-        manager.PreRenderWindows(0.25);
+        manager.PreRenderWindows(0.25, 0);
 
         Assert.Equal(["primary-pre", "secondary-pre"], calls);
 
@@ -31,7 +31,7 @@ public sealed class PlatformWindowManagerTests
         primary.IsVisible = false;
         secondary.IsVisible = false;
 
-        manager.PreRenderWindows(0.5);
+        manager.PreRenderWindows(0.5, 0);
         manager.RenderWindows(0.5);
 
         Assert.Empty(calls);
@@ -56,7 +56,7 @@ public sealed class PlatformWindowManagerTests
         primary.Render += (_, _) => calls.Add("primary-render");
         secondary.Render += (_, _) => calls.Add("secondary-render");
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
 
         if (state == RenderBlockingState.Destroyed)
@@ -86,12 +86,12 @@ public sealed class PlatformWindowManagerTests
         createdWindow.PreRender += (_, _) => calls.Add("created-pre");
         createdWindow.Render += (_, _) => calls.Add("created-render");
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         Assert.Equal(["primary-pre", "primary-render"], calls);
 
         calls.Clear();
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         Assert.Equal(
             ["primary-pre", "created-pre", "primary-render", "created-render"],
@@ -119,12 +119,12 @@ public sealed class PlatformWindowManagerTests
         createdWindow.PreRender += (_, _) => calls.Add("created-pre");
         createdWindow.Render += (_, _) => calls.Add("created-render");
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         Assert.Equal(["primary-pre", "primary-render"], calls);
 
         calls.Clear();
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         Assert.Equal(
             ["primary-pre", "created-pre", "primary-render", "created-render"],
@@ -147,7 +147,7 @@ public sealed class PlatformWindowManagerTests
         secondary.PreRender += (_, _) => calls.Add("secondary-pre");
         primary.Render += (_, _) => calls.Add("primary-render");
 
-        var actual = Assert.Throws<InvalidOperationException>(() => manager.PreRenderWindows(0));
+        var actual = Assert.Throws<InvalidOperationException>(() => manager.PreRenderWindows(0, 0));
 
         Assert.Same(expected, actual);
         Assert.Equal(["primary-pre"], calls);
@@ -170,7 +170,7 @@ public sealed class PlatformWindowManagerTests
         };
         secondary.Render += (_, _) => calls.Add("secondary-render");
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         var actual = Assert.Throws<InvalidOperationException>(() => manager.RenderWindows(0));
 
         Assert.Same(expected, actual);
@@ -178,48 +178,114 @@ public sealed class PlatformWindowManagerTests
     }
 
     [Fact]
-    public void FramesPerSecondUsesTheCapturedRenderTime()
+    public void LateFramesKeepIndependentTargetsAndSkipMissedFrames()
     {
-        var now = 1d;
-        var timeReadCount = 0;
-        var primary = new TestWindow(true) { FramesPerSecond = 2 };
-        var manager = TestWindow.CreateManager(primary, _ => new TestWindow(), () =>
+        var primary = new TestWindow(true) { FramesPerSecond = 10 };
+        var secondary = new TestWindow { FramesPerSecond = 4 };
+        var manager = CreateManager(primary, secondary);
+        var rendered = new List<PlatformWindow>();
+        primary.Render += (window, _) => rendered.Add(window);
+        secondary.Render += (window, _) => rendered.Add(window);
+
+        manager.PreRenderWindows(0, 0);
+        manager.RenderWindows(0);
+        manager.PreRenderWindows(0, 107);
+        manager.RenderWindows(0);
+        Assert.Equal(200, manager.GetNextFrameTime());
+        manager.PreRenderWindows(0, 456);
+        manager.RenderWindows(0);
+
+        Assert.Equal<PlatformWindow>([primary, secondary, primary, primary, secondary], rendered);
+        Assert.Equal(500, manager.GetNextFrameTime());
+
+        primary.FramesPerSecond = 5;
+        Assert.Equal(500, manager.GetNextFrameTime());
+        secondary.Hide();
+        Assert.Equal(656, manager.GetNextFrameTime());
+
+        manager.PreRenderWindows(0, 663);
+        manager.RenderWindows(0);
+        Assert.Equal(856, manager.GetNextFrameTime());
+
+        primary.PreRender += (window, _) => window.FramesPerSecond = 10;
+        manager.PreRenderWindows(0, 860);
+        manager.RenderWindows(0);
+        Assert.Equal(960, manager.GetNextFrameTime());
+    }
+
+    [Theory]
+    [InlineData(99.999, true)]
+    [InlineData(100, false)]
+    public void LateFrameConsumesOnlyReachedTargetsAtFractionalIntervals(double lateFrame, bool dueAt101)
+    {
+        const double start = 100_000_000;
+        var primary = new TestWindow(true) { FramesPerSecond = 60 };
+        var manager = TestWindow.CreateManager(primary, static _ => new TestWindow());
+        foreach (var offset in new[] { 0, 17, 34, 51, 67, lateFrame })
         {
-            timeReadCount++;
-            return now;
-        });
-        var renderCount = 0;
-        primary.Render += (_, _) => renderCount++;
+            manager.PreRenderWindows(0, start + offset);
+            manager.RenderWindows(0);
+        }
 
-        manager.PreRenderWindows(0);
-        manager.RenderWindows(0);
-        now = 1.25;
-        manager.PreRenderWindows(0);
-        manager.RenderWindows(0);
-        now = 1.5;
-        manager.PreRenderWindows(0);
+        var rendered = false;
+        primary.Render += (_, _) => rendered = true;
+        manager.PreRenderWindows(0, start + 101);
         manager.RenderWindows(0);
 
-        Assert.Equal(2, renderCount);
-        Assert.Equal(3, timeReadCount);
+        Assert.Equal(dueAt101, rendered);
+    }
+
+    [Theory]
+    [InlineData(RenderBlockingState.Minimized)]
+    [InlineData(RenderBlockingState.Hidden)]
+    public void RestorationStartsANewTimelineEvenWithinOneEventPump(RenderBlockingState state)
+    {
+        var primary = new TestWindow(true) { FramesPerSecond = 2 };
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
+        manager.PreRenderWindows(0, 0);
+        manager.RenderWindows(0);
+
+        MakeWindowNonRenderable(primary, state);
+        primary.WindowState = WindowState.Normal;
+        primary.Show();
+        manager.PreRenderWindows(0, 50);
+        manager.RenderWindows(0);
+
+        Assert.Equal(550, manager.GetNextFrameTime());
+    }
+
+    [Theory]
+    [InlineData(RenderBlockingState.Destroyed)]
+    [InlineData(RenderBlockingState.Hidden)]
+    [InlineData(RenderBlockingState.Minimized)]
+    public void OnlyRenderableUnlimitedWindowsPreventWaiting(RenderBlockingState state)
+    {
+        var primary = new TestWindow(true);
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
+        Assert.Equal(0, manager.GetNextFrameTime());
+
+        MakeWindowNonRenderable(primary, state);
+
+        Assert.Equal(double.PositiveInfinity, manager.GetNextFrameTime());
     }
 
     [Fact]
-    public void SkippingRenderAfterPreRenderDoesNotUpdateLastRenderTime()
+    public void MinimizingDuringPreRenderDoesNotConsumeTheSkippedFrame()
     {
-        var now = 1d;
         var primary = new TestWindow(true) { FramesPerSecond = 2 };
-        var manager = TestWindow.CreateManager(primary, _ => new TestWindow(), () => now);
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
         var renderCount = 0;
-        Action<PlatformWindow, double> hide = (window, _) => window.IsVisible = false;
-        primary.PreRender += hide;
+        Action<PlatformWindow, double> minimize = (window, _) => window.WindowState = WindowState.Minimized;
+        primary.PreRender += minimize;
         primary.Render += (_, _) => renderCount++;
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
-        primary.PreRender -= hide;
-        primary.IsVisible = true;
-        manager.PreRenderWindows(0);
+        Assert.Equal(0, renderCount);
+
+        primary.PreRender -= minimize;
+        primary.WindowState = WindowState.Normal;
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
 
         Assert.Equal(1, renderCount);
@@ -249,7 +315,7 @@ public sealed class PlatformWindowManagerTests
 
         Assert.Same(expected, actual);
         Assert.Same(primary, Assert.Single(manager.VisibleWindows));
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         Assert.Same(primary, Assert.Single(rendered));
 
@@ -333,7 +399,7 @@ public sealed class PlatformWindowManagerTests
 
         ForceCollection();
         manager.DrainPendingDestructions();
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         ForceCollection();
 
@@ -344,12 +410,15 @@ public sealed class PlatformWindowManagerTests
     [Fact]
     public void LastFrameDoesNotRetainHiddenWindow()
     {
-        var manager = TestWindow.CreateManager(new TestWindow(true), static _ => new TestWindow());
+        var pendingAtWake = false;
+        PlatformWindowManager manager = null!;
+        manager = TestWindow.CreateManager(new TestWindow(true), static _ => new TestWindow(),
+            () => pendingAtWake = manager.HasPendingDestructions);
         var weak = HideDuringLastFrame(manager);
 
         ForceCollection();
 
-        Assert.True(manager.HasPendingDestructions);
+        Assert.True(pendingAtWake);
         Assert.True(weak.TryGetTarget(out var window));
         Assert.False(window!.IsDestroyed);
         manager.DrainPendingDestructions();
@@ -366,14 +435,14 @@ public sealed class PlatformWindowManagerTests
         var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
         for (var index = 0; index < 100; index++)
         {
-            manager.PreRenderWindows(0);
+            manager.PreRenderWindows(0, 0);
             manager.RenderWindows(0);
         }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var index = 0; index < 100; index++)
         {
-            manager.PreRenderWindows(0);
+            manager.PreRenderWindows(0, 0);
             manager.RenderWindows(0);
         }
 
@@ -401,7 +470,7 @@ public sealed class PlatformWindowManagerTests
         manager.DrainPendingDestructions();
         Assert.Equal<PlatformWindow>([primary, survivor], manager.VisibleWindows);
 
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
 
         Assert.Equal<PlatformWindow>([primary, survivor], rendered);
@@ -461,7 +530,7 @@ public sealed class PlatformWindowManagerTests
     {
         var window = manager.CreateWindow(new());
         window.Render += static (sender, _) => sender.Hide();
-        manager.PreRenderWindows(0);
+        manager.PreRenderWindows(0, 0);
         manager.RenderWindows(0);
         return new WeakReference<PlatformWindow>(window, trackResurrection: true);
     }
