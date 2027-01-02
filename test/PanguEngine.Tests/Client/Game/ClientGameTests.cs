@@ -295,12 +295,18 @@ public sealed class ClientGameTests
             var connection = new InMemoryConnection();
             var game = CreateGame();
             using var stop = new CancellationTokenSource();
-            Task receiving;
             if (playing)
             {
                 var initial = TestEntities.Initial(TestEntities.Player(1));
                 connection.Publish(initial);
                 await LoadInitialWorldAsync(game, connection);
+            }
+
+            using var wake = new ManualResetEventSlim();
+            queue.SetWakeCallback(wake.Set);
+            Task receiving;
+            if (playing)
+            {
                 receiving = game.ReceivePlayPacketsAsync(stop.Token);
                 connection.Publish(new WorldUpdatePacket(1, [], [], [], []));
             }
@@ -310,7 +316,7 @@ public sealed class ClientGameTests
                 connection.Publish(TestEntities.Initial(TestEntities.Player(1), tick: 1));
             }
 
-            Assert.True(SpinWait.SpinUntil(() => queue.PendingCount > 0, TimeSpan.FromSeconds(5)));
+            Assert.True(wake.Wait(TimeSpan.FromSeconds(5)));
             stop.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => receiving);
             if (playing)

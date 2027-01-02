@@ -9,12 +9,15 @@ public sealed class EngineWorkQueueTests
     {
         var queue = new EngineWorkQueue();
         var values = new List<int>();
+        var wakes = 0;
+        queue.SetWakeCallback(() => wakes++);
         queue.PostContinuation(() => values.Add(1));
         queue.PostContinuation(() => values.Add(2));
 
         queue.RunPending();
 
         Assert.Equal([1, 2], values);
+        Assert.Equal(1, wakes);
     }
 
     [Fact]
@@ -22,6 +25,8 @@ public sealed class EngineWorkQueueTests
     {
         var queue = new EngineWorkQueue();
         var values = new List<int>();
+        var wakes = 0;
+        queue.SetWakeCallback(() => wakes++);
         queue.PostContinuation(() =>
         {
             values.Add(1);
@@ -32,6 +37,7 @@ public sealed class EngineWorkQueueTests
 
         Assert.Equal([1], values);
         Assert.Equal(1, queue.PendingCount);
+        Assert.Equal(2, wakes);
 
         queue.RunPending();
 
@@ -94,9 +100,11 @@ public sealed class EngineWorkQueueTests
         var queue = new EngineWorkQueue();
         var ran = false;
         var aborted = false;
+        var pendingAtWake = 0;
+        queue.SetWakeCallback(() => pendingAtWake = queue.PendingCount);
 
         Assert.True(queue.TryPostOperation(() => ran = true, () => aborted = true));
-        Assert.Equal(1, queue.PendingCount);
+        Assert.Equal(1, pendingAtWake);
         Assert.False(aborted);
 
         queue.RunPending();
@@ -109,6 +117,7 @@ public sealed class EngineWorkQueueTests
     public void TryPostOperationAfterDestroyReturnsFalse()
     {
         var queue = new EngineWorkQueue();
+        queue.SetWakeCallback(() => Assert.Fail("Rejected work cannot wake the loop."));
         queue.Destroy();
 
         Assert.False(queue.TryPostOperation(() => { }, () => { }));

@@ -16,6 +16,7 @@ internal sealed class EngineWorkQueue
     private readonly Queue<Action> _pending = [];
     private readonly List<Action> _abortCallbacks = [];
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+    private Action? _wake;
     private bool _isDraining;
     private bool _destroyed;
 
@@ -32,6 +33,17 @@ internal sealed class EngineWorkQueue
     /// <summary>Gets whether the calling thread owns this queue.</summary>
     internal bool IsOwnerThread => _ownerThreadId == Environment.CurrentManagedThreadId;
 
+    /// <summary>Sets the notification for transitions from an empty queue to a nonempty queue.</summary>
+    /// <param name="wake">A thread-safe, nonthrowing callback that may still be in flight at shutdown.</param>
+    internal void SetWakeCallback(Action wake)
+    {
+        lock (_sync)
+        {
+            VerifyAccessLocked();
+            _wake = wake;
+        }
+    }
+
     /// <summary>
     /// Registers an operation and queues its work atomically. The operation stays tracked until
     /// <paramref name="abortCallback"/> is removed by <see cref="CompleteOperation"/>.
@@ -45,15 +57,18 @@ internal sealed class EngineWorkQueue
     {
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(abortCallback);
+        Action? notify;
         lock (_sync)
         {
             if (_destroyed)
                 return false;
 
             _abortCallbacks.Add(abortCallback);
-            _pending.Enqueue(work);
-            return true;
+            notify = EnqueueLocked(work);
         }
+
+        notify?.Invoke();
+        return true;
     }
 
     /// <summary>
@@ -80,13 +95,22 @@ internal sealed class EngineWorkQueue
     internal void PostContinuation(Action continuation)
     {
         ArgumentNullException.ThrowIfNull(continuation);
+        Action? notify;
         lock (_sync)
         {
             if (_destroyed)
                 return;
 
-            _pending.Enqueue(continuation);
+            notify = EnqueueLocked(continuation);
         }
+
+        notify?.Invoke();
+    }
+
+    private Action? EnqueueLocked(Action work)
+    {
+        _pending.Enqueue(work);
+        return _pending.Count == 1 ? _wake : null;
     }
 
     /// <summary>Runs the current fixed batch on the owning thread.</summary>
@@ -138,6 +162,7 @@ internal sealed class EngineWorkQueue
 
             VerifyAccessLocked();
             _destroyed = true;
+            _wake = null;
             _pending.Clear();
             abortCallbacks = [.. _abortCallbacks];
             _abortCallbacks.Clear();
