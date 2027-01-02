@@ -15,9 +15,16 @@ public abstract class FileDialogService
     private readonly int _mainThreadId = Environment.CurrentManagedThreadId;
     private bool _destroyed;
 
+    /// <summary>Initializes the dialog service on the client main thread.</summary>
     internal FileDialogService()
     {
     }
+
+    /// <summary>Gets whether native dialogs still need their owners and the desktop event pump.</summary>
+    internal bool HasPendingNativeRequests => HasPendingNativeRequestsCore;
+
+    /// <summary>Gets whether any native dialog is still waiting for its platform callback.</summary>
+    protected abstract bool HasPendingNativeRequestsCore { get; }
 
     /// <summary>
     /// Shows a dialog for selecting one file.
@@ -94,8 +101,7 @@ public abstract class FileDialogService
         return OpenFoldersCoreAsync(snapshot);
     }
 
-    internal bool HasPendingNativeRequests => HasPendingNativeRequestsCore;
-
+    /// <summary>Stops accepting requests and fails outstanding tasks. Native callbacks may still be pending.</summary>
     internal void Destroy()
     {
         if (_destroyed)
@@ -131,10 +137,7 @@ public abstract class FileDialogService
     /// <returns>The selected paths, or an empty list when the user cancels.</returns>
     protected abstract Task<IReadOnlyList<string>> OpenFoldersCoreAsync(FolderDialogOptions options);
 
-    /// <summary>Gets whether any native dialog is still waiting for its platform callback.</summary>
-    protected abstract bool HasPendingNativeRequestsCore { get; }
-
-    /// <summary>Releases platform resources and fails outstanding requests. Called once on the client main thread.</summary>
+    /// <summary>Fails outstanding tasks on the main thread while preserving resources needed by native callbacks.</summary>
     protected abstract void DestroyCore();
 
     private FileDialogOptions Snapshot(FileDialogOptions? options)

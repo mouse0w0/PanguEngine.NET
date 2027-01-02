@@ -349,15 +349,7 @@ public sealed class ClientEngine
     private void OnShutdown()
     {
         _workQueue.Destroy();
-
         FileDialogs.Destroy();
-        if (FileDialogs.HasPendingNativeRequests)
-            Engine.Logger.LogInformation("Waiting for open native file dialogs to close before shutdown.");
-        while (FileDialogs.HasPendingNativeRequests)
-        {
-            PumpWindowEvents();
-            Thread.Sleep(1);
-        }
 
         Ui.CurrentMenuChanged -= OnCurrentMenuChanged;
         Ui.Destroy();

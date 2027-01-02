@@ -6,12 +6,14 @@ using SDL;
 
 namespace PanguEngine.Desktop.Sdl;
 
+/// <summary>Tracks SDL file and folder dialogs until their native requests end.</summary>
 internal sealed class SdlFileDialogService : FileDialogService
 {
     private readonly Lock _sync = new();
     private readonly HashSet<PendingRequest> _pending = [];
     private bool _stopping;
 
+    /// <inheritdoc/>
     protected override bool HasPendingNativeRequestsCore
     {
         get
@@ -21,6 +23,7 @@ internal sealed class SdlFileDialogService : FileDialogService
         }
     }
 
+    /// <inheritdoc/>
     protected override Task<string?> OpenFileCoreAsync(FileDialogOptions options) =>
         SelectSingleAsync(ShowAsync(
             SDL_FileDialogType.SDL_FILEDIALOG_OPENFILE,
@@ -30,6 +33,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             false,
             options.Filters));
 
+    /// <inheritdoc/>
     protected override Task<IReadOnlyList<string>> OpenFilesCoreAsync(FileDialogOptions options) =>
         SelectManyAsync(ShowAsync(
             SDL_FileDialogType.SDL_FILEDIALOG_OPENFILE,
@@ -39,6 +43,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             true,
             options.Filters));
 
+    /// <inheritdoc/>
     protected override Task<string?> SaveFileCoreAsync(FileDialogOptions options) =>
         SelectSingleAsync(ShowAsync(
             SDL_FileDialogType.SDL_FILEDIALOG_SAVEFILE,
@@ -48,6 +53,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             false,
             options.Filters));
 
+    /// <inheritdoc/>
     protected override Task<string?> OpenFolderCoreAsync(FolderDialogOptions options) =>
         SelectSingleAsync(ShowAsync(
             SDL_FileDialogType.SDL_FILEDIALOG_OPENFOLDER,
@@ -57,6 +63,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             false,
             []));
 
+    /// <inheritdoc/>
     protected override Task<IReadOnlyList<string>> OpenFoldersCoreAsync(FolderDialogOptions options) =>
         SelectManyAsync(ShowAsync(
             SDL_FileDialogType.SDL_FILEDIALOG_OPENFOLDER,
@@ -66,6 +73,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             true,
             []));
 
+    /// <inheritdoc/>
     protected override void DestroyCore()
     {
         lock (_sync)
@@ -167,8 +175,8 @@ internal sealed class SdlFileDialogService : FileDialogService
         }
         finally
         {
-            state?.Finish();
             TryFreeHandle(handle);
+            state?.Finish();
         }
     }
 
@@ -343,18 +351,22 @@ internal sealed class SdlFileDialogService : FileDialogService
 
         internal int FilterCount { get; private set; }
 
+        /// <summary>Publishes the native selection, cancellation or error while the service is active.</summary>
         internal void Complete(string[]? paths, Exception? error) =>
             service.Complete(pending, paths, error);
 
+        /// <summary>Reports a callback failure to the caller if its task is still pending.</summary>
         internal void Fail(Exception exception) =>
             service.Complete(pending, null, exception);
 
+        /// <summary>Releases callback resources and ends the native request even if the service has stopped.</summary>
         internal void Finish()
         {
             TryFreeNativeFilters();
             service.Finish(pending);
         }
 
+        /// <summary>Prepares the file filters that must remain valid for the lifetime of the native dialog.</summary>
         internal void AllocateFilters(IReadOnlyList<FileDialogFilter> filters)
         {
             if (filters.Count == 0)
@@ -380,17 +392,7 @@ internal sealed class SdlFileDialogService : FileDialogService
             }
         }
 
-        private void TryFreeNativeFilters()
-        {
-            try
-            {
-                FreeNativeFilters();
-            }
-            catch
-            {
-            }
-        }
-
+        /// <summary>Releases the filter data once the native dialog no longer needs it.</summary>
         internal void FreeNativeFilters()
         {
             if (Filters is null)
@@ -405,6 +407,17 @@ internal sealed class SdlFileDialogService : FileDialogService
             NativeMemory.Free(Filters);
             Filters = null;
             FilterCount = 0;
+        }
+
+        private void TryFreeNativeFilters()
+        {
+            try
+            {
+                FreeNativeFilters();
+            }
+            catch
+            {
+            }
         }
 
         private static byte* AllocateUtf8(string value)
