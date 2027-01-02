@@ -44,5 +44,5 @@ internal sealed unsafe partial class SdlWindow : PlatformWindow
     }
 
     /// <inheritdoc/>
-    internal override void DestroyNativeWindow() => SDL3.SDL_DestroyWindow(NativeWindow);
+    internal override void DestroyNativeWindow() => _desktop.DestroyWindow(NativeWindow);
 }

@@ -28,6 +28,14 @@ internal abstract class DesktopBackend
     /// <returns>Whether the platform has requested global exit since startup.</returns>
     internal abstract bool PumpEvents();
 
+    /// <summary>Waits on the main thread, leaving events available to the next event pump.</summary>
+    /// <param name="timeoutMilliseconds">The positive timeout in milliseconds.</param>
+    internal abstract void WaitEvents(int timeoutMilliseconds);
+
+    /// <summary>Requests that the current or next event wait return, from any thread.</summary>
+    /// <remarks>Publish work first so the loop can find it on timeout if the notification fails.</remarks>
+    internal abstract void Wake();
+
     /// <summary>Releases desktop services on the main thread after the windows and graphics backend shut down.</summary>
     internal abstract void Destroy();
 

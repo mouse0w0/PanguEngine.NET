@@ -15,8 +15,12 @@ internal sealed unsafe partial class SdlBackend : DesktopBackend
         if (!SDL3.SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
             throw CreateSdlException("SDL video initialization");
 
+        _wakeEventType = SDL3.SDL_RegisterEvents(1);
+        if (_wakeEventType == 0)
+            throw CreateSdlException("SDL wake event registration");
+
         Clipboard = new SdlClipboard();
-        FileDialogs = new SdlFileDialogService();
+        FileDialogs = new SdlFileDialogService(Wake);
     }
 
     /// <inheritdoc/>
@@ -29,6 +33,9 @@ internal sealed unsafe partial class SdlBackend : DesktopBackend
     internal override void Destroy()
     {
         EnsureMainThread();
+        lock (_wakeLock)
+            _wakeEventType = 0;
+
         Clipboard.Destroy();
         foreach (var cursor in _cursors.Values)
             SDL3.SDL_DestroyCursor((SDL_Cursor*)cursor);

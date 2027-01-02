@@ -6,6 +6,8 @@ namespace PanguEngine.Desktop.Sdl;
 internal sealed unsafe partial class SdlBackend
 {
     private readonly Dictionary<SDL_WindowID, WeakReference<SdlWindow>> _eventWindows = [];
+    private readonly Lock _wakeLock = new();
+    private uint _wakeEventType;
     private bool _quitRequested;
 
     /// <summary>Routes native events to the attached window without keeping a hidden window alive.</summary>
@@ -53,6 +55,30 @@ internal sealed unsafe partial class SdlBackend
         }
 
         return _quitRequested;
+    }
+
+    /// <inheritdoc/>
+    internal override void WaitEvents(int timeoutMilliseconds)
+    {
+        EnsureMainThread();
+
+        // SDL subtracts event pumping time before Windows truncates the remainder to whole milliseconds.
+        if (OperatingSystem.IsWindows() && timeoutMilliseconds == 1)
+            timeoutMilliseconds = 2;
+        SDL3.SDL_WaitEventTimeout(null, timeoutMilliseconds);
+    }
+
+    /// <inheritdoc/>
+    internal override void Wake()
+    {
+        lock (_wakeLock)
+        {
+            if (_wakeEventType == 0)
+                return;
+
+            SDL_Event notification = new() { type = _wakeEventType };
+            SDL3.SDL_PeepEvents(&notification, 1, SDL_EventAction.SDL_ADDEVENT, 0, 0);
+        }
     }
 
     private static bool TryGetWindowId(in SDL_Event @event, out SDL_WindowID id)

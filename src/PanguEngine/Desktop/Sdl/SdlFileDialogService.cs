@@ -7,7 +7,7 @@ using SDL;
 namespace PanguEngine.Desktop.Sdl;
 
 /// <summary>Tracks SDL file and folder dialogs until their native requests end.</summary>
-internal sealed class SdlFileDialogService : FileDialogService
+internal sealed class SdlFileDialogService(Action wake) : FileDialogService
 {
     private readonly Lock _sync = new();
     private readonly HashSet<PendingRequest> _pending = [];
@@ -198,6 +198,7 @@ internal sealed class SdlFileDialogService : FileDialogService
     {
         lock (_sync)
             _pending.Remove(pending);
+        wake();
     }
 
     private static unsafe (string[]? Paths, Exception? Error) ReadCompletion(byte** fileList)

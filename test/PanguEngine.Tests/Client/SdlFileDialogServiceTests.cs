@@ -9,7 +9,7 @@ public sealed class SdlFileDialogServiceTests
     [Fact]
     public void NonSdlOwnerIsRejectedSynchronously()
     {
-        var service = new SdlFileDialogService();
+        var service = new SdlFileDialogService(static () => { });
 
         Assert.Throws<InvalidOperationException>(() =>
         {

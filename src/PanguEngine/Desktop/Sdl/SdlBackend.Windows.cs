@@ -17,6 +17,13 @@ internal sealed unsafe partial class SdlBackend
         return new SdlWindow(this, handle, isPrimary, options);
     }
 
+    /// <summary>Destroys a native window after any wake-up using its handle has finished.</summary>
+    internal void DestroyWindow(SDL_Window* window)
+    {
+        lock (_wakeLock)
+            SDL3.SDL_DestroyWindow(window);
+    }
+
     /// <summary>Moves a window to the requested position in screen coordinates.</summary>
     internal void SetWindowPosition(SDL_Window* window, Vector2D<int> position)
     {
