@@ -168,10 +168,10 @@ internal sealed unsafe partial class SdlWindow
                 return WindowState.Normal;
             _desktop.EnsureMainThread();
             var flags = SDL3.SDL_GetWindowFlags(NativeWindow);
-            if ((flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
-                return WindowState.Fullscreen;
             if ((flags & SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0)
                 return WindowState.Minimized;
+            if ((flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
+                return WindowState.Fullscreen;
             if ((flags & SDL_WindowFlags.SDL_WINDOW_MAXIMIZED) != 0)
                 return WindowState.Maximized;
             return WindowState.Normal;
