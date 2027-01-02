@@ -303,14 +303,12 @@ internal sealed class SdlFileDialogService : FileDialogService
             string.IsNullOrEmpty(error) ? $"{operation} failed." : $"{operation} failed: {error}");
     }
 
-    private static nint GetOwnerHandle(PlatformWindow? owner)
+    private static unsafe nint GetOwnerHandle(PlatformWindow? owner) => owner switch
     {
-        if (owner is null)
-            return 0;
-        if (owner is not ISdlWindow sdlWindow)
-            throw new InvalidOperationException("The file dialog owner is not an SDL window.");
-        return sdlWindow.Handle;
-    }
+        null => 0,
+        SdlWindow window => (nint)window.NativeWindow,
+        _ => throw new InvalidOperationException("The file dialog owner is not an SDL window.")
+    };
 
     private static void TryFreeHandle(GCHandle handle)
     {

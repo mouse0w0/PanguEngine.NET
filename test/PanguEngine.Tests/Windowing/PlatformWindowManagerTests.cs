@@ -41,7 +41,7 @@ public sealed class PlatformWindowManagerTests
     [InlineData(RenderBlockingState.Destroyed)]
     [InlineData(RenderBlockingState.Hidden)]
     [InlineData(RenderBlockingState.Minimized)]
-    public void PreRenderStateChangeSkipsOnlyRenderForTheAffectedWindow(RenderBlockingState state)
+    public void PreRenderStateChangeSkipsUnavailableWindowCallbacks(RenderBlockingState state)
     {
         var primary = new TestWindow(true);
         var secondary = new TestWindow();
@@ -59,7 +59,10 @@ public sealed class PlatformWindowManagerTests
         manager.PreRenderWindows(0);
         manager.RenderWindows(0);
 
-        Assert.Equal(["primary-pre", "secondary-pre", "primary-render"], calls);
+        if (state == RenderBlockingState.Destroyed)
+            Assert.Equal(["primary-pre", "primary-render"], calls);
+        else
+            Assert.Equal(["primary-pre", "secondary-pre", "primary-render"], calls);
     }
 
     [Fact]
@@ -75,7 +78,7 @@ public sealed class PlatformWindowManagerTests
             calls.Add("primary-pre");
             if (!created)
             {
-                manager.CreateWindow(default);
+                manager.CreateWindow(new());
                 created = true;
             }
         };
@@ -109,7 +112,7 @@ public sealed class PlatformWindowManagerTests
             calls.Add("primary-render");
             if (!created)
             {
-                manager.CreateWindow(default);
+                manager.CreateWindow(new());
                 created = true;
             }
         };
@@ -180,7 +183,7 @@ public sealed class PlatformWindowManagerTests
         var now = 1d;
         var timeReadCount = 0;
         var primary = new TestWindow(true) { FramesPerSecond = 2 };
-        var manager = new TestWindowManager(primary, _ => new TestWindow(), () =>
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow(), () =>
         {
             timeReadCount++;
             return now;
@@ -206,7 +209,7 @@ public sealed class PlatformWindowManagerTests
     {
         var now = 1d;
         var primary = new TestWindow(true) { FramesPerSecond = 2 };
-        var manager = new TestWindowManager(primary, _ => new TestWindow(), () => now);
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow(), () => now);
         var renderCount = 0;
         Action<PlatformWindow, double> hide = (window, _) => window.IsVisible = false;
         primary.PreRender += hide;
@@ -222,16 +225,37 @@ public sealed class PlatformWindowManagerTests
         Assert.Equal(1, renderCount);
     }
 
-    [Fact]
-    public void DoEventsCallsEventPumpOnce()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedWindowSetupSkipsPublicationAndReleasesResourcesAtShutdown(bool failDuringEventRegistration)
     {
+        var expected = new InvalidOperationException("Window setup failed.");
         var primary = new TestWindow(true);
-        var pumpCount = 0;
-        var manager = new TestWindowManager(primary, _ => new TestWindow(), () => 0, () => { pumpCount++; });
+        var secondary = failDuringEventRegistration
+            ? new TestWindow { EventRegistrationError = expected }
+            : new TestWindow { IconError = expected };
+        var manager = TestWindow.CreateManager(primary, _ => secondary);
+        var rendered = new List<PlatformWindow>();
+        primary.Render += (window, _) => rendered.Add(window);
+        secondary.Render += (window, _) => rendered.Add(window);
+        var options = new PlatformWindowOptions
+        {
+            IsVisible = true,
+            Icons = [new WindowIcon(1, 1, new byte[4])]
+        };
 
-        manager.DoEvents();
+        var actual = Assert.Throws<InvalidOperationException>(() => manager.CreateWindow(options));
 
-        Assert.Equal(1, pumpCount);
+        Assert.Same(expected, actual);
+        Assert.Same(primary, Assert.Single(manager.VisibleWindows));
+        manager.PreRenderWindows(0);
+        manager.RenderWindows(0);
+        Assert.Same(primary, Assert.Single(rendered));
+
+        manager.Destroy();
+        Assert.True(secondary.IsDestroyed);
+        Assert.True(secondary.Presenter.IsDestroyed);
     }
 
     [Fact]
@@ -239,8 +263,8 @@ public sealed class PlatformWindowManagerTests
     {
         var primary = new TestWindow(true);
         var secondary = new TestWindow();
-        var manager = new TestWindowManager(primary, _ => secondary);
-        manager.CreateWindow(default);
+        var manager = TestWindow.CreateManager(primary, _ => secondary);
+        manager.CreateWindow(new());
 
         manager.HideAll();
 
@@ -286,7 +310,7 @@ public sealed class PlatformWindowManagerTests
     public void VisibleWindowsKeepsVisibleWindowAlive()
     {
         var primary = new TestWindow(true);
-        var manager = new TestWindowManager(primary, _ => new TestWindow());
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
         var weakWindow = CreateVisibleWindow(manager);
 
         ForceCollection();
@@ -302,13 +326,13 @@ public sealed class PlatformWindowManagerTests
     public void HiddenWindowDoesNotRemainAliveAfterExternalReferencesAreReleased()
     {
         var primary = new TestWindow(true);
-        var manager = new TestWindowManager(primary, _ => new TestWindow());
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
         var weakWindow = CreateHiddenWindow(manager);
         var renderCount = 0;
         primary.Render += (_, _) => renderCount++;
 
         ForceCollection();
-        manager.DoEvents();
+        manager.DrainPendingDestructions();
         manager.PreRenderWindows(0);
         manager.RenderWindows(0);
         ForceCollection();
@@ -318,21 +342,39 @@ public sealed class PlatformWindowManagerTests
     }
 
     [Fact]
+    public void LastFrameDoesNotRetainHiddenWindow()
+    {
+        var manager = TestWindow.CreateManager(new TestWindow(true), static _ => new TestWindow());
+        var weak = HideDuringLastFrame(manager);
+
+        ForceCollection();
+
+        Assert.True(manager.HasPendingDestructions);
+        Assert.True(weak.TryGetTarget(out var window));
+        Assert.False(window!.IsDestroyed);
+        manager.DrainPendingDestructions();
+        Assert.False(manager.HasPendingDestructions);
+        Assert.True(window.IsDestroyed);
+        Assert.True(window.Presenter.IsDestroyed);
+        manager.Destroy();
+    }
+
+    [Fact]
     public void RepeatedPruningDoesNotAllocateForAnUnchangedWindowSet()
     {
         var primary = new TestWindow(true);
-        var manager = new TestWindowManager(primary, _ => new TestWindow());
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
         for (var index = 0; index < 100; index++)
         {
-            manager.DoEvents();
             manager.PreRenderWindows(0);
+            manager.RenderWindows(0);
         }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var index = 0; index < 100; index++)
         {
-            manager.DoEvents();
             manager.PreRenderWindows(0);
+            manager.RenderWindows(0);
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -344,10 +386,10 @@ public sealed class PlatformWindowManagerTests
     public void PruningRemovesDestroyedWindowsAndPreservesLiveWindows()
     {
         var primary = new TestWindow(true);
-        var manager = new TestWindowManager(primary, _ => new TestWindow());
-        var first = (TestWindow)manager.CreateWindow(default);
-        var second = (TestWindow)manager.CreateWindow(default);
-        var survivor = manager.CreateWindow(default);
+        var manager = TestWindow.CreateManager(primary, _ => new TestWindow());
+        var first = (TestWindow)manager.CreateWindow(new());
+        var second = (TestWindow)manager.CreateWindow(new());
+        var survivor = manager.CreateWindow(new());
         var rendered = new List<PlatformWindow>();
         primary.Render += (window, _) => rendered.Add(window);
         first.Render += (window, _) => rendered.Add(window);
@@ -356,7 +398,7 @@ public sealed class PlatformWindowManagerTests
         first.Destroy();
         second.Destroy();
 
-        manager.DoEvents();
+        manager.DrainPendingDestructions();
         Assert.Equal<PlatformWindow>([primary, survivor], manager.VisibleWindows);
 
         manager.PreRenderWindows(0);
@@ -377,9 +419,9 @@ public sealed class PlatformWindowManagerTests
         TestWindow secondary,
         bool addSecondary = true)
     {
-        var manager = new TestWindowManager(primary, _ => secondary);
+        var manager = TestWindow.CreateManager(primary, _ => secondary);
         if (addSecondary)
-            manager.CreateWindow(default);
+            manager.CreateWindow(new());
         return manager;
     }
 
@@ -402,16 +444,26 @@ public sealed class PlatformWindowManagerTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<PlatformWindow> CreateVisibleWindow(PlatformWindowManager manager)
     {
-        var window = manager.CreateWindow(default);
+        var window = manager.CreateWindow(new());
         return new WeakReference<PlatformWindow>(window);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<PlatformWindow> CreateHiddenWindow(PlatformWindowManager manager)
     {
-        var window = manager.CreateWindow(default);
+        var window = manager.CreateWindow(new());
         window.Hide();
         return new WeakReference<PlatformWindow>(window);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<PlatformWindow> HideDuringLastFrame(PlatformWindowManager manager)
+    {
+        var window = manager.CreateWindow(new());
+        window.Render += static (sender, _) => sender.Hide();
+        manager.PreRenderWindows(0);
+        manager.RenderWindows(0);
+        return new WeakReference<PlatformWindow>(window, trackResurrection: true);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -61,6 +61,7 @@ public sealed class ClipboardContent
     /// </summary>
     public void Clear() => _entries.Clear();
 
+    /// <summary>Returns a snapshot of the formats and data that is independent of later edits.</summary>
     internal IReadOnlyList<ClipboardContentEntry> CopyEntries()
     {
         return _entries

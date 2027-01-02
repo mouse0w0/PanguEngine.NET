@@ -6,15 +6,13 @@ using Silk.NET.Maths;
 using WindowBorder = PanguEngine.Windowing.WindowBorder;
 using WindowState = PanguEngine.Windowing.WindowState;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
-/// <inheritdoc/>
-public sealed unsafe partial class VulkanWindow
+internal sealed unsafe partial class SdlWindow
 {
+    private readonly VideoMode _requestedVideoMode;
     private bool _isFocused;
     private bool _isVisible;
-    private bool _vsync;
-    private readonly VideoMode _requestedVideoMode;
 
     /// <inheritdoc/>
     public override string Title
@@ -23,21 +21,22 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return "";
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             return Marshal.PtrToStringUTF8((nint)SDL3.Unsafe_SDL_GetWindowTitle(NativeWindow)) ?? "";
         }
         set
         {
             if (IsDestroyed)
                 return;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var bytes = Encoding.UTF8.GetBytes(value + "\0");
             fixed (byte* title = bytes)
             {
                 if (!SDL3.SDL_SetWindowTitle(NativeWindow, title))
                     throw CreateSdlException("SDL window title update");
             }
-            VulkanWindowManager.SyncWindow(NativeWindow);
+
+            _desktop.SyncWindow(NativeWindow);
         }
     }
 
@@ -48,7 +47,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return default;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var x = 0;
             var y = 0;
             SDL3.SDL_GetWindowPosition(NativeWindow, &x, &y);
@@ -58,8 +57,8 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return;
-            VulkanWindowManager.SetWindowPosition(NativeWindow, value);
-            VulkanWindowManager.SyncWindow(NativeWindow);
+            _desktop.SetWindowPosition(NativeWindow, value);
+            _desktop.SyncWindow(NativeWindow);
         }
     }
 
@@ -70,7 +69,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return default;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var width = 0;
             var height = 0;
             SDL3.SDL_GetWindowSize(NativeWindow, &width, &height);
@@ -80,10 +79,10 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             if (!SDL3.SDL_SetWindowSize(NativeWindow, value.X, value.Y))
                 throw CreateSdlException("SDL window size update");
-            VulkanWindowManager.SyncWindow(NativeWindow);
+            _desktop.SyncWindow(NativeWindow);
         }
     }
 
@@ -94,7 +93,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return default;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var width = 0;
             var height = 0;
             SDL3.SDL_GetWindowSizeInPixels(NativeWindow, &width, &height);
@@ -120,7 +119,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return default;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var top = 0;
             var left = 0;
             var bottom = 0;
@@ -136,13 +135,38 @@ public sealed unsafe partial class VulkanWindow
     public override bool IsFocused => _isFocused;
 
     /// <inheritdoc/>
+    public override bool IsVisible
+    {
+        get
+        {
+            if (IsDestroyed)
+                return false;
+            _desktop.EnsureMainThread();
+            return _isVisible;
+        }
+        set
+        {
+            if (IsDestroyed)
+                return;
+            _desktop.EnsureMainThread();
+            if (_isVisible == value)
+                return;
+            var result = value ? SDL3.SDL_ShowWindow(NativeWindow) : SDL3.SDL_HideWindow(NativeWindow);
+            if (!result)
+                throw CreateSdlException(value ? "SDL window show" : "SDL window hide");
+            _desktop.SyncWindow(NativeWindow);
+            CommitVisibility(value);
+        }
+    }
+
+    /// <inheritdoc/>
     public override WindowState WindowState
     {
         get
         {
             if (IsDestroyed)
                 return WindowState.Normal;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var flags = SDL3.SDL_GetWindowFlags(NativeWindow);
             if ((flags & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) != 0)
                 return WindowState.Fullscreen;
@@ -156,7 +180,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             switch (value)
             {
                 case WindowState.Minimized:
@@ -169,7 +193,7 @@ public sealed unsafe partial class VulkanWindow
                     break;
                 case WindowState.Fullscreen:
                     if (_requestedVideoMode != VideoMode.Default)
-                        VulkanWindowManager.SetFullscreenVideoMode(NativeWindow, _requestedVideoMode);
+                        _desktop.SetFullscreenVideoMode(NativeWindow, _requestedVideoMode);
                     if (!SDL3.SDL_SetWindowFullscreen(NativeWindow, true))
                         throw CreateSdlException("SDL fullscreen update");
                     break;
@@ -182,64 +206,8 @@ public sealed unsafe partial class VulkanWindow
                 default:
                     return;
             }
-            VulkanWindowManager.SyncWindow(NativeWindow);
-        }
-    }
 
-    /// <inheritdoc/>
-    public override VideoMode VideoMode
-    {
-        get
-        {
-            if (IsDestroyed)
-                return VideoMode.Default;
-            VulkanContext.EnsureRenderThread();
-            var fullscreenMode = SDL3.SDL_GetWindowFullscreenMode(NativeWindow);
-            if (fullscreenMode is not null)
-                return VulkanDisplayManager.FromSdlVideoMode(fullscreenMode);
-            var displayId = SDL3.SDL_GetDisplayForWindow(NativeWindow);
-            var currentMode = SDL3.SDL_GetCurrentDisplayMode(displayId);
-            return currentMode is null
-                ? VideoMode.Default
-                : VulkanDisplayManager.FromSdlVideoMode(currentMode);
-        }
-    }
-
-    /// <inheritdoc/>
-    public override DisplayMonitor? Monitor
-    {
-        get
-        {
-            if (IsDestroyed)
-                return null;
-            VulkanContext.EnsureRenderThread();
-            var displayId = SDL3.SDL_GetDisplayForWindow(NativeWindow);
-            return VulkanDisplayManager.FromSdlDisplay(displayId);
-        }
-    }
-
-    /// <inheritdoc/>
-    public override bool IsVisible
-    {
-        get
-        {
-            if (IsDestroyed)
-                return false;
-            VulkanContext.EnsureRenderThread();
-            return _isVisible;
-        }
-        set
-        {
-            if (IsDestroyed)
-                return;
-            VulkanContext.EnsureRenderThread();
-            if (_isVisible == value)
-                return;
-            var result = value ? SDL3.SDL_ShowWindow(NativeWindow) : SDL3.SDL_HideWindow(NativeWindow);
-            if (!result)
-                throw CreateSdlException(value ? "SDL window show" : "SDL window hide");
-            VulkanWindowManager.SyncWindow(NativeWindow);
-            CommitVisibility(value);
+            _desktop.SyncWindow(NativeWindow);
         }
     }
 
@@ -250,7 +218,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return WindowBorder.Fixed;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var flags = SDL3.SDL_GetWindowFlags(NativeWindow);
             if (flags.HasFlag(SDL_WindowFlags.SDL_WINDOW_BORDERLESS))
                 return WindowBorder.Hidden;
@@ -262,34 +230,13 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             var bordered = value != WindowBorder.Hidden;
             if (!SDL3.SDL_SetWindowBordered(NativeWindow, bordered))
                 throw CreateSdlException("SDL window border update");
             if (!SDL3.SDL_SetWindowResizable(NativeWindow, value == WindowBorder.Resizable))
                 throw CreateSdlException("SDL window resize policy update");
-            VulkanWindowManager.SyncWindow(NativeWindow);
-        }
-    }
-
-    /// <inheritdoc/>
-    public override double FramesPerSecond { get; set; }
-
-    /// <inheritdoc/>
-    public override bool VSync
-    {
-        get => _vsync;
-        set
-        {
-            if (_vsync == value)
-                return;
-
-            _vsync = value;
-            if (IsDestroyed)
-                return;
-            VulkanContext.EnsureRenderThread();
-            if (_swapchain.Handle != 0)
-                RecreateSwapchain();
+            _desktop.SyncWindow(NativeWindow);
         }
     }
 
@@ -300,17 +247,39 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return false;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             return SDL3.SDL_GetWindowFlags(NativeWindow).HasFlag(SDL_WindowFlags.SDL_WINDOW_ALWAYS_ON_TOP);
         }
         set
         {
             if (IsDestroyed)
                 return;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             if (!SDL3.SDL_SetWindowAlwaysOnTop(NativeWindow, value))
                 throw CreateSdlException("SDL window top-most update");
-            VulkanWindowManager.SyncWindow(NativeWindow);
+            _desktop.SyncWindow(NativeWindow);
+        }
+    }
+
+    /// <inheritdoc/>
+    public override DisplayMonitor? Monitor => IsDestroyed ? null : _desktop.GetWindowMonitor(NativeWindow);
+
+    /// <inheritdoc/>
+    public override VideoMode VideoMode
+    {
+        get
+        {
+            if (IsDestroyed)
+                return VideoMode.Default;
+            _desktop.EnsureMainThread();
+            var fullscreenMode = SDL3.SDL_GetWindowFullscreenMode(NativeWindow);
+            if (fullscreenMode is not null)
+                return SdlBackend.FromSdlVideoMode(fullscreenMode);
+            var displayId = SDL3.SDL_GetDisplayForWindow(NativeWindow);
+            var currentMode = SDL3.SDL_GetCurrentDisplayMode(displayId);
+            return currentMode is null
+                ? VideoMode.Default
+                : SdlBackend.FromSdlVideoMode(currentMode);
         }
     }
 
@@ -325,7 +294,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return;
-        var bounds = VulkanDisplayManager.MainUsableBounds();
+        var bounds = _desktop.GetMainUsableBounds();
         if (bounds is null)
             return;
 
@@ -340,7 +309,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         if (!SDL3.SDL_RaiseWindow(NativeWindow))
             throw CreateSdlException("SDL window focus request");
     }
@@ -379,7 +348,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         if (icons.Length == 0)
         {
             SetDefaultIcon();
@@ -448,5 +417,4 @@ public sealed unsafe partial class VulkanWindow
             throw CreateSdlException("SDL window icon surface creation");
         return surface;
     }
-
 }

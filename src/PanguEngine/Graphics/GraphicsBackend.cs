@@ -1,5 +1,3 @@
-using PanguEngine.Windowing;
-
 namespace PanguEngine.Graphics;
 
 /// <summary>
@@ -13,33 +11,18 @@ public abstract class GraphicsBackend
     public abstract GraphicsDevice Device { get; }
 
     /// <summary>
-    /// Gets the display manager created by the backend.
-    /// </summary>
-    public abstract DisplayManager DisplayManager { get; }
-
-    /// <summary>
-    /// Gets the window manager created by the backend.
-    /// </summary>
-    public abstract PlatformWindowManager WindowManager { get; }
-
-    /// <summary>
-    /// Gets the primary window created by the backend.
-    /// </summary>
-    public abstract PlatformWindow PrimaryWindow { get; }
-
-    /// <summary>
     /// Gets whether the backend has been destroyed.
     /// </summary>
     public abstract bool IsDestroyed { get; }
 
-    /// <summary>
-    /// Destroys the graphics backend.
-    /// </summary>
-    internal abstract void Destroy();
+    /// <summary>Advances pending graphics uploads on the render thread.</summary>
+    internal abstract void PumpUploads();
+
+    /// <summary>Releases resources that the GPU no longer uses.</summary>
+    internal abstract void CollectDeferredReleases();
 
     /// <summary>
-    /// Renders the managed windows and performs backend maintenance for the render phase.
+    /// Destroys the graphics backend after all window presenters have been released.
     /// </summary>
-    /// <param name="alpha">The interpolation factor since the last fixed update.</param>
-    internal abstract void Render(double alpha);
+    internal abstract void Destroy();
 }

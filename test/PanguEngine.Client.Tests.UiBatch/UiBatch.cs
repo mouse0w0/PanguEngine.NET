@@ -1,6 +1,4 @@
 using PanguEngine.Client.UI;
-using PanguEngine.Desktop;
-using PanguEngine.Desktop.Sdl;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Input;
@@ -27,7 +25,6 @@ internal sealed class UiBatchScene : IClientTestScene
     private UIManager _uiManager = null!;
     private UiBatchNode _root = null!;
     private GameMenu _menu = null!;
-    private Clipboard _clipboard = null!;
     private Image _firstImage = null!;
     private Image _secondImage = null!;
     private Image _thirdImage = null!;
@@ -37,8 +34,10 @@ internal sealed class UiBatchScene : IClientTestScene
     private bool _buttonStatesInitialized;
     private uint _completedFrames;
 
+    /// <inheritdoc/>
     public string Name => "UI Batch";
 
+    /// <inheritdoc/>
     public void Initialize(PlatformWindow window)
     {
         _presenter = window.Presenter;
@@ -49,13 +48,12 @@ internal sealed class UiBatchScene : IClientTestScene
             ClientTestApp.Current.Device,
             _presenter.MaxFramesInFlight,
             TextServices.FontManager);
-        _clipboard = new SdlClipboard();
         var monitor = window.Monitor ?? throw new InvalidOperationException(
             "UI scale initialization requires a current monitor.");
         UIToolkit.Initialize(
             TextServices.FontManager,
             TextServices.TextLayoutEngine,
-            _clipboard,
+            ClientTestApp.Current.Clipboard,
             Log.CreateLogger("UI"),
             monitor.ContentScale,
             3);
@@ -89,6 +87,7 @@ internal sealed class UiBatchScene : IClientTestScene
         window.Render += (_, _) => DrawFrame();
     }
 
+    /// <inheritdoc/>
     public void Destroy()
     {
         _uiManager.Destroy();
@@ -96,7 +95,6 @@ internal sealed class UiBatchScene : IClientTestScene
         RenderServices.Shutdown();
         UIToolkit.Shutdown();
         TextServices.Shutdown();
-        _clipboard.Destroy();
     }
 
     private void PrepareFrame(double alpha)
@@ -251,6 +249,7 @@ internal sealed class UiBatchScene : IClientTestScene
         private readonly ButtonPanel _buttonPanel;
         private readonly Shape[] _shapes;
 
+        /// <summary>Creates the scene's batch of image, text and vector drawing examples.</summary>
         internal UiBatchNode(
             Image firstImage,
             Image secondImage,
@@ -277,7 +276,8 @@ internal sealed class UiBatchScene : IClientTestScene
                 {
                     Content = "Dynamic glyph atlas  Aa 0123",
                     FontSize = 24,
-                    TextShadow = [new TextShadow(1, 1, color: Color.Black), new TextShadow(0, 0, 6, Color.CornflowerBlue)],
+                    TextShadow =
+                        [new TextShadow(1, 1, color: Color.Black), new TextShadow(0, 0, 6, Color.CornflowerBlue)],
                     Color = Color.WhiteSmoke,
                     Wrapping = TextWrapping.NoWrap
                 },
@@ -402,9 +402,11 @@ internal sealed class UiBatchScene : IClientTestScene
 
         internal bool Dense { get; set; }
 
+        /// <summary>Sets up the example button states after the first layout.</summary>
         internal void EstablishButtonStates(UIManager manager) =>
             _buttonPanel.EstablishStates(manager);
 
+        /// <inheritdoc/>
         protected override Size MeasureContent(Size availableSize)
         {
             foreach (var imageView in _imageViews)
@@ -422,6 +424,7 @@ internal sealed class UiBatchScene : IClientTestScene
             return Size.Zero;
         }
 
+        /// <inheritdoc/>
         protected override void ArrangeContent(Rect contentBounds)
         {
             var layoutScale = Math.Min(contentBounds.Width / DesignWidth, contentBounds.Height / DesignHeight);
@@ -463,6 +466,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 _shapes[index].Arrange(Scale(new Rect(40 + index * 94, 660, 70, 42), layoutScale, offsetX, offsetY));
         }
 
+        /// <inheritdoc/>
         protected override void DrawCore(DrawingContext context)
         {
             var layoutScale = Math.Min(Bounds.Width / DesignWidth, Bounds.Height / DesignHeight);
@@ -538,6 +542,7 @@ internal sealed class UiBatchScene : IClientTestScene
 
         private sealed class DecorationContentNode : UIElement
         {
+            /// <inheritdoc/>
             protected override void DrawCore(DrawingContext context) =>
                 context.FillRectangle(
                     new Rect(0, 0, Bounds.Width, Bounds.Height),
@@ -546,6 +551,7 @@ internal sealed class UiBatchScene : IClientTestScene
 
         private sealed class TextClipPanel : Panel
         {
+            /// <summary>Creates the panel for the clipped text example.</summary>
             internal TextClipPanel(Text child) => Children.Add(child);
         }
 
@@ -556,6 +562,7 @@ internal sealed class UiBatchScene : IClientTestScene
             private readonly Button _pressedButton;
             private readonly Button _focusedButton;
 
+            /// <summary>Creates the button examples using the supplied image for icon content.</summary>
             internal ButtonPanel(Image image)
             {
                 var mixed = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -579,6 +586,7 @@ internal sealed class UiBatchScene : IClientTestScene
                     Children.Add(button);
             }
 
+            /// <summary>Applies hover, press and focus to the corresponding buttons.</summary>
             internal void EstablishStates(UIManager manager)
             {
                 var pressedCenter = GetOutputCenter(_pressedButton);
@@ -591,6 +599,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 manager.Windows.ProcessPointerMoved(GetOutputCenter(_hoverButton));
             }
 
+            /// <inheritdoc/>
             protected override Size MeasureContent(Size availableSize)
             {
                 var (cellSize, _, _) = GetGridMetrics(availableSize);
@@ -599,6 +608,7 @@ internal sealed class UiBatchScene : IClientTestScene
                 return availableSize;
             }
 
+            /// <inheritdoc/>
             protected override void ArrangeContent(Rect contentBounds)
             {
                 var (cellSize, columnSpacing, rowSpacing) = GetGridMetrics(

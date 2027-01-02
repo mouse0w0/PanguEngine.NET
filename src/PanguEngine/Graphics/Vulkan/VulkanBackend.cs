@@ -1,62 +1,57 @@
-using System.Runtime.InteropServices;
 using PanguEngine.Windowing;
-using SDL;
 
 namespace PanguEngine.Graphics.Vulkan;
 
 /// <summary>
 /// Vulkan implementation of <see cref="GraphicsBackend"/>.
 /// </summary>
-internal sealed unsafe class VulkanBackend : GraphicsBackend
+internal sealed class VulkanBackend : GraphicsBackend
 {
-    private readonly VulkanWindowManager _windowManager;
+    private readonly IVulkanWindowSystem _windowSystem;
+    private readonly VulkanValidationChecks _validationChecks;
+    private VulkanGraphicsDevice _device = null!;
     private bool _isDestroyed;
 
-    /// <inheritdoc/>
-    public override GraphicsDevice Device { get; }
+    /// <summary>Loads Vulkan on the render thread. Device selection requires the primary window's surface.</summary>
+    internal VulkanBackend(IVulkanWindowSystem windowSystem, VulkanValidationChecks validationChecks)
+    {
+        VulkanContext.BindRenderThread();
+        _windowSystem = windowSystem;
+        _validationChecks = validationChecks;
+        windowSystem.LoadLibrary();
+    }
 
     /// <inheritdoc/>
-    public override DisplayManager DisplayManager { get; }
-
-    /// <inheritdoc/>
-    public override PlatformWindowManager WindowManager => _windowManager;
-
-    /// <inheritdoc/>
-    public override PlatformWindow PrimaryWindow { get; }
+    public override GraphicsDevice Device => _device;
 
     /// <inheritdoc/>
     // ReSharper disable once ConvertToAutoPropertyWithPrivateSetter
     public override bool IsDestroyed => _isDestroyed;
 
-    /// <summary>
-    /// Creates and initializes a Vulkan graphics backend.
-    /// </summary>
-    /// <param name="primaryWindowOptions">The options used to create the primary window.</param>
-    /// <param name="validationChecks">The Vulkan validation check groups requested during startup.</param>
-    internal VulkanBackend(PlatformWindowOptions primaryWindowOptions, VulkanValidationChecks validationChecks)
+    /// <summary>Creates a presenter, selecting the shared device and queues from the primary surface.</summary>
+    internal Presenter CreatePresenter(PlatformWindow window, bool vSync)
     {
-        VulkanContext.BindRenderThread();
+        VulkanContext.EnsureRenderThread();
+        if (window.IsPrimary)
+            VulkanContext.InitializeInstance(_windowSystem.GetInstanceExtensions(), _validationChecks);
 
-        if (!SDL3.SDL_Vulkan_LoadLibrary((byte*)null))
-            throw CreateSdlException("SDL Vulkan loader initialization");
+        var surface = _windowSystem.CreateSurface(VulkanContext.VkInstance, window);
+        if (window.IsPrimary)
+        {
+            VulkanContext.InitializeDevice(surface);
+            VulkanAllocator.Initialize();
+            VulkanUploader.Initialize();
+            _device = new VulkanGraphicsDevice();
+        }
 
-        var windowManager = new VulkanWindowManager();
-        _windowManager = windowManager;
-        var nativeWindow = windowManager.CreateNativeWindow(primaryWindowOptions);
-
-        var requiredExtensions = GetVulkanInstanceExtensions();
-        VulkanContext.InitializeInstance(requiredExtensions, validationChecks);
-
-        var surface = VulkanWindowManager.CreateVulkanSurface(nativeWindow);
-        VulkanContext.InitializeDevice(surface);
-
-        VulkanAllocator.Initialize();
-        VulkanUploader.Initialize();
-
-        PrimaryWindow = windowManager.CreatePrimaryWindow(nativeWindow, surface, primaryWindowOptions);
-        Device = new VulkanGraphicsDevice();
-        DisplayManager = new VulkanDisplayManager();
+        return new VulkanPresenter(window, _windowSystem, surface, vSync);
     }
+
+    /// <inheritdoc/>
+    internal override void PumpUploads() => VulkanUploader.Pump();
+
+    /// <inheritdoc/>
+    internal override void CollectDeferredReleases() => VulkanDeletionQueue.Collect();
 
     /// <inheritdoc/>
     internal override void Destroy()
@@ -65,38 +60,10 @@ internal sealed unsafe class VulkanBackend : GraphicsBackend
         if (_isDestroyed) return;
         _isDestroyed = true;
 
-        WindowManager.Destroy();
         VulkanUploader.Destroy();
         VulkanDeletionQueue.Drain();
         VulkanAllocator.Destroy();
         VulkanContext.Destroy();
-        SDL3.SDL_Vulkan_UnloadLibrary();
+        _windowSystem.UnloadLibrary();
     }
-
-    /// <inheritdoc/>
-    internal override void Render(double alpha)
-    {
-        _windowManager.DrainFinalized();
-        WindowManager.PreRenderWindows(alpha);
-        VulkanUploader.Pump();
-        WindowManager.RenderWindows(alpha);
-        VulkanDeletionQueue.Collect();
-    }
-
-    private static string[] GetVulkanInstanceExtensions()
-    {
-        VulkanContext.EnsureRenderThread();
-        uint count = 0;
-        var extensions = SDL3.SDL_Vulkan_GetInstanceExtensions(&count);
-        if (extensions is null)
-            throw CreateSdlException("SDL Vulkan instance extension query");
-
-        var names = new string[count];
-        for (var i = 0; i < count; i++)
-            names[i] = Marshal.PtrToStringUTF8((nint)extensions[i])!;
-        return names;
-    }
-
-    private static InvalidOperationException CreateSdlException(string operation) =>
-        new($"{operation} failed: {SDL3.SDL_GetError()}");
 }

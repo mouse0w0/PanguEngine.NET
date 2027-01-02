@@ -5,17 +5,20 @@ using SDL;
 
 namespace PanguEngine.Desktop.Sdl;
 
+/// <summary>Provides access to the system clipboard through SDL.</summary>
 internal sealed unsafe class SdlClipboard : Clipboard
 {
     private const string AlternateTextMimeType = "text/plain";
 
     private readonly int _mainThreadId;
 
+    /// <summary>Restricts clipboard operations to the thread that creates this service.</summary>
     internal SdlClipboard()
     {
         _mainThreadId = Environment.CurrentManagedThreadId;
     }
 
+    /// <inheritdoc/>
     protected override IReadOnlyList<ClipboardFormat> GetFormatsCore()
     {
         EnsureMainThread();
@@ -51,6 +54,7 @@ internal sealed unsafe class SdlClipboard : Clipboard
         }
     }
 
+    /// <inheritdoc/>
     protected override bool TryGetTextCore(out string text)
     {
         EnsureMainThread();
@@ -78,6 +82,7 @@ internal sealed unsafe class SdlClipboard : Clipboard
         }
     }
 
+    /// <inheritdoc/>
     protected override bool TryGetDataCore(ClipboardFormat format, out byte[] data)
     {
         EnsureMainThread();
@@ -129,6 +134,7 @@ internal sealed unsafe class SdlClipboard : Clipboard
         }
     }
 
+    /// <inheritdoc/>
     protected override void SetTextCore(string text)
     {
         EnsureMainThread();
@@ -145,6 +151,7 @@ internal sealed unsafe class SdlClipboard : Clipboard
         }
     }
 
+    /// <inheritdoc/>
     protected override void SetContentCore(ClipboardContent content)
     {
         EnsureMainThread();
@@ -169,6 +176,7 @@ internal sealed unsafe class SdlClipboard : Clipboard
         throw CreateSdlException("SDL clipboard data write", error);
     }
 
+    /// <inheritdoc/>
     protected override void ClearCore()
     {
         EnsureMainThread();

@@ -5,13 +5,13 @@ using Silk.NET.Maths;
 using InputKey = PanguEngine.Input.Key;
 using InputMouseButton = PanguEngine.Input.MouseButton;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
-/// <inheritdoc/>
-public sealed unsafe partial class VulkanWindow
+internal sealed unsafe partial class SdlWindow
 {
     private CursorState _cursorState;
     private CursorShape _cursorShape = CursorShape.Arrow;
+    private bool _textInputActive;
 
     /// <inheritdoc/>
     public override CursorState CursorState
@@ -19,7 +19,7 @@ public sealed unsafe partial class VulkanWindow
         get => _cursorState;
         set
         {
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             if (_cursorState == value)
                 return;
             var wasRelative = _cursorState is CursorState.Disabled or CursorState.Raw;
@@ -76,47 +76,19 @@ public sealed unsafe partial class VulkanWindow
         get => _cursorShape;
         set
         {
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             if (_cursorShape == value)
                 return;
 
             if (HasMouseFocus())
             {
-                var cursor = _windowManager.GetCursor(value);
+                var cursor = _desktop.GetCursor(value);
                 if (!SDL3.SDL_SetCursor(cursor))
                     throw CreateSdlException("SDL cursor update");
             }
+
             _cursorShape = value;
         }
-    }
-
-    internal void ApplyCursorState()
-    {
-        VulkanContext.EnsureRenderThread();
-        if (_cursorState is CursorState.Disabled or CursorState.Raw)
-        {
-            if (!SDL3.SDL_SetWindowRelativeMouseMode(NativeWindow, true))
-                throw CreateSdlException("SDL relative mouse mode update");
-        }
-        else if (_cursorState == CursorState.Hidden)
-        {
-            if (!SDL3.SDL_HideCursor())
-                throw CreateSdlException("SDL cursor hiding");
-        }
-        else if (!SDL3.SDL_ShowCursor())
-        {
-            throw CreateSdlException("SDL cursor showing");
-        }
-    }
-
-    internal void ApplyCursorShape()
-    {
-        VulkanContext.EnsureRenderThread();
-        if (!HasMouseFocus())
-            return;
-        var cursor = _windowManager.GetCursor(_cursorShape);
-        if (!SDL3.SDL_SetCursor(cursor))
-            throw CreateSdlException("SDL cursor update");
     }
 
     /// <inheritdoc/>
@@ -129,7 +101,7 @@ public sealed unsafe partial class VulkanWindow
         {
             if (IsDestroyed)
                 return KeyModifiers.None;
-            VulkanContext.EnsureRenderThread();
+            _desktop.EnsureMainThread();
             return ToKeyModifiers(SDL3.SDL_GetModState());
         }
     }
@@ -145,7 +117,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return false;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         if (!SdlKeyMapping.TryGetScancode(key, out var scancode))
             return false;
         if (SDL3.SDL_GetKeyboardFocus() != NativeWindow)
@@ -161,7 +133,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return false;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         var buttonNumber = button switch
         {
             InputMouseButton.Left => 1,
@@ -194,7 +166,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         if (_textInputActive)
             return;
         if (!SDL3.SDL_StartTextInput(NativeWindow))
@@ -207,7 +179,7 @@ public sealed unsafe partial class VulkanWindow
     {
         if (IsDestroyed)
             return;
-        VulkanContext.EnsureRenderThread();
+        _desktop.EnsureMainThread();
         if (!_textInputActive)
             return;
         if (!SDL3.SDL_StopTextInput(NativeWindow))
@@ -215,11 +187,42 @@ public sealed unsafe partial class VulkanWindow
         _textInputActive = false;
     }
 
+    /// <summary>Restores this window's cursor mode when the pointer enters it.</summary>
+    internal void ApplyCursorState()
+    {
+        _desktop.EnsureMainThread();
+        if (_cursorState is CursorState.Disabled or CursorState.Raw)
+        {
+            if (!SDL3.SDL_SetWindowRelativeMouseMode(NativeWindow, true))
+                throw CreateSdlException("SDL relative mouse mode update");
+        }
+        else if (_cursorState == CursorState.Hidden)
+        {
+            if (!SDL3.SDL_HideCursor())
+                throw CreateSdlException("SDL cursor hiding");
+        }
+        else if (!SDL3.SDL_ShowCursor())
+        {
+            throw CreateSdlException("SDL cursor showing");
+        }
+    }
+
+    /// <summary>Applies this window's requested cursor shape while it has mouse focus.</summary>
+    internal void ApplyCursorShape()
+    {
+        _desktop.EnsureMainThread();
+        if (!HasMouseFocus())
+            return;
+        var cursor = _desktop.GetCursor(_cursorShape);
+        if (!SDL3.SDL_SetCursor(cursor))
+            throw CreateSdlException("SDL cursor update");
+    }
+
     private void InitializeInput()
     {
         _eventState.ExitRelativeMode(GetAbsoluteMousePosition());
         _cursorState = CursorState.Normal;
-        var cursor = _windowManager.GetCursor(_cursorShape);
+        var cursor = _desktop.GetCursor(_cursorShape);
         if (HasMouseFocus() && !SDL3.SDL_SetCursor(cursor))
             throw CreateSdlException("SDL cursor initialization");
         BeginTextInput();

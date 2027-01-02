@@ -1,9 +1,11 @@
 using PanguEngine.Input;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
+/// <summary>Maps SDL mouse button numbers to engine mouse buttons.</summary>
 internal static class SdlMouseMapping
 {
+    /// <summary>Gets the mouse buttons supported by the SDL input implementation.</summary>
     internal static IReadOnlyList<MouseButton> SupportedButtons { get; } =
     [
         MouseButton.Left,
@@ -20,6 +22,7 @@ internal static class SdlMouseMapping
         MouseButton.Button12
     ];
 
+    /// <summary>Tries to translate a one-based SDL button number to an engine mouse button.</summary>
     internal static bool TryGetButton(byte button, out MouseButton result)
     {
         result = button switch

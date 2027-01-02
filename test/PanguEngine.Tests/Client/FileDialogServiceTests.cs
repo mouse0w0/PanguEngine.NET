@@ -84,8 +84,9 @@ public sealed class FileDialogServiceTests
     public void DestroyedOwnerIsRejectedSynchronously()
     {
         var service = new TestFileDialogService();
-        var owner = new TestWindow();
-        owner.Destroy();
+        var manager = TestWindow.CreateManager(new TestWindow(true), static _ => new TestWindow());
+        var owner = manager.PrimaryWindow;
+        manager.Destroy();
 
         Assert.Throws<ObjectDisposedException>(() =>
         {
@@ -153,36 +154,42 @@ public sealed class FileDialogServiceTests
 
         protected override bool HasPendingNativeRequestsCore => false;
 
+        /// <inheritdoc/>
         protected override Task<string?> OpenFileCoreAsync(FileDialogOptions options)
         {
             RecordFileCall(options);
             return CreateTask(OpenFileResult);
         }
 
+        /// <inheritdoc/>
         protected override Task<IReadOnlyList<string>> OpenFilesCoreAsync(FileDialogOptions options)
         {
             RecordFileCall(options);
             return CreateTask(OpenFilesResult);
         }
 
+        /// <inheritdoc/>
         protected override Task<string?> SaveFileCoreAsync(FileDialogOptions options)
         {
             RecordFileCall(options);
             return CreateTask(SaveFileResult);
         }
 
+        /// <inheritdoc/>
         protected override Task<string?> OpenFolderCoreAsync(FolderDialogOptions options)
         {
             RecordFolderCall(options);
             return CreateTask(OpenFolderResult);
         }
 
+        /// <inheritdoc/>
         protected override Task<IReadOnlyList<string>> OpenFoldersCoreAsync(FolderDialogOptions options)
         {
             RecordFolderCall(options);
             return CreateTask(OpenFoldersResult);
         }
 
+        /// <inheritdoc/>
         protected override void DestroyCore()
         {
             DestroyCount++;

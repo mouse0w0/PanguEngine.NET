@@ -4,10 +4,9 @@ using SDL;
 using Silk.NET.Maths;
 using WindowState = PanguEngine.Windowing.WindowState;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
-/// <inheritdoc/>
-public sealed partial class VulkanWindow
+internal sealed unsafe partial class SdlWindow
 {
     /// <inheritdoc/>
     public override event Action<PlatformWindow, ResizeEventArgs>? Resize;
@@ -48,12 +47,7 @@ public sealed partial class VulkanWindow
     /// <inheritdoc/>
     public override event Action<PlatformWindow, string>? TextInput;
 
-    /// <inheritdoc/>
-    public override event Action<PlatformWindow, double>? PreRender;
-
-    /// <inheritdoc/>
-    public override event Action<PlatformWindow, double>? Render;
-
+    /// <summary>Applies a window or input event and dispatches the corresponding engine notification.</summary>
     internal void HandleEvent(in SDL_Event @event)
     {
         if (IsDestroyed)
@@ -69,7 +63,6 @@ public sealed partial class VulkanWindow
                     CommitVisibility(false);
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_RESIZED:
-                _framebufferResized = true;
                 var framebufferSize = FramebufferSize;
                 Resize?.Invoke(this, new ResizeEventArgs(
                     @event.window.data1,
@@ -78,7 +71,6 @@ public sealed partial class VulkanWindow
                     framebufferSize.Y));
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                _framebufferResized = true;
                 FramebufferResize?.Invoke(this, new FramebufferResizeEventArgs(
                     @event.window.data1,
                     @event.window.data2));
@@ -145,6 +137,7 @@ public sealed partial class VulkanWindow
         }
     }
 
+    /// <summary>Collects dropped files in arrival order and raises one event when the drop completes.</summary>
     internal void HandleDropEvent(SDL_EventType type, string? path)
     {
         if (IsDestroyed)

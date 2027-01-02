@@ -36,6 +36,9 @@ public abstract class Presenter
     /// <remarks>The count is between one and <see cref="MaxFrameSlotCount"/>.</remarks>
     public abstract uint MaxFramesInFlight { get; }
 
+    /// <summary>Gets or sets the window's requested vertical synchronization mode.</summary>
+    internal abstract bool VSync { get; set; }
+
     /// <summary>
     /// Begins a graphics frame for command recording.
     /// </summary>
@@ -55,6 +58,8 @@ public abstract class Presenter
     /// <param name="frame">The frame returned by <see cref="BeginFrame"/>.</param>
     public abstract void EndFrame(Frame frame);
 
+    /// <summary>Submits the active frame and attempts to present it.</summary>
+    /// <returns>Whether the frame was accepted for presentation.</returns>
     internal abstract bool TryEndFrame(Frame frame);
 
     /// <summary>

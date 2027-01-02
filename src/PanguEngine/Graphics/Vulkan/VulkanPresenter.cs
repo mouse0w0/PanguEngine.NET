@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using PanguEngine.Windowing;
 using Silk.NET.Vulkan;
 using Semaphore = Silk.NET.Vulkan.Semaphore;
 
@@ -7,23 +8,27 @@ namespace PanguEngine.Graphics.Vulkan;
 /// <summary>
 /// Vulkan implementation of <see cref="Presenter"/>.
 /// </summary>
-internal sealed unsafe class VulkanPresenter : Presenter
+internal sealed unsafe partial class VulkanPresenter : Presenter
 {
-    private readonly VulkanWindow _window;
+    private readonly PlatformWindow _window;
+    private readonly IVulkanWindowSystem _windowSystem;
     private readonly VulkanFrameContext[] _frameContexts;
+    private VulkanFrame? _currentFrame;
     private uint _frameSlot;
     private ulong _nextFrameNumber;
+    private bool _vsync;
     private bool _destroyed;
     private bool _faulted;
-    private VulkanFrame? _currentFrame;
 
-    /// <summary>
-    /// Creates a Vulkan graphics presenter for a window.
-    /// </summary>
-    /// <param name="window">The Vulkan window used for presentation.</param>
-    internal VulkanPresenter(VulkanWindow window)
+    /// <summary>Creates a presenter that owns the supplied surface for the lifetime of the window.</summary>
+    internal VulkanPresenter(PlatformWindow window, IVulkanWindowSystem windowSystem,
+        SurfaceKHR surface, bool vSync)
     {
-        _window = window ?? throw new ArgumentNullException(nameof(window));
+        _window = window;
+        _windowSystem = windowSystem;
+        Surface = surface;
+        _vsync = vSync;
+        InitializeSwapchain();
         _frameContexts = new VulkanFrameContext[VulkanContext.MaxFramesInFlight];
 
         var createdCount = 0;
@@ -38,6 +43,9 @@ internal sealed unsafe class VulkanPresenter : Presenter
                 _frameContexts[i].Destroy();
             throw;
         }
+
+        window.Resize += OnResize;
+        window.FramebufferResize += OnFramebufferResize;
     }
 
     /// <inheritdoc/>
@@ -45,16 +53,36 @@ internal sealed unsafe class VulkanPresenter : Presenter
     public override bool IsDestroyed => _destroyed;
 
     /// <inheritdoc/>
-    public override uint Width => _window.Extent.Width;
+    public override uint Width => Extent.Width;
 
     /// <inheritdoc/>
-    public override uint Height => _window.Extent.Height;
+    public override uint Height => Extent.Height;
 
     /// <inheritdoc/>
-    public override TextureFormat ColorFormat => VulkanMapping.FromVulkanFormat(_window.ImageFormat);
+    public override TextureFormat ColorFormat => VulkanMapping.FromVulkanFormat(ImageFormat);
 
     /// <inheritdoc/>
     public override uint MaxFramesInFlight => VulkanContext.MaxFramesInFlight;
+
+    /// <inheritdoc/>
+    internal override bool VSync
+    {
+        get => _vsync;
+        set
+        {
+            if (_vsync == value)
+                return;
+
+            _vsync = value;
+            if (IsDestroyed)
+                return;
+            VulkanContext.EnsureRenderThread();
+            if (_swapchain.Handle != 0)
+                RecreateSwapchain();
+        }
+    }
+
+    private SurfaceKHR Surface { get; }
 
     /// <inheritdoc/>
     public override Frame BeginFrame()
@@ -80,12 +108,12 @@ internal sealed unsafe class VulkanPresenter : Presenter
         {
             context.WaitForReuse();
 
-            var result = _window.AcquireNextImage(context.ImageAvailableSemaphore, out var imageIndex);
+            var result = AcquireNextImage(context.ImageAvailableSemaphore, out var imageIndex);
             if (result == Result.ErrorOutOfDateKhr)
             {
                 if (!_window.IsVisible)
                     return false;
-                result = _window.AcquireNextImage(context.ImageAvailableSemaphore, out imageIndex);
+                result = AcquireNextImage(context.ImageAvailableSemaphore, out imageIndex);
             }
 
             if (result == Result.ErrorOutOfDateKhr)
@@ -97,9 +125,9 @@ internal sealed unsafe class VulkanPresenter : Presenter
                 _nextFrameNumber++,
                 _frameSlot,
                 imageIndex,
-                _window.Extent.Width,
-                _window.Extent.Height,
-                _window.ColorOutputs[imageIndex]!,
+                Extent.Width,
+                Extent.Height,
+                ColorOutputs[imageIndex]!,
                 context);
 
             _currentFrame = vulkanFrame;
@@ -116,6 +144,7 @@ internal sealed unsafe class VulkanPresenter : Presenter
     /// <inheritdoc/>
     public override void EndFrame(Frame frame) => TryEndFrame(frame);
 
+    /// <inheritdoc/>
     internal override bool TryEndFrame(Frame frame)
     {
         VulkanContext.EnsureRenderThread();
@@ -134,14 +163,14 @@ internal sealed unsafe class VulkanPresenter : Presenter
         {
             vulkanFrame.VulkanCommandList.CompleteForSubmit();
 
-            var renderFinishedSemaphore = _window.GetRenderFinishedSemaphore(vulkanFrame.ImageIndex);
+            var renderFinishedSemaphore = GetRenderFinishedSemaphore(vulkanFrame.ImageIndex);
             var timelineValue = VulkanContext.NextGlobalTimelineValue();
 
             context.ResetFenceForSubmit();
             Submit(context, renderFinishedSemaphore, timelineValue);
             context.MarkSubmitted();
             vulkanFrame.VulkanCommandList.PublishSubmission(timelineValue);
-            var presented = _window.TryPresentImage(vulkanFrame.ImageIndex, renderFinishedSemaphore);
+            var presented = TryPresentImage(vulkanFrame.ImageIndex, renderFinishedSemaphore);
 
             if (!vulkanFrame.VulkanColorOutput.IsDestroyed)
                 vulkanFrame.VulkanColorOutput.VulkanTexture.ResetLayout();
@@ -162,21 +191,37 @@ internal sealed unsafe class VulkanPresenter : Presenter
     }
 
     /// <inheritdoc/>
+    /// <remarks>Vulkan considers resources no longer in use when the device wait reports device loss.</remarks>
     internal override void Destroy()
     {
         VulkanContext.EnsureRenderThread();
         if (_destroyed)
             return;
 
-        VulkanContext.Vk.DeviceWaitIdle(VulkanContext.Device);
+        _window.Resize -= OnResize;
+        _window.FramebufferResize -= OnFramebufferResize;
+        var waitResult = VulkanContext.Vk.DeviceWaitIdle(VulkanContext.Device);
+        if (waitResult is not (Result.Success or Result.ErrorDeviceLost))
+            throw new InvalidOperationException(
+                $"Failed to wait for the Vulkan device during presenter destruction: {waitResult}.");
+
         _currentFrame?.Invalidate();
         _currentFrame = null;
 
         foreach (var context in _frameContexts)
             context.Destroy();
 
+        DestroyRenderFinishedSemaphores();
+        DestroyImageViews();
+        DestroySwapchain();
+        _windowSystem.DestroySurface(VulkanContext.VkInstance, Surface);
         _destroyed = true;
     }
+
+    private void OnResize(PlatformWindow window, ResizeEventArgs args) => _framebufferResized = true;
+
+    private void OnFramebufferResize(PlatformWindow window, FramebufferResizeEventArgs args) =>
+        _framebufferResized = true;
 
     private static void Submit(
         VulkanFrameContext context,

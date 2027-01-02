@@ -4,25 +4,16 @@ using SDL;
 using Silk.NET.Maths;
 using SdlDisplayMode = SDL.SDL_DisplayMode;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
-/// <summary>
-/// Vulkan implementation of <see cref="DisplayManager"/>.
-/// </summary>
-internal sealed unsafe class VulkanDisplayManager : DisplayManager
+internal sealed unsafe partial class SdlBackend
 {
-    /// <summary>Creates a new SDL-backed Vulkan display manager.</summary>
-    internal VulkanDisplayManager()
-    {
-        VulkanContext.EnsureRenderThread();
-    }
-
     /// <inheritdoc/>
-    public override IReadOnlyList<DisplayMonitor> Monitors
+    internal override IReadOnlyList<DisplayMonitor> Monitors
     {
         get
         {
-            VulkanContext.EnsureRenderThread();
+            EnsureMainThread();
             var displays = GetDisplays();
             var result = new DisplayMonitor[displays.Length];
             for (var i = 0; i < displays.Length; i++)
@@ -32,18 +23,45 @@ internal sealed unsafe class VulkanDisplayManager : DisplayManager
     }
 
     /// <inheritdoc/>
-    public override DisplayMonitor? MainMonitor
+    internal override DisplayMonitor? MainMonitor
     {
         get
         {
-            VulkanContext.EnsureRenderThread();
-            return FromSdlDisplay(SDL3.SDL_GetPrimaryDisplay());
+            EnsureMainThread();
+            return GetMonitor(SDL3.SDL_GetPrimaryDisplay());
         }
     }
 
-    internal static DisplayMonitor? FromSdlDisplay(SDL_DisplayID displayId)
+    /// <summary>Gets the window's current display on the main thread, or null if it is unavailable.</summary>
+    internal DisplayMonitor? GetWindowMonitor(SDL_Window* window)
     {
-        VulkanContext.EnsureRenderThread();
+        EnsureMainThread();
+        return GetMonitor(SDL3.SDL_GetDisplayForWindow(window));
+    }
+
+    /// <summary>Gets the primary display's usable area in screen coordinates, if available.</summary>
+    internal Rectangle<int>? GetMainUsableBounds()
+    {
+        EnsureMainThread();
+        var displayId = SDL3.SDL_GetPrimaryDisplay();
+        if (displayId == default)
+            return null;
+
+        SDL_Rect rect = default;
+        if (!SDL3.SDL_GetDisplayUsableBounds(displayId, &rect))
+            return null;
+        return new Rectangle<int>(rect.x, rect.y, rect.w, rect.h);
+    }
+
+    /// <summary>Converts an SDL display mode to an engine resolution and optional refresh rate.</summary>
+    internal static VideoMode FromSdlVideoMode(SdlDisplayMode* mode)
+    {
+        var refreshRate = mode->refresh_rate <= 0 ? null : (int?)Math.Round(mode->refresh_rate);
+        return new VideoMode(new Vector2D<int>(mode->w, mode->h), refreshRate);
+    }
+
+    private static DisplayMonitor? GetMonitor(SDL_DisplayID displayId)
+    {
         if (displayId == default)
             return null;
 
@@ -55,19 +73,6 @@ internal sealed unsafe class VulkanDisplayManager : DisplayManager
         }
 
         return null;
-    }
-
-    internal static Rectangle<int>? MainUsableBounds()
-    {
-        VulkanContext.EnsureRenderThread();
-        var displayId = SDL3.SDL_GetPrimaryDisplay();
-        if (displayId == default)
-            return null;
-
-        SDL_Rect rect = default;
-        if (!SDL3.SDL_GetDisplayUsableBounds(displayId, &rect))
-            return null;
-        return new Rectangle<int>(rect.x, rect.y, rect.w, rect.h);
     }
 
     private static DisplayMonitor CreateDisplayMonitor(SDL_DisplayID displayId, int index)
@@ -130,11 +135,5 @@ internal sealed unsafe class VulkanDisplayManager : DisplayManager
         {
             SDL3.SDL_free((nint)displays);
         }
-    }
-
-    internal static VideoMode FromSdlVideoMode(SdlDisplayMode* mode)
-    {
-        var refreshRate = mode->refresh_rate <= 0 ? null : (int?)Math.Round(mode->refresh_rate);
-        return new VideoMode(new Vector2D<int>(mode->w, mode->h), refreshRate);
     }
 }

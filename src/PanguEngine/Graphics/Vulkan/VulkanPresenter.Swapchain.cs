@@ -4,8 +4,7 @@ using Semaphore = Silk.NET.Vulkan.Semaphore;
 
 namespace PanguEngine.Graphics.Vulkan;
 
-/// <inheritdoc/>
-public sealed unsafe partial class VulkanWindow
+internal sealed unsafe partial class VulkanPresenter
 {
     private bool _framebufferResized;
 
@@ -16,25 +15,21 @@ public sealed unsafe partial class VulkanWindow
     private Semaphore[]? _renderFinishedSemaphores;
 
     /// <summary>The image format selected for the swapchain images.</summary>
-    public Format ImageFormat { get; private set; }
+    private Format ImageFormat { get; set; }
 
     /// <summary>The current extent (width and height) of the swapchain images.</summary>
-    public Extent2D Extent { get; private set; }
+    private Extent2D Extent { get; set; }
 
     /// <summary>The color output texture views for each swapchain image.</summary>
-    internal VulkanSwapchainTextureView?[] ColorOutputs => _colorOutputs!;
+    private VulkanSwapchainTextureView?[] ColorOutputs => _colorOutputs!;
 
     /// <summary>Acquires the next swapchain image for rendering.</summary>
     /// <param name="imageAvailableSemaphore">The semaphore to signal when the image is available.</param>
     /// <param name="imageIndex">The acquired swapchain image index.</param>
     /// <returns>The Vulkan acquisition result.</returns>
-    public Result AcquireNextImage(Semaphore imageAvailableSemaphore, out uint imageIndex)
+    private Result AcquireNextImage(Semaphore imageAvailableSemaphore, out uint imageIndex)
     {
-        VulkanContext.EnsureRenderThread();
-
         imageIndex = 0;
-        if (IsDestroyed)
-            return Result.ErrorOutOfDateKhr;
         var result = VulkanContext.KhrSwapchain.AcquireNextImage(
             VulkanContext.Device, _swapchain, ulong.MaxValue,
             imageAvailableSemaphore, default, ref imageIndex);
@@ -54,15 +49,8 @@ public sealed unsafe partial class VulkanWindow
     /// <summary>Presents the rendered image at the given swapchain image index.</summary>
     /// <param name="imageIndex">The swapchain image index to present.</param>
     /// <param name="renderFinishedSemaphore">The semaphore signaled when rendering is complete.</param>
-    public void PresentImage(uint imageIndex, Semaphore renderFinishedSemaphore) =>
-        TryPresentImage(imageIndex, renderFinishedSemaphore);
-
-    internal bool TryPresentImage(uint imageIndex, Semaphore renderFinishedSemaphore)
+    private bool TryPresentImage(uint imageIndex, Semaphore renderFinishedSemaphore)
     {
-        VulkanContext.EnsureRenderThread();
-        if (IsDestroyed)
-            return false;
-
         var swapChains = stackalloc[] { _swapchain };
         var signalSemaphores = stackalloc[] { renderFinishedSemaphore };
 
@@ -92,12 +80,8 @@ public sealed unsafe partial class VulkanWindow
     /// <summary>Gets the render-finished semaphore assigned to a swapchain image.</summary>
     /// <param name="imageIndex">The swapchain image index.</param>
     /// <returns>The render-finished semaphore.</returns>
-    public Semaphore GetRenderFinishedSemaphore(uint imageIndex)
-    {
-        if (IsDestroyed)
-            return default;
-        return _renderFinishedSemaphores![checked((int)imageIndex)];
-    }
+    private Semaphore GetRenderFinishedSemaphore(uint imageIndex) =>
+        _renderFinishedSemaphores![checked((int)imageIndex)];
 
     /// <summary>Initializes swapchain resources for the window.</summary>
     private void InitializeSwapchain()
@@ -110,7 +94,7 @@ public sealed unsafe partial class VulkanWindow
     /// <summary>Recreates swapchain resources for the current framebuffer size.</summary>
     private void RecreateSwapchain()
     {
-        var framebufferSize = FramebufferSize;
+        var framebufferSize = _window.FramebufferSize;
         if (framebufferSize.X == 0 || framebufferSize.Y == 0)
         {
             _framebufferResized = true;
@@ -386,7 +370,7 @@ public sealed unsafe partial class VulkanWindow
         if (capabilities.CurrentExtent.Width != uint.MaxValue)
             return capabilities.CurrentExtent;
 
-        var framebufferSize = FramebufferSize;
+        var framebufferSize = _window.FramebufferSize;
 
         Extent2D actualExtent = new()
         {

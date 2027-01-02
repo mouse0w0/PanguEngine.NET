@@ -1,8 +1,9 @@
 using PanguEngine.Input;
 using SDL;
 
-namespace PanguEngine.Graphics.Vulkan;
+namespace PanguEngine.Desktop.Sdl;
 
+/// <summary>Maps SDL physical key codes to engine keys and back.</summary>
 internal static class SdlKeyMapping
 {
     private static readonly (SDL_Scancode Scancode, Key Key)[] Mappings =
@@ -134,9 +135,13 @@ internal static class SdlKeyMapping
     private static readonly Dictionary<Key, SDL_Scancode> ToScancode =
         Mappings.ToDictionary(mapping => mapping.Key, mapping => mapping.Scancode);
 
+    /// <summary>Gets the keys that have SDL scancode mappings.</summary>
     internal static IReadOnlyList<Key> SupportedKeys { get; } = Mappings.Select(mapping => mapping.Key).ToArray();
 
+    /// <summary>Tries to translate an SDL keyboard event's scancode to an engine key.</summary>
     internal static bool TryGetKey(SDL_Scancode scancode, out Key key) => FromScancode.TryGetValue(scancode, out key);
 
-    internal static bool TryGetScancode(Key key, out SDL_Scancode scancode) => ToScancode.TryGetValue(key, out scancode);
+    /// <summary>Tries to resolve the SDL scancode used to query the current state of a key.</summary>
+    internal static bool TryGetScancode(Key key, out SDL_Scancode scancode) =>
+        ToScancode.TryGetValue(key, out scancode);
 }

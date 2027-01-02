@@ -3,11 +3,12 @@ namespace PanguEngine.Desktop;
 /// <summary>
 /// Provides synchronous access to the system clipboard while client services are active.
 /// </summary>
-/// <remarks>All members must be called from the SDL main thread.</remarks>
+/// <remarks>All members must be called from the client main thread.</remarks>
 public abstract class Clipboard
 {
     private bool _destroyed;
 
+    /// <summary>Initializes clipboard access for the desktop session.</summary>
     internal Clipboard()
     {
     }
@@ -123,6 +124,7 @@ public abstract class Clipboard
         ClearCore();
     }
 
+    /// <summary>Ends this session's access to the system clipboard without clearing its contents.</summary>
     internal void Destroy()
     {
         if (_destroyed)
@@ -131,16 +133,22 @@ public abstract class Clipboard
         _destroyed = true;
     }
 
+    /// <summary>Returns a snapshot of the formats offered by the system clipboard.</summary>
     protected abstract IReadOnlyList<ClipboardFormat> GetFormatsCore();
 
+    /// <summary>Tries to read plain text from the system clipboard.</summary>
     protected abstract bool TryGetTextCore(out string text);
 
+    /// <summary>Tries to copy the clipboard data for the requested format.</summary>
     protected abstract bool TryGetDataCore(ClipboardFormat format, out byte[] data);
 
+    /// <summary>Replaces the clipboard contents with non-empty plain text.</summary>
     protected abstract void SetTextCore(string text);
 
+    /// <summary>Publishes a snapshot of a non-empty set of clipboard formats and their data.</summary>
     protected abstract void SetContentCore(ClipboardContent content);
 
+    /// <summary>Removes all formats and data from the system clipboard.</summary>
     protected abstract void ClearCore();
 
     private void ThrowIfDestroyed()

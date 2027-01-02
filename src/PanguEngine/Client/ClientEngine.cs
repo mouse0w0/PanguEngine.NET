@@ -12,6 +12,7 @@ using PanguEngine.Desktop.Sdl;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Text;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Graphics.Vulkan.Sdl;
 using PanguEngine.Input;
 using PanguEngine.Network;
 using PanguEngine.Registries;
@@ -19,7 +20,6 @@ using PanguEngine.Server;
 using PanguEngine.Threading;
 using PanguEngine.UI;
 using PanguEngine.Windowing;
-using SDL;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Client;
@@ -31,7 +31,10 @@ public sealed class ClientEngine
 {
     private readonly LaunchOptions _launchOptions;
     private EngineWorkQueue _workQueue = null!;
+    private DesktopBackend _desktop = null!;
+    private GraphicsBackend _graphics = null!;
     private bool _shutdownRequested;
+
     private ClientGame? _runningGame;
     private Task? _gameTask;
     private bool _isRemoteGame;
@@ -47,44 +50,44 @@ public sealed class ClientEngine
     public static ClientEngine Current { get; private set; } = null!;
 
     /// <summary>
-    /// The primary window.
-    /// </summary>
-    public PlatformWindow PrimaryWindow => GraphicsBackend.PrimaryWindow;
-
-    /// <summary>
-    /// The window manager.
-    /// </summary>
-    public PlatformWindowManager WindowManager => GraphicsBackend.WindowManager;
-
-    /// <summary>
-    /// The graphics device.
-    /// </summary>
-    public GraphicsDevice Device => GraphicsBackend.Device;
-
-    /// <summary>
     /// The client loop.
     /// </summary>
     public ClientLoop Loop { get; private set; } = null!;
 
     /// <summary>
-    /// The client audio system.
+    /// Gets the client main-thread dispatcher.
     /// </summary>
-    public AudioSystem Audio { get; private set; } = null!;
+    public EngineDispatcher Dispatcher { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets the manager for the client's native windows.
+    /// </summary>
+    public PlatformWindowManager Windows { get; private set; } = null!;
+
+    /// <summary>
+    /// The primary window.
+    /// </summary>
+    public PlatformWindow PrimaryWindow => Windows.PrimaryWindow;
+
+    /// <summary>
+    /// The graphics device.
+    /// </summary>
+    public GraphicsDevice Device => _graphics.Device;
 
     /// <summary>
     /// Gets the system clipboard for this client.
     /// </summary>
-    public Clipboard Clipboard { get; private set; } = null!;
+    public Clipboard Clipboard => _desktop.Clipboard;
 
     /// <summary>
     /// Gets the platform file and folder dialog service for this client.
     /// </summary>
-    public FileDialogService FileDialogs { get; private set; } = null!;
+    public FileDialogService FileDialogs => _desktop.FileDialogs;
 
     /// <summary>
-    /// Gets the client main-thread dispatcher.
+    /// The client audio system.
     /// </summary>
-    public EngineDispatcher Dispatcher { get; private set; } = null!;
+    public AudioSystem Audio { get; private set; } = null!;
 
     /// <summary>
     /// Gets the client UI manager.
@@ -101,8 +104,10 @@ public sealed class ClientEngine
     /// </summary>
     public ClientGame? Game { get; private set; }
 
+    /// <summary>Gets the renderer for the primary window.</summary>
     internal ClientRenderer Renderer { get; private set; } = null!;
 
+    /// <summary>Gets the block models loaded for this client.</summary>
     internal BlockModelManager BlockModelManager { get; private set; } = null!;
 
     /// <summary>Gets or sets the server address retained between connection pages.</summary>
@@ -110,8 +115,6 @@ public sealed class ClientEngine
 
     /// <summary>Gets or sets the player name retained between connection pages.</summary>
     internal string ConnectionUsername { get; set; } = "Player";
-
-    private GraphicsBackend GraphicsBackend { get; set; } = null!;
 
     /// <summary>
     /// Starts the client engine.
@@ -165,6 +168,7 @@ public sealed class ClientEngine
         _gameTask = game.RunAsync(address, mods, loading);
     }
 
+    /// <summary>Makes a game available to the client once its first world and player are ready.</summary>
     internal void PublishGame(ClientGame game)
     {
         Game = game;
@@ -184,13 +188,7 @@ public sealed class ClientEngine
         Ui.Open(status);
     }
 
-    private void RequestGameClose(ClientGame game)
-    {
-        if (Game == game)
-            Ui.IsGameActive = false;
-        game.RequestClose();
-    }
-
+    /// <summary>Marks the published game as inactive in the UI and notifies the HUD when closing starts.</summary>
     internal void OnGameClosing(ClientGame game)
     {
         if (Game != game)
@@ -231,26 +229,28 @@ public sealed class ClientEngine
         Engine.Initialize(_launchOptions);
         InitializeTextServices();
 
-        if (!SDL3.SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
-            throw new InvalidOperationException($"SDL video initialization failed: {SDL3.SDL_GetError()}");
-
         var windowMode = _launchOptions.WindowMode;
-        GraphicsBackend = new VulkanBackend(
-            new PlatformWindowOptions
+        var options = new PlatformWindowOptions
+        {
+            Size = _launchOptions.WindowSize ?? new Vector2D<int>(800, 600),
+            Title = _launchOptions.WindowTitle ?? "PanguEngine",
+            WindowState = windowMode switch
             {
-                Size = _launchOptions.WindowSize ?? new Vector2D<int>(800, 600),
-                Title = _launchOptions.WindowTitle ?? "PanguEngine",
-                WindowState = windowMode switch
-                {
-                    WindowMode.Maximized => WindowState.Maximized,
-                    WindowMode.Fullscreen => WindowState.Fullscreen,
-                    _ => WindowState.Normal
-                },
-                WindowBorder = windowMode == WindowMode.Borderless
-                    ? WindowBorder.Hidden
-                    : WindowBorder.Resizable
+                WindowMode.Maximized => WindowState.Maximized,
+                WindowMode.Fullscreen => WindowState.Fullscreen,
+                _ => WindowState.Normal
             },
-            validationChecks: _launchOptions.VulkanValidation);
+            WindowBorder = windowMode == WindowMode.Borderless
+                ? WindowBorder.Hidden
+                : WindowBorder.Resizable
+        };
+        var desktop = new SdlBackend(SdlVulkanWindowSystem.WindowFlags);
+        var graphics = new VulkanBackend(new SdlVulkanWindowSystem(), _launchOptions.VulkanValidation);
+        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter);
+        _desktop = desktop;
+        Windows = windows;
+        _graphics = graphics;
+
         if (windowMode is not (WindowMode.Maximized or WindowMode.Fullscreen))
             PrimaryWindow.CenterOnScreen();
         PrimaryWindow.Show();
@@ -259,8 +259,6 @@ public sealed class ClientEngine
             PrimaryWindow.Presenter.MaxFramesInFlight,
             TextServices.FontManager);
         ClientRenderServices.Initialize();
-        FileDialogs = new SdlFileDialogService();
-        Clipboard = new SdlClipboard();
         var monitor = PrimaryWindow.Monitor ?? throw new InvalidOperationException(
             "UI scale initialization requires a current monitor.");
         UIToolkit.Initialize(
@@ -289,7 +287,7 @@ public sealed class ClientEngine
             ShouldContinue,
             PumpClientEvents,
             OnUpdate,
-            GraphicsBackend.Render);
+            alpha => ClientLoop.Render(Windows, _graphics, alpha));
         Input.RegisterHandler(BuiltinInputActions.Move, args => Game?.HandleMove(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.Look, args => Game?.HandleLook(args) ?? InputHandling.Pass);
         Input.RegisterHandler(BuiltinInputActions.Attack, args => Game?.HandleAttack(args) ?? InputHandling.Pass);
@@ -360,26 +358,25 @@ public sealed class ClientEngine
         UIToolkit.Shutdown();
         Audio.Destroy();
         TextServices.Shutdown();
-        Clipboard.Destroy();
-        GraphicsBackend.Destroy();
-        SDL3.SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
-        SDL3.SDL_Quit();
+        Windows.Destroy();
+        _graphics.Destroy();
+        _desktop.Destroy();
 
         Engine.Shutdown();
     }
 
     private bool ShouldContinue()
     {
-        if (WindowManager.VisibleWindows.Count == 0)
+        if (Windows.VisibleWindows.Count == 0)
             RequestShutdown();
-        return (!_shutdownRequested && WindowManager.VisibleWindows.Count > 0) ||
+        return (!_shutdownRequested && Windows.VisibleWindows.Count > 0) ||
                _runningGame is not null || FileDialogs.HasPendingNativeRequests;
     }
 
     private void PumpClientEvents()
     {
         PumpWindowEvents();
-        if (WindowManager.VisibleWindows.Count == 0)
+        if (Windows.VisibleWindows.Count == 0)
             RequestShutdown();
         _workQueue.RunPending();
         if (_gameTask is { IsCompleted: true })
@@ -391,12 +388,20 @@ public sealed class ClientEngine
         Input.BeginEventPump();
         try
         {
-            WindowManager.DoEvents();
+            if (_desktop.PumpEvents())
+                Windows.HideAll();
         }
         finally
         {
             Input.EndEventPump();
         }
+    }
+
+    private void RequestGameClose(ClientGame game)
+    {
+        if (Game == game)
+            Ui.IsGameActive = false;
+        game.RequestClose();
     }
 
     private void CompleteGame()

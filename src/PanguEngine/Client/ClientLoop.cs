@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using PanguEngine.Graphics;
+using PanguEngine.Windowing;
 
 namespace PanguEngine.Client;
 
@@ -66,5 +68,19 @@ public sealed class ClientLoop(Func<bool> shouldContinue, Action pumpEvents, Act
         {
             IsRunning = false;
         }
+    }
+
+    /// <summary>Processes pending window destruction, drawing and graphics maintenance on the render thread.</summary>
+    /// <param name="windows">The native windows managed by the host.</param>
+    /// <param name="graphics">The graphics backend shared by the windows.</param>
+    /// <param name="alpha">The interpolation factor since the last fixed update.</param>
+    internal static void Render(PlatformWindowManager windows, GraphicsBackend graphics, double alpha)
+    {
+        if (windows.HasPendingDestructions)
+            windows.DrainPendingDestructions();
+        windows.PreRenderWindows(alpha);
+        graphics.PumpUploads();
+        windows.RenderWindows(alpha);
+        graphics.CollectDeferredReleases();
     }
 }

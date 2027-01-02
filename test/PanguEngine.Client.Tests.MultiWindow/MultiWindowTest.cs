@@ -16,7 +16,7 @@ internal sealed class MultiWindowScene : IClientTestScene
         _primaryPresenter = window.Presenter;
         window.Render += (_, _) => Draw(_primaryPresenter, Color.FromLinear(0.08f, 0.02f, 0.02f, 1));
 
-        var secondary = ClientTestApp.Current.WindowManager.CreateWindow(new PlatformWindowOptions
+        var secondary = ClientTestApp.Current.Windows.CreateWindow(new PlatformWindowOptions
         {
             Title = "MultiWindow Secondary",
             Size = new Vector2D<int>(640, 480),

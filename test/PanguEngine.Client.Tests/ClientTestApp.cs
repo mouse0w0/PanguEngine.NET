@@ -1,9 +1,11 @@
 using PanguEngine.Audio;
+using PanguEngine.Desktop;
+using PanguEngine.Desktop.Sdl;
 using PanguEngine.Graphics;
 using PanguEngine.Graphics.Vulkan;
+using PanguEngine.Graphics.Vulkan.Sdl;
 using PanguEngine.Registries;
 using PanguEngine.Windowing;
-using SDL;
 using Silk.NET.Maths;
 
 namespace PanguEngine.Client.Tests;
@@ -11,38 +13,12 @@ namespace PanguEngine.Client.Tests;
 /// <summary>
 /// Runs a backend-independent graphics test scene.
 /// </summary>
-/// <param name="scene">The scene to run.</param>
 public sealed class ClientTestApp
 {
-    /// <summary>
-    /// Gets the current running test application.
-    /// </summary>
-    public static ClientTestApp Current { get; private set; } = null!;
-
     private readonly IClientTestScene _scene;
     private readonly VulkanValidationChecks _validationChecks;
-
-    /// <summary>
-    /// Gets the primary window.
-    /// </summary>
-    public PlatformWindow Window { get; private set; } = null!;
-
-    /// <summary>
-    /// Gets the window manager.
-    /// </summary>
-    public PlatformWindowManager WindowManager { get; private set; } = null!;
-
-    /// <summary>
-    /// Gets the graphics device.
-    /// </summary>
-    public GraphicsDevice Device => _graphicsBackend.Device;
-
-    /// <summary>
-    /// Gets the audio system when the scene requires audio.
-    /// </summary>
-    public AudioSystem Audio => _audio!;
-
-    private GraphicsBackend _graphicsBackend = null!;
+    private DesktopBackend _desktop = null!;
+    private GraphicsBackend _graphics = null!;
     private ClientLoop _loop = null!;
     private AudioSystem? _audio;
 
@@ -51,6 +27,34 @@ public sealed class ClientTestApp
         _scene = scene;
         _validationChecks = validationChecks;
     }
+
+    /// <summary>
+    /// Gets the current running test application.
+    /// </summary>
+    public static ClientTestApp Current { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets the manager for the scene's native windows.
+    /// </summary>
+    public PlatformWindowManager Windows { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets the primary window.
+    /// </summary>
+    public PlatformWindow Window { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets the graphics device.
+    /// </summary>
+    public GraphicsDevice Device => _graphics.Device;
+
+    /// <summary>Gets the desktop clipboard shared with the running scene.</summary>
+    public Clipboard Clipboard => _desktop.Clipboard;
+
+    /// <summary>
+    /// Gets the audio system when the scene requires audio.
+    /// </summary>
+    public AudioSystem Audio => _audio!;
 
     /// <summary>
     /// Initializes, runs, and shuts down the test application with the given scene.
@@ -82,21 +86,21 @@ public sealed class ClientTestApp
         _scene.ConfigureBeforeEngineInitialize();
         Engine.Initialize();
 
-        if (!SDL3.SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
-            throw new InvalidOperationException($"SDL video initialization failed: {SDL3.SDL_GetError()}");
+        var options = new PlatformWindowOptions
+        {
+            Size = new Vector2D<int>(800, 600),
+            Title = _scene.Name
+        };
+        var desktop = new SdlBackend(SdlVulkanWindowSystem.WindowFlags);
+        var graphics = new VulkanBackend(new SdlVulkanWindowSystem(), _validationChecks);
+        var windows = new PlatformWindowManager(options, desktop.CreateWindow, graphics.CreatePresenter);
+        _desktop = desktop;
+        Windows = windows;
+        _graphics = graphics;
 
-        _graphicsBackend = new VulkanBackend(
-            new PlatformWindowOptions
-            {
-                Size = new Vector2D<int>(800, 600),
-                Title = _scene.Name
-            },
-            validationChecks: _validationChecks);
-
-        Window = _graphicsBackend.PrimaryWindow;
+        Window = Windows.PrimaryWindow;
         Window.CenterOnScreen();
         Window.Show();
-        WindowManager = _graphicsBackend.WindowManager;
         if (_scene.RequiresAudio)
         {
             _audio = new AudioSystem(
@@ -109,26 +113,34 @@ public sealed class ClientTestApp
         }
 
         _loop = new ClientLoop(
-            () => WindowManager.VisibleWindows.Count > 0,
-            WindowManager.DoEvents,
+            () => Windows.VisibleWindows.Count > 0,
+            PumpWindowEvents,
             Update,
-            _graphicsBackend.Render);
+            alpha => ClientLoop.Render(Windows, _graphics, alpha));
         _scene.Initialize(Window);
     }
 
-    private void Shutdown()
+    private void PumpWindowEvents()
     {
-        Device.WaitIdle();
-        _scene.Destroy();
-        _audio?.Destroy();
-        _graphicsBackend.Destroy();
-        SDL3.SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
-        SDL3.SDL_Quit();
-        Engine.Shutdown();
+        if (_desktop.PumpEvents())
+            Windows.HideAll();
     }
 
     private void Update()
     {
         _audio?.Update();
+    }
+
+    private void Shutdown()
+    {
+        _desktop.FileDialogs.Destroy();
+        Device.WaitIdle();
+        _scene.Destroy();
+        _audio?.Destroy();
+        Windows.Destroy();
+        _graphics.Destroy();
+        _desktop.Destroy();
+
+        Engine.Shutdown();
     }
 }
